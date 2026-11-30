@@ -30,9 +30,10 @@ GALLERY = [
     ("pair", [("systems", "Systems"), ("arcade", "Arcade")]),
     ("single", ("disc", "Disc")),
     ("text", "Every system's games in the presentation you prefer — Y cycles through them. "
-             "Here, SNES in Grid, Boxart small and List:"),
+             "Here, SNES in Grid, Boxart small, List and the Sliding view:"),
     ("pair", [("snes-grid", "Grid"), ("snes-small", "Boxart small")]),
-    ("pair", [("snes-list", "List"), ("select-version", "Choose version")]),
+    ("pair", [("snes-list", "List"), ("snes-sliding", "Sliding view")]),
+    ("pair", [("snes-filter", "Filter games"), ("select-version", "Choose version")]),
     ("text", "With video previews on, the box art turns into the game's preview video after a few "
              "seconds, taken from [ScreenScraper.fr](https://screenscraper.fr). The animation "
              "is the real video placed into a screenshot of the List view:"),
@@ -55,6 +56,8 @@ ALT = {
     "snes-grid": "SNES, grid view",
     "snes-small": "SNES, small box art view",
     "snes-list": "SNES, list view",
+    "snes-sliding": "SNES, sliding view: the game's details on the left, the box art slider on the right",
+    "snes-filter": "The filter dialog of the Games tab: the filters, the values of the selected one and the number of matching games",
     "select-version": "Choose version for Adventures of Batman & Robin on Game Gear",
 }
 

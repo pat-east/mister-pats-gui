@@ -69,7 +69,7 @@ void drawWizardDiagram(ui::Painter &p, const ui::Theme &t, const Rect &area, Pad
     // The Xbox positions (Y top, X left, B right, A bottom); the names follow the layout setting.
     const int faceR = t.px(60), faceSize = t.px(48);
     auto faceFrame = [&](int cx, int cy) { return Rect{cx - faceSize / 2, cy - faceSize / 2, faceSize, faceSize}; };
-    const ui::ButtonLayout layout = t.buttonLayout();
+    const ui::ButtonLayout layout = ui::physicalLayout(t.buttonLayout());   // positions, not roles
     drawPart(faceFrame(faceCx, clusterCy - faceR), faceSize / 2, PadHighlight::FaceTop, ui::buttonName(layout, ui::PadButton::Y));
     drawPart(faceFrame(faceCx - faceR, clusterCy), faceSize / 2, PadHighlight::FaceLeft, ui::buttonName(layout, ui::PadButton::X));
     drawPart(faceFrame(faceCx + faceR, clusterCy), faceSize / 2, PadHighlight::FaceRight, ui::buttonName(layout, ui::PadButton::B));
@@ -117,7 +117,7 @@ void drawInputTestPad(ui::Painter &p, const ui::Theme &t, const Rect &area, cons
     const ui::ButtonColors lit = ui::readyButtonColors(t.palette);
     const Color unlitFill = t.palette.surfaceHi;
     const Color outlineLit = t.palette.focus, outlineDim = t.palette.focus.withAlpha(90);
-    const ui::ButtonLayout layout = t.buttonLayout();
+    const ui::ButtonLayout layout = ui::physicalLayout(t.buttonLayout());   // positions, not roles
 
     auto drawButton = [&](int x, int y, int w, const std::string &label, bool pressed) {
         const Rect frame{x, y, w, S(40)};

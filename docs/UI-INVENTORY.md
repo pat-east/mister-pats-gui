@@ -477,6 +477,6 @@ Where it differs from sections 1 to 9, this section wins. Classic is frozen (see
 - **`Font::elide` splits UTF-8 characters** (found while building the framework's copy): it removes
   continuation bytes but leaves the lead byte, so an accented character at the cut shows a broken glyph
   ("Pokémon" can end as "Pok\xC3..."). Invisible with English text, visible with accented titles and any
-  translation. The framework's copy is fixed; the original in `src/legacy/Font.cpp` is a small, safe bug-fix
+  translation. The framework's copy is fixed; the original in `src/host/Font.cpp` is a small, safe bug-fix
   candidate for Classic (owner's call; Classic is otherwise frozen).
 

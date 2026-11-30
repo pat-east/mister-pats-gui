@@ -2,8 +2,8 @@
 // file. The password is read from the terminal without echo; it is not printed, not logged, not written. Prints only whether the
 // sign-in was accepted, the user name and the points (never the token).
 //
-//   c++ -std=gnu++14 -Isrc/legacy -Isrc/legacy/bridge tools/ra-login-probe.cpp src/legacy/bridge/settings/RaHttp.cpp \
-//       src/legacy/Downloader.cpp src/legacy/DebugLog.cpp src/legacy/MiniJson.cpp -o /tmp/ra-login-probe
+//   c++ -std=gnu++14 -Isrc/device -Isrc/host -Isrc/host/bridge tools/ra-login-probe.cpp src/host/bridge/settings/RaHttp.cpp \
+//       src/device/Downloader.cpp src/device/DebugLog.cpp src/device/MiniJson.cpp -o /tmp/ra-login-probe
 //   /tmp/ra-login-probe <user name>
 
 #include <cstdio>

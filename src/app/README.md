@@ -2,13 +2,13 @@
 
 The application layer of the new GUI (shipping as 0.9.0, parallel to the Classic GUI in `src/legacy/`).
 `src/ui-framework/` is the framework (generic components, theme, text catalog); `src/app/` knows the tabs, the texts and the
-games library; `src/legacy/bridge/` is the host on the device and supplies the adapters. The three trees and their layering rules
+games library; `src/host/bridge/` is the host on the device and supplies the adapters. The three trees and their layering rules
 are described in `src/README.md`.
 
 ```
 src/ui-framework/     framework: components, Theme, Text catalog       knows nothing of src/app/ or src/legacy/
 src/app/              this layer: tabs, Library interface, SampleLibrary   includes only src/ui-framework/ and src/app/
-src/legacy/bridge/    host: PatsGuiScreen, AppLibraryAdapter, settings adapters   implements src/app/ interfaces on Classic code
+src/host/bridge/    host: PatsGuiScreen, AppLibraryAdapter, settings adapters   implements src/app/ interfaces on Classic code
 ```
 
 Include names: `"app/Tab.h"`, `"ui-framework/kit/List.h"` (include root `src/`; the host builds here use `-I..`).
@@ -389,7 +389,7 @@ src/app/settings/StandardPages.*  ChoicePage, ConfirmPage, ResultPage, ProgressP
 src/app/settings/SettingsServices.h + <Category>Service.h   the services seam: one abstract interface per category, null = unavailable
 src/app/settings/<Category>Settings.*  Library Controllers Interface Accessibility Updates System Developer: table, rows, behavior, pages
 src/app/settings/Sample*.h, SampleSettingsServices.*  fake services with settable state machines (host runner)
-src/legacy/bridge/settings/                 host side: App<Category>Settings (the adapters on Classic objects), SettingsAdapters, AdapterEnv
+src/host/bridge/settings/                 host side: App<Category>Settings (the adapters on Classic objects), SettingsAdapters, AdapterEnv
 ```
 
 **Rows.** Each category owns its table (label key `settings.<rowId>`, help `settings.<rowId>.help`, kind `Action/Switch/Value/Info/Heading`, option
@@ -406,7 +406,7 @@ components only: `ChoicePage` (`ui::Modal::choose`), `ConfirmPage` (`Modal::conf
 `PageStack::toast()` is Classic's `notify()`: it forwards to `Services::notice`, the shell's one `ui::Toast` (the page draws nothing). Classic's seconds are kept as a minimum (`Notice::toast(..., minSeconds)`); the shell holds the toast back while a Modal page is open (`TabView::dialogOpen()`), not over a Content page. The pages' own modal mapping is `toModalEvent(event, me, true)` from `src/app/ModalInput.h` (Start acts like A there).
 
 **Services.** `Services::settings` (`SettingsServices*`, null = nothing available) holds one interface per category; `PatsGuiScreen` creates the
-adapters (`src/legacy/bridge/settings/`) and sets it, the host runner sets the sample services. A category uses `usable(env().services.xService)` and falls back to
+adapters (`src/host/bridge/settings/`) and sets it, the host runner sets the sample services. A category uses `usable(env().services.xService)` and falls back to
 the plain first level when it is null or `available()` is false (a host without the object behind it). The worked examples are *Organize game-versions* (preference row, `LibrarySettings`), *Reboot MiSTer* (page, `SystemSettings`) and the update
 phase polling (`UpdatesSettings::update`).
 
@@ -417,7 +417,7 @@ uses all three; its two dialogs (release notes, restart prompt) are functions of
 `src/app/settings/updates/UpdatePages.*`). Hosted by Classic, `App` still owns the startup auto check and Back-cancels-download on every tab.
 
 Registering a category is one line in its `.cpp`, `PATSGUI_REGISTER_SETTINGS_CATEGORY(Class, stringsFn)`, so finishing a category touches only its own
-files; the Makefiles build `src/app/settings/*.cpp`, `src/app/settings/*/*.cpp` and `src/legacy/bridge/settings/*.cpp`.
+files; the Makefiles build `src/app/settings/*.cpp`, `src/app/settings/*/*.cpp` and `src/host/bridge/settings/*.cpp`.
 
 **Interface settings reach the shell** (`patsgui::State`, `src/app/PatsGui.*`): the tab row follows `InterfaceService::gamesTabVisible()` / `arcadeTabVisible()` every frame
 (`State::hidden[]`; `visibleTabs()`, `highlightedTab()`), LB/RB cycle over the visible tabs, `resolveStartTab()` picks the tab the GUI opens on when
@@ -464,7 +464,7 @@ and the failed Done page) is a wizard flow of one Medium frame in the new GUI: `
 
 ## On the device
 
-Settings -> Developer -> MiSTer Pats GUI (UI-Framework). `src/legacy/bridge/PatsGuiScreen` opens the GUI with
+Settings -> Developer -> MiSTer Pats GUI (UI-Framework). `src/host/bridge/PatsGuiScreen` opens the GUI with
 `AppLibraryAdapter` (Classic `Library`, `Favorites`, `History`, `HiddenSystems`, `ImageCache`, disc services)
 when the Classic library has systems, and with `SampleLibrary` otherwise. Classic code paths are untouched;
 the plumbing is `Context::libraryRevision`, bumped by `App::reloadLibrary()`, and `Context::settingsHost` (the App objects and operations the Settings adapters use,

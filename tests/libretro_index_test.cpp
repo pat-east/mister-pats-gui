@@ -8,7 +8,7 @@
 #include <fstream>
 #include <string>
 
-#include "../src/legacy/LibretroIndex.h"
+#include "../src/device/LibretroIndex.h"
 
 namespace {
 

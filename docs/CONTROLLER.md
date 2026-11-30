@@ -173,7 +173,7 @@ decoding the rest first. This project's own writer must therefore always read-mo
 full struct, matching MiSTer's own approach 1:1, not attempt a partial update.
 
 **This means the button-mapping screen has to capture a raw evdev event per prompt**, not run
-through this GUI's own `Action` enum (`Up`/`Down`/`Confirm`/... in `src/legacy/Input.h`) — that enum is
+through this GUI's own `Action` enum (`Up`/`Down`/`Confirm`/... in `src/host/Input.h`) — that enum is
 this GUI's *own*, fixed navigation scheme and is not what gets written to the `.map` file. The
 two are related only in that both, today, read the same physical pad.
 
@@ -282,6 +282,20 @@ noting — the pairing survives a reboot on its own, with no re-pairing step nee
   `EVIOCGID`, as everywhere else in this document) is what decides whether a `.map` file
   already exists for it.
 
+## Swapping Confirm and Back (GUI navigation only)
+
+Settings → Controllers → **Confirm button** chooses which face button confirms in the GUI: the bottom one (default, the European
+layout) or the right one (what Nintendo players expect). It is stored as `confirmButton=right` in `preferences.txt`.
+
+- **Where it acts:** `Input::setConfirmOnRight()` swaps `BTN_SOUTH` and `BTN_EAST` after a pad's buttons are translated into the
+  GUI's own `Action`s (`Confirm`, `Back`). The hold that removes a game from Recently played follows the Back button. Keyboard keys
+  (Enter, Escape) are not swapped.
+- **Where it does not act:** the button-mapping wizard and the input test read raw events and are independent of the swap, and
+  nothing is written to a `.map` file or to `MiSTer.ini` because of it. The MiSTer menu and the cores see the pad as before.
+- **What follows it on screen:** the hint bar, the glyphs in lists and every `{A}` / `{B}` in a text show the button that now
+  confirms or goes back (`ui::ButtonLayout::*Swapped`). The pad diagram in the controller test keeps the physical positions.
+- **Known gap:** texts of the mapping wizard that use `{A}` / `{B}` for a position, not a role, would follow the swap.
+
 ## Simple joystick-style pads
 
 Some older pads (confirmed from a bug report: iBuffalo Super Famicom pad, `0583:2060`) report
@@ -325,7 +339,7 @@ also shows the raw X/Y reading and range under Stick 1 for generic pads.
 
 ### 1. List connected controllers
 
-Enumerates the same devices this GUI's own `Input` class already opens (`src/legacy/Input.cpp`,
+Enumerates the same devices this GUI's own `Input` class already opens (`src/host/Input.cpp`,
 `Input::rescan`), plus the metadata that class does not currently surface anywhere: name,
 evdev-reported vendor/product ID (**not** a USB-descriptor ID — see above), whether it has a
 hat (already probed today, for the D-pad double-count fix), and whichever `idstr` MiSTer itself

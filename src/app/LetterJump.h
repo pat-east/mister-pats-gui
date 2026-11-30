@@ -1,6 +1,6 @@
 #pragma once
 
-// The one letter jump of the new GUI (the trigger buttons): the rule of the Classic GUI's `Alphabet` (src/legacy/Alphabet.h),
+// The one letter jump of the new GUI (the trigger buttons): the rule of the Classic GUI's `Alphabet` (src/device/Alphabet.h),
 // kept here because src/app/ never includes src/legacy/. Home, Favorites, Games and Arcade all use it, and the Library's
 // `jumpLetter()` (the host's adapter calls Classic's Alphabet itself) answers with the same rule, so the same button
 // lands on the same game on every tab:

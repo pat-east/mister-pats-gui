@@ -17,6 +17,9 @@ struct GridItemSpec {
     bool favorite = false;      // the mark on the art
 };
 
+// The tile of a picture that is not there (not loaded yet, or none exists): the one "no box art" look of every view.
+void drawCoverPlaceholder(Painter &p, const Theme &t, const Rect &body, bool focused);
+
 // The size of a grid's items, in design pixels. The cell is the art plus 6 on every side.
 struct GridSpec {
     int artW = 245, artH = 245;

@@ -93,9 +93,38 @@ struct GameDetail {
     std::vector<GameVersion> versions;   // empty when there is only one
     // Metadata that exists today. Empty strings are unknown; nothing is invented.
     std::string year, players, rating, overview;
+    // From the libretro database (Settings -> Library -> Game info), for the systems it covers. Empty = unknown.
+    std::string developer, publisher, genre;
     std::string coreFile;    // the core file the arcade check resolved (e.g. an .rbf); empty = none found
     std::string romFile;     // the ROM zip(s) the game wants, as named by its .mra
     // manufacturer, category and the check flags are in info.
+};
+
+// ---- Game info filters (Games tab). The facts come from the libretro database; a game without them never matches a filter.
+enum class FilterField { Genre, Players, Decade, Developer, Publisher };
+struct GameFilter {
+    std::string genre, players, decade, developer, publisher;   // empty = any. players: "1", "2+", "3+", "4+"; decade: "1990s"
+    bool active() const { return !genre.empty() || !players.empty() || !decade.empty() || !developer.empty() || !publisher.empty(); }
+    bool operator==(const GameFilter &o) const {
+        return genre == o.genre && players == o.players && decade == o.decade && developer == o.developer && publisher == o.publisher;
+    }
+    bool operator!=(const GameFilter &o) const { return !(*this == o); }
+    std::string &field(FilterField f) {
+        switch (f) {
+            case FilterField::Genre: return genre;
+            case FilterField::Players: return players;
+            case FilterField::Decade: return decade;
+            case FilterField::Developer: return developer;
+            case FilterField::Publisher: return publisher;
+        }
+        return genre;
+    }
+    const std::string &field(FilterField f) const { return const_cast<GameFilter *>(this)->field(f); }
+};
+// One value a filter can take, with the number of games that have it (data, not a key).
+struct FilterChoice {
+    std::string value;
+    int games = 0;
 };
 
 // The arcade check: a walk over the drives' .mra files. It never runs on its own (it touches the drives);
@@ -285,6 +314,17 @@ public:
     virtual bool matchesSearch(const std::string &title, const std::string &systemName, const std::string &query) {
         return title.find(query) != std::string::npos || systemName.find(query) != std::string::npos;
     }
+
+    // ---- Game info (0.9.4). True when game facts are on the card (Settings -> Library -> Game info was run).
+    virtual bool gameInfoAvailable() { return false; }
+    // The values a filter offers, in the field's own order: genre and developer/publisher by name, players and decade
+    // natural. Each value comes with the number of games of `scope` (empty: every game) that the OTHER filters let by and that
+    // have it, i.e. what the list would hold after choosing it. Empty without game info.
+    virtual std::vector<FilterChoice> filterChoices(FilterField field, const SystemId &scope = SystemId()) { (void)field; (void)scope; return {}; }
+    // The filter the game lists apply (gameCount(), games(), jumpLetter() of a system or of all games). Only the Games tab
+    // sets it, and clears it when it is left, so no other list is ever narrowed by it. Changes revision().
+    virtual GameFilter gameFilter() { return GameFilter(); }
+    virtual void setGameFilter(const GameFilter &filter) { (void)filter; }
 
     // ---- one game
     virtual GameDetail detail(const GameRef &game) = 0;

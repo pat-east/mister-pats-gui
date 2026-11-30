@@ -292,10 +292,33 @@ Two columns: the list on the left, a large presentation of the focused game on t
 - **Redrawing:** focused rows are repainted as their focus changes; the selected-game panel is
   repainted when its content changes. This avoids rebuilding static list text every frame.
 - The screen can alternatively be shown as a grid of tiles (the same tile as for systems, with
-  the boxart as its content). Y cycles through List, Grid (with titles) and Boxart small. In
+  the boxart as its content). Y cycles through List, Grid (with titles), Boxart small and the Sliding view (see below). In
   **Settings → Interface → Game view**, choose one view for every area or **Individual** to save
   a separate view for Home search results, Favorites, console game lists and Games. In Individual
   mode, Y changes and saves the view for the current area.
+- **Sliding view (0.9.4).** The fourth view. Left, a panel with the game's title (always three lines of room, so nothing below it
+  moves), system, genre, developer, publisher, year, players and the Start button; without game information it shows a notice with
+  a large download icon. Right, the box art slider: the focused game's cover in a fixed tile of the "detail" cover's size (689 x 624,
+  loaded as it is, never scaled) at the bottom left of that side, and the eight games that follow it in a fixed Grid tile each, leaving
+  it to the right and bending upwards on a logarithmic curve, dimmer the farther they are. Every position comes from the slot, never
+  from a picture's size, so tall and wide covers do not make the view jump. The preview video takes the cover's place at its own
+  size, in a slot as big as the slider (the player scales a video down to the slot it is given, and scaling every frame is what made
+  it stutter once). It is the List view in another layout (`ListDetail::drawSliding`): the same keys (Up/Down one game, Left/Right
+  ten), the same detail lookup and preview. No animation; no blur.
+- **A cover that is not there** is drawn as the Grid view's placeholder tile (`ui::drawCoverPlaceholder`) in the Grid, the List
+  view's detail panel and the Sliding view.
+- **Loading ahead.** `ListDetail::forecast` asks for the covers around the cursor before it gets there, nearest first and behind the
+  focused game's own request: 12 ahead (in the direction the cursor moves) and 4 behind in the List view; in the Sliding view 6 and 2
+  of the big covers and the Grid covers of the next 16 games in list order. It is paused while a video plays. The cache holds 400
+  covers and 48 MB.
+- **Game information and the filter.** Settings → Library → Game info downloads developer, publisher, genre, year and players per
+  system from the libretro database (`game-info/<System>.tsv`, matched by the normalised title); the List view's facts line, the
+  Sliding view and the Game options show them. In the Games tab, **Start** moves the cursor to the search field (A opens the
+  keyboard, Down returns to the same game) and **X** there opens **Filter games**: the five filters on the left, the values of the
+  selected one on the right with their game counts, the number of matching games below. A sets or clears a value (the list follows
+  at once), Y clears every filter, LT/RT jump by letter in long lists, B or Start closes. A set filter shows in the list header
+  ("Filter: Action"). The filter applies to the Games tab only and is cleared when it is left; a search ignores it. Details:
+  `src/app/GameFilterView.*`.
 - **Boxart fade-in:** newly loaded, unfocused covers in Home and the Games grid appear through
   three fixed pixel-reveal phases: 50%, then 25%, then the final 25%, with 20 ms between phases.
   The focused cover appears immediately. See [BOXART.md](BOXART.md#boxart-fade-in-and-cache).
@@ -449,11 +472,14 @@ interpolated together.
 | Input | Effect |
 | --- | --- |
 | D-pad / stick | Move the focus within the grid or the list, freely in four directions |
-| A | Select (open a system, start a game) |
+| A | Select (open a system, start a game); on the search field: open the keyboard |
 | B | Back; no effect at the topmost level |
+| Start | Move the cursor to the search field (on the field: open the keyboard) |
+| X on the search field | Filter games (Games tab, with game information on the card) |
+| (swap) | Settings → Controllers → Confirm button: the right button confirms and the bottom one goes back; see [CONTROLLER.md](CONTROLLER.md) |
 | Select | Open the selected game's actions: play it or find/prepare its cover art |
 | Hold X for 2 seconds | Add or remove the selected game from favorites; a progress bar fills while held |
-| Y | Change view |
+| Y | Change view (List, Grid, Boxart small, Sliding view) |
 | L1 / R1 | Switch tabs when the underline is blue |
 | L2 / R2 | Jump to the previous/next initial letter |
 

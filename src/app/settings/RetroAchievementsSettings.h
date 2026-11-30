@@ -1,7 +1,7 @@
 #pragma once
 
 // RetroAchievements category (0.9.1, new: no Classic counterpart). Rows: the on/off switch, the account (sign-in and
-// sign-out) and the cores. The service is RetroAchievementsService; its host side is src/legacy/bridge/settings/
+// sign-out) and the cores. The service is RetroAchievementsService; its host side is src/host/bridge/settings/
 // AppRetroAchievementsSettings. Plan and decisions: _vnext/RETROACHIEVEMENTS.md.
 
 #include "app/settings/MainProgramService.h"

@@ -17,6 +17,11 @@ using ui::Text;
 
 void strings(ui::Catalog &c) {
     c.set("games.scope.all", "All games");
+    GameFilterView::registerStrings(c);
+    c.set("filter.mark", "Filter: {1}");
+    c.set("games.empty.filter.title", "No games match");
+    c.set("games.empty.filter.why", "No game has all the values of the filter.");
+    c.set("games.empty.filter.next", "Press X to change the filter.");
 
 
     c.set("games.empty.nosystems.title", "No games yet");
@@ -64,8 +69,17 @@ void GamesTab::openSystem(const SystemId &system) {
     setSystem(system);
 }
 
+void GamesTab::filterChanged() {
+    cursor_ = 0;
+    grid_.reset();
+    list_.reset();
+    readSystem();
+    ensureZone();
+}
+
 void GamesTab::onShow() {
     GameTab::onShow();
+    if (!arcade_) library_.setGameFilter(keptFilter_);
     view_ = viewFromInt(startView(!system_.empty()));
     readSystem();
     search_.close();
@@ -73,7 +87,14 @@ void GamesTab::onShow() {
     ensureZone();
 }
 
-void GamesTab::onHide() { GameTab::onHide(); }
+void GamesTab::onHide() {
+    GameTab::onHide();
+    filter_.close();
+    if (!arcade_) {
+        keptFilter_ = library_.gameFilter();
+        library_.setGameFilter(GameFilter());
+    }
+}
 
 void GamesTab::clampCursor() {
     const int n = count();
@@ -86,7 +107,7 @@ void GamesTab::ensureZone() {
 
 bool GamesTab::update(float dt) {
     GameInfo focused;
-    const bool wantPreview = view_ == ViewMode::List && count() > 0 && infoAt(cursor_, focused);
+    const bool wantPreview = !filter_.isOpen() && listLike(view_) && count() > 0 && infoAt(cursor_, focused);   // no video behind the filter dialog
     bool changed = updateGlue(dt, wantPreview ? focused.ref : GameRef());
     if (searching() && !searchDone_) {
         const size_t before = results_.size();
@@ -176,13 +197,13 @@ void GamesTab::libraryChanged(const GameRef &ref, bool favorite) {
 
 void GamesTab::jumpTo(int index) {
     cursor_ = std::min(std::max(index, 0), std::max(0, count() - 1));
-    if (view_ == ViewMode::List) list_.showRowAtTop(); else grid_.showRowAtTop();   // the row of the letter goes to the top
+    if (listLike(view_)) list_.showRowAtTop(); else grid_.showRowAtTop();   // the row of the letter goes to the top
 }
 
 // ---------------------------------------------------------------- input
 
 void GamesTab::handleCursorMove(int dx, int dy) {
-    if (view_ == ViewMode::List) {
+    if (listLike(view_)) {
         if (dy < 0 && list_.onTop(cursor_)) { zone_ = Zone::Search; return; }
         cursor_ = list_.move(cursor_, count(), dx, dy);   // a page: the visible rows (D10)
     } else {
@@ -192,6 +213,10 @@ void GamesTab::handleCursorMove(int dx, int dy) {
 }
 
 bool GamesTab::handle(Event event) {
+    if (filter_.isOpen()) {
+        if (filter_.handle(event)) filterChanged();
+        return true;
+    }
     ConfirmRemove::Result removal;
     switch (handleOverlay(event, removal)) {
         case Overlay::None: break;
@@ -201,10 +226,13 @@ bool GamesTab::handle(Event event) {
     }
     ensureZone();
     focusResults_ = false;
-    {   // Start and A on the field open the keyboard; B on the field clears the query (D3, D4)
+    // X opens the filter on the search field only: on a game, X held is the favorite, and one button cannot be both.
+    if (event == Event::X && filterAvailable() && zone_ == Zone::Search) { filter_.open(system_); return true; }
+    {   // Start brings the cursor to the field, A (or Start on the field) opens the keyboard; B on the field clears the query
         SearchHeader::Out out;
         if (search_.handle(event, zone_ == Zone::Search, out)) {
             if (out == SearchHeader::Out::Cleared) { applySearch(std::string()); zone_ = Zone::Search; }
+            if (out == SearchHeader::Out::FocusField) zone_ = Zone::Search;
             return true;
         }
     }
@@ -266,17 +294,20 @@ bool GamesTab::handle(Event event) {
 
 std::vector<ui::Hint> GamesTab::hints() const {
     std::vector<ui::Hint> overlay;
+    if (filter_.isOpen()) return filter_.hints();
     if (overlayHints(overlay)) return overlay;
     const bool any = count() > 0;
     if (zone_ == Zone::Games && any) {
         GameInfo g;
         hints::Browse b;
-        b.list = view_ == ViewMode::List;
+        b.list = listLike(view_);
         b.favorite = infoAt(cursor_, g) && g.favorite;
         b.jump = count() > 1;
         return hints::browseGames(b);
     }
-    return hints::searchField(searching(), any);
+    std::vector<ui::Hint> field = hints::searchField(searching(), any);
+    if (filterAvailable()) field.push_back(ui::hint(ui::HintKey::X, "hint.filter", true));
+    return field;
 }
 
 // ---------------------------------------------------------------- drawing
@@ -296,12 +327,18 @@ ui::PageHeaderSpec GamesTab::headerSpec() {
                                 ? gridInfoSearching(view_, n, capped)
                                 : gridInfo(view_, cursor_ + 1, n, capped));
     }
+    // A filter that is on says so next to the position, so it is never forgotten (X on the search field changes it).
+    if (library_.gameFilter().active())
+        h.info = Text::data((h.info.empty() ? std::string() : h.info.str() + "  \xC2\xB7  ") +
+                            ui::format("filter.mark", {GameFilterView::summary(library_.gameFilter())}));
     return h;
 }
 
 void GamesTab::drawEmpty(ui::Painter &p, const ui::Theme &t, const ui::Rect &area) {
     ui::EmptyPageSpec page;
-    if (searching()) {
+    if (!searching() && library_.gameFilter().active()) {
+        page = emptyPage("games.empty.filter.title", "games.empty.filter.why", "games.empty.filter.next");
+    } else if (searching()) {
         page = searchEmptyPage(searchDone_, search_.query(), system_.empty() ? std::string() : systemName_);
     } else if (system_.empty()) {
         page = emptyPage("games.empty.nosystems.title", "games.empty.nosystems.why", "games.empty.nosystems.next");
@@ -332,6 +369,7 @@ void GamesTab::drawGrid(ui::Painter &p, const ui::Theme &t, const ui::Rect &whol
 void GamesTab::drawListView(ui::Painter &p, const ui::Theme &t, const ui::Rect &area) {
     ListDetail::Options o;
     o.favoriteMark = true;
+    o.sliding = view_ == ViewMode::Sliding;
     list_.draw(p, t, area, count(), cursor_, zone_ == Zone::Games, o,
                [&](int i, GameInfo &g) { return infoAt(i, g); },
                [&](int first, int last) { ensureWindow(first, last - first); });
@@ -341,12 +379,13 @@ void GamesTab::draw(ui::Painter &p, const ui::Theme &t, const ui::Rect &c) {
     const ui::Rect body = ui::drawPageHeader(p, t, c, headerSpec());
     if (count() == 0) {
         drawEmpty(p, t, body);
-    } else if (view_ == ViewMode::List) {
+    } else if (listLike(view_)) {
         drawListView(p, t, body);
     } else {
         drawGrid(p, t, body, view_ == ViewMode::Small);
     }
     drawOverlays(p, t);
+    filter_.draw(p, t, p.bounds());
 }
 
 PATSGUI_REGISTER_TAB(Tab::Games, GamesTab, strings);

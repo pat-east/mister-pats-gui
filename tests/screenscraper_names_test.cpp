@@ -3,8 +3,8 @@
 #include <cstring>
 #include <string>
 
-#include "../src/legacy/MiniJson.h"
-#include "../src/legacy/ScreenScraperNames.h"
+#include "../src/device/MiniJson.h"
+#include "../src/device/ScreenScraperNames.h"
 
 namespace {
 int failures = 0;

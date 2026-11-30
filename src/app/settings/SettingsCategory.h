@@ -10,7 +10,7 @@
 //   PATSGUI_REGISTER_SETTINGS_CATEGORY(LibrarySettings, registerLibraryStrings);
 //
 // Finishing or extending a category therefore touches only its own files (src/app/settings/<Category>Settings.*,
-// src/app/settings/<Category>Service.h, src/app/settings/Sample<Category>Service.*, src/legacy/bridge/settings/App<Category>Settings.*
+// src/app/settings/<Category>Service.h, src/app/settings/Sample<Category>Service.*, src/host/bridge/settings/App<Category>Settings.*
 // and any files it adds under src/app/settings/<category>/). See src/app/settings/PORTING.md.
 
 #include <functional>

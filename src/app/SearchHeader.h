@@ -38,7 +38,7 @@ class SearchHeader {
 public:
     explicit SearchHeader(Library &library);
 
-    enum class Out { None, Submitted, Cleared };
+    enum class Out { None, Submitted, Cleared, FocusField };   // FocusField: Start away from the field: the tab puts its cursor on the field
 
     // What the field says while it is empty, and the keyboard's title. Cheap; set it on every draw.
     void setPlaceholder(const ui::Text &placeholder) { placeholder_ = placeholder; }

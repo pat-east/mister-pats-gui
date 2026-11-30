@@ -41,7 +41,7 @@ public:
     bool update(float dt) override {
         // The List with details of the results shows the focused result's video preview; nothing else asks for one.
         GameRef want;
-        if (searching() && view_ == ViewMode::List && focus_ == Focus::Results)
+        if (searching() && listLike(view_) && focus_ == Focus::Results)
             if (const GameInfo *g = focused()) want = g->ref;
         bool redraw = updateGlue(dt, want);
         if (library_.revision() != seenRevision_) { reload(); redraw = true; }
@@ -77,11 +77,12 @@ public:
             case Overlay::SearchSubmitted: applySearch(search_.query()); return true;
             case Overlay::RemovalConfirmed: applyRemoval(removal); return true;
         }
-        {   // Start and A on the field open the keyboard; B on the field clears the query (D3, D4)
+        {   // Start brings the cursor to the field, A (or Start on the field) opens the keyboard; B on the field clears the query
             SearchHeader::Out out;
             if (search_.handle(event, focus_ == Focus::Search, out)) {
                 backArmed_ = false;
                 if (out == SearchHeader::Out::Cleared) applySearch(std::string());
+                if (out == SearchHeader::Out::FocusField) focus_ = Focus::Search;
                 return true;
             }
         }
@@ -121,7 +122,7 @@ public:
         const GameInfo *g = focused();
         if (!g) return {};
         hints::Browse b;
-        b.list = focus_ == Focus::Results && view_ == ViewMode::List;
+        b.list = focus_ == Focus::Results && listLike(view_);
         b.favorite = g->favorite;
         b.removeRecent = focus_ == Focus::Recent;
         b.changeView = focus_ == Focus::Results && library_.viewsIndividual();   // Classic names it only for the Individual default view
@@ -148,7 +149,7 @@ private:
         return g != nullptr;
     }
     void libraryChanged(const GameRef &, bool) override { reload(); }
-    bool listShowing() const override { return searching() && view_ == ViewMode::List && focus_ == Focus::Results; }
+    bool listShowing() const override { return searching() && listLike(view_) && focus_ == Focus::Results; }
 
     // ---- state helpers
     bool searching() const { return search_.hasQuery(); }
@@ -248,7 +249,7 @@ private:
             }
             case Focus::Results: {
                 const int n = resultCount();
-                if (view_ == ViewMode::List) {
+                if (listLike(view_)) {
                     if (dy < 0 && list_.onTop(resultCursor_)) { focus_ = Focus::Search; return; }
                     resultCursor_ = list_.move(resultCursor_, n, dx, dy);
                 } else {
@@ -273,7 +274,7 @@ private:
         if (target == *c) return;
         *c = target;
         if (focus_ == Focus::Favorites) favoriteGrid_.showRowAtTop();                    // the row of the letter goes to the top
-        else if (focus_ == Focus::Results) { if (view_ == ViewMode::List) list_.showRowAtTop(); else resultGrid_.showRowAtTop(); }
+        else if (focus_ == Focus::Results) { if (listLike(view_)) list_.showRowAtTop(); else resultGrid_.showRowAtTop(); }
     }
 
     // ---- drawing
@@ -360,7 +361,7 @@ private:
             ui::drawEmptyPage(p, t, body, searchEmptyPage(searchDone_, query()));
             return;
         }
-        if (view_ == ViewMode::List) drawResultList(p, t, body);
+        if (listLike(view_)) drawResultList(p, t, body);
         else drawResultGrid(p, t, body, view_ == ViewMode::Small);
     }
 
@@ -373,6 +374,7 @@ private:
 
     void drawResultList(ui::Painter &p, const ui::Theme &t, const ui::Rect &area) {
         ListDetail::Options o;
+        o.sliding = view_ == ViewMode::Sliding;
         list_.draw(p, t, area, resultCount(), resultCursor_, focus_ == Focus::Results, o,
                    [&](int i, GameInfo &g) {
                        if (i < 0 || i >= resultCount()) return false;

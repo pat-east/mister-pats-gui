@@ -14,6 +14,7 @@
 #include <string>
 #include <vector>
 
+#include "app/GameFilterView.h"
 #include "app/GameTab.h"
 #include "app/GridPage.h"
 #include "ui-framework/kit/Grid.h"
@@ -34,11 +35,14 @@ public:
     bool update(float deltaSeconds) override;
     void onShow() override;
     void onHide() override;
+    bool locked() const override { return GameTab::locked() || filter_.isOpen(); }
+    // The video repaints itself over the tab; with the filter dialog open that would paint over the dialog.
+    bool redrawPreview(ui::Painter &p, const ui::Theme &t, ui::Rect &damage) override { return !filter_.isOpen() && GameTab::redrawPreview(p, t, damage); }
     void draw(ui::Painter &p, const ui::Theme &t, const ui::Rect &content) override;
     bool handle(Event event) override;
     std::vector<ui::Hint> hints() const override;
     // Test hook for the host renderer (src/app/host): set the view (0 Grid, 1 Grid-Small, 2 Grid-List).
-    void setViewForTest(int view) { view_ = viewFromInt(view % 3); }
+    void setViewForTest(int view) { view_ = viewFromInt(view % 4); }
     // The Game options (versions, screenshots, video, Start game). Opens by itself when launching needs a
     // version choice; the shell can open it for the focused game (the Select button in the Classic GUI).
     void openGameOptions();
@@ -51,7 +55,7 @@ private:
 
     bool focusedGame(GameInfo &out) const override;
     void libraryChanged(const GameRef &ref, bool favorite) override;
-    bool listShowing() const override { return view_ == ViewMode::List && count() > 0; }
+    bool listShowing() const override { return listLike(view_) && count() > 0; }
 
     bool searching() const { return search_.hasQuery(); }
     int count() const { return searching() ? int(results_.size()) : count_; }
@@ -94,6 +98,13 @@ private:
     bool windowValid_ = false;
 
     GridPage grid_;
+
+    // Filter games (X): needs game info on the card. The filter lives in the library only while this tab is shown,
+    // so the Arcade tab and the other lists are never narrowed by it; `keptFilter_` brings it back on the next visit.
+    GameFilterView filter_{library_};
+    GameFilter keptFilter_;
+    bool filterAvailable() const { return !arcade_ && library_.gameInfoAvailable(); }
+    void filterChanged();
 
     bool focusResults_ = false;      // after a search: move to the games when the first results arrive
 };

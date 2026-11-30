@@ -16,7 +16,7 @@ class InterfaceService;   // src/app/settings/InterfaceService.h
 
 // MiSTer Pats GUI on the UI framework (parallel to the Classic GUI until 0.9.0). This layer knows the
 // application's tabs, texts and screens; everything it draws comes from src/ui-framework/kit. It must not include
-// anything from src/legacy/ (the Classic GUI): the host (src/legacy/bridge/PatsGuiScreen) supplies pictures and system values.
+// anything from src/legacy/ (the Classic GUI): the host (src/host/bridge/PatsGuiScreen) supplies pictures and system values.
 // Tab and Event are in src/app/Tab.h. Each tab's content is a TabView (registered in its own file); a tab
 // without one shows the placeholder.
 // The shell's notice: the one toast above the bottom bar (ui::Toast). Pages call it through Services::notice.

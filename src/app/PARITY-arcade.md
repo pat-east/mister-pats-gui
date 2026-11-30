@@ -20,11 +20,11 @@ Settings-tab change, diff = intentionally different.
 | Leaving the tab | `onHide()` closes the status screen (cancels a running check) and stops the games view and its preview | done |
 | Hold X (2 s) favorites; removing asks first | `GamesTab` + `favoriteKey()` | done |
 | A plays; several versions ask which | `GamesTab`; the status screen opens the shared Game options (`GameOptionsView`) for the version choice | done |
-| Hints text names current buttons | `GamesTab.hints()` plus "X Game status" while the focus is not on a game | done |
+| Hints text names current buttons | `GamesTab.hints()`; the status screen has no key of its own since 0.9.4 (Settings > Library > Arcade game status) | done |
 | Tab hidden when the library has no arcade games | the shell hides the tab (`InterfaceService::arcadeTabVisible()`: preference and an Arcade system); the empty state remains for an empty arcade system | done (shell) |
 | Preferences "Show Arcade tab", "Show Arcade in Consoles" | Settings > Interface (`InterfaceSettings`); the shell and the Systems tab follow them | done (Settings, shell) |
-| Settings > Arcade game status | `ArcadeTab::openStatus()`; X in the tab when the focus is not on a game; from Settings through `Services::openArcadeStatus` | done |
-| Back from the status screen opened in Settings returns to Settings (Classic: a Settings sub-screen); opened with X in the tab it stays in the Arcade tab | shell: `State::backTo = Tab::Settings` while the screen is open (`PatsGui.cpp`); the tab row highlights Settings meanwhile | done (shell) |
+| Settings > Arcade game status | `ArcadeTab::openStatus()`; only from Settings through `Services::openArcadeStatus` (the X key in the tab was dropped in 0.9.4) | done |
+| Back from the status screen opened in Settings returns to Settings (Classic: a Settings sub-screen);  | shell: `State::backTo = Tab::Settings` while the screen is open (`PatsGui.cpp`); the tab row highlights Settings meanwhile | done (shell) |
 | Opening the status screen starts the check (restart each time) | `openStatus()` calls `startArcadeScan()` | done |
 | Check progress: "Checking Arcade game n of m", "Searching Arcade folders... k found", bar; the header counts "n of m checked so far, k look ok" | progress panel with the same two states and "k look ok so far"; k is Classic's count (the entries that might work among those read so far; the scan's own `workingFound()` is only filled when a limit is given, which the adapter does not use, and showed 0 until this was fixed) | done (`t6_arcade`: the count is equal in every frame of the check) |
 | B cancels the check and goes back | `cancelArcadeScan()` (new, Library.h) then back | done |

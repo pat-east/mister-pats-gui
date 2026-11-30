@@ -3,7 +3,7 @@
 // What the System category's "MiSTer Main" row needs from the host (0.9.1, no Classic counterpart). The MiSTer Main is the program the
 // stock MiSTer hands over to (`main=mister-pat/MiSTer_gui`): it starts this GUI and runs the games. Every GUI release ships the newest
 // one; the GUI updater installs it with the library, and this service is the explicit check and install (also for an installation whose
-// updater predates this). The host side is src/legacy/bridge/settings/AppMainProgramSettings; the checks are src/legacy/MainBinary.*.
+// updater predates this). The host side is src/host/bridge/settings/AppMainProgramSettings; the checks are src/legacy/MainBinary.*.
 // Plan: _vnext/RETROACHIEVEMENTS.md, "Rollout".
 //
 // The comparison is by hash against the newest release, so a development build always reads "Update available". That is by design.

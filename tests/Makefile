@@ -4,11 +4,11 @@
 CXX      := c++
 BUILDDIR := ../build/tests
 
-# src/legacy/Version.h includes a header the ARM build generates from release.mk. The host build
+# src/device/Version.h includes a header the ARM build generates from release.mk. The host build
 # generates the same one next to the tests, so they never depend on a cross-build having run.
 include ../release.mk
 CONFIG_HEADER := $(BUILDDIR)/gen/ReleaseConfig.h
-CXXFLAGS := -std=gnu++14 -O1 -g -Wall -Wextra -I$(BUILDDIR)/gen
+CXXFLAGS := -std=gnu++14 -O1 -g -Wall -Wextra -I$(BUILDDIR)/gen -I../src/device -I../src/host
 
 $(CONFIG_HEADER): ../release.mk
 	@mkdir -p $(dir $@)
@@ -23,6 +23,7 @@ ARCHIVE  := $(BUILDDIR)/archive_test
 MRAFILE  := $(BUILDDIR)/mra_file_test
 ARCADESCAN := $(BUILDDIR)/arcade_scan_test
 LIBRETRO := $(BUILDDIR)/libretro_index_test
+LRMETA := $(BUILDDIR)/libretro_metadata_test
 RELEASEINFO := $(BUILDDIR)/release_info_test
 IMAGECACHE := $(BUILDDIR)/image_cache_worker_test
 SSNAMES := $(BUILDDIR)/screenscraper_names_test
@@ -36,97 +37,103 @@ IMAGE_CFLAGS := $(shell pkg-config --cflags libpng libjpeg)
 .DEFAULT_GOAL := all
 .PHONY: all run clean
 
-$(DAMAGE) $(ALPHABET) $(GAMESDB) $(MISTERINI) $(CONTROLLERMAP) $(ARCHIVE) $(MRAFILE) $(ARCADESCAN) $(LIBRETRO) $(RELEASEINFO) $(IMAGECACHE): | $(CONFIG_HEADER)
+$(DAMAGE) $(ALPHABET) $(GAMESDB) $(MISTERINI) $(CONTROLLERMAP) $(ARCHIVE) $(MRAFILE) $(ARCADESCAN) $(LIBRETRO) $(LRMETA) $(RELEASEINFO) $(IMAGECACHE): | $(CONFIG_HEADER)
 
 all: run
 
-$(DAMAGE): canvas_damage_test.cpp ../src/legacy/Canvas.cpp ../src/legacy/Canvas.h ../src/legacy/Geometry.h ../src/legacy/Color.h
+$(DAMAGE): canvas_damage_test.cpp ../src/ui-framework/render/soft/Canvas.cpp ../src/ui-framework/render/soft/Canvas.h
 	@mkdir -p $(BUILDDIR)
-	$(CXX) $(CXXFLAGS) canvas_damage_test.cpp ../src/legacy/Canvas.cpp -o $@
+	$(CXX) $(CXXFLAGS) -I../src canvas_damage_test.cpp ../src/ui-framework/render/soft/Canvas.cpp -o $@
 
-$(ALPHABET): alphabet_test.cpp ../src/legacy/Alphabet.cpp ../src/legacy/Alphabet.h
+$(ALPHABET): alphabet_test.cpp ../src/device/Alphabet.cpp ../src/device/Alphabet.h
 	@mkdir -p $(BUILDDIR)
-	$(CXX) $(CXXFLAGS) alphabet_test.cpp ../src/legacy/Alphabet.cpp -o $@
+	$(CXX) $(CXXFLAGS) alphabet_test.cpp ../src/device/Alphabet.cpp -o $@
 
-$(GAMESDB): gamesdb_test.cpp ../src/legacy/GameDatabase.cpp ../src/legacy/SystemCatalog.cpp ../src/legacy/CoreIndex.cpp \
-            ../src/legacy/Library.cpp ../src/legacy/GameIndex.cpp ../src/legacy/DebugLog.cpp \
-            ../src/legacy/GameDatabase.h ../src/legacy/SystemCatalog.h ../src/legacy/CoreIndex.h ../src/legacy/Library.h ../src/legacy/Paths.h
+$(GAMESDB): gamesdb_test.cpp ../src/device/GameDatabase.cpp ../src/device/SystemCatalog.cpp ../src/device/CoreIndex.cpp \
+            ../src/device/Library.cpp ../src/device/DebugLog.cpp \
+            ../src/device/GameDatabase.h ../src/device/SystemCatalog.h ../src/device/CoreIndex.h ../src/device/Library.h ../src/device/Paths.h
 	@mkdir -p $(BUILDDIR)
-	$(CXX) $(CXXFLAGS) gamesdb_test.cpp ../src/legacy/GameDatabase.cpp ../src/legacy/SystemCatalog.cpp \
-	    ../src/legacy/CoreIndex.cpp ../src/legacy/Library.cpp ../src/legacy/GameIndex.cpp ../src/legacy/DebugLog.cpp -o $@
+	$(CXX) $(CXXFLAGS) gamesdb_test.cpp ../src/device/GameDatabase.cpp ../src/device/SystemCatalog.cpp \
+	    ../src/device/CoreIndex.cpp ../src/device/Library.cpp ../src/device/DebugLog.cpp -o $@
 
-$(MISTERINI): mister_ini_test.cpp ../src/legacy/MisterIni.cpp ../src/legacy/SafeFileWrite.cpp \
-              ../src/legacy/MisterIni.h ../src/legacy/SafeFileWrite.h ../src/legacy/Paths.h
+$(MISTERINI): mister_ini_test.cpp ../src/device/MisterIni.cpp ../src/device/SafeFileWrite.cpp \
+              ../src/device/MisterIni.h ../src/device/SafeFileWrite.h ../src/device/Paths.h
 	@mkdir -p $(BUILDDIR)
-	$(CXX) $(CXXFLAGS) mister_ini_test.cpp ../src/legacy/MisterIni.cpp ../src/legacy/SafeFileWrite.cpp -o $@
+	$(CXX) $(CXXFLAGS) mister_ini_test.cpp ../src/device/MisterIni.cpp ../src/device/SafeFileWrite.cpp -o $@
 
-$(CONTROLLERMAP): controller_map_test.cpp ../src/legacy/ControllerMap.cpp ../src/legacy/SafeFileWrite.cpp \
-                  ../src/legacy/ControllerMap.h ../src/legacy/ControllerId.h ../src/legacy/SafeFileWrite.h
+$(CONTROLLERMAP): controller_map_test.cpp ../src/device/ControllerMap.cpp ../src/device/SafeFileWrite.cpp \
+                  ../src/device/ControllerMap.h ../src/device/ControllerId.h ../src/device/SafeFileWrite.h
 	@mkdir -p $(BUILDDIR)
-	$(CXX) $(CXXFLAGS) controller_map_test.cpp ../src/legacy/ControllerMap.cpp ../src/legacy/SafeFileWrite.cpp -o $@
+	$(CXX) $(CXXFLAGS) controller_map_test.cpp ../src/device/ControllerMap.cpp ../src/device/SafeFileWrite.cpp -o $@
 
-$(ARCHIVE): archive_test.cpp ../src/legacy/Archive.cpp ../src/legacy/Archive.h
+$(ARCHIVE): archive_test.cpp ../src/device/Archive.cpp ../src/device/Archive.h
 	@mkdir -p $(BUILDDIR)
-	$(CXX) $(CXXFLAGS) archive_test.cpp ../src/legacy/Archive.cpp -o $@
+	$(CXX) $(CXXFLAGS) archive_test.cpp ../src/device/Archive.cpp -o $@
 
-$(MRAFILE): mra_file_test.cpp ../src/legacy/MraFile.cpp ../src/legacy/Archive.cpp ../src/legacy/MraFile.h ../src/legacy/Archive.h
+$(MRAFILE): mra_file_test.cpp ../src/device/MraFile.cpp ../src/device/Archive.cpp ../src/device/MraFile.h ../src/device/Archive.h
 	@mkdir -p $(BUILDDIR)
-	$(CXX) $(CXXFLAGS) mra_file_test.cpp ../src/legacy/MraFile.cpp ../src/legacy/Archive.cpp -o $@
+	$(CXX) $(CXXFLAGS) mra_file_test.cpp ../src/device/MraFile.cpp ../src/device/Archive.cpp -o $@
 
-$(ARCADESCAN): arcade_scan_test.cpp ../src/legacy/LibraryScan.cpp ../src/legacy/ArcadeScan.cpp ../src/legacy/MraFile.cpp \
-               ../src/legacy/Archive.cpp ../src/legacy/GameDatabase.cpp \
-               ../src/legacy/SystemCatalog.cpp ../src/legacy/CoreIndex.cpp ../src/legacy/DebugLog.cpp \
-               ../src/legacy/LibraryScan.h ../src/legacy/GameDatabase.h ../src/legacy/SystemCatalog.h
+$(ARCADESCAN): arcade_scan_test.cpp ../src/device/LibraryScan.cpp ../src/device/ArcadeScan.cpp ../src/device/MraFile.cpp \
+               ../src/device/Archive.cpp ../src/device/GameDatabase.cpp \
+               ../src/device/SystemCatalog.cpp ../src/device/CoreIndex.cpp ../src/device/DebugLog.cpp \
+               ../src/device/LibraryScan.h ../src/device/GameDatabase.h ../src/device/SystemCatalog.h
 	@mkdir -p $(BUILDDIR)
-	$(CXX) $(CXXFLAGS) arcade_scan_test.cpp ../src/legacy/LibraryScan.cpp ../src/legacy/ArcadeScan.cpp \
-	    ../src/legacy/MraFile.cpp ../src/legacy/Archive.cpp ../src/legacy/GameDatabase.cpp \
-	    ../src/legacy/SystemCatalog.cpp ../src/legacy/CoreIndex.cpp ../src/legacy/DebugLog.cpp -o $@
+	$(CXX) $(CXXFLAGS) arcade_scan_test.cpp ../src/device/LibraryScan.cpp ../src/device/ArcadeScan.cpp \
+	    ../src/device/MraFile.cpp ../src/device/Archive.cpp ../src/device/GameDatabase.cpp \
+	    ../src/device/SystemCatalog.cpp ../src/device/CoreIndex.cpp ../src/device/DebugLog.cpp -o $@
 
-$(LIBRETRO): libretro_index_test.cpp ../src/legacy/LibretroIndex.cpp ../src/legacy/Downloader.cpp \
-             ../src/legacy/LibretroIndex.h ../src/legacy/Downloader.h
+$(LIBRETRO): libretro_index_test.cpp ../src/device/LibretroIndex.cpp ../src/device/Downloader.cpp \
+             ../src/device/LibretroIndex.h ../src/device/Downloader.h
 	@mkdir -p $(BUILDDIR)
-	$(CXX) $(CXXFLAGS) libretro_index_test.cpp ../src/legacy/LibretroIndex.cpp ../src/legacy/Downloader.cpp -o $@
+	$(CXX) $(CXXFLAGS) libretro_index_test.cpp ../src/device/LibretroIndex.cpp ../src/device/Downloader.cpp ../src/device/DebugLog.cpp -o $@
 
-$(RELEASEINFO): release_info_test.cpp ../src/legacy/ReleaseInfo.cpp ../src/legacy/ReleaseInfo.h
+$(LRMETA): libretro_metadata_test.cpp ../src/device/LibretroMetadata.cpp ../src/device/LibretroMetadata.h ../src/device/LibretroIndex.cpp \
+           ../src/device/Downloader.cpp ../src/device/SafeFileWrite.cpp ../src/device/DebugLog.cpp
 	@mkdir -p $(BUILDDIR)
-	$(CXX) $(CXXFLAGS) release_info_test.cpp ../src/legacy/ReleaseInfo.cpp -o $@
+	$(CXX) $(CXXFLAGS) libretro_metadata_test.cpp ../src/device/LibretroMetadata.cpp ../src/device/LibretroIndex.cpp \
+	    ../src/device/Downloader.cpp ../src/device/SafeFileWrite.cpp ../src/device/DebugLog.cpp -o $@
 
-$(IMAGECACHE): image_cache_worker_test.cpp ../src/legacy/ImageCache.cpp ../src/legacy/Image.cpp \
-               ../src/legacy/ArtworkIndex.cpp ../src/legacy/DebugLog.cpp ../src/legacy/SafeFileWrite.cpp \
-               ../src/legacy/ImageCache.h ../src/legacy/Image.h
+$(RELEASEINFO): release_info_test.cpp ../src/device/ReleaseInfo.cpp ../src/device/ReleaseInfo.h
 	@mkdir -p $(BUILDDIR)
-	$(CXX) $(CXXFLAGS) $(IMAGE_CFLAGS) -I../src/legacy image_cache_worker_test.cpp \
-	    ../src/legacy/ImageCache.cpp ../src/legacy/Image.cpp ../src/legacy/ArtworkIndex.cpp \
-	    ../src/legacy/DebugLog.cpp ../src/legacy/SafeFileWrite.cpp $(IMAGE_LIBS) -o $@
+	$(CXX) $(CXXFLAGS) release_info_test.cpp ../src/device/ReleaseInfo.cpp -o $@
 
-$(SSNAMES): screenscraper_names_test.cpp ../src/legacy/ScreenScraperNames.cpp ../src/legacy/ScreenScraperNames.h \
-            ../src/legacy/MiniJson.cpp ../src/legacy/MiniJson.h
+$(IMAGECACHE): image_cache_worker_test.cpp ../src/device/ImageCache.cpp ../src/device/Image.cpp \
+               ../src/device/ArtworkIndex.cpp ../src/device/DebugLog.cpp ../src/device/SafeFileWrite.cpp \
+               ../src/device/ImageCache.h ../src/device/Image.h
 	@mkdir -p $(BUILDDIR)
-	$(CXX) $(CXXFLAGS) screenscraper_names_test.cpp ../src/legacy/ScreenScraperNames.cpp ../src/legacy/MiniJson.cpp -o $@
+	$(CXX) $(CXXFLAGS) $(IMAGE_CFLAGS) -I../src/device -I../src/host image_cache_worker_test.cpp \
+	    ../src/device/ImageCache.cpp ../src/device/Image.cpp ../src/device/ArtworkIndex.cpp \
+	    ../src/device/DebugLog.cpp ../src/device/SafeFileWrite.cpp $(IMAGE_LIBS) -o $@
 
-$(SSSTORE): screenscraper_store_test.cpp ../src/legacy/ScreenScraperCache.cpp ../src/legacy/ScreenScraperCache.h \
-            ../src/legacy/ScreenScraperNames.cpp ../src/legacy/ScreenScraperSettings.cpp ../src/legacy/ScreenScraperSettings.h \
-            ../src/legacy/SafeFileWrite.cpp
+$(SSNAMES): screenscraper_names_test.cpp ../src/device/ScreenScraperNames.cpp ../src/device/ScreenScraperNames.h \
+            ../src/device/MiniJson.cpp ../src/device/MiniJson.h
 	@mkdir -p $(BUILDDIR)
-	$(CXX) $(CXXFLAGS) screenscraper_store_test.cpp ../src/legacy/ScreenScraperCache.cpp ../src/legacy/ScreenScraperNames.cpp \
-		../src/legacy/ScreenScraperSettings.cpp ../src/legacy/SafeFileWrite.cpp -o $@
+	$(CXX) $(CXXFLAGS) screenscraper_names_test.cpp ../src/device/ScreenScraperNames.cpp ../src/device/MiniJson.cpp -o $@
 
-$(RAFILES): retroachievements_files_test.cpp ../src/legacy/bridge/settings/RaFiles.cpp ../src/legacy/bridge/settings/RaFiles.h \
-            ../src/legacy/bridge/settings/RaHttp.cpp ../src/legacy/bridge/settings/RaHttp.h ../src/legacy/SafeFileWrite.cpp ../src/legacy/Downloader.cpp ../src/legacy/DebugLog.cpp
+$(SSSTORE): screenscraper_store_test.cpp ../src/device/ScreenScraperCache.cpp ../src/device/ScreenScraperCache.h \
+            ../src/device/ScreenScraperNames.cpp ../src/device/ScreenScraperSettings.cpp ../src/device/ScreenScraperSettings.h \
+            ../src/device/SafeFileWrite.cpp
 	@mkdir -p $(BUILDDIR)
-	$(CXX) $(CXXFLAGS) -I../src -I../src/legacy -I../src/legacy/bridge retroachievements_files_test.cpp ../src/legacy/bridge/settings/RaFiles.cpp \
-	    ../src/legacy/bridge/settings/RaHttp.cpp ../src/legacy/bridge/settings/RaProfile.cpp ../src/legacy/bridge/settings/RaGameHash.cpp ../src/legacy/MiniJson.cpp ../src/legacy/SafeFileWrite.cpp ../src/legacy/Downloader.cpp ../src/legacy/DebugLog.cpp -lz -o $@
+	$(CXX) $(CXXFLAGS) screenscraper_store_test.cpp ../src/device/ScreenScraperCache.cpp ../src/device/ScreenScraperNames.cpp \
+		../src/device/ScreenScraperSettings.cpp ../src/device/SafeFileWrite.cpp -o $@
 
-$(MAINBIN): main_binary_test.cpp ../src/legacy/MainBinary.cpp ../src/legacy/MainBinary.h ../src/legacy/UpdateFiles.cpp ../src/legacy/ReleaseInfo.cpp
+$(RAFILES): retroachievements_files_test.cpp ../src/host/bridge/settings/RaFiles.cpp ../src/host/bridge/settings/RaFiles.h \
+            ../src/host/bridge/settings/RaHttp.cpp ../src/host/bridge/settings/RaHttp.h ../src/device/SafeFileWrite.cpp ../src/device/Downloader.cpp ../src/device/DebugLog.cpp
 	@mkdir -p $(BUILDDIR)
-	$(CXX) $(CXXFLAGS) -Dst_mtim=st_mtimespec -Dst_ctim=st_ctimespec -I../src/legacy main_binary_test.cpp ../src/legacy/MainBinary.cpp ../src/legacy/UpdateFiles.cpp ../src/legacy/ReleaseInfo.cpp \
-	    ../src/legacy/Downloader.cpp ../src/legacy/VerifiedDownloader.cpp ../src/legacy/DebugLog.cpp ../src/legacy/SafeFileWrite.cpp -o $@
+	$(CXX) $(CXXFLAGS) -I../src -I../src/device -I../src/host -I../src/host/bridge retroachievements_files_test.cpp ../src/host/bridge/settings/RaFiles.cpp \
+	    ../src/host/bridge/settings/RaHttp.cpp ../src/host/bridge/settings/RaProfile.cpp ../src/host/bridge/settings/RaGameHash.cpp ../src/device/MiniJson.cpp ../src/device/SafeFileWrite.cpp ../src/device/Downloader.cpp ../src/device/DebugLog.cpp -lz -o $@
 
-$(UISOUNDS): ui_sounds_test.cpp ../src/legacy/UiSounds.cpp ../src/legacy/UiSounds.h
+$(MAINBIN): main_binary_test.cpp ../src/device/MainBinary.cpp ../src/device/MainBinary.h ../src/device/UpdateFiles.cpp ../src/device/ReleaseInfo.cpp
 	@mkdir -p $(BUILDDIR)
-	$(CXX) $(CXXFLAGS) -pthread -I../src/legacy ui_sounds_test.cpp ../src/legacy/UiSounds.cpp -o $@
+	$(CXX) $(CXXFLAGS) -Dst_mtim=st_mtimespec -Dst_ctim=st_ctimespec -I../src/device -I../src/host main_binary_test.cpp ../src/device/MainBinary.cpp ../src/device/UpdateFiles.cpp ../src/device/ReleaseInfo.cpp \
+	    ../src/device/Downloader.cpp ../src/device/VerifiedDownloader.cpp ../src/device/DebugLog.cpp ../src/device/SafeFileWrite.cpp -o $@
 
-run: $(MAINBIN) $(RAFILES) $(UISOUNDS) $(DAMAGE) $(ALPHABET) $(GAMESDB) $(MISTERINI) $(CONTROLLERMAP) $(ARCHIVE) $(MRAFILE) $(ARCADESCAN) $(LIBRETRO) $(RELEASEINFO) $(IMAGECACHE) $(SSNAMES) $(SSSTORE)
+$(UISOUNDS): ui_sounds_test.cpp ../src/host/UiSounds.cpp ../src/host/UiSounds.h
+	@mkdir -p $(BUILDDIR)
+	$(CXX) $(CXXFLAGS) -pthread -I../src/device -I../src/host ui_sounds_test.cpp ../src/host/UiSounds.cpp -o $@
+
+run: $(MAINBIN) $(RAFILES) $(UISOUNDS) $(DAMAGE) $(ALPHABET) $(GAMESDB) $(MISTERINI) $(CONTROLLERMAP) $(ARCHIVE) $(MRAFILE) $(ARCADESCAN) $(LIBRETRO) $(LRMETA) $(RELEASEINFO) $(IMAGECACHE) $(SSNAMES) $(SSSTORE)
 	@$(MAINBIN)
 	@echo
 	@$(DAMAGE)
@@ -146,6 +153,8 @@ run: $(MAINBIN) $(RAFILES) $(UISOUNDS) $(DAMAGE) $(ALPHABET) $(GAMESDB) $(MISTER
 	@$(ARCADESCAN)
 	@echo
 	@$(LIBRETRO)
+	@echo
+	@$(LRMETA)
 	@echo
 	@$(RELEASEINFO)
 	@echo

@@ -4,7 +4,7 @@
 // time-zone and screensaver preferences, the backup task, the icon download, the Wi-Fi state machine (scan, list,
 // test, country, save, rollback) and the leave/reboot calls. Every state is reachable with `--set system.<key>=...`
 // (see help()), and every call is recorded in `calls` so a test can assert what a page did.
-// The words of the texts it returns are Classic's (src/legacy/DiscCoreInstaller.cpp, src/legacy/Wifi.cpp, src/legacy/App.cpp).
+// The words of the texts it returns are Classic's (src/device/DiscCoreInstaller.cpp, src/device/Wifi.cpp, src/host/App.cpp).
 
 #include <algorithm>
 #include <cctype>

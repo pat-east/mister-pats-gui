@@ -104,6 +104,6 @@ non-cancellable Busy page ends by itself, a Capture page that ignores B names it
 to another page or leaves; after the GUI closes no page is open, no task runs, the pad is not captured, no Wi-Fi test is active.
 
 **What it does not cover**: pixels and layout (that is `golden-check`), the real services (the sample services are fakes: the device
-adapters in `src/legacy/bridge/` are not exercised), timing on the device, the toast text (no shell), the first-level rows, flows
+adapters in `src/host/bridge/` are not exercised), timing on the device, the toast text (no shell), the first-level rows, flows
 that are not wizards (Info, Manage Consoles, the input test and dead-zone pages are only opened, drawn and left), Classic itself
 (the equivalence of function with Classic is checked by reading the code, see `PARITY-settings.md`).

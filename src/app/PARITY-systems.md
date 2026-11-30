@@ -1,7 +1,7 @@
 # Systems tab: parity with the Classic GUI
 
-Sources: `src/legacy/SystemsScreen.*`, `src/legacy/SystemVisibilityScreen.*`, `src/legacy/HiddenSystems.*`, `src/legacy/App.cpp`,
-`src/legacy/SettingsScreen.cpp`, `src/legacy/Preferences.*`, `src/legacy/SystemIconDownload.*`, `src/legacy/bridge/AppLibraryAdapter.*`.
+Sources: `src/legacy/SystemsScreen.*`, `src/legacy/SystemVisibilityScreen.*`, `src/legacy/HiddenSystems.*`, `src/host/App.cpp`,
+`src/legacy/SettingsScreen.cpp`, `src/legacy/Preferences.*`, `src/legacy/SystemIconDownload.*`, `src/host/bridge/AppLibraryAdapter.*`.
 
 | Classic behavior | New tab | Status |
 | --- | --- | --- |

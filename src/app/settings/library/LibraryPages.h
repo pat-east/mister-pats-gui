@@ -15,6 +15,7 @@ namespace library {
 
 void openScanIntro(LibraryService &svc, PageStack &pages);            // A on "Build game list"   (App::openScan(false))
 void openArtworkOffer(LibraryService &svc, PageStack &pages);         // A on "Prepare box art"   (App::openArtwork())
+void openGameInfo(LibraryService &svc, PageStack &pages);            // A on "Game info"
 void openCoreUpdater(LibraryService &svc, PageStack &pages);          // A on "Core and MRA updates" (openCoreUpdater())
 void openScrapedVideos(LibraryService &svc, PageStack &pages);       // A on "Scraped videos" (ScreenScraper.fr)
 void openAccountEntry(LibraryService &svc, PageStack &pages, bool user);   // A on "User name" / "Password"
@@ -27,6 +28,7 @@ bool openPage(LibraryService &svc, PageStack &pages, const std::string &id);
 void registerPageStrings(ui::Catalog &c);
 void registerScanStrings(ui::Catalog &c);
 void registerArtworkStrings(ui::Catalog &c);
+void registerGameInfoStrings(ui::Catalog &c);
 void registerCoreStrings(ui::Catalog &c);
 void registerAccountStrings(ui::Catalog &c);
 void registerVideoStrings(ui::Catalog &c);

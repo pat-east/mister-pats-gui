@@ -16,7 +16,7 @@
 #include <string>
 #include <vector>
 
-#include "../src/legacy/Archive.h"
+#include "../src/device/Archive.h"
 
 namespace {
 

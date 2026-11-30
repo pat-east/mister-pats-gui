@@ -5,7 +5,7 @@
 // available() is false, means the host cannot do that yet: the category then behaves as the plain first level
 // (values in memory, A does nothing) and never crashes.
 //
-// The host (src/legacy/bridge/settings/, PatsGuiScreen) creates the adapters and fills the aggregate; the host runner of the
+// The host (src/host/bridge/settings/, PatsGuiScreen) creates the adapters and fills the aggregate; the host runner of the
 // framework (src/app/host) fills it with the sample services (SampleSettingsServices.h). Adding a method to an
 // interface changes that interface's header, its sample and its adapter, never this file.
 

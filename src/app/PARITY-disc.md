@@ -1,7 +1,7 @@
 # Disc tab: parity with the Classic Disc screen
 
 Legacy: `src/legacy/DiscScreen.*` and its services. New: `src/app/DiscTab.cpp` (data via `Library`, adapter in
-`src/legacy/bridge/AppLibraryAdapter.*`). Status: done / different (intentional, reason) / shell (needs a shell or
+`src/host/bridge/AppLibraryAdapter.*`). Status: done / different (intentional, reason) / shell (needs a shell or
 Settings change, not the tab).
 
 | Legacy behavior | New tab | Status |

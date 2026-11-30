@@ -16,9 +16,10 @@
 #   --tab disc|home|favorites|systems|arcade|games|settings
 #   --system NAME          with --tab games: that system's list
 #   --view grid|small|list|large|compact
-#   --press LIST           comma separated: up down left right confirm back select start fav
+#   --press LIST           comma separated: up down left right confirm back select start x fav
 #                          view prev next
 #                          jumpprev jumpnext, and wait:N for N frames. One press per frame.
+#                          (x is the short X press: on the Games tab's search field it opens the filter.)
 #   --frames N             how many frames to run before the picture is taken
 #
 # FRAMES is how long to let things load. Screens that fill in over time need more of them
@@ -30,6 +31,12 @@
 # Updates, System);
 # "down" moves between categories until "right" or "confirm" moves into the rows.
 #
+# The views are cycled with "view" from the view the list opens with, which comes from Settings -> Interface -> Game view of the
+# device (Grid unless changed). Say what it is, so the recipes press "view" the right number of times:
+#   SHOT_START_VIEW=grid|small|list|sliding        (default grid)
+# The Sliding view and the filter pictures (snes-sliding, snes-filter) need game information on the card
+# (Settings -> Library -> Game info); without it they show the notice and an empty filter.
+#
 # The controller input test needs the pad's row in the Controllers list. Count down from the
 # first row (0) and set CONTROLLER_ROW, e.g. CONTROLLER_ROW=1. Every row is listed, including
 # sub-devices such as "Motion Sensors", so look at Settings -> Controllers first.
@@ -39,6 +46,7 @@
 #   REMOTE          the GUI's directory on the device  (default /media/fat/mister-pat)
 #   GUI             the binary inside REMOTE           (default mister-gui)
 #   CONTROLLER_ROW  see above                          (default 0)
+#   SHOT_START_VIEW see above                          (default grid)
 #
 # Only the GUI that is on the device is used, so deploy a build first (tools/deploy.sh). It
 # must be one that knows --press; older ones ignore it and show the screen they started on.
@@ -91,6 +99,15 @@ render() {
     echo "  $out/$name.png"
 }
 
+# views TARGET -> the "view" presses that lead from the list's starting view (SHOT_START_VIEW) to TARGET (grid small list sliding).
+views() {
+    idx() { case $1 in grid) echo 0 ;; small) echo 1 ;; list) echo 2 ;; sliding) echo 3 ;; *) echo 0 ;; esac; }
+    n=$(( ( $(idx "$1") - $(idx "${SHOT_START_VIEW:-grid}") + 4 ) % 4 ))
+    s=""
+    while [ "$n" -gt 0 ]; do s="${s:+$s,}view"; n=$((n - 1)); done
+    echo "$s"
+}
+
 # The controller row is a run of "down" presses.
 downs() {
     n=$1; s=""
@@ -112,6 +129,11 @@ steps() {   # steps KEY COUNT -> "key,key,..." (empty for 0)
     echo "$s"
 }
 
+pre() {   # pre LIST -> ",LIST" (nothing for an empty list), to append to a press list
+    [ -n "$1" ] && echo ",$1"
+    return 0
+}
+
 # navigate SALT MAXDOWN MAXRIGHT [MINRIGHT] -> a --press list, and says what it picked
 navigate() {
     d=$(pick 2 "$2" "$1"); r=$(pick "${4:-0}" "$3" $(($1 + 7)))
@@ -125,11 +147,11 @@ navigate() {
 # ---------------------------------------------------------------------------------------
 # arcade-games is not in the standard set: it takes several minutes on the device and the
 # README does not show it. Ask for it by name.
-STANDARD="home favorites systems disc arcade games snes-grid snes-small snes-list select-version profile game-achievements settings settings-retroachievements
+STANDARD="home favorites systems disc arcade games snes-grid snes-small snes-list snes-sliding snes-filter select-version profile game-achievements settings settings-retroachievements
 settings-interface settings-accessibility settings-system settings-updates controller-test"
 
-# The GUI of the screenshots is the new one: it starts on the Start tab (Home unless changed) when no --tab is given (an explicit --tab
-# starts the Classic GUI). The tabs are reached with LB/RB: Profile, Disc, Home, Favorites, Systems, Arcade, Games, Settings.
+# The only GUI there is starts on the Start tab (Home unless changed). The tabs are reached with LB/RB ("prev", "next"): Profile, Disc,
+# Home, Favorites, Systems, Arcade, Games, Settings.
 shot_set() {
     wanted=${*:-$STANDARD}
 
@@ -141,12 +163,17 @@ shot_set() {
         disc)        render $name 150 "$SET_DIR" --no-grab --press "prev" ;;
         arcade)      render $name 400 "$SET_DIR" --no-grab --boxart-only --press "next,next,next,wait:100,$(navigate 4 3 4)" ;;
         games)       render $name 150 "$SET_DIR" --no-grab --press "next,next,next,next" ;;
+        # Systems -> SNES (the confirm opens that system's games and only that), then the view the picture is about.
         snes-grid)   (SHOT_ALLOW_LAUNCH=1; render $name 300 "$SET_DIR" --no-grab \
-                         --press "next,next,right,right,right,right,right,down,confirm,wait:150,$(navigate 1 3 3 1)") ;;
+                         --press "next,next,right,right,right,right,right,down,confirm,wait:150$(pre "$(views grid)"),$(navigate 1 3 3 1)") ;;
         snes-small)  (SHOT_ALLOW_LAUNCH=1; render $name 300 "$SET_DIR" --no-grab \
-                         --press "next,next,right,right,right,right,right,down,confirm,wait:150,view,$(navigate 2 3 3 1)") ;;
+                         --press "next,next,right,right,right,right,right,down,confirm,wait:150$(pre "$(views small)"),$(navigate 2 3 3 1)") ;;
         snes-list)   (SHOT_ALLOW_LAUNCH=1; render $name 300 "$SET_DIR" --no-grab \
-                         --press "next,next,right,right,right,right,right,down,confirm,wait:150,view,view,$(navigate 3 3 0)") ;;
+                         --press "next,next,right,right,right,right,right,down,confirm,wait:150$(pre "$(views list)"),$(navigate 3 3 0)") ;;
+        snes-sliding) (SHOT_ALLOW_LAUNCH=1; render $name 250 "$SET_DIR" --no-grab \
+                         --press "next,next,right,right,right,right,right,down,confirm,wait:150$(pre "$(views sliding)"),$(steps down 5),wait:40") ;;
+        snes-filter) (SHOT_ALLOW_LAUNCH=1; render $name 400 "$SET_DIR" --no-grab \
+                         --press "next,next,right,right,right,right,right,down,confirm,wait:150$(pre "$(views grid)"),start,x,right,down,confirm,wait:20") ;;
         game-achievements)
             # From Home: the third game of "Recently played" is Street Fighter II Turbo (SNES) while it was the last one played; Select opens its
             # options, which start on "Start game"; one "up" focuses Achievements (checked on the picture before "confirm" was added: a "confirm"

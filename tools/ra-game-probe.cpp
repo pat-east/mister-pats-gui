@@ -2,8 +2,8 @@
 // your own account, ask for the "patch" data of each game id, print the core achievements sorted by points, the cheapest first.
 // The password is read from the terminal without echo and is never printed or written; neither is the session token.
 //
-//   c++ -std=gnu++14 -Isrc/legacy -Isrc/legacy/bridge tools/ra-game-probe.cpp src/legacy/bridge/settings/RaHttp.cpp \
-//       src/legacy/Downloader.cpp src/legacy/DebugLog.cpp src/legacy/MiniJson.cpp -o /tmp/ra-game-probe
+//   c++ -std=gnu++14 -Isrc/device -Isrc/host -Isrc/host/bridge tools/ra-game-probe.cpp src/host/bridge/settings/RaHttp.cpp \
+//       src/device/Downloader.cpp src/device/DebugLog.cpp src/device/MiniJson.cpp -o /tmp/ra-game-probe
 //   /tmp/ra-game-probe <user name> <game id> [<game id> ...]       e.g. 228 (Super Mario World) 648 (Street Fighter II Turbo)
 
 #include <algorithm>

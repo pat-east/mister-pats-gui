@@ -4,8 +4,8 @@
 // details; search, jump to letter, favorites by holding X, version choice) over the arcade system, plus
 // the "Arcade game status" screen (the diagnostic table and the check of the games).
 //
-// The status screen is reached with X while the focus is not on a game (the search field, or an empty
-// tab), or from Settings > Library > Arcade game status: the shell (PatsGui.cpp, `openArcadeStatusOf`) switches to
+// The status screen is reached from Settings > Library > Arcade game status (no key of its own in the tab: X is the filter
+// in the other game lists): the shell (PatsGui.cpp, `openArcadeStatusOf`) switches to
 // this tab and calls openStatus(); when the screen is closed there the shell returns to Settings (State::backTo).
 
 #include <map>

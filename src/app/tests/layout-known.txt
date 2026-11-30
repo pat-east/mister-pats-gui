@@ -8,6 +8,8 @@ layout: first-assets: elided: "Sample t..." at 73,442 187x15
 layout: first-assets: elided: "Sample t..." at 73,751 187x15
 layout: lo-pseudo-controllers_bluetooth: elided: "[!! çöññéçţ ñéŵ çöñţŕöļļéŕ víá ßļúéţööţĥ ~~~ ~..." at 90,344 449x24
 layout: lo-pseudo-controllers_list: elided: "[!! çöññéçţ ñéŵ çöñţŕöļļéŕ víá ßļúéţööţĥ ~~~ ~..." at 90,344 449x24
+layout: lo-pseudo-controllers_test: elided: "[!! áñáļöĝ ļéƒţ ..." at 688,871 154x24
+layout: lo-pseudo-controllers_test: elided: "[!! áñáļöĝ ŕíĝĥţ..." at 1072,871 156x24
 layout: lo-pseudo-controllers_wizard: elided: "[!! çöññéçţ ñéŵ çöñţŕöļļéŕ víá ßļúéţööţĥ ~~~ ~..." at 90,344 449x24
 layout: lo-pseudo-first-assets: elided: "[!! šéáŕçĥ áļļ ĝáméš ~~~ ..." at 716,150 476x15
 layout: lo-pseudo-first-assets: elided: "Example sy..." at 292,467 182x12
@@ -21,16 +23,25 @@ layout: lo-pseudo-first-assets: elided: "Sample t..." at 73,751 187x15
 layout: lo-pseudo-library_ss.password: elided: "[!! šĥí..." at 404,646 62x20
 layout: lo-pseudo-library_ss.password: elided: "[!! šýmßöļš ~~..." at 405,696 130x20
 layout: lo-pseudo-library_ss.saveError: elided: "[!! çöúļð ñöţ šávé ţĥé ļöĝíñ ~~~ ~~~ ~~..." at 608,473 686x41
+layout: lo-pseudo-library_ss.saveError: elided: "[!! öŕĝáñížé ĝámé-véŕšíöñš ~~~ ..." at 700,634 323x24
 layout: lo-pseudo-library_ss.user: elided: "[!! šĥí..." at 404,646 62x20
 layout: lo-pseudo-library_ss.user: elided: "[!! šýmßöļš ~~..." at 405,696 130x20
+layout: lo-pseudo-menu-controllers: elided: "[!! çöñƒíŕm ßúţţöñ ~~..." at 700,378 217x24
 layout: lo-pseudo-menu-interface: elided: "[!! ļöáð šmáļļ ßöxáŕţš íñ ĝŕíð-víé..." at 700,826 321x24
 layout: lo-pseudo-menu-interface: elided: "[!! šĥöŵ áŕçáðé íñ çöñšöļéš ~~~ ..." at 700,442 328x24
-layout: lo-pseudo-menu-library: elided: "[!! öŕĝáñížé ĝámé-véŕšíöñš ~~~ ..." at 700,570 323x24
-layout: lo-pseudo-menu-system: elided: "[!! ðöŵñļöáð m..." at 700,762 158x24
+layout: lo-pseudo-menu-library: elided: "[!! öŕĝáñížé ĝámé-véŕšíöñš ~~~ ..." at 700,634 323x24
+layout: lo-pseudo-menu-system: elided: "[!! ðöŵñļöáð m..." at 700,826 158x24
 layout: lo-pseudo-menu-system: elided: "[!! íñšţáļļ/úþðáţé ðíšç ç..." at 700,314 234x24
-layout: lo-pseudo-menu-system: elided: "[!! ţímé žöñé ~~..." at 700,506 167x24
+layout: lo-pseudo-menu-system: elided: "[!! míšţéŕ máíñ ~~..." at 700,378 186x24
+layout: lo-pseudo-menu-system: elided: "[!! ţímé žöñé ~~..." at 700,570 167x24
 layout: lo-pseudo-menu-updates: elided: "[!! çĥéçķ ƒöŕ úþðáţéš áúţömáţíç..." at 700,250 320x24
 layout: lo-pseudo-menu-updates: elided: "[!! véŕšíöñ úšéð öñ ñéxţ ..." at 700,378 249x24
+layout: lo-pseudo-retroachievements_cores: elided: "[!! çĥéçķíñĝ ŕéţŕöáçĥíévéméñţš çöŕéš ~~~ ~~~ ~~~ ..." at 510,228 897x41
+layout: lo-pseudo-retroachievements_signin: elided: "[!! šĥí..." at 404,646 62x20
+layout: lo-pseudo-retroachievements_signin: elided: "[!! šýmßöļš ~~..." at 405,696 130x20
+layout: lo-pseudo-standard_confirm: elided: "[!! öŕĝáñížé ĝámé-véŕšíöñš ~~~ ..." at 700,634 323x24
+layout: lo-pseudo-standard_result.done: elided: "[!! öŕĝáñížé ĝámé-véŕšíöñš ~~~ ..." at 700,634 323x24
+layout: lo-pseudo-standard_result.error: elided: "[!! öŕĝáñížé ĝámé-véŕšíöñš ~~~ ..." at 700,634 323x24
 layout: lo-pseudo-standard_text: elided: "[!! šĥí..." at 404,646 62x20
 layout: lo-pseudo-standard_text: elided: "[!! šýmßöļš ~~..." at 405,696 130x20
 layout: lo-pseudo-standard_text.masked: elided: "[!! šĥí..." at 404,646 62x20
@@ -97,7 +108,8 @@ layout: lo-text130-first-working: elided: "Sample title 0..." at 288,464 189x31
 layout: lo-text130-first-working: elided: "Sample title 0..." at 288,813 189x31
 layout: lo-text130-first-working: elided: "Sample title 0..." at 72,464 189x31
 layout: lo-text130-first-working: elided: "Sample title 0..." at 72,813 189x31
-layout: lo-text130-menu-system: elided: "Download missing i..." at 700,758 259x31
+layout: lo-text130-menu-system: elided: "Download missing i..." at 700,822 259x31
 layout: lo-text130-menu-system: elided: "Install/update Disc co..." at 700,310 286x31
 layout: lo-text130-menu-updates: elided: "Version used on next ..." at 700,374 289x31
 layout: look-pseudo-controllers_wizard: elided: "[!! çöññéçţ ñéŵ çöñţŕöļļéŕ víá ßļúéţööţĥ ~~~ ~..." at 90,344 449x24
+layout: look-pseudo-standard_result.error: elided: "[!! öŕĝáñížé ĝámé-véŕšíöñš ~~~ ..." at 700,634 323x24

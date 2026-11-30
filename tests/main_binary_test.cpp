@@ -9,8 +9,8 @@
 #include <unistd.h>
 #include <vector>
 
-#include "../src/legacy/MainBinary.h"
-#include "../src/legacy/UpdateFiles.h"
+#include "../src/device/MainBinary.h"
+#include "../src/device/UpdateFiles.h"
 
 namespace {
 

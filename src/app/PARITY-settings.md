@@ -37,7 +37,7 @@ sample texts held in `MenuState::status` until the host supplies them.
 
 All seven ScreenScraper rows are always shown in Classic (no dependency on Video previews).
 
-### Library: function parity (Classic `src/legacy/SettingsScreen.cpp`, `src/legacy/ScanScreen.*`, `src/legacy/LibraryScan.*`, `src/legacy/MediaScraper.*`, `src/legacy/CoreMraUpdater.*`, `src/legacy/ArcadeGamesScreen.*`, `src/legacy/ScreenScraper*.*`, `src/legacy/TheGamesDBClient.*`, `src/legacy/Preferences.*`, `src/legacy/App.cpp`; port in `src/app/settings/LibrarySettings.*`, `src/app/settings/library/`, adapter `src/legacy/bridge/settings/AppLibrarySettings.*`)
+### Library: function parity (Classic `src/legacy/SettingsScreen.cpp`, `src/legacy/ScanScreen.*`, `src/legacy/LibraryScan.*`, `src/legacy/MediaScraper.*`, `src/legacy/CoreMraUpdater.*`, `src/legacy/ArcadeGamesScreen.*`, `src/legacy/ScreenScraper*.*`, `src/legacy/TheGamesDBClient.*`, `src/legacy/Preferences.*`, `src/host/App.cpp`; port in `src/app/settings/LibrarySettings.*`, `src/app/settings/library/`, adapter `src/host/bridge/settings/AppLibrarySettings.*`)
 
 Source-derived spec: the Library agent's `settings-spec-Library.md` (section numbers below are its sections). Status: done = ported and checked on the host; diff = a numbered difference (F = framework-forced, LD = deliberate deviation, see the lists below); device = needs the owner on the MiSTer.
 
@@ -102,7 +102,7 @@ Kept Classic behavior that looks odd (ported on purpose): the first "Reloading t
 | Controllers (wizard flows) | Mapping wizard and Bluetooth pairing are WizardFlowPage flows (settings/controllers/ControllersFlows.cpp): mapping Open -> Capture x19 (raw input via `WizardFlowPage::onRawInput` -> `setRawInputWanted`, "n / 19" in the frame, pad diagram in the body, hold Start 5 s via HoldProgress) -> Save -> Result (saved with skipped count / cancelled / controller lost / save failed with "Try again"); Bluetooth Intro -> Scan (Busy, timeout bar) -> Found -> hand-off to the mapping flow, Timeout / Start failed / No adapter as Results. List, input test and deadzone stay pages (EmptyPage, header info, hints from the focus, one reading width). | presentation changed, function unchanged: same state machines (MappingWizard, btpair device-list diff, 120 s timeout, Classic's cursor rules). Deliberate: success/cancel end in a Result (not a toast), no "Choose wisely", no double space, Bluetooth has no found-device list (btpair pairs by itself; Found shows the one new pad), raw btpair text only as Details of a timeout, `ControllersService::bluetoothTimeoutSeconds()` (default 120 s) so the host can reach Timeout, the first capture step has no hint (its page says how to cancel) | host: all steps, hold, cancel, save failure, Bluetooth Found/Timeout/failed/none, pseudo, text 130, themes |
 | Face-button labels | controllers.faces | Value, cycles | XBOX, PlayStation, Nintendo | menu | applies the labels at once |
 
-### Controllers: function parity (Classic `src/legacy/SettingsScreen.cpp`, `src/legacy/ControllersScreen.*`, `src/legacy/ButtonLabels.*`; port in `src/app/settings/ControllersSettings.*`, `src/app/settings/controllers/`, adapter `src/legacy/bridge/settings/AppControllersSettings.*`)
+### Controllers: function parity (Classic `src/legacy/SettingsScreen.cpp`, `src/legacy/ControllersScreen.*`, `src/legacy/ButtonLabels.*`; port in `src/app/settings/ControllersSettings.*`, `src/app/settings/controllers/`, adapter `src/host/bridge/settings/AppControllersSettings.*`)
 
 Both first-level rows are real now. Texts are the exact Classic English strings under `settings.controllers.*`; button names inside texts are `{A}`, `{START}`, ... placeholders
 that the framework prints in the user's layout. The state machines (`PadLogic.*`) are pure and run against the sample service on the host; the pages draw with framework
@@ -168,7 +168,7 @@ All 13 rows are in Classic's order with Classic's labels and help texts (compare
 | Menu sounds | interface.menusounds | Switch | On | done |
 | Game view | interface.gameview | Value, cycles | Grid, Boxart small, List, Individual | done, Classic's words, toast "Game view: <name>" |
 
-### Interface: function parity (Classic `src/legacy/SettingsScreen.cpp` 347-460, `src/legacy/App.cpp` `toggleGamesTab/toggleArcadeTab/cycleDefaultView/openVisibility/closeVisibility/visibleTabs/arcadeTabShown/selectTab/dispatch/init`, `src/legacy/SystemVisibilityScreen.*`, `src/legacy/HiddenSystems.*`, `src/legacy/UiSounds.*`, `src/legacy/Preferences.*`, `src/legacy/Theme.cpp`, `src/legacy/TopBar.cpp`, `src/legacy/SystemsScreen.cpp`, `src/legacy/GamesScreen.cpp`; port in `src/app/settings/InterfaceSettings.*`, `src/app/settings/interface/ManageConsolesPage.*`, service `InterfaceService`, adapter `src/legacy/bridge/settings/AppInterfaceSettings.*`)
+### Interface: function parity (Classic `src/legacy/SettingsScreen.cpp` 347-460, `src/host/App.cpp` `toggleGamesTab/toggleArcadeTab/cycleDefaultView/openVisibility/closeVisibility/visibleTabs/arcadeTabShown/selectTab/dispatch/init`, `src/legacy/SystemVisibilityScreen.*`, `src/legacy/HiddenSystems.*`, `src/legacy/UiSounds.*`, `src/legacy/Preferences.*`, `src/host/Theme.cpp`, `src/legacy/TopBar.cpp`, `src/legacy/SystemsScreen.cpp`, `src/legacy/GamesScreen.cpp`; port in `src/app/settings/InterfaceSettings.*`, `src/app/settings/interface/ManageConsolesPage.*`, service `InterfaceService`, adapter `src/host/bridge/settings/AppInterfaceSettings.*`)
 
 | Classic function (source) | New location | Status | Verification |
 | --- | --- | --- | --- |
@@ -237,7 +237,7 @@ While the new GUI is hosted by Classic's `App`, `App::dispatch` already plays th
 | High contrast | accessibility.contrast | Switch | Off | done | none |
 | High contrast color | accessibility.contrastcolor | Value, cycles | White, Pink, Yellow (default), Cyan, Lime Green, Electric Blue, Orange, Lavender (the framework's list is the same) | done | disabled (greyed, still focusable, A does nothing) while High contrast is Off |
 
-### Accessibility: function parity (Classic `src/legacy/SettingsScreen.cpp` 462-511 and 1037-1041, `src/legacy/App.cpp` `activateSpaceGrotesk()`/`spaceGroteskStatus()`/the download's completion in `run()`, `src/legacy/SpaceGroteskDownload.*`, `src/legacy/Theme.*`, `src/legacy/Preferences.*`; port in `src/app/settings/AccessibilitySettings.*`, adapter `src/legacy/bridge/settings/AppAccessibilitySettings.*`, framework `src/ui-framework/kit/Hints.cpp`, look bridge `src/app/Look.*` / `src/legacy/bridge/LookBridge.*`)
+### Accessibility: function parity (Classic `src/legacy/SettingsScreen.cpp` 462-511 and 1037-1041, `src/host/App.cpp` `activateSpaceGrotesk()`/`spaceGroteskStatus()`/the download's completion in `run()`, `src/legacy/SpaceGroteskDownload.*`, `src/legacy/Theme.*`, `src/legacy/Preferences.*`; port in `src/app/settings/AccessibilitySettings.*`, adapter `src/host/bridge/settings/AppAccessibilitySettings.*`, framework `src/ui-framework/kit/Hints.cpp`, look bridge `src/app/Look.*` / `src/host/bridge/LookBridge.*`)
 
 No page, dialog or flow: every row acts at once. Details are in the owner's spec (the Classic source read function by function). Throwaway equivalence tests (host): 313 checks for the category and the
 framework, 46 for the adapter against the real `Preferences` and the real Classic `Theme`, all passing. "Host" = `make -C src/app run ARGS="--tab settings --category accessibility --keys right,... --set accessibility.<key>=<value>"`
@@ -335,10 +335,10 @@ Function table (Developer category and the shell items that came with it; spec: 
 | `ErrorModal` drawn in the frame loop (`Context::showError`) | the takeover frame branches draw the Classic `ErrorModal` over the new GUI / Wireframes (painted when it appears or changes), input is already routed to it first | done | device: a failed game start from the new GUI shows the dialog; A, B or Start closes it |
 | Frame loop order of the takeovers | Wireframes before the new GUI, as in `dispatch()` / `activeScreen()` (Wireframes opened from the new GUI is visible) | done | device |
 | `Context::settingsHost.rawInputWanted` | cleared when the new GUI opens and closes | done | device: leave the new GUI from the controller wizard, the pad works in Classic |
-| Look: `Theme::setFontSizeScale/HintScale/HighContrast/DarkMode/ColorTheme`, font files (`Theme.cpp`) | `src/app/Look.*` (`LookSettings`, `applyLook`, `applyLookFonts`), `src/legacy/bridge/LookBridge.*`, `PatsGuiScreen::syncLook()` every frame, `WireframesScreen::syncFonts()` | done (all 22 of Classic's color themes, same index: the framework carries them, `frameworkColorTheme()` is the identity) | host: `--look text=130,hint=130,dark=0,theme=3`; device: change Font size / High contrast in Classic, open the new GUI |
+| Look: `Theme::setFontSizeScale/HintScale/HighContrast/DarkMode/ColorTheme`, font files (`Theme.cpp`) | `src/app/Look.*` (`LookSettings`, `applyLook`, `applyLookFonts`), `src/host/bridge/LookBridge.*`, `PatsGuiScreen::syncLook()` every frame, `WireframesScreen::syncFonts()` | done (all 22 of Classic's color themes, same index: the framework carries them, `frameworkColorTheme()` is the identity) | host: `--look text=130,hint=130,dark=0,theme=3`; device: change Font size / High contrast in Classic, open the new GUI |
 | `Context::notify()` toasts | not built here (waits for `ui::Toast` / `src/app/Notice.h`, see the report) | open | - |
 
-## Source-derived behavior check (second pass, from `src/legacy/SettingsScreen.cpp` and `src/legacy/App.cpp`)
+## Source-derived behavior check (second pass, from `src/legacy/SettingsScreen.cpp` and `src/host/App.cpp`)
 
 Every difference found between the first skeleton and the code, and what was done. "Shell" means it belongs to
 `src/app/PatsGui.*` / `src/ui-framework/`, not to this tab.
@@ -387,7 +387,7 @@ names (the framework's 8 are used).
 
 ## Sub-screen inventory: everything reachable from Settings
 
-Derived from `src/legacy/SettingsScreen.cpp` and `src/legacy/App.cpp` (the ~30 constructor callbacks of `SettingsScreen`, line numbers as of
+Derived from `src/legacy/SettingsScreen.cpp` and `src/host/App.cpp` (the ~30 constructor callbacks of `SettingsScreen`, line numbers as of
 this writing). One entry per Classic sub-page, modal or flow, with the function that implements it and the category that owns
 its port. "Full screen" means Classic's `App` hands the whole screen to another `Screen` subclass; in the new GUI every one
 of them is a `SettingsPage` or a chain of them (`src/app/settings/SettingsPage.h`). Status: **todo** unless noted.
@@ -440,11 +440,11 @@ of them is a `SettingsPage` or a chain of them (`src/app/settings/SettingsPage.h
 | Restart options | phase RestartRequired + `successPromptVisible` -> modal `renderUpdateSuccess()`: A restart (`App::restartMisterAfterUpdate(false)`), B later (`dismissInstallSuccess()`), X use newest and restart (only when pinned); `App::update` jumps to Settings when the prompt appears | page with three actions (own page: A/B/X) |
 | Use newest installed version | `App::removePinnedVersion()`; failure `showError("Cannot remove version pin", ...)`; success shows the same success modal with "Version pin removed" | ResultPage |
 
-#### Updates: function parity (Updates agent; derived from `src/legacy/SettingsScreen.cpp`, `src/legacy/App.cpp`, `src/legacy/UpdateService.cpp`; all of it was compared with the source)
+#### Updates: function parity (Updates agent; derived from `src/legacy/SettingsScreen.cpp`, `src/host/App.cpp`, `src/device/UpdateService.cpp`; all of it was compared with the source)
 
 Files: `src/app/settings/UpdatesSettings.*` (rows, activate, state-driven dialogs), `src/app/settings/updates/UpdatePages.*` (the two dialogs, the error page),
 `src/app/settings/UpdatesService.h` (unchanged), `src/app/settings/SampleUpdatesService.h` (every phase and guard of Classic's `UpdateService`),
-`src/legacy/bridge/settings/AppUpdatesSettings.*` (the adapter: the same calls Classic makes, on the ONE `UpdateService` of `App`, `Context::settingsHost.updates`).
+`src/host/bridge/settings/AppUpdatesSettings.*` (the adapter: the same calls Classic makes, on the ONE `UpdateService` of `App`, `Context::settingsHost.updates`).
 The update itself (check, download, verify, install, pin) is unchanged Classic code in `src/legacy/`.
 
 | Classic function (source) | New location | Status | Verification |
@@ -466,10 +466,10 @@ The update itself (check, download, verify, install, pin) is unchanged Classic c
 | `UpdateService`, `UpdateInstaller`, `UpdateFiles`, `VerifiedDownloader`, `ReleaseInfo`; loader pin (`Loader.c`) | unchanged `src/legacy/`; the adapter only calls them | unchanged | `tests/release_info_test.cpp` (existing) |
 | Installing the patched `MiSTer_gui` on update (CLAUDE.md) | not done by Classic either: `UpdateInstaller` installs only the library, disc index and scripts and merely checks that `MiSTer_gui`/`mister-gui` exist (`UpdateInstaller.cpp` 162-374, `UpdateService.cpp` 140-142) | open (0.8.10 goal, `_vnext/vnext.md`) | when implemented it belongs into `UpdateInstaller`; this category needs no change |
 
-### System (`src/app/settings/SystemSettings.*`, `src/app/settings/system/*`, service `SystemService`, adapter `src/legacy/bridge/settings/AppSystemSettings.*`; the changelog uses `UpdatesService`)
+### System (`src/app/settings/SystemSettings.*`, `src/app/settings/system/*`, service `SystemService`, adapter `src/host/bridge/settings/AppSystemSettings.*`; the changelog uses `UpdatesService`)
 
-Derived from `src/legacy/SettingsScreen.cpp`, `src/legacy/App.cpp`, `src/legacy/Wifi.cpp`, `src/legacy/SystemInfo.cpp`, `src/legacy/DiscCoreInstaller.cpp`, `src/legacy/DiscCoreManager.cpp`, `src/legacy/BackupTask.cpp`,
-`src/legacy/SystemIconDownload.cpp`, `src/legacy/TabIconDownload.cpp`, `src/legacy/UpdateService.cpp`, `src/legacy/Preferences.cpp`, `src/legacy/TopBar.cpp`. Line numbers are of the working tree at the time of the port.
+Derived from `src/legacy/SettingsScreen.cpp`, `src/host/App.cpp`, `src/device/Wifi.cpp`, `src/device/SystemInfo.cpp`, `src/device/DiscCoreInstaller.cpp`, `src/device/DiscCoreManager.cpp`, `src/device/BackupTask.cpp`,
+`src/device/SystemIconDownload.cpp`, `src/device/TabIconDownload.cpp`, `src/device/UpdateService.cpp`, `src/device/Preferences.cpp`, `src/legacy/TopBar.cpp`. Line numbers are of the working tree at the time of the port.
 The host-side equivalence checks (26 261 comparisons, throwaway, run before this report) compared a transcription of the Classic code with the new category:
 row texts and enable rules over every installer state x message x blocked x bytes x package flags (896), the three cycling rows from every start value (12),
 the time-zone chooser over 8 scripted sequences, the Wi-Fi flow over 22 scripted sequences (every step, every Back, every message, every service call and toast),

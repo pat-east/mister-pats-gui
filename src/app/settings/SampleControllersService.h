@@ -24,6 +24,7 @@ public:
 
     // ---- state the host runner sets (also public for tests)
     std::string style = "xbox";
+    bool confirmRight = false;
     bool bluetoothAdapter = true;
     bool btStartFails = false, deadzoneFails = false, mappingFails = false;
     float btFoundAfter = -1.0f;            // seconds after a scan starts until a new pad appears (< 0: never)
@@ -72,6 +73,10 @@ public:
     void setFaceButtonStyle(const std::string &s) override {
         if (s == "xbox" || s == "playstation" || s == "nintendo") style = s;
     }
+
+    // ---- which button confirms
+    bool confirmOnRight() const override { return confirmRight; }
+    void setConfirmOnRight(bool right) override { confirmRight = right; }
 
     // ---- list
     void refreshControllers() override {

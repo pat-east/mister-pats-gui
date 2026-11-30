@@ -10,7 +10,7 @@
 
 namespace patsgui {
 
-// The four sounds of Classic's UiSounds (src/legacy/UiSounds.h). The shell and the Settings tab ask for them; the service
+// The four sounds of Classic's UiSounds (src/host/UiSounds.h). The shell and the Settings tab ask for them; the service
 // plays one only when its preference allows it (Start: "Start sound"; the others: "Menu sounds"), never blocks and
 // never reports a missing audio device (no aplay: silent, as Classic).
 enum class UiSound { Start, TabChange, Navigation, GameLaunch };

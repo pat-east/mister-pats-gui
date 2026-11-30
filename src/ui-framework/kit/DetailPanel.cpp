@@ -2,6 +2,8 @@
 
 #include <algorithm>
 
+#include "ui-framework/kit/Grid.h"
+
 namespace ui {
 
 GridListRects splitGridList(const Theme &t, const Rect &area) {
@@ -21,7 +23,7 @@ Rect detailPictureRect(const Rect &slot, const ImagePtr &art) {
 void drawDetailPicture(Painter &p, const Theme &t, const Rect &slot, const ImagePtr &art, bool square) {
     p.pushClip(slot);
     if (art && art->valid()) p.drawImage(*art, detailPictureRect(slot, art), 255, square ? 0 : t.px(Radius::chip));
-    else drawSurface(p, t, slot, SurfaceRole::Raised, t.px(Radius::row));
+    else drawCoverPlaceholder(p, t, slot, false);
     p.popClip();
 }
 

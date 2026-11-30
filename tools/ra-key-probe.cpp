@@ -1,8 +1,8 @@
 // Finds out why RetroAchievements answers a Web API request with 401. The key is read from the terminal without echo; it is never printed or
 // written. Each variant of the request is sent once and only its status and the first part of the answer are shown (the key is cut out).
 //
-//   c++ -std=gnu++14 -Isrc/legacy -Isrc/legacy/bridge tools/ra-key-probe.cpp src/legacy/bridge/settings/RaHttp.cpp \
-//       src/legacy/Downloader.cpp src/legacy/DebugLog.cpp src/legacy/MiniJson.cpp -o /tmp/ra-key-probe
+//   c++ -std=gnu++14 -Isrc/device -Isrc/host -Isrc/host/bridge tools/ra-key-probe.cpp src/host/bridge/settings/RaHttp.cpp \
+//       src/device/Downloader.cpp src/device/DebugLog.cpp src/device/MiniJson.cpp -o /tmp/ra-key-probe
 //   /tmp/ra-key-probe <user name>
 
 #include <cstdio>

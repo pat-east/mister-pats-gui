@@ -38,4 +38,4 @@ the tabs Overview, Text and Lists (the others are placeholders). Not yet: dialog
 components and the framework's own device presenter (framebuffer, evdev).
 
 On the MiSTer the demo runs inside the Classic GUI: **Settings, Developer, UI-Framework Wireframes**
-(`src/legacy/bridge/WireframesScreen.cpp` hosts it; the library build compiles `src/ui-framework/` in).
+(`src/host/bridge/WireframesScreen.cpp` hosts it; the library build compiles `src/ui-framework/` in).

@@ -1,4 +1,4 @@
-// Host-side checks for the RetroAchievements files (src/legacy/bridge/settings/RaFiles.*): the config file the RA Main reads is
+// Host-side checks for the RetroAchievements files (src/host/bridge/settings/RaFiles.*): the config file the RA Main reads is
 // shared with the owner and with the fork's own options, so a sign-in or sign-out may change the two credential lines and nothing else.
 //
 // Build and run:  make -C tests
@@ -10,10 +10,10 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-#include "../src/legacy/bridge/settings/RaFiles.h"
-#include "../src/legacy/bridge/settings/RaHttp.h"
-#include "../src/legacy/bridge/settings/RaProfile.h"
-#include "../src/legacy/bridge/settings/RaGameHash.h"
+#include "../src/host/bridge/settings/RaFiles.h"
+#include "../src/host/bridge/settings/RaHttp.h"
+#include "../src/host/bridge/settings/RaProfile.h"
+#include "../src/host/bridge/settings/RaGameHash.h"
 #include <zlib.h>
 
 namespace {

@@ -10,7 +10,7 @@
 #include <string>
 #include <vector>
 
-#include "../src/legacy/Alphabet.h"
+#include "../src/device/Alphabet.h"
 
 namespace {
 

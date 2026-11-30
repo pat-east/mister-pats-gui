@@ -15,11 +15,11 @@ PATSGUI_OPTIONS(kStartTab, {"settings.opt.home", "Home"}, {"settings.opt.favorit
 PATSGUI_OPTIONS(kTabDisplay, {"settings.opt.names", "Names"}, {"settings.opt.icons", "Icons"}, {"settings.opt.both", "Both"});
 // Classic's words (displayNameForGameView, src/legacy/GamesScreen.cpp): the tabs keep their own names for the three views.
 PATSGUI_OPTIONS(kGameView, {"settings.opt.view.grid", "Grid"}, {"settings.opt.view.small", "Boxart small"},
-     {"settings.opt.view.list", "List"}, {"settings.opt.individual", "Individual"});
+     {"settings.opt.view.list", "List"}, {"settings.opt.view.sliding", "Sliding"}, {"settings.opt.individual", "Individual"});
 
 // The stored strings, in the order of the option lists (Classic's cycle code: SettingsScreen.cpp Start tab, App::cycleDefaultView).
 const char *const kStartTabValues[] = {"home", "favorites", "systems", "games", "arcade"};
-const char *const kGameViewValues[] = {"grid", "small", "list", "individual"};
+const char *const kGameViewValues[] = {"grid", "small", "list", "sliding", "individual"};
 
 template <size_t N>
 int indexOf(const char *const (&values)[N], const std::string &value) {

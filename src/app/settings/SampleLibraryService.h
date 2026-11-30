@@ -109,6 +109,13 @@ public:
             artState.etaSeconds = 0;
             artState.statusLine = "Covers downloaded 40  ·  Prepared 36  ·  Already ready 6  ·  Not found 4";
         }
+        if (infoState.state == GameInfoProgress::State::Working) {
+            infoState.state = GameInfoProgress::State::Done;
+            infoState.progress = 1.0f;
+            infoState.updated = 11;
+            infoState.withoutData = 2;
+            infoState.statusLine = "Game information for 11 systems";
+        }
         using P = CoreMraProgress::Phase;
         if (coreState.phase == P::Checking) {
             if (coreState.completed < coreState.totalFiles / 2 && checkEnds != "failed") {
@@ -245,6 +252,24 @@ public:
         jumpScan = true;
         --scanStarts;   // counted as a jump start, not as a scan
     }
+    // Game info: the sample job takes two steps (Working, then Done) like the box-art sample.
+    GameInfoProgress infoState;
+    int gameInfoStarts = 0;
+    void startGameInfo() override {
+        ++gameInfoStarts;
+        infoState = GameInfoProgress();
+        infoState.state = GameInfoProgress::State::Working;
+        infoState.progress = 0.4f;
+        infoState.statusLine = "Loading game information for Super Nintendo\xE2\x80\xA6";
+    }
+    void cancelGameInfo() override {
+        if (infoState.state != GameInfoProgress::State::Working) return;
+        infoState.state = GameInfoProgress::State::Failed;
+        infoState.error = "Stopped. The game information already saved was kept.";
+        infoState.statusLine = infoState.error;
+    }
+    GameInfoProgress gameInfo() const override { return infoState; }
+    bool gameInfoPresent() const override { return infoState.state == GameInfoProgress::State::Done; }
     void startJumpStartArtwork() override {
         startArtwork({});
         --artworkStarts;

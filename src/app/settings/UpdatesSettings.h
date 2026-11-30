@@ -3,7 +3,7 @@
 // Updates category: automatic check, installed versions, check, install, restart. A 1:1 port of Classic's Updates
 // rows and update flow (src/app/PARITY-settings.md, "Updates"). Classic source: src/legacy/SettingsScreen.cpp buildRows() 625-628,
 // buildUpdateRows() 833-891, setUpdateSnapshot() 893-919, handle() 1131-1151 (the two modals), renderUpdateConfirmation(),
-// renderUpdateSuccess(), hints() 2813-2824; src/legacy/App.cpp (update callbacks 275-289, removePinnedVersion(), restartMisterAfterUpdate(),
+// renderUpdateSuccess(), hints() 2813-2824; src/host/App.cpp (update callbacks 275-289, removePinnedVersion(), restartMisterAfterUpdate(),
 // dispatch() 984-1013, run() 1481-1494); src/legacy/UpdateService.*, UpdateInstaller.*, UpdateFiles.*, VerifiedDownloader.*, ReleaseInfo.*.
 // The update itself (downloads, verification, the library switch) stays in src/legacy/ behind UpdatesService.
 

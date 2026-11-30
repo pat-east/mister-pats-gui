@@ -32,11 +32,14 @@
 namespace patsgui {
 
 // ---- The three views of a list of games: the names are shared strings (view.grid, view.small, view.list).
-enum class ViewMode { Grid, Small, List };
-inline ViewMode viewFromInt(int v) { return v == 1 ? ViewMode::Small : v == 2 ? ViewMode::List : ViewMode::Grid; }
+enum class ViewMode { Grid, Small, List, Sliding };
+inline ViewMode viewFromInt(int v) { return v == 1 ? ViewMode::Small : v == 2 ? ViewMode::List : v == 3 ? ViewMode::Sliding : ViewMode::Grid; }
+// The two views that list the games one by one with the details of the focused one: List and Sliding. They share the keys,
+// the preview video and the detail lookup (ListDetail); only the layout differs.
+inline bool listLike(ViewMode m) { return m == ViewMode::List || m == ViewMode::Sliding; }
 inline int viewToInt(ViewMode m) { return int(m); }                // what Library::...View() remembers
-inline ViewMode nextView(ViewMode m) { return ViewMode((int(m) + 1) % 3); }
-const char *viewNameKey(ViewMode m);                               // "view.grid", "view.small", "view.list"
+inline ViewMode nextView(ViewMode m) { return ViewMode((int(m) + 1) % 4); }
+const char *viewNameKey(ViewMode m);                               // "view.grid", "view.small", "view.list", "view.sliding"
 // The header info "Grid · 3 of 42" ("42+" when `capped`: a search stopped at its limit).
 std::string gridInfo(ViewMode m, int position, int total, bool capped = false);
 // While a search still runs: "Grid · Searching… 12 found" ("12+" when `capped`).

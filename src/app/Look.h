@@ -3,7 +3,7 @@
 // The look of the new GUI as plain values, and the one place that applies it to the framework theme and fonts.
 // Classic keeps these settings in Preferences (text size, hint size, high contrast and its color, color theme, dark
 // mode) and in the Classic Theme's resolved font files (Space Grotesk, enabled and installed, else none); the hosts
-// (src/legacy/bridge/PatsGuiScreen, src/legacy/bridge/WireframesScreen, the host runner src/app/host) read them into a LookSettings and call these
+// (src/host/bridge/PatsGuiScreen, src/host/bridge/WireframesScreen, the host runner src/app/host) read them into a LookSettings and call these
 // functions, so the new GUI follows the settings at open and at every change, from any screen that changed them.
 // Application-agnostic apart from the struct's name: it takes plain numbers and file paths.
 

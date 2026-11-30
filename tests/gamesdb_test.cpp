@@ -13,10 +13,10 @@
 #include <string>
 #include <vector>
 
-#include "../src/legacy/CoreIndex.h"
-#include "../src/legacy/GameDatabase.h"
-#include "../src/legacy/Library.h"
-#include "../src/legacy/SystemCatalog.h"
+#include "../src/device/CoreIndex.h"
+#include "../src/device/GameDatabase.h"
+#include "../src/device/Library.h"
+#include "../src/device/SystemCatalog.h"
 
 namespace {
 

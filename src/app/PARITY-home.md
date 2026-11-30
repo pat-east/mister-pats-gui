@@ -1,6 +1,6 @@
 # Home tab: parity with the Classic Home screen
 
-Classic: `src/legacy/HomeScreen.*`, `src/legacy/GameSearch.*`, `src/legacy/App.cpp`. New: `src/app/HomeTab.cpp`.
+Classic: `src/legacy/HomeScreen.*`, `src/legacy/GameSearch.*`, `src/host/App.cpp`. New: `src/app/HomeTab.cpp`.
 Status: done / different (intentional, with the reason) / open (needs shell, framework or adapter work).
 
 | # | Classic behavior | New tab | Status |

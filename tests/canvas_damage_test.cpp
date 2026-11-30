@@ -11,7 +11,11 @@
 #include <algorithm>
 #include <vector>
 
-#include "../src/legacy/Canvas.h"
+#include "ui-framework/render/soft/Canvas.h"
+
+using ui::Canvas;
+using ui::Color;
+using ui::Rect;
 
 namespace {
 

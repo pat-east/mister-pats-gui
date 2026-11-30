@@ -9,7 +9,7 @@ parallel. This file is the charter. Read `AGENTS.md`, `src/app/README.md` ("Sett
 
 The owner's words: *not an arbitrary implementation, a 1:1 port; only the underlying UI framework changes.*
 
-- Derive every behavior from `src/legacy/SettingsScreen.*` and the code it calls (`src/legacy/App.cpp`, `src/legacy/ScanScreen.*`,
+- Derive every behavior from `src/legacy/SettingsScreen.*` and the code it calls (`src/host/App.cpp`, `src/legacy/ScanScreen.*`,
   `src/legacy/ControllersScreen.*`, `src/legacy/SystemVisibilityScreen.*`, `src/legacy/ArcadeGamesScreen.*`, `src/legacy/UpdateService.*`,
   `src/legacy/CoreMraUpdater.*`, `src/legacy/Wifi.*`, `src/legacy/Preferences.*`, ...), **function by function**. Read the Classic function, port what it
   does. The inventory of everything reachable from Settings, with its source functions, is the last section of
@@ -26,7 +26,7 @@ The owner's words: *not an arbitrary implementation, a 1:1 port; only the underl
   difference, why). Never list a difference you chose.
 - When Classic and the framework docs disagree (for example `Toast.md` says failures are Error modals, Classic toasts them), Classic
   wins and the conflict goes to the "Decisions for the owner" list of the parity file. Do not decide it.
-- Never touch Classic (`src/legacy/` outside `src/legacy/bridge/settings/`) except what section 6 allows.
+- Never touch Classic (`src/legacy/` outside `src/host/bridge/settings/`) except what section 6 allows.
 
 ## 2. Rules of engagement
 
@@ -35,13 +35,13 @@ The owner's words: *not an arbitrary implementation, a 1:1 port; only the underl
 2. **Shared files** (do not restructure; additive changes only): `src/app/SettingsTab.*`, `src/app/SettingsMenu.*`, `src/app/Tab.h`, `src/app/PatsGui.*`,
    `src/app/settings/SettingsPage.h`, `src/app/settings/PageStack.cpp`, `src/app/settings/StandardPages.*`, `src/app/settings/SettingsCategory.*`,
    `src/app/settings/SettingsServices.h`, `src/app/settings/SampleSettingsServices.*`, `src/app/settings/SampleControl.h`, `src/app/host/main.cpp`,
-   `src/legacy/bridge/settings/SettingsAdapters.*`, `src/legacy/bridge/settings/AdapterEnv.h`, `src/legacy/Screen.h`, `src/legacy/App.cpp`, `src/legacy/bridge/PatsGuiScreen.*`, both Makefiles,
+   `src/host/bridge/settings/SettingsAdapters.*`, `src/host/bridge/settings/AdapterEnv.h`, `src/host/Screen.h`, `src/host/App.cpp`, `src/host/bridge/PatsGuiScreen.*`, both Makefiles,
    `src/app/README.md`, `src/app/PARITY-settings.md`, `_vnext/vnext-0.9.0.md`. A missing helper page, a missing field in `MenuState`, a missing
    `SettingsHost` member: add it, tell the coordinator in your report, do not work around it.
 3. **No deploy, no ssh/scp, no `tools/shot.sh`, no git (commit, add, stash, checkout), no AI/Claude attribution anywhere.** The owner tests on the
    device. You build and test on the host and with the ARM build.
 4. **Layers:** `src/app/` includes only `src/ui-framework/` and `src/app/` headers and the standard library. `src/ui-framework/` stays application-agnostic (no games, systems,
-   discs, settings). `src/legacy/bridge/settings/` is the only place that includes both worlds.
+   discs, settings). `src/host/bridge/settings/` is the only place that includes both worlds.
 5. Nothing blocks in `draw()`, `handle()` or `update()`: no file or network access, no decoding, no scans, no sleeps. Slow work is a state
    machine behind a service that the host advances (AGENTS.md: the SD card is precious, no tight polling, no automatic retry loops).
 6. Strings: every user-visible word is a `ui::Text::key`, registered in the category's strings function (section 5.5).
@@ -65,14 +65,14 @@ src/app/settings/
   <category>/                  any further files of that category (pages, flows): *.cpp here are built automatically. OWNED
   SampleSettingsServices.*, SampleControl.h   the aggregate of the samples. Shared.
   PORTING.md                   this file.
-src/legacy/bridge/settings/
+src/host/bridge/settings/
   AdapterEnv.h, SettingsAdapters.*   what an adapter is built from, and the aggregate. Shared.
   App<Category>Settings.h/.cpp  the host side of that category's service on the Classic objects.                 OWNED
 ```
 
 `<Category>` is `Library`, `Controllers`, `Interface`, `Accessibility`, `Updates`, `System` or `Developer`; the sample members of the aggregate are
 `library`, `controllers`, `interfaceUi`, `accessibility`, `updates`, `system`, `developer`. Both Makefiles build `src/app/settings/*.cpp`,
-`src/app/settings/*/*.cpp` and `src/legacy/bridge/settings/*.cpp`: a new file needs no Makefile edit.
+`src/app/settings/*/*.cpp` and `src/host/bridge/settings/*.cpp`: a new file needs no Makefile edit.
 
 Cross-category dependency: **System's "Read full changelog" uses `UpdatesService`** (`snapshot().changelog*`, `startChangelog()`). The Updates
 agent keeps those two signatures stable. Likewise Accessibility and Interface both apply theme changes to the framework theme through the
@@ -87,7 +87,7 @@ SettingsTab ── hosts ──► SettingsCategory (x7, registered by PATSGUI_R
    │                         built from StandardPages (ChoicePage ConfirmPage ResultPage ProgressPage TextInputPage InfoPage)
    └── SettingsEnv ────► SettingsServices ─► LibraryService … DeveloperService  (abstract, src/app/)
                                                   ▲ implemented by
-                                       src/legacy/bridge/settings/App<Category>Settings  (on Context, Context::settingsHost, AdapterEnv)
+                                       src/host/bridge/settings/App<Category>Settings  (on Context, Context::settingsHost, AdapterEnv)
 ```
 
 - **First level.** `SettingsCategory::rows(state)` returns the visible rows (table plus the category's own conditions). The tab draws them.
@@ -256,7 +256,7 @@ always draws (the catalog would show its missing-key marker); use `ui::Text::dat
    type leaks in. Long work is a state machine: a `start...()`, a snapshot struct, a `cancel...()`.
 2. `src/app/settings/Sample<Category>Service.h`: implement it with settable state (`set("category.key", value)` and a line in `help()`), so every state can be
    shown on the host without a device (section 7).
-3. `src/legacy/bridge/settings/App<Category>Settings.h/.cpp`: implement it on the Classic objects, calling the same code Classic calls. The list of what each adapter needs
+3. `src/host/bridge/settings/App<Category>Settings.h/.cpp`: implement it on the Classic objects, calling the same code Classic calls. The list of what each adapter needs
    from `Context`, `Context::settingsHost` and `AdapterEnv` is in section 6. Set `available()` to true only when the whole interface works.
 
 ### 5.7 Poll a service
@@ -269,7 +269,7 @@ Mind the SD card: poll memory, not files, and do not re-read a file every frame 
 ## 6. Plumbing the host provides, and what each adapter needs
 
 Already in place (this foundation): `Services::settings`, `SettingsAdapters` (created by `PatsGuiScreen::open()`), `AdapterEnv`
-(`context`, `uiTheme()`, `invalidate()`), `Context::settingsHost` (filled by `App`, `src/legacy/App.cpp` next to `context_->input`), and `rawInputWanted`
+(`context`, `uiTheme()`, `invalidate()`), `Context::settingsHost` (filled by `App`, `src/host/App.cpp` next to `context_->input`), and `rawInputWanted`
 honored by `App` (no pad-to-Action translation while it is set and the new GUI is active).
 
 | Adapter | From `Context` | From `Context::settingsHost` | Owns / other |

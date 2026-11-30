@@ -116,7 +116,8 @@ void SampleLibrary::setArcadeScan(ArcadeScanState::Phase phase, float progress) 
 }
 
 const std::vector<SampleLibrary::Item> &SampleLibrary::list(const SystemId &scope, Works filter) {
-    const std::string k = scope + "|" + std::to_string(int(filter)) + "|" + std::to_string(int(scan_.phase));
+    const std::string k = scope + "|" + std::to_string(int(filter)) + "|" + std::to_string(int(scan_.phase)) + "|" + filter_.genre +
+                          "|" + filter_.players;
     auto found = lists_.find(k);
     if (found != lists_.end()) return found->second;
     std::vector<Item> items;
@@ -128,6 +129,8 @@ const std::vector<SampleLibrary::Item> &SampleLibrary::list(const SystemId &scop
                 const GameInfo g = make(s, i);
                 if (!g.checked || (filter == Works::Working) != g.works) continue;
             }
+            if (!filter_.genre.empty() && filter_.genre != genreOf(i)) continue;
+            if (!filter_.players.empty() && (filter_.players == "1" ? i % 2 == 0 : i % 2 != 0)) continue;
             items.push_back({int(si), i});
         }
     }
@@ -209,7 +212,7 @@ Art SampleLibrary::systemArt(const SystemId &system, ArtSize size) {
 
 int SampleLibrary::gameCount(const SystemId &system, Works filter) {
     if (!system.empty() && !find(system)) return 0;
-    if (!system.empty() && filter == Works::All) return find(system)->count;
+    if (!system.empty() && filter == Works::All && !filter_.active()) return find(system)->count;
     return int(list(system, filter).size());
 }
 
@@ -403,6 +406,15 @@ Art SampleLibrary::gameScreenshot(const GameRef &game, int index, ArtSize size, 
     return a;
 }
 
+std::vector<FilterChoice> SampleLibrary::filterChoices(FilterField field, const SystemId &scope) {
+    std::vector<FilterChoice> out;
+    int games = 0;
+    for (const Sys &s : systems_) if (scope.empty() || s.id == scope) games += s.count;
+    if (field == FilterField::Genre) out = {{"Platform", games / 3}, {"Puzzle", games / 3}, {"Sports", games / 3}};
+    if (field == FilterField::Players) out = {{"1", games / 2}, {"2+", games / 2}};
+    return out;
+}
+
 GameDetail SampleLibrary::detail(const GameRef &game) {
     GameDetail d;
     if (const Sys *s = find(game.system)) d.info = make(*s, std::atoi(game.id.c_str()) - 1);
@@ -412,6 +424,9 @@ GameDetail SampleLibrary::detail(const GameRef &game) {
     d.coreFile = d.info.coreFound ? "Example-core_20260101.rbf" : std::string();
     d.romFile = d.info.checked ? d.info.title + ".zip" : std::string();
     d.players = "1-2";
+    d.genre = genreOf(std::atoi(game.id.c_str()) - 1);
+    d.developer = "Sample Works";
+    d.publisher = "Example Games";
     d.overview = "A generic description of a sample title. It exists only to fill the layout.";
     return d;
 }

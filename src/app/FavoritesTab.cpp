@@ -41,7 +41,7 @@ public:
     }
 
     bool update(float dt) override {
-        const bool wantPreview = view_ == ViewMode::List && cursor_ < int(items_.size());
+        const bool wantPreview = listLike(view_) && cursor_ < int(items_.size());
         bool changed = updateGlue(dt, wantPreview ? items_[size_t(cursor_)].ref : GameRef());
         if (library_.revision() != seenRevision_) { reload(); changed = true; }
         return changed;
@@ -59,7 +59,7 @@ public:
             ui::drawEmptyPage(p, t, body, emptyPage("favorites.empty.title", "favorites.empty.why", "favorites.empty.next"));
         } else if (items_.empty()) {
             drawNoMatch(p, t, body);
-        } else if (view_ == ViewMode::List) {
+        } else if (listLike(view_)) {
             drawList(p, t, body);
         } else {
             drawGrid(p, t, body, view_ == ViewMode::Small);
@@ -77,10 +77,11 @@ public:
         }
         if (all_.empty()) return false;
         ensureZone();
-        {   // Start and A on the field open the keyboard; B on the field clears the query (D3, D4)
+        {   // Start brings the cursor to the field, A (or Start on the field) opens the keyboard; B on the field clears the query
             SearchHeader::Out out;
             if (search_.handle(e, zone_ == Zone::Search, out)) {
                 if (out == SearchHeader::Out::Cleared) { applySearch(std::string()); zone_ = Zone::Search; }
+                if (out == SearchHeader::Out::FocusField) zone_ = Zone::Search;
                 return true;
             }
         }
@@ -114,7 +115,7 @@ public:
                     const int target = LetterJump::step(items_, cursor_, e == Event::LetterNext ? 1 : -1, notice_);   // Classic's rule
                     if (target != cursor_) {
                         cursor_ = target;
-                        if (view_ == ViewMode::List) list_.showRowAtTop(); else grid_.showRowAtTop();   // the row of the letter goes to the top
+                        if (listLike(view_)) list_.showRowAtTop(); else grid_.showRowAtTop();   // the row of the letter goes to the top
                     }
                 }
                 return true;
@@ -128,7 +129,7 @@ public:
         if (all_.empty()) return {};
         if (zone_ == Zone::Games && !items_.empty()) {
             hints::Browse b;
-            b.list = view_ == ViewMode::List;
+            b.list = listLike(view_);
             b.favorite = true;            // every game here is one: the hold removes it
             return hints::browseGames(b);
         }
@@ -143,7 +144,7 @@ private:
     }
     // A favorite was removed: read the list again, the cursor keeps its place as in Classic.
     void libraryChanged(const GameRef &, bool) override { reload(); }
-    bool listShowing() const override { return view_ == ViewMode::List && !items_.empty(); }
+    bool listShowing() const override { return listLike(view_) && !items_.empty(); }
 
     // ---- data
 
@@ -186,7 +187,7 @@ private:
 
     void move(int dx, int dy) {
         const int count = int(items_.size());
-        if (view_ == ViewMode::List) {
+        if (listLike(view_)) {
             if (dy < 0 && list_.onTop(cursor_)) { zone_ = Zone::Search; return; }
             cursor_ = list_.move(cursor_, count, dx, dy);
         } else {
@@ -233,6 +234,7 @@ private:
 
     void drawList(ui::Painter &p, const ui::Theme &t, const ui::Rect &area) {
         ListDetail::Options o;
+        o.sliding = view_ == ViewMode::Sliding;
         o.favoriteMark = false;    // every row is a favorite, so the mark would say nothing (D7)
         list_.draw(p, t, area, int(items_.size()), cursor_, zone_ == Zone::Games, o,
                    [&](int i, GameInfo &g) {

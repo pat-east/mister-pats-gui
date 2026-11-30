@@ -68,10 +68,10 @@ index 640929d..0739bc8 100644
  	char autofire_rates[3072];
  	uint8_t autofire_on_directions;
 diff --git a/menu.cpp b/menu.cpp
-index 9577174..960cd06 100644
+index 10d367b..beb8b3f 100644
 --- a/menu.cpp
 +++ b/menu.cpp
-@@ -1167,6 +1167,101 @@ void HandleUI(void)
+@@ -1355,6 +1355,111 @@ void HandleUI(void)
  	static pid_t ttypid = 0;
  	static int ttystatus = 0;
  	static int has_fb_terminal = 0;
@@ -121,7 +121,17 @@ index 9577174..960cd06 100644
 +		static bool gui_first = true;
 +		static bool gui_missing = false;
 +
-+		if (cfg.gui[0] && is_menu() && cfg.fb_terminal && !ttypid && !gui_missing &&
++		// Do not switch the frame buffer on while the video setup may still be running after power-on: wait until the
++		// mode has been left alone for a moment (at least 3 s after this first check, at most 15 s).
++		static unsigned long gui_min_at = 0, gui_cap_at = 0;
++		if (!gui_min_at)
++		{
++			gui_min_at = GetTimer(3000);
++			gui_cap_at = GetTimer(15000);
++		}
++		const bool gui_video_ready = (CheckTimer(gui_min_at) && video_settled()) || CheckTimer(gui_cap_at);
++
++		if (cfg.gui[0] && is_menu() && cfg.fb_terminal && !ttypid && !gui_missing && gui_video_ready &&
 +		    !FileExists("/tmp/mister-pat-suspend-gui") &&
 +		    (gui_first || CheckTimer(gui_next_try)))
 +		{
@@ -174,10 +184,10 @@ index 9577174..960cd06 100644
  	static int flash_state = 0;
  	static uint32_t dip_submenu;
 diff --git a/video.cpp b/video.cpp
-index 7f464da..cea2d7f 100644
+index 5f974ae..4cfb9b8 100644
 --- a/video.cpp
 +++ b/video.cpp
-@@ -1936,6 +1936,32 @@ int video_get_edid(uint8_t **buf, int *size)
+@@ -1974,6 +1974,32 @@ int video_get_edid(uint8_t **buf, int *size)
  	return edid_version;
  }
  
@@ -210,7 +220,7 @@ index 7f464da..cea2d7f 100644
  static int get_edid_vmode(vmode_custom_t *v)
  {
  	read_edid();
-@@ -1953,11 +1979,7 @@ static int get_edid_vmode(vmode_custom_t *v)
+@@ -1991,11 +2017,7 @@ static int get_edid_vmode(vmode_custom_t *v)
  		return 0;
  	}
  
@@ -223,7 +233,7 @@ index 7f464da..cea2d7f 100644
  
  	unsigned char flags = x[17];
  	if (flags & 0x80)
-@@ -2695,6 +2717,10 @@ void video_init()
+@@ -2733,6 +2755,10 @@ void video_init()
  	hdmi_config_init();
  	read_edid(true);
  
@@ -234,7 +244,7 @@ index 7f464da..cea2d7f 100644
  	hdmi_config_set_hdr();
  	video_mode_load();
  
-@@ -2720,6 +2746,9 @@ void video_reinit()
+@@ -2761,6 +2787,9 @@ void video_reinit()
  
  	printf("*** Video re-initialization.\n");
  
@@ -244,3 +254,38 @@ index 7f464da..cea2d7f 100644
  	hdmi_config_init();
  	// re-init resets 0x17/0x3B/0x3C - re-apply, or video stays black if any of them changed
  	hdmi_invalidate_mode_cache();
+@@ -3664,10 +3693,21 @@ int video_fb_state()
+ }
+ 
+ 
++// The GUI is started and the HPS frame buffer switched on only once the video mode has been left alone for a moment (see
++// video_settled()): the HDMI handshake and the mode setup can still be running in the first seconds after power-on.
++static unsigned long video_settle_at = 0;
++
++bool video_settled()
++{
++	return CheckTimer(video_settle_at);
++}
++
+ static void video_fb_config()
+ {
+ 	PROFILE_FUNCTION();
+ 
++	video_settle_at = GetTimer(2000);
++
+ 	int fb_scale = cfg.fb_size;
+ 
+ 	if (fb_scale <= 1)
+diff --git a/video.h b/video.h
+index 987dfbc..8096a18 100644
+--- a/video.h
++++ b/video.h
+@@ -68,6 +68,8 @@ int   hasAPI1_5();
+ 
+ void video_fb_enable(int enable, int n = 0);
+ int video_fb_state();
++// False for two seconds after the video mode was (re)configured; the frame buffer GUI waits for it at start.
++bool video_settled();
+ void video_menu_bg(int n, int idle = 0);
+ int video_bg_has_picture();
+ int video_chvt(int num);

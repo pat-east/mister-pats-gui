@@ -10,6 +10,8 @@ using namespace menu;
 PATSGUI_OPTIONS(kFaceLabels, {"settings.opt.xbox", "XBOX"}, {"settings.opt.playstation", "PlayStation"},
      {"settings.opt.nintendo", "Nintendo"});
 
+PATSGUI_OPTIONS(kConfirmButton, {"settings.opt.confirmbottom", "Bottom button"}, {"settings.opt.confirmright", "Right button"});
+
 // Classic's cycle code (SS:339-345): xbox -> playstation -> nintendo -> xbox, stored as these Preferences strings.
 const char *const kStyles[] = {"xbox", "playstation", "nintendo"};
 
@@ -24,6 +26,10 @@ const MenuCategory &table() {
             cycle("controllers.faces", "Face-button labels",
                   "Choose the A, B, X and Y labels that match your controller. This changes labels only.",
                   kFaceLabels, PATSGUI_COUNT(kFaceLabels)),
+            cycle("controllers.confirm", "Confirm button",
+                  "Choose which button confirms in this interface: the bottom one (the default) or the right one. The other one "
+                  "goes back. This changes this interface only, not your controller's setup in MiSTer.",
+                  kConfirmButton, PATSGUI_COUNT(kConfirmButton)),
         };
         return controllers;
     }();
@@ -45,6 +51,7 @@ std::vector<VisibleRow> ControllersSettings::rows(const MenuState &state) const 
 // The real value of "Face-button labels": the index of Preferences::faceButtonStyle().
 int ControllersSettings::current(const std::string &rowId) const {
     ControllersService *s = service();
+    if (s && rowId == "controllers.confirm") return s->confirmOnRight() ? 1 : 0;
     if (!s || rowId != "controllers.faces") return kNoValue;
     const std::string style = s->faceButtonStyle();
     for (int i = 0; i < 3; ++i)
@@ -56,6 +63,7 @@ int ControllersSettings::current(const std::string &rowId) const {
 void ControllersSettings::changed(const std::string &rowId, int value) {
     ControllersService *s = service();
     if (s && rowId == "controllers.faces" && value >= 0 && value < 3) s->setFaceButtonStyle(kStyles[value]);
+    else if (s && rowId == "controllers.confirm" && value >= 0 && value < 2) s->setConfirmOnRight(value == 1);
 }
 
 // A on "Controllers": App::openControllers() = refresh the list, show it with the cursor on the first row.

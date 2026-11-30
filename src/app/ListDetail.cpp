@@ -1,9 +1,16 @@
 #include "app/ListDetail.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
 
+#include "app/PreviewSlot.h"
+#include "ui-framework/kit/Data.h"
 #include "ui-framework/kit/DetailPanel.h"
+#include "ui-framework/kit/EmptyPage.h"
+#include "ui-framework/kit/Grid.h"
+#include "ui-framework/kit/Input.h"
+#include "ui-framework/kit/Primitives.h"
 #include "ui-framework/kit/Text.h"
 
 namespace patsgui {
@@ -14,17 +21,192 @@ std::string ListDetail::factsLine(const GameInfo &g, const GameDetail &d) {
         const bool number = d.players.find_first_not_of("0123456789") == std::string::npos;
         players = ui::plural("detail.players", number ? std::atol(d.players.c_str()) : 2, {d.players});
     }
-    return ui::joinParts({g.systemName, d.year, players});
+    return ui::joinParts({g.systemName, d.genre, d.year, players});
 }
 
 int ListDetail::move(int cursor, int count, int dx, int dy) const {
     if (dy != 0) cursor = ui::ListLayout::move(cursor, count, dy);
-    if (dx != 0) cursor = ui::ListLayout::move(cursor, count, dx * list_.pageStep());
+    if (dx != 0) cursor = ui::ListLayout::move(cursor, count, dx * (sliding_ ? kSlidingPage : list_.pageStep()));
     return cursor;
+}
+
+void ListDetail::readDetail(const GameInfo &g) {
+    if (detailValid_ && detailRef_.system == g.ref.system && detailRef_.id == g.ref.id) return;
+    detailRef_ = g.ref;
+    detail_ = library_.detail(g.ref);
+    detailValid_ = true;
+}
+
+void ListDetail::forecast(int cursor, int count, int width, int height, int bigAhead, int bigBehind, int smallForward,
+                          const RowFn &row, ArtSize smallSize) {
+    if (cursor != lastCursor_) {
+        direction_ = cursor > lastCursor_ ? 1 : -1;
+        lastCursor_ = cursor;
+    }
+    // The big covers (the focused game's size): the games in the direction the cursor moves, then a few behind it. The small ones
+    // (the games the Sliding view shows after the focused one): the next games in list order, far beyond what is on screen, so a
+    // fast run through the list does not outrun them. Nearest first; none of it is prioritised over the focused game's cover.
+    const int steps = std::max({bigAhead, bigBehind, smallForward});
+    for (int step = 1; step <= steps; ++step) {
+        for (int side = 0; side < 2; ++side) {
+            const bool ahead = side == 0;
+            if (step <= (ahead ? bigAhead : bigBehind)) {
+                const int index = cursor + (ahead ? direction_ : -direction_) * step;
+                GameInfo g;
+                if (index >= 0 && index < count && row(index, g)) {
+                    // width and height given: the List view's cover at its slot's size; none: the prepared detail cover as it is
+                    if (width > 0 && height > 0) library_.gameArtFit(g.ref, width, height, false);
+                    else library_.gameArt(g.ref, ArtSize::Detail, false);
+                }
+            }
+        }
+        if (step <= smallForward && cursor + step < count) {
+            GameInfo g;
+            if (row(cursor + step, g)) library_.gameArt(g.ref, smallSize, false);
+        }
+    }
+}
+
+// ---- The Sliding view: the List view's details without the rows. Left, the game's details (title, facts, the Start button);
+// right, the box art slider: the cover of the focused game large at the bottom left of that side (the preview video takes its
+// place, as in the List view), the games that follow it rising behind it towards the top right, each a step further up and to the
+// right and dimmer. Pressing Down brings the next one to the front. Nothing is scaled: the following games are the prepared grid
+// covers. No animation: the view moves one game at a time.
+void ListDetail::drawSliding(ui::Painter &p, const ui::Theme &t, const ui::Rect &area, int count, int cursor, bool paneActive,
+                             const RowFn &row, const PrepareFn &prepare) {
+    using namespace ui;
+    if (prepare) prepare(std::max(0, cursor - kSlidingBehind - 1), std::min(count, cursor + kSlidingForward + 1));
+    GameInfo g;
+    if (cursor < 0 || cursor >= count || !row(cursor, g)) return;
+    readDetail(g);
+
+    const int gap = t.px(Space::gap);
+    // The details panel is narrower than the search field's left edge and starts lower than the page body: its top right
+    // corner keeps a clear diagonal distance from the search field's bottom left corner above it.
+    const int drop = t.px(44);
+    const Rect left{area.x, area.y + drop, area.w * 31 / 100, std::max(0, area.h - drop)};
+    const Rect right{left.right() + gap * 2, area.y, std::max(0, area.right() - left.right() - gap * 2), area.h};
+
+    // ---- Right: the slider. Every cover sits in a tile of a fixed size, like the Grid view's: a wide or a tall picture only
+    // changes how much of its tile it fills, never the tile, so nothing in the view jumps from game to game.
+    const std::string status = slot_.status();
+    const int statusH = status.empty() ? 0 : p.lineHeight(FontRole::Bold, t.size(TextRole::Body)) + t.px(12);
+    const Rect slot{right.x, right.y, right.w, std::max(0, right.h - statusH)};
+    // The focused game's tile is the size of the prepared "detail" cover (689 x 624), which is loaded as it is: nothing is scaled,
+    // neither the cover nor the video. Bottom left of the slider.
+    const ArtBounds detailBounds = artBounds(ArtSize::Detail);
+    const int tileW = std::min(slot.w, detailBounds.width), tileH = std::min(slot.h, detailBounds.height);
+    const Rect focus{slot.x, slot.bottom() - tileH, tileW, tileH};
+    // The video gets a slot of its own, as big as the List view's: the player scales a video down to the slot it is told, and
+    // scaling every frame is what made the video lag when the slot was only the cover's tile. A video is drawn at its own size,
+    // anchored at the same bottom left corner as the tile, and may reach over the first following games.
+    slot_.setSlotSize(slot.w, slot.h);
+    const PreviewSlot::Picture picture = slot_.picture(g.ref, ArtSize::Detail, true);
+
+    // The following games, the farthest first so that each nearer one lies over it. Grid tiles on a curve: it leaves the focused
+    // cover towards the right and bends upwards, like a logarithm turned on its side (x grows fast at first and then levels off,
+    // y starts slowly and then climbs), so the line fills the slider's width and goes on upwards.
+    const int tile = t.px(artBounds(ArtSize::Grid).width);
+    const int x0 = focus.x + tileW - t.px(60);
+    const int bottom0 = slot.bottom() - t.px(120);
+    const double reachX = std::max(0, right.right() - tile - x0);
+    const double reachY = std::max(0, bottom0 - tile - right.y);
+    const double bend = 6.0;
+    // The covers are asked for nearest first (the library queues them in the order asked), then drawn farthest first, so the next
+    // game's cover arrives before the one behind it.
+    std::vector<Art> arts(size_t(kSlidingFollowing) + 1);
+    std::vector<bool> present(size_t(kSlidingFollowing) + 1, false);
+    for (int k = 1; k <= kSlidingFollowing; ++k) {
+        GameInfo n;
+        if (cursor + k >= count || !row(cursor + k, n)) continue;
+        arts[size_t(k)] = library_.gameArt(n.ref, ArtSize::Grid, false);
+        present[size_t(k)] = true;
+    }
+    p.pushClip(right);
+    for (int k = kSlidingFollowing; k >= 1; --k) {
+        if (!present[size_t(k)]) continue;
+        const Art &art = arts[size_t(k)];
+        const double u = double(k - 1) / double(kSlidingFollowing - 1);
+        const int dx = int(reachX * std::log(1.0 + u * bend) / std::log(1.0 + bend));
+        const int dy = int(reachY * std::pow(u, 1.6));
+        const Rect r{x0 + dx, bottom0 - dy - tile, tile, tile};
+        const int alpha = std::max(70, 235 - (k - 1) * 22);
+        if (art.image && art.image->valid()) {
+            p.fillRoundedRect(r, t.px(Radius::panel), t.palette.backgroundLo);
+            p.drawImage(*art.image, {r.x + (r.w - art.image->width()) / 2, r.y + (r.h - art.image->height()) / 2, art.image->width(), art.image->height()},
+                        uint8_t(alpha), t.px(Radius::chip));
+        } else {
+            drawCoverPlaceholder(p, t, r, false);
+            p.fillRoundedRect(r, t.px(Radius::panel), t.palette.background.withAlpha(uint8_t(255 - alpha)));   // dimmed like a cover
+        }
+    }
+    p.popClip();
+    Rect shown = focus;   // what the focused game occupies: the tile, or the video at its own size
+    if (picture.image && picture.image->valid() && picture.video) {
+        shown = {focus.x, slot.bottom() - picture.image->height(), picture.image->width(), picture.image->height()};
+        PreviewSlot::drawPicture(p, t, shown, *picture.image, true);
+    } else if (picture.image && picture.image->valid()) {
+        p.fillRoundedRect(focus, t.px(Radius::panel), t.palette.backgroundLo);
+        PreviewSlot::drawPicture(p, t, focus, *picture.image, false);
+    } else {
+        drawCoverPlaceholder(p, t, focus, false);
+    }
+    if (!status.empty())
+        drawStatus(p, t, focus.x, slot.bottom() + t.px(8), Tone::Neutral, status, TextRole::Body);
+    slot_.noteSlot(shown);
+
+    // ---- Left: the details.
+    drawSurface(p, t, left, SurfaceRole::Faint, t.px(Radius::panel));
+    const Rect in = left.inset(t.px(28));
+    const int bodyH = p.lineHeight(FontRole::Regular, t.size(TextRole::Body));
+    const int btnH = std::max(t.px(62), p.lineHeight(FontRole::Bold, t.size(TextRole::Body)) + t.px(24));
+    const Rect button{in.x, in.bottom() - btnH, in.w, btnH};
+    drawActionButton(p, t, button, Text::key("hint.startGame").str(), ButtonState::Ready, paneActive);
+
+    int y = in.y;
+    const int headingStep = p.lineHeight(FontRole::Bold, t.size(TextRole::Heading)) + t.px(Space::lineExtra);
+    // The title always takes the room of three lines, whatever its length, so the facts below do not move from game to game.
+    drawTextBlock(p, t, {in.x, y, in.w, headingStep * 3}, detail_.info.title.empty() ? g.title : detail_.info.title,
+                  TextRole::Heading, TextTier::Primary, true, 3);
+    y += headingStep * 3 + t.px(Space::titleGap);
+    const int limit = button.y - t.px(Space::gap);
+    std::vector<KeyValueEntry> facts;
+    auto add = [&](const char *key, const std::string &value) {
+        if (value.empty()) return;
+        KeyValueEntry e;
+        e.label = Text::key(key);
+        e.value = Text::data(value);
+        facts.push_back(e);
+    };
+    add("sliding.system", g.systemName);
+    add("options.field.genre", detail_.genre);
+    add("options.field.developer", detail_.developer);
+    add("options.field.publisher", detail_.publisher);
+    add("options.field.year", detail_.year);
+    if (!detail_.players.empty()) {
+        const bool number = detail_.players.find_first_not_of("0123456789") == std::string::npos;
+        add("options.field.players", number ? ui::plural("detail.players", std::atol(detail_.players.c_str()), {detail_.players}) : detail_.players);
+    }
+    if (!facts.empty()) y += drawKeyValueList(p, t, {in.x, y, in.w, std::max(0, limit - y)}, facts) + t.px(Space::gap);
+    if (!library_.gameInfoAvailable() && limit - y >= 6 * bodyH) {   // no game info on the card yet: say what it is and where to get it
+        EmptyPageSpec notice;
+        notice.icon = IconId::Download;
+        notice.iconPx = 96;
+        notice.tone = Tone::Action;
+        notice.title = Text::key("sliding.noinfo.title");
+        notice.why = Text::key("sliding.noinfo.why");
+        notice.next = Text::key("sliding.noinfo.next");
+        drawEmptyPage(p, t, {in.x, y, in.w, limit - y}, notice);
+    }
+    // While a video plays the decoder has the CPU to itself: no covers are loaded ahead then (the visible ones above are).
+    if (!library_.preview().playing)
+        forecast(cursor, count, 0, 0, kSlidingBigAhead, kSlidingBigBehind, kSlidingForward, row, ArtSize::Grid);
 }
 
 void ListDetail::draw(ui::Painter &p, const ui::Theme &t, const ui::Rect &area, int count, int cursor, bool paneActive,
                       const Options &o, const RowFn &row, const PrepareFn &prepare) {
+    if (o.sliding != sliding_) { sliding_ = o.sliding; detailValid_ = false; }
+    if (sliding_) { drawSliding(p, t, area, count, cursor, paneActive, row, prepare); return; }
     const ui::GridListRects split = ui::splitGridList(t, area);
     const ui::Density density = ui::Density::Dense;
     const ui::Rect rows{split.list.x, split.list.y, split.list.w - ui::scrollbarGutter(t), split.list.h};
@@ -57,11 +239,7 @@ void ListDetail::draw(ui::Painter &p, const ui::Theme &t, const ui::Rect &area, 
     // The detail of the game under the cursor (looked up once per game, not per frame).
     GameInfo g;
     if (cursor < 0 || cursor >= count || !row(cursor, g)) return;
-    if (!detailValid_ || detailRef_.system != g.ref.system || detailRef_.id != g.ref.id) {
-        detailRef_ = g.ref;
-        detail_ = library_.detail(g.ref);
-        detailValid_ = true;
-    }
+    readDetail(g);
     const std::string status = slot_.status();
     // The picture slot is the one the DetailPanel draws into; a video is never scaled, so the library is told how
     // big it may be. The cover is requested at the slot's own size, so it fills the slot (as Classic's detail panel).
@@ -76,6 +254,7 @@ void ListDetail::draw(ui::Painter &p, const ui::Theme &t, const ui::Rect &area, 
     ds.subtitle = ui::Text::data(factsLine(g, detail_));
     ui::drawDetailPanel(p, t, split.detail, ds);
     slot_.noteSlot(slot);
+    forecast(cursor, count, slot.w, slot.h, kForecastAhead, kForecastBehind, 0, row, ArtSize::Grid);
 }
 
 }  // namespace patsgui

@@ -7,6 +7,7 @@
 #include <cstring>
 #include <string>
 #include <thread>
+#include <vector>
 #include <unistd.h>
 
 namespace {
@@ -144,6 +145,34 @@ int main() {
         check(cache.memoryBytes() <= 3000, "second image respects RAM budget");
         check(waitFor(cache, budgetBmp3, {}, false), "load third image under RAM budget");
         check(cache.memoryBytes() <= 3000, "third image respects RAM budget");
+    }
+
+    {
+        // The GUI redraws only when something changed, so a page of covers is asked for once, in one frame, and then
+        // not again until a picture arrives. Every one of them must still be served (a queue emptied on every frame
+        // would deliver one cover per redraw).
+        constexpr int kCovers = 12;
+        std::vector<std::string> covers;
+        for (int i = 0; i < kCovers; ++i) {
+            covers.push_back(root + "/page-" + std::to_string(i) + ".bmp");
+            check(solid(0, 255, 0)->saveBmp(covers.back()), "write a page cover");
+        }
+        ImageCache cache;
+        cache.beginFrame();
+        for (const std::string &cover : covers) cache.requestAsync(cover, {}, 24, 24, false);
+        bool queued = false;
+        for (const std::string &cover : covers) queued = queued || cache.isPendingCandidates({cover}, 24, 24);
+        if (queued) {   // hosts without unnamed POSIX semaphores load synchronously and have nothing to wait for
+            int arrived = 0;
+            for (int frame = 0; frame < 600 && arrived < kCovers; ++frame) {
+                cache.beginFrame();   // no further requests
+                arrived = 0;
+                for (const std::string &cover : covers) arrived += cache.requestAsync(cover, {}, 24, 24, false) ? 1 : 0;
+                std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            }
+            check(arrived == kCovers, "a page of covers asked for once is served completely");
+        }
+        for (const std::string &cover : covers) unlink(cover.c_str());
     }
 
     // Destruction with queued and in-flight work must join the worker safely.

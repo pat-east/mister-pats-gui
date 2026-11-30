@@ -13,8 +13,8 @@
 #include <sys/stat.h>
 #include <vector>
 
-#include "../src/legacy/Archive.h"
-#include "../src/legacy/MraFile.h"
+#include "../src/device/Archive.h"
+#include "../src/device/MraFile.h"
 
 namespace {
 

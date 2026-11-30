@@ -4,7 +4,7 @@
 // timers, the mapping wizard's steps, capture rules and timers, and the .map slot encoding. Pure logic over the
 // service's PadSnapshot, so it is tested on the host with scripted snapshots. Classic source: src/legacy/ControllersScreen.cpp
 // (anyInputActive, updateInputTest, beginWizard, captureWizardStep, updateWizard, advanceWizardStep, hatEdge,
-// primeButtonBaseline, primeAxisBaseline) and src/legacy/ControllerMap.h (slots, axisSlotValue, setMenuOk/Back).
+// primeButtonBaseline, primeAxisBaseline) and src/device/ControllerMap.h (slots, axisSlotValue, setMenuOk/Back).
 
 #include <array>
 #include <cstdint>

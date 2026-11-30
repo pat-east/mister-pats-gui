@@ -43,6 +43,11 @@ bool SearchHeader::handle(Event event, bool fieldFocused, Out &out) {
         }
         return true;
     }
+    // Start brings the cursor to the field from wherever it is (the tab does that); on the field, Start and A open the keyboard.
+    if (event == Event::Start && !fieldFocused) {
+        out = Out::FocusField;
+        return true;
+    }
     if (event == Event::Start || (event == Event::Confirm && fieldFocused)) {
         open();
         return true;

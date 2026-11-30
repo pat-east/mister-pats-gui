@@ -1,6 +1,6 @@
 #pragma once
 
-// Sample Updates service: the update state machine of Classic's UpdateService (src/legacy/UpdateService.cpp) with a settable
+// Sample Updates service: the update state machine of Classic's UpdateService (src/device/UpdateService.cpp) with a settable
 // phase, and commands that obey the same guards as the real ones (startCheck only in Idle/Current/Available/Error/Blocked,
 // beginConfirmation only Available + canInstall, startInstall only Confirming, removePinnedVersion only in the phases
 // Classic allows, ...), so every row, dialog and message can be shown and driven on the host without a device.
@@ -235,7 +235,7 @@ public:
     }
 
 private:
-    // SystemInfo::formatBytes (src/legacy/SystemInfo.cpp:125): KB below 1 MiB, integer MB below 1 GiB, one-decimal GB.
+    // SystemInfo::formatBytes (src/device/SystemInfo.cpp:125): KB below 1 MiB, integer MB below 1 GiB, one-decimal GB.
     static std::string bytesText(uint64_t bytes) {
         char b[32];
         if (bytes >= 1024ull * 1024 * 1024) std::snprintf(b, sizeof(b), "%.1f GB", double(bytes) / (1024.0 * 1024 * 1024));

@@ -10,8 +10,8 @@
 #include <string>
 #include <sys/stat.h>
 
-#include "../src/legacy/ControllerId.h"
-#include "../src/legacy/ControllerMap.h"
+#include "../src/device/ControllerId.h"
+#include "../src/device/ControllerMap.h"
 
 namespace {
 

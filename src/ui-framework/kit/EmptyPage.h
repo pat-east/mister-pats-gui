@@ -18,6 +18,7 @@ struct EmptyPageSpec {
     Text next;                 // body, Primary, wrapped; may be empty
     Tone tone = Tone::Neutral; // colors the icon
     IconId icon = IconId::None;
+    int iconPx = 56;           // the icon's box in design pixels (a notice that wants a large one says so)
     std::string details;       // "Details: <this>", small and Faint (data); empty = none
     std::string extra;         // one more small Faint line (data, already worded); empty = none
 };

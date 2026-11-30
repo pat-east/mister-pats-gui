@@ -19,11 +19,11 @@ CONFIG_DIR := build/$(FLAVOR)
 CONFIG_HEADER := $(CONFIG_DIR)/ReleaseConfig.h
 LOADER := $(OUT)/mister-gui
 LIBRARY := $(OUT)/mister-pats-gui-$(VERSION).so
-LOADER_OBJ := build/obj/$(FLAVOR)/legacy/Loader.o
-# Source layout (src/README.md): src/legacy (the Classic GUI and its device code, with src/legacy/bridge
-# connecting the new GUI to it), src/ui-framework, src/app. Object files mirror the source tree below
+LOADER_OBJ := build/obj/$(FLAVOR)/host/Loader.o
+# Source layout (src/README.md): src/device (the services), src/host (the process, display, input and the bridge that
+# connects the new GUI to the services), src/ui-framework, src/app. Object files mirror the source tree below
 # build/obj/$(FLAVOR)/.
-APP_SOURCES := $(wildcard src/legacy/*.cpp src/legacy/bridge/*.cpp src/legacy/bridge/settings/*.cpp)
+APP_SOURCES := $(wildcard src/device/*.cpp src/host/*.cpp src/host/bridge/*.cpp src/host/bridge/settings/*.cpp)
 APP_OBJECTS := $(patsubst src/%.cpp,build/obj/$(FLAVOR)/%.o,$(APP_SOURCES))
 # The UI framework (src/ui-framework) and the new GUI (src/app) are compiled into the library; the
 # framework's host runner and PNG presenter (demo/main.cpp, platform/host) and src/app/host stay out.
@@ -42,13 +42,12 @@ DEV_LOGIN_OBJ := build/obj/$(FLAVOR)/ScreenScraperDevLogin.o
 APP_OBJECTS += $(DEV_LOGIN_OBJ)
 DEPS := $(APP_OBJECTS:.o=.d) $(LOADER_OBJ:.o=.d)
 BUILD_CONFIG := $(CONFIG_DIR)/.build-config
-ICON_BENCH := build/icon-bench
 
 ARCH_FLAGS := -mcpu=cortex-a9 -mfpu=neon -mfloat-abi=hard -mthumb
 COMMON_FLAGS := -O2 -g -fno-omit-frame-pointer -Wall -Wextra $(ARCH_FLAGS)
 CXXFLAGS := -std=gnu++14 $(COMMON_FLAGS) -fPIC -fvisibility=hidden -pthread \
-            -I$(CONFIG_DIR) -Isrc -Isrc/legacy -I$(SYSROOT)/include -I$(SYSROOT)/include/freetype2
-CFLAGS := -std=c11 $(COMMON_FLAGS) -Isrc/legacy
+            -I$(CONFIG_DIR) -Isrc -Isrc/device -Isrc/host -I$(SYSROOT)/include -I$(SYSROOT)/include/freetype2
+CFLAGS := -std=c11 $(COMMON_FLAGS) -Isrc/device -Isrc/host
 LIBRARY_LDFLAGS := -shared -static-libstdc++ -static-libgcc -Wl,--build-id=sha1 \
                    -Wl,--no-undefined -L$(SYSROOT)/lib
 LIBRARY_LIBS := -lfreetype -lpng16 -ljpeg -lavformat -lavcodec -lswscale -lswresample -lavutil -lz -lm -pthread
@@ -57,7 +56,7 @@ LOADER_LDFLAGS := -Wl,--build-id=sha1 -ldl
 DEVICE ?= root@192.168.64.163
 REMOTE ?= /media/fat/mister-pat
 
-.PHONY: all clean deps deploy run bench-icons poc-video package-release FORCE
+.PHONY: all clean deps deploy run poc-video package-release FORCE
 
 all: $(LOADER) $(LIBRARY)
 
@@ -89,7 +88,7 @@ $(ICON_DATA_OBJ): $(ICON_DATA_CPP) $(CONFIG_HEADER) $(BUILD_CONFIG)
 	@mkdir -p $(dir $@)
 	$(CXX) $(CXXFLAGS) -MMD -MP -c $(ICON_DATA_CPP) -o $@
 
-$(EMBED_INDEX_OBJ): $(EMBED_INDEX_CPP) src/legacy/DiscIndexData.h $(CONFIG_HEADER) $(BUILD_CONFIG)
+$(EMBED_INDEX_OBJ): $(EMBED_INDEX_CPP) src/device/DiscIndexData.h $(CONFIG_HEADER) $(BUILD_CONFIG)
 	@mkdir -p $(dir $@)
 	$(CXX) $(CXXFLAGS) -MMD -MP -c $(EMBED_INDEX_CPP) -o $@
 
@@ -99,7 +98,7 @@ $(DEV_LOGIN_CPP): $(wildcard $(DEV_LOGIN_ENV)) tools/embed-dev-login.py
 	@mkdir -p $(dir $@)
 	python3 tools/embed-dev-login.py $(DEV_LOGIN_ENV) $@
 
-$(DEV_LOGIN_OBJ): $(DEV_LOGIN_CPP) src/legacy/ScreenScraperDevLogin.h $(CONFIG_HEADER) $(BUILD_CONFIG)
+$(DEV_LOGIN_OBJ): $(DEV_LOGIN_CPP) src/device/ScreenScraperDevLogin.h $(CONFIG_HEADER) $(BUILD_CONFIG)
 	@mkdir -p $(dir $@)
 	$(CXX) $(CXXFLAGS) -MMD -MP -c $(DEV_LOGIN_CPP) -o $@
 
@@ -107,7 +106,7 @@ build/obj/$(FLAVOR)/%.o: src/%.cpp
 	@mkdir -p $(dir $@)
 	$(CXX) $(CXXFLAGS) -MMD -MP -c $< -o $@
 
-$(LOADER_OBJ): src/legacy/Loader.c src/legacy/Paths.h
+$(LOADER_OBJ): src/host/Loader.c src/device/Paths.h
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -MMD -MP -c $< -o $@
 
@@ -140,14 +139,6 @@ run: deploy
 
 package-release: all
 	tools/package-release.sh
-
-$(ICON_BENCH): tools/icon_bench.cpp src/legacy/Image.cpp src/legacy/Canvas.cpp src/legacy/Image.h src/legacy/Canvas.h Makefile
-	@mkdir -p $(dir $@)
-	$(CXX) -std=gnu++14 $(COMMON_FLAGS) -pthread -I$(SYSROOT)/include \
-		-Isrc/legacy tools/icon_bench.cpp src/legacy/Image.cpp src/legacy/Canvas.cpp \
-		-static -L$(SYSROOT)/lib -lpng16 -ljpeg -lz -lm -pthread -o $@
-
-bench-icons: $(ICON_BENCH)
 
 # Video experiments (see _vnext/SCREENSCRAPER-POC.md): standalone, statically linked tools that
 # need the FFmpeg libraries from `third_party/build-ffmpeg.sh`. Not part of the GUI or its release.

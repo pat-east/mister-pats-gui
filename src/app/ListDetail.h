@@ -5,7 +5,7 @@
 // behind Home's results, Games, Arcade and Favorites, so the view looks and behaves alike everywhere:
 //
 //   rows        dense rows with a favorite mark (left off only where every game is a favorite, D7);
-//   facts line  "system · year · players", each part only when it is known (ui::joinParts), the same everywhere;
+//   facts line  "system · genre · year · players", each part only when it is known (ui::joinParts), the same everywhere;
 //   picture     the preview video while one plays, else the cover art, in the slot the DetailPanel itself
 //               defines (ui::detailPanelSlot: one computation of the slot size);
 //   status      the preview's status line ("Video plays in: 5 s") from the PreviewSlot;
@@ -37,6 +37,7 @@ public:
 
     struct Options {
         bool favoriteMark = true;   // D7: off only where every row is a favorite
+        bool sliding = false;       // the Sliding layout: the details on the left, the cover large at the bottom left, the following games rising to the top right
     };
     // Fills `out` with game `index`; false when it is not available yet (a window that is still loading).
     using RowFn = std::function<bool(int index, GameInfo &out)>;
@@ -53,7 +54,8 @@ public:
     void draw(ui::Painter &p, const ui::Theme &t, const ui::Rect &body, int count, int cursor, bool paneActive,
               const Options &o, const RowFn &row, const PrepareFn &prepare = PrepareFn());
 
-    // The cursor after a move: dy rows up or down, dx pages (the visible rows). The cursor stays where it cannot go.
+    // The cursor after a move: dy rows up or down, dx pages (the visible rows; in the Sliding view a page is kSlidingPage
+    // games, there are no rows). The cursor stays where it cannot go.
     int move(int cursor, int count, int dx, int dy) const;
     // True on the first row: Up goes to the search field.
     bool onTop(int cursor) const { return cursor <= 0; }
@@ -63,7 +65,9 @@ public:
     void reset() { list_ = ui::ListLayout(); pendingTop_ = false; detailValid_ = false; }
     // The game's data changed (a favorite toggled, a new revision): read the detail again.
     void invalidateDetail() { detailValid_ = false; }
-    int visibleRows() const { return list_.visibleRows(); }
+    int visibleRows() const { return sliding_ ? kSlidingPage : list_.visibleRows(); }
+    static constexpr int kSlidingPage = 10;
+    static constexpr int kSlidingFollowing = 8;   // the games drawn after the focused one
 
     // Repaints only the video frame after a full draw (TabView::redrawPreview).
     bool redrawVideo(ui::Painter &p, const ui::Theme &t, ui::Rect &damage) { return slot_.redrawVideo(p, t, damage); }
@@ -71,7 +75,24 @@ public:
     // The facts line of a game: system, year, players; the parts that are known, one format for every tab.
     static std::string factsLine(const GameInfo &g, const GameDetail &d);
 
+    // How many covers are asked for ahead of the cursor (in its direction) and behind it. The cache holds 400 covers / 48 MB;
+    // a cover at the slot's size is about 1.4 MB decoded, so 16 of them are about 22 MB.
+    static constexpr int kForecastAhead = 12, kForecastBehind = 4;
+    // The Sliding view asks for fewer big covers (they are about 1 MB each) and for many more small ones (0.25 MB): the next
+    // games in list order, twice as many as it shows. About 6 + 2 big and 16 small covers, 14 MB in the 48 MB cache.
+    static constexpr int kSlidingBigAhead = 6, kSlidingBigBehind = 2, kSlidingForward = 16, kSlidingBehind = 2;
+
 private:
+    void drawSliding(ui::Painter &p, const ui::Theme &t, const ui::Rect &area, int count, int cursor, bool paneActive,
+                     const RowFn &row, const PrepareFn &prepare);
+    // Asks for the covers of the games around the cursor before the cursor gets there: the ones ahead in the direction the
+    // cursor moves first, a few behind. Never blocks: the library queues them behind the focused game's cover.
+    void forecast(int cursor, int count, int width, int height, int bigAhead, int bigBehind, int smallForward, const RowFn &row,
+                  ArtSize smallSize);
+    void readDetail(const GameInfo &g);
+
+    bool sliding_ = false;
+    int lastCursor_ = 0, direction_ = 1;
     Library &library_;
     PreviewSlot slot_;
     ui::ListLayout list_;

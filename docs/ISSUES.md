@@ -3,6 +3,65 @@
 Open problems that are not solved yet, with the evidence collected so far. When one of them
 shows up again, start from the entry here instead of from scratch.
 
+## The screen shows noise or stale stripes (rare, a restart fixes it)
+
+**Status:** open, seen on the owner's device more than once, also before the 0.9.4 clean-up. Not caused by the GUI's pixels as far
+as the evidence goes; no fix known.
+
+### Symptom
+
+Now and then the television shows heavy flicker: full-screen colored noise, vertical stripes that look like a picture read with
+the wrong row stride, and old pictures of the GUI (a clock that is minutes behind). Restarting the MiSTer makes it right again.
+It does not depend on input.
+
+### Evidence (2026-11-30, v0.9.2 and the 0.9.4 development build)
+
+- A video of the television (the owner's phone) shows the noise and stripes alternating with stale GUI pictures whose clock is minutes old.
+- Reads of `/dev/fb0` on the device (12 reads over 5 s, and single reads) were identical and showed the current, clean GUI picture;
+  the GUI log had no warning, no fatal signal and no `MiSTer_fb res_count` change (it stayed at 2). So the framebuffer memory the GUI writes
+  was fine while the television showed something else: the scanout (scaler or frame buffer address and format) was wrong or flipping.
+- Same family as "Home is blank after a cold start" below: MiSTer's `video_fb_enable()` / `video_fb_config()` change what is shown
+  without the GUI being asked. This case was not right after a cold start.
+
+### More evidence while it was happening (2026-11-30, about 19:50 to 19:57)
+
+- The two buffers Main_MiSTer keeps for the menu background (`FB_ADDR + n * 1920*1080*4`, n = 1 and 2; physical `0x227E9000` and
+  `0x22FD2000`, read with a read-only `mmap` of `/dev/mem`) held uninitialized noise with red and cyan lines: the same picture as in the
+  video. The GUI's own buffer (n = 0, `0x22001000`) held the clean, current picture. So the scaler was reading memory the GUI never writes.
+- Moving the controller showed the GUI's Home again, but the picture stayed heavily distorted and flickering: the GUI reacts, the
+  scaler reads it with the wrong geometry. The GUI's screensaver (`boxart`, 600 s) had nothing to do with it (the framebuffer showed Home).
+- Seen from outside while it was wrong: `/sys/class/graphics/fb0` 1920,1080, stride 7680, 32 bpp; `MiSTer_fb` `mode` `8888 1 1920 1080 7680`,
+  `res_count` 2 (no mode applied again); ADV7513 register 0x3C = 0x10 (VIC 16, 1080p60). So the kernel framebuffer and the HDMI transmitter were
+  consistent; what was wrong is inside the scaler's framebuffer setup, which only Main_MiSTer writes (`video_fb_enable()` sends address,
+  width, height and stride over SPI; for n = 0 it uses `con_width` / `con_height`, for n = 1, 2 `fb_width` / `fb_height`).
+- Not found: what made Main_MiSTer change it. The GUI log shows no device re-opened and no mode change in that session.
+
+### When it starts
+
+The owner reports (2026-11-30) that it appears immediately at power-on: the splash is not even seen properly, and it stays wrong until a restart.
+The GUI starts about 8 s after power-on, so the picture is wrong before or at the very first frame of the GUI: the video pipeline (HDMI
+handshake, mode and scaler setup done by Main_MiSTer at start) is the suspect, not what the GUI draws. To find out: is the picture already wrong
+in the first seconds, before the splash? Are TV and MiSTer switched on together?
+
+### Tests tried
+
+- 2026-11-30, while it was wrong: `fb_cmd2 8888 1 1` through `/dev/MiSTer_cmd` (sends the unchanged scaler setup again): no effect, it kept flickering.
+- 2026-11-30: `hdr=1` in `/media/fat/MiSTer.ini` (not the MiSTer default) changed to `hdr=0` (backup: `/media/fat/mister-pat/MiSTer.ini.before-hdr0`),
+  effective after the next restart. HDR signalling can make some TVs switch picture mode or resync. To judge it, watch for the glitch over
+  several days; a single glitch-free session says nothing. Not yet known whether the HDMI input switch on the TV recovers the picture.
+
+### How to find the trigger
+
+Log every `video_fb_enable()` and `video_fb_config()` call in the patched Main (n, enable, `fb_enabled`, `fb_num`, `menu_bg`,
+`con_width`, `fb_width`, the caller) to a file under `/media/fat/mister-pat/logs/`; that needs a new pinned Main (see CLAUDE.md,
+"Pinned MiSTer Main binary"). Possible mitigation in the same patch: after `video_fb_config()` or a mode change, send the GUI's
+`video_fb_enable(1)` again.
+
+### Next time it happens
+
+Before restarting: read `/sys/module/MiSTer_fb/parameters/res_count` and `/dev/fb0` (is the picture clean?), `dmesg | grep MiSTer_fb`,
+and note what happened a moment before (a pad that went to sleep or woke up, the disc drive, a core started and left).
+
 ## Home is blank after a cold start
 
 **Status:** open. Cause strongly suspected, not proven. Diagnostic logging is in place; no fix

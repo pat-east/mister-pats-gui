@@ -62,6 +62,11 @@ public:
     virtual std::string faceButtonStyle() const = 0;
     virtual void setFaceButtonStyle(const std::string &style) = 0;
 
+    // ---- Which face button confirms: the bottom one (default) or the right one. Only the GUI's own navigation and the hints
+    //      follow (Preferences::confirmOnRight(), Input::setConfirmOnRight()); the MiSTer's mappings are not changed.
+    virtual bool confirmOnRight() const = 0;
+    virtual void setConfirmOnRight(bool right) = 0;
+
     // ---- The controller list (Classic: ControllersScreen::refresh() / rebuildRows(), called when the screen opens, when
     //      Bluetooth is left, and when a device disappears during a test). refreshControllers() enumerates the devices and
     //      reads MiSTer.ini and the .map files once; controllers() is that cached result (no I/O, safe every frame).

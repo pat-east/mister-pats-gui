@@ -14,7 +14,7 @@ void drawBlock(Painter &p, const Theme &t, const Rect &area, const EmptyPageSpec
     const int titleH = p.lineHeight(FontRole::Bold, t.size(TextRole::Heading));
     const int step = p.lineHeight(FontRole::Regular, t.size(TextRole::Body)) + t.px(Space::lineExtra);
     const int smallStep = p.lineHeight(FontRole::Regular, t.size(TextRole::Small)) + t.px(Space::lineExtra);
-    const int iconBox = t.px(56);
+    const int iconBox = t.px(s.iconPx);
     const bool hasIcon = s.icon != IconId::None;
     const std::vector<std::string> titleLines = wrapText(p, t, s.title.str(), TextRole::Heading, true, w);
     const std::vector<std::string> whyLines = wrapText(p, t, s.why.str(), TextRole::Body, false, w);

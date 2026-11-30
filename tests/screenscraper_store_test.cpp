@@ -8,8 +8,8 @@
 #include <ctime>
 #include <unistd.h>
 
-#include "../src/legacy/ScreenScraperCache.h"
-#include "../src/legacy/ScreenScraperSettings.h"
+#include "../src/device/ScreenScraperCache.h"
+#include "../src/device/ScreenScraperSettings.h"
 
 namespace {
 int failures = 0;

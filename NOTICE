@@ -32,6 +32,16 @@ assets/icons/
     Redistributed unmodified. Upstream distributes PNG files only; no layered or
     vector sources are published, so the PNGs are the form received.
 
+Game information (downloaded at run time, not part of this repository)
+    Settings -> Library -> Game info downloads developer, publisher, genre, release year and
+    number of players from the "libretro-database" project (folder metadat/) and keeps a compact
+    copy per system in /media/fat/mister-pat/game-info/.
+    https://github.com/libretro/libretro-database
+    The metadata is licensed under Creative Commons Attribution-ShareAlike 4.0 International
+    (CC BY-SA 4.0), https://creativecommons.org/licenses/by-sa/4.0/. It is fetched on request by
+    the user and is not redistributed with the GUI. The copy on the card is merged and reduced to
+    five fields per game; share it under the same licence.
+
     Note on trademarks: these icons depict hardware and wordmarks belonging to
     third parties. The upstream GPL grant is a copyright license and conveys no
     trademark rights.

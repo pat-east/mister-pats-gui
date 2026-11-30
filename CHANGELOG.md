@@ -5,6 +5,55 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.9.4] - 2026-11-30
+
+### Added
+
+- **Sliding view**, the fourth game view (Y cycles Grid, Boxart small, List and Sliding view; also in Settings → Interface → Game view).
+  Left the game's details and the Start button, right a box art slider: the focused cover large at the bottom, the eight games that
+  follow it rising behind it on a curve towards the top right. Every cover sits in a tile of a fixed size and nothing is scaled, so
+  tall and wide covers never make the view jump. The preview video takes the cover's place as in the List view.
+- **Game info.** Settings → Library → **Game info** downloads developer, publisher, genre, release year and number of players from the
+  [libretro database](https://github.com/libretro/libretro-database), without an account, on request only. The List view, the Sliding
+  view and the Game options show them.
+- **Filter games.** In the Games tab, Start moves the cursor to the search field and X there opens the filter: genre, players, decade,
+  developer and publisher on one page, the values of the selected filter beside it with their game counts, the number of matching games
+  below, live. A sets or clears a value, Y clears all, LT/RT jump by letter. A set filter shows in the list header.
+- **Confirm button.** Settings → Controllers → **Confirm button** lets the right face button confirm and the bottom one go back, for
+  those who expect that layout. Only the GUI's own navigation changes; the hints and glyphs follow, and nothing is written to the
+  MiSTer's controller mappings.
+- **Loading box art ahead** in the List and Sliding views: the covers around the cursor are asked for before it gets there, nearest
+  first. The cover cache holds 400 covers (48 MB).
+
+### Changed
+
+- **Start puts the cursor on the search field** in every tab with a search (A or Start there opens the keyboard, Down returns to the
+  same game). It used to open the keyboard at once.
+- **Arcade:** X no longer opens *Game status*; the screen is reached from Settings → Library → Arcade game status.
+- **A missing cover looks the same everywhere:** the Grid view's placeholder is now also used in the List view's detail panel and in the
+  Sliding view.
+- **The MiSTer program waits for a settled video mode** before it starts the GUI (at least 3 s, at most 15 s, and after 2 s without a
+  video mode change). The GUI can therefore appear a few seconds later at boot; the aim is to avoid a rare noisy or distorted picture
+  that appeared right at power-on and only a restart removed. The upstream Main_MiSTer commit is unchanged (`e23f782`).
+- **Under the hood:** the old Classic interface and its drawing code are gone; the sources are split into `src/device` (services),
+  `src/host` (the process around the GUI), `src/ui-framework` and `src/app`.
+
+### Fixed
+
+- Slow loading of covers after jumping to another letter: queued requests were dropped on every frame. They now stay and are served
+  nearest first; the console icons stay in memory.
+- The GUI could hang when exiting with a sound still being played.
+
+### Credits
+
+[libretro-database](https://github.com/libretro/libretro-database) for the game information (CC BY-SA 4.0).
+
+### Known limitations
+
+- Game info comes from libretro: disc systems (PlayStation, Saturn) and Arcade have no entries, and so no filter. Coverage of the other
+  systems is high but not complete; the release year is the weakest field.
+- A search ignores the filter. The filter applies to the Games tab only and is cleared when the tab is left.
+
 ## [0.9.2] - 2026-11-30
 
 ### Added

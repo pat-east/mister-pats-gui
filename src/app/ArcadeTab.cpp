@@ -29,7 +29,6 @@ void strings(ui::Catalog &c) {
           "This tab lists the arcade .mra files in the _Arcade folder of your drives, and none were found.");
     c.set("arcade.none.next",
           "Put your arcade .mra files in the _Arcade folder, with the ROM files they need. Then press X to check the games.");
-    c.set("arcade.hint.status", "Game status");
     c.set("arcade.status.title", "Arcade game status");
     c.set("arcade.col.works", "Works?");
     c.set("arcade.col.name", "Name");
@@ -371,13 +370,8 @@ bool ArcadeTab::handleStatus(Event e) {
 
 bool ArcadeTab::handle(Event e) {
     if (status_) return handleStatus(e);
-    if (!hasArcade_) {
-        if (e == Event::X) { openStatus(); return true; }
-        return false;
-    }
-    if (games_.handle(e)) return true;
-    if (e == Event::X) { openStatus(); return true; }       // only arrives while the focus is not on a game
-    return false;
+    if (!hasArcade_) return false;
+    return games_.handle(e);   // the status screen is reached from Settings > Library > Arcade game status only
 }
 
 std::vector<ui::Hint> ArcadeTab::hints() const {
@@ -399,14 +393,8 @@ std::vector<ui::Hint> ArcadeTab::hints() const {
         h.push_back(ui::hint(HintKey::B, "hint.back", true));
         return h;
     }
-    if (!hasArcade_) return {ui::hint(HintKey::X, "arcade.hint.status", true)};
-    std::vector<ui::Hint> h = games_.hints();
-    if (!games_.locked() && games_.favoriteKey().empty()) {
-        bool xUsed = false;
-        for (const ui::Hint &x : h) xUsed = xUsed || x.key == HintKey::X;
-        if (!xUsed) h.push_back(ui::hint(HintKey::X, "arcade.hint.status"));
-    }
-    return h;
+    if (!hasArcade_) return {};
+    return games_.hints();
 }
 
 PATSGUI_REGISTER_TAB(Tab::Arcade, ArcadeTab, strings);

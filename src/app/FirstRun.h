@@ -5,7 +5,7 @@
 // (ui::Wizard through WizardFlowPage) of ONE Medium frame, hosted by the shell and not by the Settings tab: while it is open it is
 // drawn over the shell, takes every event, shows its own hints and locks the tabs; nothing underneath reacts (patsgui::handle /
 // update / drawTab / shellFor / drawOverlays ask FirstRun::active()). The host starts it with startFirstRun(state) when the guide
-// is not complete (src/legacy/bridge/PatsGuiScreen::startFirstRun, called by App::init); it ends itself.
+// is not complete (src/host/bridge/PatsGuiScreen::startFirstRun, called by App::init); it ends itself.
 //
 //   Welcome -A-> Jump Start offer -A/Start-> [Assets (Busy): font, then icons; only when missing; B = Cancel] -> Working (scan) -(games)-> Covers (Busy) -(ended)-> Overview -A/B-> done
 //      B = Skip       B = Skip                  B = Cancel   \-(none)-> Overview (no games)   B = Cancel

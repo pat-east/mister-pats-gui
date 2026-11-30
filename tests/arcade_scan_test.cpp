@@ -12,8 +12,8 @@
 #include <unistd.h>
 #include <vector>
 
-#include "../src/legacy/GameDatabase.h"
-#include "../src/legacy/LibraryScan.h"
+#include "../src/device/GameDatabase.h"
+#include "../src/device/LibraryScan.h"
 
 namespace {
 

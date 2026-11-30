@@ -26,15 +26,19 @@ couch a few metres away.
 | --- |
 | ![Disc tab](screenshots/disc.png) |
 
-Every system's games in the presentation you prefer — Y cycles through them. Here, SNES in Grid, Boxart small and List:
+Every system's games in the presentation you prefer — Y cycles through them. Here, SNES in Grid, Boxart small, List and the Sliding view:
 
 | Grid | Boxart small |
 | --- | --- |
 | ![SNES, grid view](screenshots/snes-grid.png) | ![SNES, small box art view](screenshots/snes-small.png) |
 
-| List | Choose version |
+| List | Sliding view |
 | --- | --- |
-| ![SNES, list view](screenshots/snes-list.png) | ![Choose version for Adventures of Batman & Robin on Game Gear](screenshots/select-version.png) |
+| ![SNES, list view](screenshots/snes-list.png) | ![SNES, sliding view: the game's details on the left, the box art slider on the right](screenshots/snes-sliding.png) |
+
+| Filter games | Choose version |
+| --- | --- |
+| ![The filter dialog of the Games tab: the filters, the values of the selected one and the number of matching games](screenshots/snes-filter.png) | ![Choose version for Adventures of Batman & Robin on Game Gear](screenshots/select-version.png) |
 
 With video previews on, the box art turns into the game's preview video after a few seconds, taken from [ScreenScraper.fr](https://screenscraper.fr). The animation is the real video placed into a screenshot of the List view:
 
@@ -134,10 +138,19 @@ usual toolkits and calls for careful, measured software rendering — see
   `tools/install-mister-pat.sh`. The installer sets up the GUI and startup path; continue with
   the first-use guide to build a small game sample. Core and MRA updates are available later in
   Settings → Library. The installer does not download ROMs or BIOS files.
-- **Choose a game view:** use Grid, Boxart small or List, with a shared setting or a remembered
-  view for each game area.
+- **Choose a game view:** use Grid, Boxart small, List or the Sliding view, with a shared setting
+  or a remembered view for each game area. The Sliding view shows the game's details on the left
+  and a slider of box art on the right: the focused cover large at the bottom, the games that
+  follow rising behind it, and the preview video in place of the cover.
+- **Know your games and filter them:** Settings → Library → Game info downloads developer,
+  publisher, genre, release year and number of players from the
+  [libretro database](https://github.com/libretro/libretro-database), without an account. The
+  List and Sliding views and the Game options show them, and in the Games tab you can filter by
+  genre, players, decade, developer or publisher. The download is only done on request and
+  covers cartridge and computer systems the database knows; disc systems have no entries.
 - **Find games quickly:** search within Home, Favorites, a console, Arcade or Games. L2/R2 jump
-  between initial letters in large libraries.
+  between initial letters in large libraries. In the List and Sliding views the covers of the
+  games around the cursor are loaded ahead, so they are there when you get to them.
 - **Keep regional and language versions together:** choose a ROM version when needed; the last
   successfully started version is remembered.
 - **Review a game before starting it:** open a detail panel with large box art, sorted ROM
@@ -203,18 +216,27 @@ For the toolchain, dependencies, build and deployment steps, see
 | D-pad / stick / arrow keys | Move |
 | A / Enter | Open, or start the game |
 | B / Escape | Back |
+| Start | Move the cursor to the search field (on the field: open the keyboard) |
 | Select | Open game actions: Start Game or Load box art for the selected game |
-| X / F | Toggle favourite |
-| Y / V | Cycle view |
+| Hold X / F | Toggle favourite |
+| X on the search field | Filter games (Games tab, once Game info is downloaded) |
+| Y / V | Cycle view (Grid, Boxart small, List, Sliding view) |
 | LB / RB, Page up/down, Tab | Switch tab |
 | LT / RT (L2/R2), `,` / `.` | Jump to the previous/next initial letter |
 | Menu button, long press | Leave a running game and return to the GUI |
 | Q | Quit |
 
-In Home, Games, Favorites, a system's game list or Arcade, press **Up** from the first game row to
-focus its search field, then **A** to open the on-screen keyboard. While it is open, **B** cancels
+The face buttons are the GUI's own navigation: Settings → Controllers → **Confirm button** swaps
+them, for those who expect the right button to confirm. The MiSTer's controller mappings are not
+touched.
+
+In Home, Games, Favorites, a system's game list or Arcade, press **Start** (or **Up** from the first
+game row) to move the cursor to the search field, then **A** to open the on-screen keyboard; **Down**
+returns to the game you were on. While it is open, **B** cancels
 the draft, **Y** inserts a space, **X** deletes the last character, and **Start** submits the
-search. Select the on-screen Symbols key with **A** to switch layouts; Shift toggles letter case.
+search. In the Games tab, **X** on the search field opens the filter: the filters on the left, the
+values of the selected one on the right with their game counts, and the number of matching games
+below; **A** sets or clears a value, **Y** clears every filter. Select the on-screen Symbols key with **A** to switch layouts; Shift toggles letter case.
 Search terms match the beginnings of words in game titles; Home, Games and Favorites also match
 system names. All terms must match, in any order. Clear the field and submit to restore the full
 current collection.
@@ -247,37 +269,35 @@ the controller-management feature this is building towards.
 | `/media/fat/mister-pat/systems.conf` | Per-system loader slot overrides, see [the example](assets/systems.conf.example) |
 | `/media/fat/mister-pat/icons/` | Console icons |
 | `/media/fat/mister-pat/gamesdb/` | The game database: `catalog.tsv`, `roots.tsv` and one `<System>.tsv` per system |
+| `/media/fat/mister-pat/game-info/` | Game information (developer, publisher, genre, year, players), one `<System>.tsv` per system, written by Settings → Library → Game info |
 | `/media/fat/mister-pat/logs/crash.log` | Fatal error details, when a crash log could be written |
 
 The GUI also takes command-line options, which is how every screen can be reached and
 captured without a controller:
 
 ```
---tab home|favorites|systems|arcade|games|settings  screen to open
---view list|grid|small                  game presentation
---system NAME                            preselect a system
 --frames N                               render N frames, then exit
 --dump PATH                              write the finished canvas to PATH
 --press LIST                             feed button presses first, e.g. down,select,confirm
---launch-now                             start the preselected game at once
 --dry-run                                print the MGL instead of loading it
---no-wizard                              never open the database wizard
+--no-wizard                              never open the first-start guide
+--boxart-only                            game lists show only games that have box art (for screenshots)
 --scan                                   build the game database and exit
 --no-input                               do not open the input devices
 --exclusive                              grab inputs exclusively (default)
---stats                                  report where frame time is spent
 --full-redraw                            repaint everything every frame
---no-splash                              skip the startup splash
---splash-ms N                            set its initial wait in ms (default 1000)
+--no-splash                              skip the startup splash delay
+--splash-ms N                            splash settle wait in ms (default 1000)
 ```
 
 ## Repository layout
 
 ```
-src/legacy/       the Classic GUI and its device code, one class per file
+src/device/       the MiSTer's services (library, scanning, artwork, updates, Wi-Fi, ...), one class per file
+src/host/         the process around the new GUI: frame loop, framebuffer, input, and the bridge to the services
 src/ui-framework/ the UI framework of the new GUI (components, theme, renderer, host demo, docs)
 src/app/          the new GUI on the framework (tabs, settings, library interface, host runner)
-src/README.md     how the three source trees relate and which may include which
+src/README.md     how the four source trees relate and which may include which
 tests/            host-side checks (damage tracking, letter jump, game database)
 tools/            deploy, screenshot and run helpers
 docs/             installation, design and performance documentation
@@ -310,128 +330,30 @@ third_party/      dependency sources; main/ holds the pinned MiSTer program that
 
 ## Roadmap
 
-**This roadmap is not set in stone.** It is a statement of intent, not a promise: what goes
-into which release, and in what order, will move as testing on real hardware shows what matters
-most, and a version's scope can shrink, grow or change places with another. Nothing here is
-dated. Only the next release is planned with any precision, and even that gets sharper once its
-testing has been done — the later ones are direction.
+**This roadmap is not set in stone.** It is a statement of intent, not a promise: what is done, and
+in what order, will move as testing on real hardware shows what matters most. Nothing here is
+dated. Finished work is recorded in [CHANGELOG.md](CHANGELOG.md), not here.
 
-### Release plan
+### Backlog
 
-Releases are themed rather than feature-by-feature, so that each one has a single thing it is
-for.
-
-#### 0.3.0 — Tests and bug fixes
-
-- [x] **Test the Arcade library, tab, and updated scraper on real hardware.**
-- [x] **Improve box art matching** using the real scrape-miss list and an audit of Libretro's
-      index. See [BOXART.md](docs/BOXART.md) for results and the limits of the available counts.
-- [x] **Font fallback and interface fixes** — test without external TrueType fonts, tune fallback sizing,
-      improve spacing, and show Ethernet and Wi-Fi addresses in Settings.
-- [x] **Navigation and input fixes** — alphabetize Arcade group previews and require a
-      two-second hold to change a favorite.
-
-See [CHANGELOG.md](CHANGELOG.md) for the complete 0.3.0 change list.
-
-#### 0.4.0 — Optimisation
-
-- [x] **Smoother, faster menu control**, everywhere. Confirmed by user testing on the MiSTer.
-- [x] **View-sized artwork files and bounded background decoding.** Prepare box art creates
-      five BMP sizes with JPEG/PNG fallback; cover decoding runs in a bounded worker queue.
-      See [CHANGELOG.md](CHANGELOG.md) for the release details.
-- [x] **Optional box art and faster icon startup.** Settings can hide artwork; the one-second
-      splash then loads system icons sequentially, preferring native-size BMPs.
-- [x] **A much shorter first visit to Systems.** The game database already records which
-      systems have games, so the tab can show its grid without building that answer on entry.
-
-#### 0.5.0 — Install and update flow
-
-- [x] **A dependable first-install flow.** The setup script installs the loader, the GUI
-      library, fonts and system icons, and prints the needed `MiSTer.ini` changes.
-- [x] **An in-GUI update flow.** The opt-in GitHub check stays; *Check now* and *Update now*
-      install a verified GUI library, followed by a MiSTer restart. An optional symlink can
-      select an older installed version.
-- [x] **A stable, minimal GUI loader.** The existing `gui=` path stays and loads the active,
-      versioned GUI library; older versions are retained for recovery.
-
-See [CHANGELOG.md](CHANGELOG.md) for the complete 0.5.0 change list.
-
-#### 0.6.0 — Wi-Fi, sound and settings
-
-- [x] **Wi-Fi setup from Settings**, including network selection and credentials. Settings →
-      System groups the connected network name beside its Wi-Fi address. The complete flow was
-      tested on MiSTer hardware; setup notes are in [WIFI.md](docs/WIFI.md).
-- [x] **Search** — search games with the shared on-screen keyboard, then browse, start, and
-      favorite matches in the regular grid.
-- [x] **Settings** — clock format and time zone, Space Grotesk control, per-game artwork actions,
-      and a confirmed system reboot.
-- [x] **Interface sounds** after the splash screen, while moving through the GUI, when
-      switching tabs and when starting a game. Settings → Interface can disable the startup
-      sound and menu sounds independently; menu sounds include navigation, tab changes, and game
-      launches.
-
-#### 0.7.0 — Usability
-
-- [x] **Simplify the Arcade tab:** remove the Manufacturers and Categories entry points and show
-      Arcade games directly in the configured standard Games view.
-- [x] **Improve help and status text** with clearer explanations for settings and updated hints
-      in views, including library loading and box-art scraping.
-- [x] **Show a checkbox alongside “On” or “Off”** for toggle settings, with fixed-width values.
-- [x] **Face button style** setting with XBOX, PlayStation and Nintendo labels. Confirm stays on
-      the bottom face button and Back on the right; swapping them remains a separate backlog item.
-- [x] **Add tab icons** with options to show tab names, tab icons or both; download missing BMPs
-      through Settings → System → Download Assets or during a GUI update.
-- [x] **Rename the Systems tab to Consoles** and add a “Show Arcade in Consoles” option,
-      off by default.
-- [x] **Add a search bar to relevant tabs** and search within the current context: all games in
-      Home and Games, favorites in Favorites, the selected system in its game list, and Arcade
-      games in Arcade. Remove the Search tab; Settings has no search.
-- [x] **A separately remembered view per tab** — Home, Favorites, Consoles and Games — instead
-      of the one default view for all of them.
-
-#### 0.8.0 — Game variants and SuperStation Dock
-
-- [x] **Group language and revision variants of one game.** Show one entry for titles such as
-      Pokémon Sapphire even when the library has separate Europe, Japan and USA ROMs or
-      multiple revisions; let the player choose a specific version when needed. Keep the ROMs
-      and their language/revision details intact.
-- [x] **Disc-drive support for the SuperStation Dock.** Detect physical PlayStation and Saturn
-      discs, resolve their title offline, show cached or scraped artwork, and launch through the
-      matching physical-disc MGL. This release uses manual launch; automatic launch and other CD
-      systems remain future work. Physical-disc Main selection stays scoped to those MGLs, not the
-      global MiSTer Main setting. Broader Dock acceptance remains tracked in
-      [DISCDRIVE.md](docs/DISCDRIVE.md). Parser safeguards are in
-      [GAME-VERSIONS.md](docs/GAME-VERSIONS.md).
-
-#### 0.8.3 — Core and MRA updates, speed and accessibility (current)
-
-- [x] **Core and MRA updates.** Settings → Library → Core and MRA updates compares the official
-      distribution's Arcade cores, Console cores and Arcade MRAs with what is installed, with a
-      network check, live progress, a 15-minute saved result and verified installation. See
-      [UPDATER.md](docs/UPDATER.md). Removing old core versions is still open.
-- [x] **Faster box art.** A directory index avoids slow lookups in huge media folders; a
-      focused cover only gets a border and focus moves instantly. See [BOXART.md](docs/BOXART.md).
-- [x] **Accessibility.** Larger text, a High contrast color of your choice and a button-hint size
-      setting.
-- [x] **A shared design system** in [DESIGN.md](docs/DESIGN.md) and a place for open problems in
-      [ISSUES.md](docs/ISSUES.md).
-
-#### Backlog
-
-- [ ] **Option to swap Confirm and Back buttons**, with the current European mapping as the
-      default.
+- [ ] **Kiosk mode.** Lock Settings with a 4-digit PIN, for a MiSTer that others use (children,
+      guests): everything else stays usable. The PIN is kept in a plain file on the card, a child
+      lock and not security, entered on a reduced on-screen keyboard with only the number pad.
 - [ ] **Choose the order of consoles** in the Consoles tab. Hiding unused consoles already works.
 - [ ] **Boxart scraping using TheGamesDB**, with a list of titles that have no match and the
       option to retry artwork lookup for one title or all unmatched titles.
 - [ ] **System updates from the GUI.** Investigate using the official MiSTer updater or Update All;
       show what will change, progress and restart needs, and resolve safe pre-update backup and
       SSH recovery without sourcing or managing ROM or BIOS files.
+- [ ] **Games on a NAS.** Use game collections on a network share (`/media/network`, CIFS/Samba) as
+      library roots, next to the SD card and USB drives.
+- [ ] **Zaparoo.** Work together with Zaparoo: launches started by Zaparoo (NFC tags and similar) must
+      not conflict with the GUI, and the GUI must be reachable again afterwards.
 - [ ] **Localisation.** Everything is English today, with the strings still inline; extracting
       them is the prerequisite.
 - [ ] **A web interface for managing the library** from a computer or phone, rather than with
-      a game pad: everything under *Library management* above, plus a better search, uploading
-      new games to the MiSTer, deleting and renaming them, managing box art, and editing
-      favourites.
+      a game pad: a better search, uploading new games to the MiSTer, deleting and renaming
+      them, managing box art, and editing favourites.
 
 ## Acknowledgements
 
@@ -441,11 +363,13 @@ See [CHANGELOG.md](CHANGELOG.md) for the complete 0.5.0 change list.
   the MiSTer program that ships with this GUI is this fork, brought up to date with upstream and
   carrying our patch; [RetroAchievements](https://retroachievements.org) and
   [rcheevos](https://github.com/RetroAchievements/rcheevos) (MIT) make the achievements work
-- [Console Mode](https://github.com/Retro-Remake/ConsoleMode_Distribution) by Retro Remake —
-  whose library cache the GUI currently reads, and whose approach to being gentle with the
-  drive it learned from
 - [retro-game-console-icons](https://github.com/KyleBing/retro-game-console-icons) — the
   console icon set
+- [libretro-database](https://github.com/libretro/libretro-database) — the game information
+  (developer, publisher, genre, release year, players) shown in the List and Sliding views and used
+  by the filters; its metadata is licensed under
+  [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). The libretro thumbnail server
+  provides the box art and screenshots.
 
 ## A note on how this was built
 

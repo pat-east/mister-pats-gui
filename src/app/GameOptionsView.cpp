@@ -15,6 +15,15 @@ using ui::Text;
 
 void GameOptionsView::registerStrings(ui::Catalog &c) {
     c.set("options.title", "Game options");
+    c.set("sliding.system", "System");
+    c.set("sliding.noinfo.title", "No game information yet");
+    c.set("sliding.noinfo.why", "Developer, publisher, genre, year and players come from the libretro database. No account is needed.");
+    c.set("sliding.noinfo.next", "Open Settings, then Library, and choose Game info.");
+    c.set("options.field.genre", "Genre");
+    c.set("options.field.developer", "Developer");
+    c.set("options.field.publisher", "Publisher");
+    c.set("options.field.year", "Year");
+    c.set("options.field.players", "Players");
     c.set("options.versions", "Available ROMs");   // Classic: "AVAILABLE ROMS" (App::openGameActions); sentence case is the framework rule
     c.set("options.screenshots", "Screenshots");
     c.set("options.selected", "Selected");
@@ -79,6 +88,19 @@ DetailSubject GameOptionsView::subject() {
     s.pictureNoneText = Text::key("picture.none");
     s.pictureStatus = slot_.status();
     s.title = detail_.info.title;
+    {   // the game's facts (libretro database, Settings -> Library -> Game info); a fact that is unknown is not shown
+        auto add = [&](const char *labelKey, const std::string &value) {
+            DetailFact f;
+            f.label = Text::key(labelKey);
+            f.value = value;
+            s.facts.push_back(f);
+        };
+        add("options.field.genre", detail_.genre);
+        add("options.field.developer", detail_.developer);
+        add("options.field.publisher", detail_.publisher);
+        add("options.field.year", detail_.year);
+        add("options.field.players", detail_.players);
+    }
     s.versionsLabel = Text::key("options.versions");
     s.selectedWord = Text::key("options.selected");
     for (const GameVersion &v : detail_.versions)

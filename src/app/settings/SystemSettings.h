@@ -2,7 +2,7 @@
 
 // System category: disc drive and cores, info, clock, time zone, screensaver, backup, icons, Wi-Fi, reboot, changelog.
 // Table, behavior and pages of this category only; see src/app/settings/PORTING.md. Classic source:
-// src/legacy/SettingsScreen.cpp buildRows() (System rows), facts(), renderInfo(), renderDiscDriveSettings(), renderDiscCoreInstallConfirmation(), startWifiSetup()/handleWifiFlow()/renderWifiFlow(), handleTimeZoneChooser()/renderTimeZoneChooser(), renderChangelog(); src/legacy/App.cpp (rebootMister, startMisterCore, startAssetDownload, the backup report).
+// src/legacy/SettingsScreen.cpp buildRows() (System rows), facts(), renderInfo(), renderDiscDriveSettings(), renderDiscCoreInstallConfirmation(), startWifiSetup()/handleWifiFlow()/renderWifiFlow(), handleTimeZoneChooser()/renderTimeZoneChooser(), renderChangelog(); src/host/App.cpp (rebootMister, startMisterCore, startAssetDownload, the backup report).
 // The small flows (time zone, backup, icons, Disc cores, reboot) are in system/*Flow.cpp (SystemFlows.h).
 // The Wi-Fi flow is in system/WifiFlow.*.
 

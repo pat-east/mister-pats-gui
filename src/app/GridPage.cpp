@@ -8,7 +8,7 @@
 namespace patsgui {
 
 const char *viewNameKey(ViewMode m) {
-    return m == ViewMode::Grid ? "view.grid" : m == ViewMode::Small ? "view.small" : "view.list";
+    return m == ViewMode::Grid ? "view.grid" : m == ViewMode::Small ? "view.small" : m == ViewMode::Sliding ? "view.sliding" : "view.list";
 }
 
 std::string gridInfo(ViewMode m, int position, int total, bool capped) {

@@ -60,6 +60,17 @@ struct ArtworkProgress {
     std::string missesFile;       // MediaScraper::kMissesFile, named on the Done page when games had no cover
 };
 
+// The game-info job (Settings -> Library -> Game info): facts about the games from the libretro database.
+struct GameInfoProgress {
+    enum class State { Idle, Working, Done, Failed };
+    State state = State::Idle;
+    std::string statusLine;
+    float progress = 0.0f;        // 0..1
+    uint64_t updated = 0;         // systems that got their facts
+    uint64_t withoutData = 0;     // systems with no facts online (disc systems) or that failed
+    std::string error;            // also the text of a stopped job
+};
+
 // A system the cover search can be limited to (Classic: ScanScreen::refreshArtworkSystems()).
 struct ArtworkSystem {
     std::string key, name;
@@ -151,6 +162,14 @@ public:
     virtual void startArtwork(const std::vector<std::string> &systemKeys) = 0;
     virtual void cancelArtwork() = 0;
     virtual ArtworkProgress artwork() const = 0;
+
+    // ---- Game info: developer, publisher, genre, year and players from the libretro database, for every system that has them.
+    // Starts the download (one field of one system per frame in the host's loop); the Library's detail views read the files.
+    virtual void startGameInfo() = 0;
+    virtual void cancelGameInfo() = 0;
+    virtual GameInfoProgress gameInfo() const = 0;
+    // True when facts are on the card already (the row says "Update" then).
+    virtual bool gameInfoPresent() const = 0;
 
     // ---- First-run Jump Start (Classic: ScanScreen::handle() page JumpStart, update() after the scan; src/app/FirstRun.cpp)
     // The quick scan of up to 20 games per system (and 20 working Arcade games) on every detected drive:

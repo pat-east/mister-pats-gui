@@ -19,9 +19,9 @@ const Names kNintendo = {"B", "A", "Y", "X", "L", "R", "ZL", "ZR"};
 
 const Names &namesFor(ButtonLayout layout) {
     switch (layout) {
-        case ButtonLayout::PlayStation: return kPlayStation;
-        case ButtonLayout::Nintendo: return kNintendo;
-        case ButtonLayout::Xbox: break;
+        case ButtonLayout::PlayStation: case ButtonLayout::PlayStationSwapped: return kPlayStation;
+        case ButtonLayout::Nintendo: case ButtonLayout::NintendoSwapped: return kNintendo;
+        case ButtonLayout::Xbox: case ButtonLayout::XboxSwapped: break;
     }
     return kXbox;
 }
@@ -42,11 +42,35 @@ const Token kTokens[] = {
 
 }  // namespace
 
+ButtonLayout physicalLayout(ButtonLayout layout) {
+    switch (layout) {
+        case ButtonLayout::XboxSwapped: return ButtonLayout::Xbox;
+        case ButtonLayout::PlayStationSwapped: return ButtonLayout::PlayStation;
+        case ButtonLayout::NintendoSwapped: return ButtonLayout::Nintendo;
+        default: break;
+    }
+    return layout;
+}
+
+bool confirmOnRight(ButtonLayout layout) { return physicalLayout(layout) != layout; }
+
+ButtonLayout withConfirmOnRight(ButtonLayout layout, bool swapped) {
+    const ButtonLayout base = physicalLayout(layout);
+    if (!swapped) return base;
+    switch (base) {
+        case ButtonLayout::PlayStation: return ButtonLayout::PlayStationSwapped;
+        case ButtonLayout::Nintendo: return ButtonLayout::NintendoSwapped;
+        default: break;
+    }
+    return ButtonLayout::XboxSwapped;
+}
+
 std::string buttonName(ButtonLayout layout, PadButton button) {
     const Names &n = namesFor(layout);
+    const bool swapped = confirmOnRight(layout);
     switch (button) {
-        case PadButton::A: return n.a;
-        case PadButton::B: return n.b;
+        case PadButton::A: return swapped ? n.b : n.a;
+        case PadButton::B: return swapped ? n.a : n.b;
         case PadButton::X: return n.x;
         case PadButton::Y: return n.y;
         case PadButton::Start: return "START";
@@ -68,10 +92,10 @@ ButtonLayout buttonLayoutFromName(const std::string &name) {
 }
 
 const char *buttonLayoutName(ButtonLayout layout) {
-    switch (layout) {
+    switch (physicalLayout(layout)) {
         case ButtonLayout::PlayStation: return "playstation";
         case ButtonLayout::Nintendo: return "nintendo";
-        case ButtonLayout::Xbox: break;
+        default: break;
     }
     return "xbox";
 }

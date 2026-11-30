@@ -8,7 +8,7 @@
 #include <map>
 #include <string>
 
-#include "../src/legacy/ReleaseInfo.h"
+#include "../src/device/ReleaseInfo.h"
 
 namespace {
 

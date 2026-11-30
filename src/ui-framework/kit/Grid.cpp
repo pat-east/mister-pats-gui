@@ -64,6 +64,27 @@ void drawFavoriteBadge(Painter &p, const Theme &t, const Rect &body) {
 
 }  // namespace
 
+void drawCoverPlaceholder(Painter &p, const Theme &t, const Rect &body, bool focused) {
+    // No picture (not loaded yet, or none exists): a tinted panel with a soft vertical gradient and a neutral outlined mark,
+    // so every empty tile keeps the same shape and has some depth (Classic's Tile::drawPlaceholder).
+    const int radius = t.px(Radius::panel);
+    const float f = focused ? 1.0f : 0.0f;
+    // A little of the accent in the light end gives the tile some life and depth (a plastic look).
+    const Color lit = Color::lerp(t.palette.surface, t.palette.surfaceHi, 0.55f + 0.45f * f);
+    const Color top = Color::lerp(lit, t.palette.accent, 0.16f + 0.10f * f);
+    const Color bottom = Color::lerp(t.palette.backgroundLo, t.palette.surface, 0.25f + 0.5f * f);
+    p.fillRoundedRect(body, radius, t.palette.surface);
+    const Rect inner = body.inset(t.px(2));
+    p.pushClip(inner);
+    p.fillGradient(inner, top, bottom);
+    p.popClip();
+    const int mark = std::min(body.w, body.h) / 4;
+    const Rect box{body.x + (body.w - mark) / 2, body.y + (body.h - mark) / 2, mark, mark};
+    p.strokeRoundedRect(box, mark / 4, std::max(1, t.px(2)), t.palette.textMuted.withAlpha(uint8_t(90 + 60 * f)));
+    // A fine light edge along the tile, like the rim of a lit plastic case.
+    p.strokeRoundedRect(body, radius, std::max(1, t.px(1)), t.palette.textPrimary.withAlpha(uint8_t(22 + 20 * f)));
+}
+
 void drawGridItem(Painter &p, const Theme &t, const GridLayout &layout, const Rect &cell, const GridSpec &spec,
                   const GridItemSpec &item, bool focused) {
     const Rect body{cell.x, cell.y, layout.cellWidth(), layout.bodyHeight()};
@@ -85,27 +106,9 @@ void drawGridItem(Painter &p, const Theme &t, const GridLayout &layout, const Re
             if (item.icon) item.icon->drawIn(p, body, t.palette.textMuted);
             break;
         }
-        case GridItemKind::Placeholder: {
-            // No picture (not loaded yet, or none exists): a tinted panel with a soft vertical gradient and a
-            // neutral outlined mark, so every empty tile keeps the same shape and has some depth (Classic's
-            // Tile::drawPlaceholder); the caption names the item.
-            const float f = focused ? 1.0f : 0.0f;
-            // A little of the accent in the light end gives the tile some life and depth (a plastic look).
-            const Color lit = Color::lerp(t.palette.surface, t.palette.surfaceHi, 0.55f + 0.45f * f);
-            const Color top = Color::lerp(lit, t.palette.accent, 0.16f + 0.10f * f);
-            const Color bottom = Color::lerp(t.palette.backgroundLo, t.palette.surface, 0.25f + 0.5f * f);
-            p.fillRoundedRect(body, radius, t.palette.surface);
-            const Rect inner = body.inset(t.px(2));
-            p.pushClip(inner);
-            p.fillGradient(inner, top, bottom);
-            p.popClip();
-            const int mark = std::min(body.w, body.h) / 4;
-            const Rect box{body.x + (body.w - mark) / 2, body.y + (body.h - mark) / 2, mark, mark};
-            p.strokeRoundedRect(box, mark / 4, std::max(1, t.px(2)), t.palette.textMuted.withAlpha(uint8_t(90 + 60 * f)));
-            // A fine light edge along the tile, like the rim of a lit plastic case.
-            p.strokeRoundedRect(body, radius, std::max(1, t.px(1)), t.palette.textPrimary.withAlpha(uint8_t(22 + 20 * f)));
+        case GridItemKind::Placeholder:
+            drawCoverPlaceholder(p, t, body, focused);
             break;
-        }
     }
     if (item.favorite) drawFavoriteBadge(p, t, body);
 

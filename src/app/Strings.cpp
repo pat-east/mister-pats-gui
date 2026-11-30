@@ -23,6 +23,7 @@ void registerSharedStrings(ui::Catalog &c) {
     c.set("hint.jump", "Jump to letter");
     c.set("hint.page", "Page");                       // Left/Right in a list: one page
     c.set("hint.view", "Change view");
+    c.set("hint.filter", "Filter");
     c.set("hint.editSearch", "Edit search");          // A on the search field that holds a query
     c.set("hint.clearSearch", "Clear search");        // B on the search field that holds a query
 
@@ -30,6 +31,7 @@ void registerSharedStrings(ui::Catalog &c) {
     c.set("view.grid", "Grid");
     c.set("view.small", "Small grid");
     c.set("view.list", "List with details");
+    c.set("view.sliding", "Sliding view");
 
     // ---- The header info: "Grid . 3 of 42", and while a search still runs "Grid . Searching... 12 found".
     c.set("grid.info", "{1} \xC2\xB7 {2}");

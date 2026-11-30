@@ -29,6 +29,9 @@ const MenuCategory &table() {
             action("library.boxart", "Prepare box art",
                    "Download missing covers and make copies sized for each view. Covers already on your drives are kept.",
                    "Classic: starts the artwork job (onFetchArtwork)"),
+            action("library.info", "Game info",
+                   "Download developer, publisher, genre, year and players for your games from the libretro database. No account is needed. The list view shows them, and the Games tab can filter by them.",
+                   "New: downloads the game facts per system"),
             action("library.reload", "Reload saved game list",
                    "Reload the saved game list and rebuild the box-art index for the next startup. This does not search for newly added games.",
                    "Classic: reloads at once, shows a toast"),
@@ -147,6 +150,7 @@ bool LibrarySettings::activate(const std::string &rowId, PageStack &pages) {
     if (!s) return false;   // no service: the plain first level
     if (rowId == "library.build") { library::openScanIntro(*s, pages); return true; }
     if (rowId == "library.boxart") { library::openArtworkOffer(*s, pages); return true; }
+    if (rowId == "library.info") { library::openGameInfo(*s, pages); return true; }
     if (rowId == "library.reload") {   // SettingsScreen.cpp:292-300; the whole thing blocks, as in Classic
         pages.toast(ui::Text::key("settings.library.reload.working"), 6.0f);
         s->reloadSavedGameList();

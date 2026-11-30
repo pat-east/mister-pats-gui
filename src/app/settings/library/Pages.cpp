@@ -6,12 +6,13 @@ namespace patsgui {
 namespace library {
 namespace detail {
 void openFlowAt(LibraryService *svc, PageStack &pages, int which);   // ScanFlow.cpp: 0 scan working, 1 scan done, 2 art working, 3 art done
+void openGameInfoAt(LibraryService *svc, PageStack &pages, int which);   // GameInfoFlow.cpp: 0 start, 1 working, 2 result
 void openCoreAt(LibraryService *svc, PageStack &pages, int which);   // CoreFlow.cpp: 0 intro, 1 checking, 2 list, 3 review, 4 installing, 5 result, 6 failed check
 }  // namespace detail
 
 std::vector<std::string> pageIds() {
     return {"scan.intro", "scan.working", "scan.done", "scan.stopped", "artwork.offer", "artwork.working", "artwork.done",
-            "artwork.stopped", "cores.intro", "cores.intro.offline", "cores.checking", "cores.list", "cores.review",
+            "artwork.stopped", "info.start", "info.working", "info.done", "cores.intro", "cores.intro.offline", "cores.checking", "cores.list", "cores.review",
             "cores.installing", "cores.result", "cores.failed", "ss.videos", "ss.user", "ss.password", "ss.saveError"};
 }
 
@@ -27,6 +28,9 @@ bool openPage(LibraryService &svc, PageStack &pages, const std::string &id) {
     if (id == "artwork.offer") { openArtworkOffer(svc, pages); return true; }
     if (id == "artwork.working") { detail::openFlowAt(s, pages, 2); return true; }
     if (id == "artwork.done" || id == "artwork.stopped") { detail::openFlowAt(s, pages, 3); return true; }
+    if (id == "info.start") { detail::openGameInfoAt(s, pages, 0); return true; }
+    if (id == "info.working") { detail::openGameInfoAt(s, pages, 1); return true; }
+    if (id == "info.done") { detail::openGameInfoAt(s, pages, 2); return true; }
     if (id == "cores.intro" || id == "cores.intro.offline") { openCoreUpdater(svc, pages); return true; }
     if (id == "cores.checking") { detail::openCoreAt(s, pages, 1); return true; }
     if (id == "cores.list") { detail::openCoreAt(s, pages, 2); return true; }
@@ -51,6 +55,7 @@ void registerPageStrings(ui::Catalog &c) {
     registerCoreStrings(c);
     registerAccountStrings(c);
     registerArtworkStrings(c);
+    registerGameInfoStrings(c);
     registerVideoStrings(c);
 }
 

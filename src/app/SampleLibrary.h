@@ -35,6 +35,12 @@ public:
     int gameCount(const SystemId &system, Works filter = Works::All) override;
     std::vector<GameInfo> games(const SystemId &system, int offset, int count, Works filter = Works::All) override;
     int jumpLetter(const SystemId &system, int fromIndex, int direction, Works filter = Works::All) override;
+    // Game info: the sample games have a genre by their number (Platform, Puzzle, Sports) and every second one is for two players.
+    bool gameInfoAvailable() override { return gameInfo_; }
+    void setGameInfoAvailable(bool available) { gameInfo_ = available; ++revision_; }
+    std::vector<FilterChoice> filterChoices(FilterField field, const SystemId &scope) override;
+    GameFilter gameFilter() override { return filter_; }
+    void setGameFilter(const GameFilter &filter) override { if (filter != filter_) { filter_ = filter; ++revision_; } }
     Art gameArt(const GameRef &game, ArtSize size, bool priority = false) override;
     Art gameOptionsArt(const GameRef &game, ArtSize size, bool priority = false) override;
     Art gameArtFit(const GameRef &game, int width, int height, bool priority = false) override;
@@ -123,6 +129,9 @@ private:
     Art coverArt(const GameRef &game, ArtSize size);
     int homeView_ = 0;
     ArcadeScanState scan_;
+    bool gameInfo_ = true;
+    GameFilter filter_;
+    static const char *genreOf(int index) { return index % 3 == 0 ? "Platform" : index % 3 == 1 ? "Puzzle" : "Sports"; }
     std::map<std::string, std::vector<Item>> lists_;
 };
 

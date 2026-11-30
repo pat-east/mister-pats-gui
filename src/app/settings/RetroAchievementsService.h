@@ -1,7 +1,7 @@
 #pragma once
 
 // What the RetroAchievements category needs from the host. New in 0.9.1: there is no Classic counterpart (the Classic GUI
-// stays frozen), so this interface is designed here, not ported. The host side is src/legacy/bridge/settings/
+// stays frozen), so this interface is designed here, not ported. The host side is src/host/bridge/settings/
 // AppRetroAchievementsSettings. Design notes: _vnext/RETROACHIEVEMENTS.md.
 //
 // The RA Main binary (odelot's Main_MiSTer fork, shipped as MiSTer_gui) reads /media/fat/retroachievements.cfg and needs
