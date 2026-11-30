@@ -12,6 +12,12 @@ MiSTer still loads and runs the games; this project makes the experience around 
 It is made for Full HD and the living-room experience: a big screen, a controller in hand, the
 couch a few metres away.
 
+> **This GUI is built for 1080p, and deliberately not for CRT.** Unlike other front ends, it does
+> not target 15 kHz CRT monitors or low-resolution output: every screen, text size and cover is
+> laid out for a 1920×1080 picture on a modern TV or monitor over HDMI. Other output resolutions
+> are not supported and not verified, and a CRT is not a target. If you play on a CRT, this front
+> end is not the right tool for you.
+
 <!-- screenshots:start -->
 
 | Home | Favorites |
@@ -185,13 +191,14 @@ usual toolkits and calls for careful, measured software rendering — see
 - **Update safely:** check for releases, verify downloaded files, install a versioned GUI library
   and choose when to restart. Older installed versions remain available for recovery.
 - **Boot straight into the GUI and launch through MiSTer's own loader.** The FPGA and its core
-  loading remain unchanged. The interface is designed for 1080p; other output resolutions have
-  not yet been verified.
+  loading remain unchanged. The interface is designed for 1080p and deliberately not for CRT; other
+  output resolutions are not supported.
 
 ## Requirements
 
 - A MiSTer (Terasic DE10-Nano) with a working SD card setup
-- A display connected at 1920×1080 (HDMI or a TV), which is what the interface is designed for
+- A display connected at **1920×1080** (HDMI, a TV or a monitor). The interface is designed for exactly
+  that; a CRT or a low-resolution output is not a target of this project
 - SSH access for the existing-installation procedure; a new MiSTer Fusion card can use the
   guided first-install script in [INSTALL.md](docs/INSTALL.md)
 - Your game library on the SD card or one or more USB volumes, wherever the MiSTer finds it
