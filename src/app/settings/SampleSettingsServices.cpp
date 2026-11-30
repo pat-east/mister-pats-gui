@@ -10,11 +10,13 @@ SampleSettingsServices::SampleSettingsServices() {
     services_.updatesService = &updates;
     services_.systemService = &system;
     services_.developerService = &developer;
+    services_.retroAchievementsService = &retroAchievements;
+    services_.mainProgramService = &mainProgram;
     services_.onboardingService = &onboarding;
 }
 
 bool SampleSettingsServices::set(const std::string &key, const std::string &value) {
-    SampleControl *all[] = {&library, &controllers, &interfaceUi, &accessibility, &updates, &system, &developer, &onboarding};
+    SampleControl *all[] = {&library, &controllers, &interfaceUi, &accessibility, &updates, &system, &developer, &retroAchievements, &mainProgram, &onboarding};
     for (SampleControl *c : all)
         if (c->set(key, value)) return true;
     return false;
@@ -22,7 +24,7 @@ bool SampleSettingsServices::set(const std::string &key, const std::string &valu
 
 std::vector<std::string> SampleSettingsServices::help() const {
     std::vector<std::string> lines;
-    const SampleControl *all[] = {&library, &controllers, &interfaceUi, &accessibility, &updates, &system, &developer, &onboarding};
+    const SampleControl *all[] = {&library, &controllers, &interfaceUi, &accessibility, &updates, &system, &developer, &retroAchievements, &mainProgram, &onboarding};
     for (const SampleControl *c : all)
         for (const std::string &line : c->help()) lines.push_back(line);
     return lines;

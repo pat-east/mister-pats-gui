@@ -19,8 +19,9 @@ std::vector<Entry> &registry() {
     return entries;
 }
 
-// The first-level order of Classic's Settings screen. A category with another id goes last.
-const char *const kOrder[] = {"library", "controllers", "interface", "accessibility", "updates", "system", "developer"};
+// The first-level order of Classic's Settings screen, with RetroAchievements (0.9.1, new) after Library. A category with
+// another id goes last.
+const char *const kOrder[] = {"library", "retroachievements", "controllers", "interface", "accessibility", "updates", "system", "developer"};
 
 int rankOf(const char *id) {
     for (int i = 0; i < int(sizeof(kOrder) / sizeof(kOrder[0])); ++i)

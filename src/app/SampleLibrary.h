@@ -59,6 +59,8 @@ public:
 
     // Games tab (additive): generated screenshots, a status-only preview, a remembered view per scope.
     ScreenshotState gameScreenshots(const GameRef &game) override;
+    RaGameProgress gameAchievements(const GameRef &game, const std::string &versionId) override;
+    ui::ImagePtr achievementImage(const std::string &path) override;   // sample achievements for the host runner
     Art gameScreenshot(const GameRef &game, int index, ArtSize size, bool priority = false) override;
     // The preview behaves like Classic's: a countdown, then a generated moving test pattern plays while a view
     // keeps calling focusPreview() every frame; a frame without the call stops it.

@@ -14,7 +14,9 @@
 #include "app/settings/DeveloperService.h"
 #include "app/settings/InterfaceService.h"
 #include "app/settings/LibraryService.h"
+#include "app/settings/MainProgramService.h"
 #include "app/settings/OnboardingService.h"
+#include "app/settings/RetroAchievementsService.h"
 #include "app/settings/SystemService.h"
 #include "app/settings/UpdatesService.h"
 
@@ -28,6 +30,8 @@ struct SettingsServices {
     UpdatesService *updatesService = nullptr;
     SystemService *systemService = nullptr;
     DeveloperService *developerService = nullptr;
+    MainProgramService *mainProgramService = nullptr;   // 0.9.1: System -> MiSTer Main
+    RetroAchievementsService *retroAchievementsService = nullptr;   // 0.9.1: no Classic counterpart
     OnboardingService *onboardingService = nullptr;   // the first-start flow (src/app/FirstRun.cpp), not a Settings category
 };
 

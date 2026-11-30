@@ -20,6 +20,7 @@ STAGE=
 cleanup() {
     status=$?
     if [ -n "$STAGE" ]; then rm -rf "$STAGE"; fi
+    rm -f "$ROOT/MiSTer_gui.new-$$" "$ROOT/MiSTer_gui.previous.new-$$"
     if [ "$OWN_LOCK" -eq 1 ]; then rm -f "$LOCK/owner"; rmdir "$LOCK" || :; fi
     exit "$status"
 }
@@ -174,6 +175,42 @@ fetch() {
     done
     fail "verified HTTPS download failed: $fetch_url (check CA bundle and curl options)"
 }
+# The MiSTer Main (MiSTer_gui) of the release: since 0.9.1 every run brings the newest one, whatever library is installed. It boots the
+# MiSTer, so it is checked like tools/package-release.sh checks it: SHA-256 from SHA256SUMS, 32-bit ARM hard-float ELF, a plausible size
+# and the loader-error string of the GUI patch. The old file stays as MiSTer_gui.previous; the new one goes in with one rename.
+arm_hardfloat() {
+    [ "$(od -An -tx1 -j4 -N2 "$1" | tr -d ' \n')" = 0101 ] || return 1
+    [ "$(od -An -tx1 -j18 -N2 "$1" | tr -d ' \n')" = 2800 ] || return 1
+    flags=$(od -An -tx1 -j36 -N4 "$1" | tr -d ' \n')
+    [ "${#flags}" -eq 8 ] || return 1
+    [ $((0x$(printf %s "$flags" | cut -c3-4) & 4)) -ne 0 ]
+}
+sync_main() {
+    main_expected=$(awk '$2=="MiSTer_gui" {print $1}' "$STAGE/SHA256SUMS")
+    [ "${#main_expected}" -eq 64 ] || fail 'SHA256SUMS has no MiSTer_gui entry'
+    [ ! -L "$ROOT/MiSTer_gui" ] || fail 'MiSTer_gui is a symbolic link'
+    if [ -f "$ROOT/MiSTer_gui" ] && [ "$(sha "$ROOT/MiSTer_gui")" = "$main_expected" ]; then
+        echo 'MiSTer Main is up to date.'
+        return 0
+    fi
+    free_kb=$(df -Pk "$ROOT" | awk 'NR==2 {print $4}')
+    [ "$free_kb" -ge 32768 ] || fail 'not enough free space for MiSTer Main'
+    fetch "$url/MiSTer_gui" "$STAGE/MiSTer_gui" 16777216 120
+    elf "$STAGE/MiSTer_gui" || fail 'MiSTer_gui is not an ELF file'
+    progress_run 'Verifying SHA-256 for MiSTer_gui' verify_sha "$STAGE/MiSTer_gui" "$main_expected" || fail 'hash mismatch: MiSTer_gui'
+    arm_hardfloat "$STAGE/MiSTer_gui" || fail 'MiSTer_gui is not a 32-bit ARM hard-float program'
+    main_size=$(wc -c < "$STAGE/MiSTer_gui")
+    { [ "$main_size" -ge 1048576 ] && [ "$main_size" -le 16777216 ]; } || fail 'MiSTer_gui has an unexpected size'
+    grep -aFq '/media/fat/mister-pat/logs/loader.log' "$STAGE/MiSTer_gui" || fail 'MiSTer_gui lacks the loader error handling'
+    copy_checked "$STAGE/MiSTer_gui" "$ROOT/MiSTer_gui.new-$$" "$main_expected"
+    if [ -f "$ROOT/MiSTer_gui" ]; then
+        cp "$ROOT/MiSTer_gui" "$ROOT/MiSTer_gui.previous.new-$$" || fail 'cannot keep the previous MiSTer_gui'
+        mv -f "$ROOT/MiSTer_gui.previous.new-$$" "$ROOT/MiSTer_gui.previous" || fail 'cannot keep the previous MiSTer_gui'
+    fi
+    mv -f "$ROOT/MiSTer_gui.new-$$" "$ROOT/MiSTer_gui" || fail 'cannot install MiSTer_gui'
+    sync
+    echo 'MiSTer Main updated. Restart MiSTer to use it.'
+}
 # A recursive awk tokenizer reads only top-level release fields and assets[].name.
 cat > "$STAGE/release-json.awk" <<'AWK'
 function bad() { exit 2 }
@@ -271,10 +308,13 @@ if [ "$ROUTINE" -eq 1 ]; then
     fi
     relation=$(awk -v a="$selected_version" -v b="$VERSION" 'BEGIN {split(a,x,".");split(b,y,".");for(i=1;i<=3;i++) if(x[i]+0<y[i]+0){print -1;exit} else if(x[i]+0>y[i]+0){print 1;exit} print 0}')
     if [ "$relation" -ge 0 ]; then
-        echo "No newer release (selected v$selected_version; GitHub v$VERSION)."
-        exit 0
+        # No newer library, but the MiSTer Main of the newest release is still brought along (see sync_main).
+        LIB_NEWER=0
+        required_assets="MiSTer_gui release-info.txt SHA256SUMS"
+    else
+        LIB_NEWER=1
+        required_assets="$LIB MiSTer_gui disc-index.tsv DISC-INDEX-SOURCE.txt disc-index.sha256 release-info.txt SHA256SUMS"
     fi
-    required_assets="$LIB disc-index.tsv DISC-INDEX-SOURCE.txt disc-index.sha256 release-info.txt SHA256SUMS"
 else
     required_assets="mister-gui MiSTer_gui $LIB disc-index.tsv DISC-INDEX-SOURCE.txt disc-index.sha256 release-info.txt SHA256SUMS"
 fi
@@ -298,6 +338,11 @@ case "$format" in ''|*[!0-9]*) fail 'invalid gamesdb format';; esac
 awk -v lib="$LIB" 'BEGIN {names[1]="mister-gui";names[2]="MiSTer_gui";names[3]=lib;names[4]="release-info.txt"} {if(length($0)!=66+length(names[NR]) || substr($0,65,2)!="  " || substr($0,67)!=names[NR] || substr($0,1,64) ~ /[^0-9a-f]/) exit 1} END {if(NR!=4) exit 1}' "$STAGE/SHA256SUMS" || fail 'invalid SHA256SUMS format'
 expected=$(awk '$2=="release-info.txt" {print $1}' "$STAGE/SHA256SUMS")
 [ "$(sha "$STAGE/release-info.txt")" = "$expected" ] || fail 'release-info hash mismatch'
+if [ "$ROUTINE" -eq 1 ] && [ "${LIB_NEWER:-1}" -eq 0 ]; then
+    sync_main
+    echo "No newer library (selected v$selected_version; GitHub v$VERSION)."
+    exit 0
+fi
 fetch "$url/disc-index.sha256" "$STAGE/disc-index.sha256" 256 15
 awk 'BEGIN {names[1]="disc-index.tsv";names[2]="DISC-INDEX-SOURCE.txt"} {if(length($0)!=66+length(names[NR]) || substr($0,65,2)!="  " || substr($0,67)!=names[NR] || substr($0,1,64) ~ /[^0-9a-f]/) exit 1} END {if(NR!=2) exit 1}' "$STAGE/disc-index.sha256" || fail 'invalid disc-index.sha256'
 fetch "$url/disc-index.tsv" "$STAGE/disc-index.tsv" 2097152 30
@@ -344,6 +389,7 @@ if [ "$ROUTINE" -eq 1 ]; then
             [ "$(sha "$destination")" = "$expected" ] || fail "versioned library differs: $destination"
         install_disc_assets
         echo "v$VERSION already installed; disc index refreshed."
+        sync_main
         exit 0
     fi
     free_kb=$(df -Pk "$ROOT" | awk 'NR==2 {print $4}')
@@ -353,6 +399,7 @@ if [ "$ROUTINE" -eq 1 ]; then
     mv "$destination.new-$$" "$destination" || fail "cannot install $destination"
     install_disc_assets
     sync
+    sync_main
     if [ -L "$LINK" ]; then
         echo "v$VERSION installed. Version pin $(readlink "$LINK") remains active."
     elif [ "${MISTER_PAT_FIRST_INSTALL:-0}" = 1 ]; then

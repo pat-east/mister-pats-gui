@@ -28,6 +28,8 @@ IMAGECACHE := $(BUILDDIR)/image_cache_worker_test
 SSNAMES := $(BUILDDIR)/screenscraper_names_test
 SSSTORE := $(BUILDDIR)/screenscraper_store_test
 UISOUNDS := $(BUILDDIR)/ui_sounds_test
+RAFILES := $(BUILDDIR)/retroachievements_files_test
+MAINBIN := $(BUILDDIR)/main_binary_test
 IMAGE_LIBS := $(shell pkg-config --libs libpng libjpeg)
 IMAGE_CFLAGS := $(shell pkg-config --cflags libpng libjpeg)
 
@@ -109,11 +111,24 @@ $(SSSTORE): screenscraper_store_test.cpp ../src/legacy/ScreenScraperCache.cpp ..
 	$(CXX) $(CXXFLAGS) screenscraper_store_test.cpp ../src/legacy/ScreenScraperCache.cpp ../src/legacy/ScreenScraperNames.cpp \
 		../src/legacy/ScreenScraperSettings.cpp ../src/legacy/SafeFileWrite.cpp -o $@
 
+$(RAFILES): retroachievements_files_test.cpp ../src/legacy/bridge/settings/RaFiles.cpp ../src/legacy/bridge/settings/RaFiles.h \
+            ../src/legacy/bridge/settings/RaHttp.cpp ../src/legacy/bridge/settings/RaHttp.h ../src/legacy/SafeFileWrite.cpp ../src/legacy/Downloader.cpp ../src/legacy/DebugLog.cpp
+	@mkdir -p $(BUILDDIR)
+	$(CXX) $(CXXFLAGS) -I../src -I../src/legacy -I../src/legacy/bridge retroachievements_files_test.cpp ../src/legacy/bridge/settings/RaFiles.cpp \
+	    ../src/legacy/bridge/settings/RaHttp.cpp ../src/legacy/bridge/settings/RaProfile.cpp ../src/legacy/bridge/settings/RaGameHash.cpp ../src/legacy/MiniJson.cpp ../src/legacy/SafeFileWrite.cpp ../src/legacy/Downloader.cpp ../src/legacy/DebugLog.cpp -lz -o $@
+
+$(MAINBIN): main_binary_test.cpp ../src/legacy/MainBinary.cpp ../src/legacy/MainBinary.h ../src/legacy/UpdateFiles.cpp ../src/legacy/ReleaseInfo.cpp
+	@mkdir -p $(BUILDDIR)
+	$(CXX) $(CXXFLAGS) -Dst_mtim=st_mtimespec -Dst_ctim=st_ctimespec -I../src/legacy main_binary_test.cpp ../src/legacy/MainBinary.cpp ../src/legacy/UpdateFiles.cpp ../src/legacy/ReleaseInfo.cpp \
+	    ../src/legacy/Downloader.cpp ../src/legacy/VerifiedDownloader.cpp ../src/legacy/DebugLog.cpp ../src/legacy/SafeFileWrite.cpp -o $@
+
 $(UISOUNDS): ui_sounds_test.cpp ../src/legacy/UiSounds.cpp ../src/legacy/UiSounds.h
 	@mkdir -p $(BUILDDIR)
 	$(CXX) $(CXXFLAGS) -pthread -I../src/legacy ui_sounds_test.cpp ../src/legacy/UiSounds.cpp -o $@
 
-run: $(UISOUNDS) $(DAMAGE) $(ALPHABET) $(GAMESDB) $(MISTERINI) $(CONTROLLERMAP) $(ARCHIVE) $(MRAFILE) $(ARCADESCAN) $(LIBRETRO) $(RELEASEINFO) $(IMAGECACHE) $(SSNAMES) $(SSSTORE)
+run: $(MAINBIN) $(RAFILES) $(UISOUNDS) $(DAMAGE) $(ALPHABET) $(GAMESDB) $(MISTERINI) $(CONTROLLERMAP) $(ARCHIVE) $(MRAFILE) $(ARCADESCAN) $(LIBRETRO) $(RELEASEINFO) $(IMAGECACHE) $(SSNAMES) $(SSSTORE)
+	@$(MAINBIN)
+	@echo
 	@$(DAMAGE)
 	@echo
 	@$(ALPHABET)

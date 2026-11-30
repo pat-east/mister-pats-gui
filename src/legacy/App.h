@@ -68,6 +68,7 @@ public:
         bool incremental = true; // redraw and transfer only what changed
         bool wizard = true;      // offer to build the database when there is none
         bool scanOnly = false;   // build the database, report, and exit
+        bool boxartOnly = false;   // --boxart-only: the new GUI's game lists show only games that have box art (for screenshots)
         bool classic = false;    // start in the Classic GUI instead of the new GUI (--classic): for tests and comparison
 
         // Button presses fed to the interface before anything else, so a screen that takes a

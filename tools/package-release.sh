@@ -12,7 +12,11 @@ case "$GAMESDB_FORMAT" in ''|*[!0-9]*) echo 'invalid database format' >&2; exit 
 [ "$GAMESDB_FORMAT" = 0 ] || case "$GAMESDB_FORMAT" in 0*) echo 'leading zero in database format' >&2; exit 1;; esac
 [ "$GAMESDB_FORMAT" -le 65535 ] || exit 1
 LIB="mister-pats-gui-$VERSION.so"
-MAIN=third_party/Main_MiSTer/bin/MiSTer
+# The shipped MiSTer_gui is the PINNED RetroAchievements-capable Main (third_party/main/, committed to the repo; odelot's fork brought up to
+# date with upstream, plus our patch). Never a fresh build and never a fresh download: what was tested is what is released. A new Main is
+# adopted on purpose with tools/sync-ra-main.sh and tools/pin-main.sh.
+MAIN=third_party/main/MiSTer_gui
+tools/pin-main.sh --check || exit 1
 for file in build/mister-gui "build/$LIB" "$MAIN"; do
     [ -s "$file" ] || { echo "missing $file" >&2; exit 1; }
     arm-unknown-linux-gnueabihf-readelf -h "$file" | grep -q 'Machine:.*ARM' || exit 1

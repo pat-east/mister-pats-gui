@@ -55,6 +55,12 @@ struct DetailSubject {
     ui::Text startLabel;
     bool startReady = true;              // false: drawn as unavailable (it still takes focus)
 
+    // The RetroAchievements row above the Start button ("Achievements   1 / 32"); only when the lookup found the game's set.
+    bool achievementsShown = false;
+    ui::Text achievementsLabel;
+    std::string achievementsValue;       // data: "1 / 32", or a word ("None") when there is nothing to open
+    bool achievementsFocusable = true;   // false: the row only informs (the game has no achievements, or the lookup failed); it takes no focus
+
     // Screenshots. `shot(i, size)` returns thumbnail i (ArtSize::Grid) or the large picture.
     ShotsPhase shotsPhase = ShotsPhase::None;
     int shotCount = 0;                   // how many exist (Ready); at most kMaxShots are shown
@@ -66,7 +72,7 @@ class DetailView {
 public:
     static constexpr int kMaxShots = 4;
 
-    enum class Action { None, Start, ShowShot, VersionChosen };
+    enum class Action { None, Start, ShowShot, VersionChosen, Achievements };
     struct Result {
         bool used = false;               // the view used the event (a move or a press)
         Action action = Action::None;
@@ -97,6 +103,7 @@ public:
 
 private:
     static constexpr int kShotBase = 100;
+    static constexpr int kAchievements = 50;   // the Achievements row: between the versions and the Start button
     int shownShots(const DetailSubject &s) const;
     bool shotsFocusable(const DetailSubject &s) const { return s.shotsPhase == ShotsPhase::Ready && shownShots(s) > 0; }
 

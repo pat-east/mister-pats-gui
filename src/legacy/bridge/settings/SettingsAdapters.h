@@ -6,12 +6,14 @@
 #include "bridge/settings/AdapterEnv.h"
 
 class AppLibrarySettings;
+class AppMainProgramSettings;
 class AppControllersSettings;
 class AppInterfaceSettings;
 class AppAccessibilitySettings;
 class AppUpdatesSettings;
 class AppSystemSettings;
 class AppDeveloperSettings;
+class AppRetroAchievementsSettings;
 class AppOnboardingSettings;
 
 // The host side of the Settings tab's services: one adapter per category on top of the Classic objects, and the
@@ -31,6 +33,8 @@ private:
     std::unique_ptr<AppUpdatesSettings> updates_;
     std::unique_ptr<AppSystemSettings> system_;
     std::unique_ptr<AppDeveloperSettings> developer_;
+    std::unique_ptr<AppRetroAchievementsSettings> retroAchievements_;
+    std::unique_ptr<AppMainProgramSettings> mainProgram_;
     std::unique_ptr<AppOnboardingSettings> onboarding_;
     patsgui::SettingsServices services_;
 };

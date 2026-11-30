@@ -87,6 +87,17 @@ struct FooterTextSpec {
     Text text;
     Tone tone = Tone::Neutral;
     int priority = 0;
+    int line = 0;                // 0 = the upper line, 1 = the lower line (only when any text asks for line 1; else one centered line)
+    IconId icon = IconId::None;  // drawn before the text, in the text's color
+    // The two-line footer is a small grid (docs/DESIGN.md, "Bottom bar, right"): per line one `label` (the column at the left of the block,
+    // muted: "Storage", "Network"), then the items. An item is its text, then an optional mini bar (`bar` 0..1, in the item's tone) and an
+    // optional `value` ("7%"). `tier` colours a Neutral item (the one-line footer keeps its muted look). `spaceBefore` (px at 1080p) widens the
+    // gap before an item that belongs to another group (the version).
+    bool label = false;
+    float bar = -1.0f;
+    Text value;
+    TextTier tier = TextTier::Primary;
+    int spaceBefore = 0;
 };
 
 // ---- Shell: the main-screen layout (docs/components/Shell.md)
@@ -96,6 +107,7 @@ enum class TabDisplay { Names, Icons, Both };
 struct TabSpec {
     Text label;
     IconPtr icon;                // optional; drawn in the tab's color
+    ImagePtr picture;            // optional, the lead tab only: a round picture (the user's avatar) drawn in place of the icon
 };
 // A hold that is running: while active, the bottom bar shows only this (the hold hint with its bar) in
 // place of the help line, so the progress is visible whatever the help contained.
@@ -110,9 +122,14 @@ struct ShellSpec {
     int activeTab = 0;
     bool tabsLocked = false;
     std::vector<NavItemSpec> left, right;
+    // A tab of its own at the far left of the top bar, apart from the centered tab row (it counts for the tab order, the application
+    // decides where: the Profile tab). `leadActive` highlights it, and then no tab of the row is active (activeTab < 0).
+    bool hasLeadTab = false;
+    TabSpec leadTab;
+    bool leadActive = false;
     std::vector<Hint> help;                  // always help, never anything else
     HoldSpec hold;                           // replaces the help line while a hold runs
-    std::vector<FooterTextSpec> footer;      // static text only
+    std::vector<FooterTextSpec> footer;      // static text only; lines 0 and 1 stack bottom right (see FooterTextSpec::line)
 };
 // Draws only the bottom bar (the help on the left, the static footer on the right): a modal redraws it above
 // its scrim so the help shown is the top modal's.

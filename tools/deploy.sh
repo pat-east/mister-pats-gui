@@ -18,7 +18,10 @@ printf '%s\n' "$VERSION" | awk -F. 'NF!=3 {exit 1} {for(i=1;i<=3;i++) if($i !~ /
 LIB="mister-pats-gui-$VERSION.so"
 LOADER="$HERE/build/mister-gui"
 GUI="$HERE/build/$LIB"
-MAIN="$HERE/third_party/Main_MiSTer/bin/MiSTer"
+# The Main is the pinned RetroAchievements-capable one (third_party/main/, see tools/pin-main.sh): the same file a release ships. A plain upstream
+# Main would switch RA off on the device. MAIN=... deploys another build for a test (it must still be the RA Main).
+MAIN=${MAIN:-"$HERE/third_party/main/MiSTer_gui"}
+[ "$MAIN" != "$HERE/third_party/main/MiSTer_gui" ] || "$HERE/tools/pin-main.sh" --check || exit 1
 elf() { [ "$(od -An -tx1 -N4 "$1" | tr -d ' \n')" = 7f454c46 ]; }
 for file in "$LOADER" "$GUI" "$MAIN"; do
     [ -s "$file" ] && elf "$file" || { echo "invalid ELF: $file" >&2; exit 1; }
@@ -27,6 +30,7 @@ ${CROSS:-arm-unknown-linux-gnueabihf}-nm -D "$GUI" | grep -Eq '[[:space:]]mister
 ${CROSS:-arm-unknown-linux-gnueabihf}-nm -D "$GUI" | grep -Eq '[[:space:]]mister_gui_disc_probe_v1$' || { echo 'missing bounded disc-probe entry point' >&2; exit 1; }
 strings "$GUI" | grep -Fq "$VERSION" || { echo 'GUI build has a different version' >&2; exit 1; }
 strings "$MAIN" | grep -Fq '/media/fat/mister-pat/logs/loader.log' || { echo 'main binary lacks loader error handling' >&2; exit 1; }
+[ "${ALLOW_PLAIN_MAIN:-0}" = 1 ] || grep -aFq '/media/fat/retroachievements.cfg' "$MAIN" || { echo 'main binary is not the RetroAchievements Main (set ALLOW_PLAIN_MAIN=1 to deploy it anyway)' >&2; exit 1; }
 h_loader=$(sha256sum "$LOADER" | awk '{print $1}')
 h_gui=$(sha256sum "$GUI" | awk '{print $1}')
 h_main=$(sha256sum "$MAIN" | awk '{print $1}')

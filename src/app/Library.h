@@ -13,6 +13,7 @@
 #include <string>
 #include <vector>
 
+#include "app/settings/RetroAchievementsService.h"
 #include "ui-framework/core/Image.h"
 
 namespace patsgui {
@@ -246,6 +247,11 @@ public:
     virtual void setGamesView(bool oneSystem, int view) { (void)oneSystem; (void)view; }
     // Screenshots of one game (Game options). The online lookup starts on the first call for a game.
     virtual ScreenshotState gameScreenshots(const GameRef &game) { (void)game; return ScreenshotState(); }
+    // The RetroAchievements of a game (0.9.1): found by the ROM's hash and asked at RetroAchievements, only for the game whose Game options are
+    // open. `versionId` is the chosen ROM version (empty: the game's own). Phase Unsupported (the default) means there is nothing to show.
+    virtual RaGameProgress gameAchievements(const GameRef &game, const std::string &versionId) { (void)game; (void)versionId; return RaGameProgress(); }
+    // A RetroAchievements picture (a badge or a game icon, see RetroAchievementsService::image): null until it is there.
+    virtual ui::ImagePtr achievementImage(const std::string &path) { (void)path; return ui::ImagePtr(); }
     virtual Art gameScreenshot(const GameRef &game, int index, ArtSize size, bool priority = false) {
         (void)game; (void)index; (void)size; (void)priority; return Art();
     }

@@ -121,6 +121,9 @@ struct Context {
     // Incremented whenever the library was reloaded (App::reloadLibrary); lets adapters drop caches.
     uint64_t libraryRevision = 0;
 
+    // --boxart-only (for screenshots): the new GUI's game lists leave out the games that have no box art on the card.
+    bool onlyWithBoxart = false;
+
     // The controller input, read-only: the new GUI shows the progress of the X and B holds.
     const Input *input = nullptr;
 

@@ -5,6 +5,44 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.9.2] - 2026-11-30
+
+### Added
+
+- **RetroAchievements.** A new Settings category with the switch, **Account** (sign in and out), **Hardcore** (cheats and save states
+  off in the cores that can enforce it), the **Web API key**, **Cores** (check and install the RetroAchievements cores, every download
+  verified) and **MiSTer Main** (whether the running MiSTer program can track achievements). With the switch on, games start with the
+  RetroAchievements core of their system. Details and limits: [docs/RETROACHIEVEMENTS.md](docs/RETROACHIEVEMENTS.md).
+- **Profile tab** (far left, also the controller's Home button): your name and picture, points, recent games with achievements earned,
+  and recent achievements with badges. It loads again by itself when the network comes up after the GUI.
+- **Achievements of a game.** Game options show *Achievements x/y*; A opens the list, *Achieved* on top and *Not achieved* below, with
+  badges, points and dates. A game without a set says *None for this game*. For SNES, NES, Mega Drive, Game Boy / Color, GBA, Master
+  System and Game Gear (the ROM is hashed the way RetroAchievements does it).
+- **Settings → System → MiSTer Main:** check and install the MiSTer program of the newest release on its own.
+
+### Changed
+
+- **The MiSTer program is odelot's RetroAchievements fork of Main_MiSTer**, brought up to date with upstream (`e23f782`, 2026-11-28)
+  and carrying our patch. It behaves like the stock program for cores without RetroAchievements. The exact binary is pinned in the
+  repository (`third_party/main/`); releases ship only that file, so a new upstream release cannot reach a release untested.
+- **Every update installs the newest MiSTer program** of the newest release: the in-GUI updater, `tools/install-update.sh` (it no
+  longer stops at "No newer release" when only the MiSTer program is old) and the new Settings row. The old one is kept as
+  `MiSTer_gui.previous`; the new one starts working at the next core load.
+- **Top bar and bottom bar.** The clock and date moved to the top right. Disk usage and the network address are two lines at the
+  bottom right; the network shows its symbol and address, or *Offline*.
+
+### Credits
+
+[odelot](https://github.com/odelot) (Main_MiSTer fork and RetroAchievements cores), [RetroAchievements](https://retroachievements.org),
+[rcheevos](https://github.com/RetroAchievements/rcheevos) (MIT).
+
+### Known limitations
+
+- Hardcore and tracking depend on the cores: Mega CD, PC Engine CD and 32X are not validated by odelot; NeoGeo, Atari 2600/7800 and
+  Saturn count as casual. Disc systems, N64 and Arcade have no achievements list.
+- The Web API key cannot be obtained with user name and password; it is copied from retroachievements.org → Settings → Keys.
+- The user name and password are stored in plain text in `/media/fat/retroachievements.cfg`, as the MiSTer program requires.
+
 ## [0.9.0] - 2026-11-25
 
 ### Added

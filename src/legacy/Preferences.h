@@ -108,6 +108,11 @@ public:
     bool checkForUpdates() const { return checkForUpdates_; }
     void setCheckForUpdates(bool check);
 
+    // 0.9.1: start games with the RetroAchievements cores (Settings -> RetroAchievements). Off by default; the account
+    // and the cores are separate (RetroAchievementsService), this only says what the GUI starts.
+    bool retroAchievementsEnabled() const { return retroAchievementsEnabled_; }
+    void setRetroAchievementsEnabled(bool enabled);
+
     // Written once when the first-use onboarding is completed or skipped.
     bool onboardingComplete() const { return onboardingComplete_; }
     bool onboardingStarted() const { return onboardingStarted_; }
@@ -159,6 +164,7 @@ private:
     std::string gamesView_ = "grid";
     std::string faceButtonStyle_ = "xbox";
     bool checkForUpdates_ = true;   // on by default (owner decision, 2026-11-23)
+    bool retroAchievementsEnabled_ = false;
     bool onboardingComplete_ = false;
     bool onboardingStarted_ = false;
     bool use24HourClock_ = true;

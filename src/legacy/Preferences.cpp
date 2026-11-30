@@ -107,6 +107,7 @@ bool Preferences::load(const std::string &file) {
     homeView_ = favoritesView_ = consolesView_ = gamesView_ = "grid";
     faceButtonStyle_ = "xbox";
     checkForUpdates_ = true;
+    retroAchievementsEnabled_ = false;
     onboardingComplete_ = false;
     onboardingStarted_ = false;
     use24HourClock_ = true;
@@ -189,6 +190,7 @@ bool Preferences::load(const std::string &file) {
         else if (line == "screensaverStyle=dimmed") screensaverStyle_ = "dimmed";
         else if (line == "checkForUpdates=1") { checkForUpdates_ = true; hasCheckForUpdates = true; }
         else if (line == "checkForUpdates=0") { checkForUpdates_ = false; hasCheckForUpdates = true; }
+        else if (line == "retroAchievements=1") retroAchievementsEnabled_ = true;
         else if (line == "onboardingComplete=1") onboardingComplete_ = true;
         else if (line == "onboardingStarted=1") onboardingStarted_ = true;
         else if (line == "use24HourClock=0") use24HourClock_ = false;
@@ -415,6 +417,12 @@ void Preferences::setCheckForUpdates(bool check) {
     save();
 }
 
+void Preferences::setRetroAchievementsEnabled(bool enabled) {
+    if (retroAchievementsEnabled_ == enabled) return;
+    retroAchievementsEnabled_ = enabled;
+    save();
+}
+
 void Preferences::setOnboardingStarted(bool started) {
     if (onboardingStarted_ == started) return;
     onboardingStarted_ = started;
@@ -505,6 +513,7 @@ bool Preferences::save() const {
     if (gamesView_ != "grid") out << "gamesView=" << gamesView_ << "\n";
     if (faceButtonStyle_ != "xbox") out << "faceButtonStyle=" << faceButtonStyle_ << "\n";
     out << "checkForUpdates=" << (checkForUpdates_ ? "1" : "0") << "\n";   // always written: the default differs between new and old files
+    if (retroAchievementsEnabled_) out << "retroAchievements=1\n";
     if (onboardingComplete_) out << "onboardingComplete=1\n";
     if (onboardingStarted_) out << "onboardingStarted=1\n";
     if (!use24HourClock_) out << "use24HourClock=0\n";

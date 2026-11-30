@@ -133,8 +133,8 @@ so large text must still fit these boxes; check designs at **Largest**.
 | --- | --- | --- |
 | Side margin (`marginX`) | 72 | Left/right of the content area |
 | Vertical margin (`marginY`) | 32 | Between the bars and the content |
-| Top bar height | 96 | Clock and date, tabs, network |
-| Bottom bar height | 72 | Controller hints, version |
+| Top bar height | 96 | Profile tab (when shown), tabs, clock and date |
+| Bottom bar height | 72 | Controller hints; disk usage, network and version (two lines, bottom right) |
 | Corner radius (`radius`) | 10 | Panels, dialogs, large surfaces |
 | Gap (`gap`) | 26 | Between tiles, between Settings columns |
 
@@ -149,8 +149,19 @@ uses 72 and 32; the implementation is the reference until the two are reconciled
 | Icon–label gap | 10 |
 | Space between tabs | 54 with icons, 44 text only |
 | Active-tab underline | 3 high, radius 2, 4 below the text line, `focus` color |
-| Time above date | 16 from the top; date 6 below the time |
-| Network block | 18 from the top; address 6 below the link name |
+| Time above date | Top right: 18 from the top; date 6 below the time |
+| Profile tab (RetroAchievements) | Far left, on the line of the tabs, apart from the centered row; always with its person icon (the row's Names/Icons/Both setting does not change it); shown only while RetroAchievements is on and an account is signed in; first in the LB/RB order; the controller's Home (Guide) button jumps to it |
+
+### Bottom bar, right (0.9.1)
+
+A small grid of two lines, right-aligned as a block, small text. The label column is muted; the items of a line start together after it, so the two lines share one left edge. The help hints keep the left; the block never takes more than half the bar.
+
+| Line | Label | Items |
+| --- | --- | --- |
+| Upper | `Storage` | One item per volume: the name (`fat`, `usb0`), a mini bar (56 x 6, blue; orange when nearly full) and the percent used (`7%`, `97% (!)`) |
+| Lower | `Network` | The link as its symbol (Wi-Fi or Ethernet) and the address, blue, no word for the link type; or `Offline` (orange); then the version, faint, with a wider gap |
+
+Sizes of the drives are not here (Settings, System, Info shows them). Items that do not fit give way from the left; a `...` takes their place. The values are refreshed on their own timers (network every 10 s, every 3 s while offline; drives every 30 s), not once a minute.
 
 ### Tiles and Home
 

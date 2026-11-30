@@ -120,6 +120,9 @@ void PatsGuiScreen::open(bool atStart) {
     AdapterEnv adapterEnv{context_, [this] { return theme_.get(); }, [this] { dirty_ = true; }};
     settingsAdapters_.reset(new SettingsAdapters(adapterEnv));
     services_->settings = &settingsAdapters_->services();
+    // The achievements of a game in the Game options come from the RetroAchievements adapter, asked through the library.
+    if (auto *adapter = dynamic_cast<AppLibraryAdapter *>(library_.get()))
+        adapter->setAchievements(settingsAdapters_->services().retroAchievementsService);
     noticeSerial_ = context_.messageSerial;   // what Classic said before the GUI opened is not shown again
     state_ = patsgui::State();
     state_.useStartTab = true;   // Settings > Interface > Start tab (Classic: App::init); falls back to Home for a hidden tab
@@ -281,7 +284,35 @@ void PatsGuiScreen::update(float deltaSeconds) {
     if (local.tm_min != lastMinute_ || context_.preferences.use24HourClock() != lastUse24_ ||
         context_.preferences.timeZone() != lastZone_) {
         refreshSystemValues();
+        networkTimer_ = values_.link == patsgui::NetworkLink::Offline ? 3.0f : 10.0f;
+        diskTimer_ = 30.0f;
         dirty_ = true;
+    }
+    // Classic (TopBar::update): the network every 10 s, the drives every 30 s. Offline: every 3 s, so the address shows up soon after it exists.
+    networkTimer_ -= deltaSeconds;
+    if (networkTimer_ <= 0.0f) {
+        std::string address;
+        patsgui::NetworkLink link;
+        networkState(address, link);
+        if (address != values_.address || link != values_.link) {
+            // The network came up after the GUI (half a minute after power-on): a profile that failed for lack of it is asked for once now,
+            // not on a timer. refreshProfile does nothing without a key, while a request is out, or when the saved answer is fresh.
+            if (values_.link == patsgui::NetworkLink::Offline && link != patsgui::NetworkLink::Offline && settingsAdapters_)
+                if (patsgui::RetroAchievementsService *ra = settingsAdapters_->services().retroAchievementsService) ra->refreshProfile(false);
+            values_.address = address;
+            values_.link = link;
+            dirty_ = true;
+        }
+        networkTimer_ = link == patsgui::NetworkLink::Offline ? 3.0f : 10.0f;
+    }
+    diskTimer_ -= deltaSeconds;
+    if (diskTimer_ <= 0.0f) {
+        std::vector<patsgui::DiskVolume> disks = diskVolumes();
+        bool same = disks.size() == values_.disks.size();
+        for (size_t i = 0; same && i < disks.size(); ++i)
+            same = disks[i].name == values_.disks[i].name && disks[i].percentUsed == values_.disks[i].percentUsed && disks[i].low == values_.disks[i].low;
+        if (!same) { values_.disks = std::move(disks); dirty_ = true; }
+        diskTimer_ = 30.0f;
     }
 }
 
@@ -445,6 +476,7 @@ void PatsGuiScreen::handle(Action action) {
     switch (action) {
         case Action::TabPrev: event = patsgui::Event::TabPrev; break;
         case Action::TabNext: event = patsgui::Event::TabNext; break;
+        case Action::Profile: event = patsgui::Event::Profile; break;
         case Action::Up:      event = patsgui::Event::Up; break;
         case Action::Down:    event = patsgui::Event::Down; break;
         case Action::Left:    event = patsgui::Event::Left; break;

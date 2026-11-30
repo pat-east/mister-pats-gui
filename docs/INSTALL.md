@@ -79,7 +79,9 @@ sh /tmp/install-update.sh
 
 `tools/install-update.sh` creates the application directories, verifies release metadata and
 SHA-256 hashes, and installs the loader, patched MiSTer binary and first GUI library. On later
-runs it adds only a newer versioned GUI library. First installation also fills in missing
+runs it adds a newer versioned GUI library and brings the MiSTer program (`MiSTer_gui`) of the newest release
+when the installed one differs (checksum verified, the old one kept as `MiSTer_gui.previous`; it starts working at the next core
+load). First installation also fills in missing
 system-icon BMPs and downloads Space Grotesk and its SIL Open Font License into
 `/media/fat/mister-pat/fonts`. If the font host is unavailable or a downloaded file fails
 validation, setup continues;
@@ -181,7 +183,9 @@ and a half to leave the game: the menu core is reloaded and the GUI comes back o
 ## Updating
 
 Open **Settings → Updates**, choose **Check now**, review the release notes, then choose
-**Update now**. The download is verified before installation. Restart MiSTer to load the new
+**Update now**. The download is verified before installation. The update also brings the MiSTer program of that release
+(`MiSTer_gui`), which RetroAchievements needs; Settings → System → **MiSTer Main** does the same on its own and repairs an
+installation whose GUI is current but whose MiSTer program is old. Restart MiSTer to load the new
 version; choosing to continue without restarting keeps the current version running until the
 next restart.
 
@@ -209,15 +213,14 @@ Instead of the release files:
 third_party/build.sh                                        # PIC static dependencies
 make                                                        # loader and versioned GUI library
 
-git clone https://github.com/MiSTer-devel/Main_MiSTer third_party/Main_MiSTer
-cd third_party/Main_MiSTer
-git apply ../../patches/0001-autostart-gui.patch
-make BASE=arm-unknown-linux-gnueabihf -j4                  # bin/MiSTer
-cd ../..
 ```
 
+The MiSTer program (`MiSTer_gui`) is not built here: the release and `make deploy` use the pinned one in `third_party/main/`
+(odelot's RetroAchievements fork of Main_MiSTer with upstream merged in and our patch applied; see
+[third_party/main/README.md](../third_party/main/README.md) for how a new one is adopted and RETROACHIEVEMENTS.md).
+
 `make package-release` creates the eight required GitHub assets from the release build and
-the patched main binary after ELF, ABI and symbol checks. Publish those assets together under
+the pinned main binary after ELF, ABI and symbol checks. Publish those assets together under
 the matching `vX.Y.Z` tag only after the hardware release checks documented in
 [DISCDRIVE.md](DISCDRIVE.md).
 

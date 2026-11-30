@@ -387,6 +387,7 @@ bool App::initialize(const Options &options) {
     else if (options_.tab == Tab::Games) allGamesScreen_->showAllGames();
 
     launcher_.setDryRun(options_.dryRun);
+    context_->onlyWithBoxart = options_.boxartOnly;
     if (options_.launchNow) gamesScreen_->launchCurrent();
 
     // The new GUI is the standard: it starts straight away. The Classic GUI starts only when asked for (--classic), for a

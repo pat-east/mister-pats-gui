@@ -5,8 +5,10 @@
 #include <iterator>
 #include <set>
 #include <strings.h>
+#include <unistd.h>
 
 #include "Alphabet.h"
+#include "Archive.h"
 #include "DebugLog.h"
 #include "MraFile.h"
 #include "GameSearch.h"
@@ -108,7 +110,7 @@ const Game &AppLibraryAdapter::gameAt(const Item &item) const {
 }
 
 const std::vector<AppLibraryAdapter::Item> *AppLibraryAdapter::itemsFor(const SystemId &scope, Works filter) {
-    if (!scope.empty() && filter == Works::All) return nullptr;
+    if (!scope.empty() && filter == Works::All && !context_.onlyWithBoxart) return nullptr;
     const std::string key = scope + '\x1f' + std::to_string(int(filter));
     const auto have = lists_.find(key);
     if (have != lists_.end()) return &have->second;
@@ -122,6 +124,14 @@ const std::vector<AppLibraryAdapter::Item> *AppLibraryAdapter::itemsFor(const Sy
             if (filter != Works::All) {
                 const ArcadeEntry *entry = arcadeFor(games[gi]);
                 if (!entry || (filter == Works::Working) != entry->mightWork()) continue;
+            }
+            if (context_.onlyWithBoxart) {   // --boxart-only: a cover file must exist (any of the candidates)
+                // The list holds stubs; the candidates come from makeGame (the same ones the tiles ask for).
+                const Game full = ::Library::makeGame(systems[si], games[gi].path, variantFor(ArtSize::Grid));
+                bool has = false;
+                for (const std::string &path : full.boxartCandidates)
+                    if (access(path.c_str(), R_OK) == 0) { has = true; break; }
+                if (!has) continue;
             }
             items.push_back({si, gi});
         }
@@ -865,6 +875,26 @@ GameDetail AppLibraryAdapter::detail(const GameRef &ref) {
     }
     for (const Game::Variant &version : game->versions) d.versions.push_back({version.path, version.label});
     return d;
+}
+
+patsgui::RaGameProgress AppLibraryAdapter::gameAchievements(const GameRef &ref, const std::string &versionId) {
+    if (!achievements_) return patsgui::RaGameProgress();
+    const GameSystem *sys = system(ref.system);
+    if (!sys || sys->isArcade || sys->discBased || sys->core.empty()) return patsgui::RaGameProgress();
+    const std::string path = versionId.empty() ? ref.id : versionId;
+    const std::string key = sys->name + "|" + path;
+    auto it = romPaths_.find(key);
+    if (it == romPaths_.end()) {
+        std::string rom = path;
+        const Game g = ::Library::makeGame(*sys, path);
+        if (g.isArchive()) {
+            const std::string inner = Archive::findRom(path, sys->romExts);
+            rom = inner.empty() ? std::string() : path + "/" + inner;   // MiSTer names an archived ROM "<zip>/<inner>"
+        }
+        it = romPaths_.insert({key, rom}).first;
+    }
+    if (it->second.empty()) return patsgui::RaGameProgress();
+    return achievements_->gameProgress(it->second, sys->core);
 }
 
 LaunchResult AppLibraryAdapter::launch(const GameRef &ref, const std::string &versionId) {

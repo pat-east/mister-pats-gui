@@ -26,6 +26,8 @@ enum class Action {
     // games in one list, stepping tile by tile is not navigation.
     JumpPrev,
     JumpNext,
+    // The Home (Guide) button of a pad, or the Home key: the Profile tab of the new GUI (ignored elsewhere).
+    Profile,
     Quit,
 };
 

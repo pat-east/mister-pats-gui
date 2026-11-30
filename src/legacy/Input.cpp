@@ -285,6 +285,9 @@ void Input::handleKey(const Device &device, uint16_t code, int32_t value, std::v
     case BTN_TR2: case KEY_DOT:
         out.push_back(Action::JumpNext);
         break;
+    case BTN_MODE: case KEY_HOME:
+        out.push_back(Action::Profile);
+        break;
     case KEY_Q:
         out.push_back(Action::Quit);
         break;

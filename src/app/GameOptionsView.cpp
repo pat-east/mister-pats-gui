@@ -19,6 +19,10 @@ void GameOptionsView::registerStrings(ui::Catalog &c) {
     c.set("options.screenshots", "Screenshots");
     c.set("options.selected", "Selected");
     c.set("options.standard", "Standard");
+    c.set("options.achievements", "Achievements");
+    c.set("options.achievements.none", "None for this game");
+    c.set("options.achievements.failed", "Could not check");
+    AchievementsList::registerStrings(c);
 }
 
 void GameOptionsView::open(const GameRef &game) {
@@ -31,18 +35,38 @@ void GameOptionsView::open(const GameRef &game) {
     view_.reset();
     for (size_t i = 0; i < detail_.versions.size(); ++i)
         if (detail_.versions[i].id == game.id) view_.setSelectedVersion(int(i));
+    achievements_.setImages([this](const std::string &path) { return library_.achievementImage(path); });
     library_.gameScreenshots(game_);   // starts the online lookup for this game only
     open_ = true;
 }
 
+std::string GameOptionsView::selectedVersionId() const {
+    if (detail_.versions.empty()) return std::string();
+    return detail_.versions[size_t(std::max(0, std::min(view_.selectedVersion(), int(detail_.versions.size()) - 1)))].id;
+}
+
 void GameOptionsView::close() {
     open_ = false;
+    achievements_.close();
     viewer_ = ui::ModalStack();
 }
 
 bool GameOptionsView::update(float) {
-    if (open_ && viewer_.empty()) slot_.update(game_);
-    return false;
+    // The Achievements row appears (or changes) when RetroAchievements has answered: a redraw then, not at the next key press.
+    bool changed = false;
+    if (open_) {
+        const RaGameProgress ra = library_.gameAchievements(game_, selectedVersionId());
+        if (ra.phase != seenPhase_ || ra.earned != seenEarned_ || ra.total != seenTotal_) {
+            seenPhase_ = ra.phase;
+            seenEarned_ = ra.earned;
+            seenTotal_ = ra.total;
+            changed = true;
+        }
+    }
+    // The video preview runs only behind the detail view: not behind the screenshot viewer and not behind the achievements list (a running video
+    // there keeps redrawing the whole screen and would paint its last frame over the list).
+    if (open_ && viewer_.empty() && !achievements_.isOpen()) slot_.update(game_);
+    return changed;
 }
 
 DetailSubject GameOptionsView::subject() {
@@ -61,6 +85,24 @@ DetailSubject GameOptionsView::subject() {
         s.versions.push_back(v.label.empty() ? Text::key("options.standard").str() : v.label);
     if (s.versions.empty()) s.versions.push_back(Text::key("options.standard").str());   // one row, as in Classic
     s.startLabel = Text::key("hint.startGame");
+    // RetroAchievements: a row once the lookup has an answer. With a set: "1 / 32" and A opens the list. Without one: "None" (muted). When the lookup failed:
+    // "Could not check" (muted; it is asked again later). While it is still working, and for a system the host cannot hash, there is no row.
+    const RaGameProgress ra = library_.gameAchievements(game_, selectedVersionId());
+    if (ra.phase == RaGameProgress::Phase::Ready && ra.total > 0) {
+        s.achievementsShown = true;
+        s.achievementsLabel = Text::key("options.achievements");
+        s.achievementsValue = std::to_string(ra.earned) + " / " + std::to_string(ra.total);
+    } else if (ra.phase == RaGameProgress::Phase::NoSet || (ra.phase == RaGameProgress::Phase::Ready && ra.total == 0)) {
+        s.achievementsShown = true;
+        s.achievementsFocusable = false;
+        s.achievementsLabel = Text::key("options.achievements");
+        s.achievementsValue = Text::key("options.achievements.none").str();
+    } else if (ra.phase == RaGameProgress::Phase::Failed) {
+        s.achievementsShown = true;
+        s.achievementsFocusable = false;
+        s.achievementsLabel = Text::key("options.achievements");
+        s.achievementsValue = Text::key("options.achievements.failed").str();
+    }
     s.shotsLabel = Text::key("options.screenshots");
     const ScreenshotState shots = library_.gameScreenshots(game_);
     switch (shots.phase) {
@@ -102,15 +144,18 @@ bool GameOptionsView::handle(Event event) {
         if (toModalEvent(event, me)) viewer_.handle(me);   // the viewer ignores Up and Down; the rest waits
         return true;
     }
+    if (achievements_.isOpen()) { achievements_.handle(event); return true; }   // Back goes back to the options
     if (event == Event::Back) { close(); return true; }
     const DetailView::Result r = view_.handle(event, subject());
     if (r.action == DetailView::Action::Start) start();
     else if (r.action == DetailView::Action::ShowShot) openViewer();
+    else if (r.action == DetailView::Action::Achievements) achievements_.open(library_.gameAchievements(game_, selectedVersionId()));
     return true;   // tabs, Select and the rest wait until the panel is closed
 }
 
 std::vector<ui::Hint> GameOptionsView::hints() const {
     if (!viewer_.empty()) return viewer_.hints();
+    if (achievements_.isOpen()) return achievements_.hints();
     std::vector<ui::Hint> o = view_.hints(DetailSubject());
     o.push_back(ui::hint(ui::HintKey::B, "hint.close", true));
     return o;
@@ -124,6 +169,10 @@ void GameOptionsView::draw(ui::Painter &p, const ui::Theme &t, const ui::Rect &a
     const ui::Rect panel{(all.w - W) / 2, std::max(t.px(16), (usable - H) / 2), W, H};
     ui::drawSurface(p, t, panel, ui::SurfaceRole::Raised, t.px(ui::Radius::panel));
     const ui::Rect in = panel.inset(t.px(ui::Space::pad));
+    if (achievements_.isOpen()) {
+        achievements_.draw(p, t, {in.x, in.y, in.w, std::max(0, in.h)});   // in place of the whole panel content (it has its own heading)
+        return;
+    }
     const int titleH = p.lineHeight(ui::FontRole::Bold, t.size(ui::TextRole::Heading));
     ui::drawLabel(p, t, {in.x, in.y, in.w, titleH}, Text::key("options.title").str(), ui::TextRole::Heading,
                   ui::TextTier::Primary, ui::Align::Left, true);

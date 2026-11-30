@@ -1,5 +1,6 @@
 #pragma once
 
+#include <functional>
 #include <string>
 
 struct Game;
@@ -13,6 +14,11 @@ public:
     // only be read off its Verilog source, so being able to check the result without seizing
     // the television is what makes that mapping testable at all.
     void setDryRun(bool dryRun) { dryRun_ = dryRun; }
+
+    // 0.9.1: lets the host choose another core than the system's own for the same system (the RetroAchievements core, see
+    // bridge/settings/AppRetroAchievementsSettings). It gets the core path as the system names it ("_Console/SNES") and returns the path to
+    // put in the MGL; returning the same path changes nothing. Empty = no resolver.
+    void setCoreResolver(std::function<std::string(const std::string &)> resolver) { resolveCore_ = std::move(resolver); }
 
     bool launchGame(const GameSystem &system, const Game &game);
     bool launchCore(const GameSystem &system);
@@ -41,4 +47,6 @@ private:
     std::string error_;
     std::string mgl_;
     bool dryRun_ = false;
+    std::function<std::string(const std::string &)> resolveCore_;
+    std::string coreFor(const GameSystem &system) const;
 };

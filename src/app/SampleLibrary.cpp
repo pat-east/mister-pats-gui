@@ -350,6 +350,42 @@ SearchState SampleLibrary::searchState(int owner) {
     return it == searches_.end() ? SearchState() : it->second;
 }
 
+ui::ImagePtr SampleLibrary::achievementImage(const std::string &path) {
+    uint32_t h = 2166136261u;
+    for (char c : path) h = (h ^ uint8_t(c)) * 16777619u;
+    auto img = std::make_shared<ui::Image>(64, 64);
+    const bool locked = path.find("_lock") != std::string::npos;
+    const uint32_t base = locked ? 0xFF4A4F5Cu : (0xFF000000u | (((h >> 3) & 0x7F) + 0x50) << 16 | (((h >> 11) & 0x7F) + 0x50) << 8 | (((h >> 19) & 0x7F) + 0x50));
+    for (int y = 0; y < 64; ++y)
+        for (int x = 0; x < 64; ++x) img->row(y)[x] = (x < 4 || y < 4 || x >= 60 || y >= 60) ? 0xFF1E2230u : base;
+    img->setOpaque(true);
+    return img;
+}
+
+RaGameProgress SampleLibrary::gameAchievements(const GameRef &ref, const std::string &) {
+    RaGameProgress g;
+    // The host runner can show the other answers: PATSGUI_SAMPLE_ACH=noset|failed (a development aid; the device never sets it).
+    if (const char *mode = std::getenv("PATSGUI_SAMPLE_ACH")) {
+        if (std::string(mode) == "noset") { g.phase = RaGameProgress::Phase::NoSet; return g; }
+        if (std::string(mode) == "failed") { g.phase = RaGameProgress::Phase::Failed; return g; }
+    }
+    (void)ref;
+    g.phase = RaGameProgress::Phase::Ready;
+    g.title = "Street Fighter II Turbo: Hyper Fighting";
+    g.achieved = {{"Protagonist's Pride", "Win a round with Ryu on any difficulty", "2001", 2, "29 Nov 2026", false}};
+    g.notAchieved = {{"National Pride", "Win a match as the fighter of your country", "2002", 2, "", false},
+                     {"Knock Out", "Win a round by a knock out", "2003", 3, "", false},
+                     {"Masked Fighter", "Win a match as Balrog", "2004", 3, "", false},
+                     {"Tiger Victory", "Win a match as Sagat without losing a round", "2005", 5, "", false},
+                     {"Karate Baka Ichidai", "Beat the game as Ken on the default difficulty", "2006", 10, "", false},
+                     {"Washizaki", "Beat the game as M. Bison on level 8 difficulty", "2007", 25, "", false}};
+    g.earned = 1;
+    g.total = 7;
+    g.pointsEarned = 2;
+    g.pointsTotal = 50;
+    return g;
+}
+
 ScreenshotState SampleLibrary::gameScreenshots(const GameRef &game) {
     ScreenshotState s;
     // Every 5th game has none, to exercise the empty state.

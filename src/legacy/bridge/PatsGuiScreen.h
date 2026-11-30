@@ -1,6 +1,7 @@
 #pragma once
 
 #include <functional>
+#include <atomic>
 #include <memory>
 #include <string>
 
@@ -82,10 +83,13 @@ private:
     patsgui::SystemValues values_;
     float splashSeconds_ = 0.0f;
     bool splash_ = true;
+    // The network and the drives are looked at on their own timers, as Classic's TopBar does (10 s and 30 s), not only when the minute changes:
+    // after boot the network comes up long after the GUI, and the screen must follow within seconds. While offline it looks every 3 s.
+    float networkTimer_ = 0.0f, diskTimer_ = 0.0f;
     int lastMinute_ = -1;
     bool lastUse24_ = true;       // the clock was last built with this Time format and time zone
     std::string lastZone_;
-    bool dirty_ = true;
+    std::atomic<bool> dirty_{true};   // also set from worker threads (a picture or an answer arrived: AdapterEnv::invalidate)
     bool firstRunSeen_ = false;   // the first-start guide was open: when it ends the screen reopens on the library it built
 
     // Video preview: a new frame (Library::previewFrameSerial) without any other change repaints only the

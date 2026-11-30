@@ -11,6 +11,7 @@ void registerSharedStrings(ui::Catalog &c) {
     c.set("tab.arcade", "Arcade");
     c.set("tab.games", "Games");
     c.set("tab.settings", "Settings");
+    c.set("tab.profile", "Profile");
 
     // ---- Hints: one word per concept (src/ui-framework/docs/components/Hints.md).
     c.set("hint.play", "Play");                       // A on a game

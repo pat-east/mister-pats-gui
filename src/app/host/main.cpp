@@ -54,7 +54,7 @@ static bool eventNamed(const std::string &w, patsgui::Event &e) {
     static const struct { const char *name; E event; } table[] = {
         {"up", E::Up}, {"down", E::Down}, {"left", E::Left}, {"right", E::Right}, {"a", E::Confirm}, {"b", E::Back},
         {"x", E::X}, {"y", E::Y}, {"start", E::Start}, {"xhold", E::XHold}, {"bhold", E::BHold}, {"lprev", E::LetterPrev},
-        {"lnext", E::LetterNext}, {"select", E::Select}, {"tabprev", E::TabPrev}, {"tabnext", E::TabNext}};
+        {"lnext", E::LetterNext}, {"select", E::Select}, {"tabprev", E::TabPrev}, {"tabnext", E::TabNext}, {"home", E::Profile}};
     for (const auto &row : table)
         if (w == row.name) { e = row.event; return true; }
     return false;
@@ -246,9 +246,9 @@ int main(int argc, char **argv) {
     for (const auto &kv : sets)
         if (!sampleSettings.set(kv.first, kv.second)) { std::fprintf(stderr, "unknown sample state: %s=%s (see --list-samples)\n", kv.first.c_str(), kv.second.c_str()); return 2; }
     patsgui::SystemValues values;
-    values.clock = "10:42"; values.date = "Tue 22 Nov"; values.disks = {{"fat", 7, "128GB", false}, {"usb0", 80, "512GB", false}, {"usb1", 97, "64GB", true}}; values.address = "192.168.1.20"; values.link = patsgui::NetworkLink::Wifi; values.version = "0.9.1";
+    values.clock = "10:42"; values.date = "Monday, 30. November"; values.disks = {{"fat", 7, "128GB", false}, {"usb0", 80, "512GB", false}, {"usb1", 97, "64GB", true}}; values.address = "192.168.1.20"; values.link = patsgui::NetworkLink::Wifi; values.version = "0.9.1";
 
-    static const char *names[int(patsgui::Tab::Count)] = {"disc", "home", "favorites", "systems", "arcade", "games", "settings"};
+    static const char *names[int(patsgui::Tab::Count)] = {"disc", "home", "favorites", "systems", "arcade", "games", "settings", "profile"};
     for (int i = 0; i < int(patsgui::Tab::Count); ++i) {
         if (!only.empty() && only != names[i]) continue;
         if (useStart && i != 0) continue;   // --start renders the one tab the Start tab names

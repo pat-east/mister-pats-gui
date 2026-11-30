@@ -225,6 +225,12 @@ bool Launcher::sendCommand(const std::string &command) {
     return true;
 }
 
+std::string Launcher::coreFor(const GameSystem &system) const {
+    if (!resolveCore_ || system.core.empty()) return system.core;
+    const std::string chosen = resolveCore_(system.core);
+    return chosen.empty() ? system.core : chosen;
+}
+
 bool Launcher::launchGame(const GameSystem &system, const Game &game) {
     error_.clear();
 
@@ -251,7 +257,7 @@ bool Launcher::launchGame(const GameSystem &system, const Game &game) {
         romPath += "/" + inner;
     }
 
-    if (!writeMgl(system.core, romPath, system.fileIndex, system.fileType)) return false;
+    if (!writeMgl(coreFor(system), romPath, system.fileIndex, system.fileType)) return false;
     return sendCommand(std::string("load_core ") + kMglPath);
 }
 
@@ -282,7 +288,7 @@ bool Launcher::launchCore(const GameSystem &system) {
         return false;
     }
 
-    if (!writeMgl(system.core, std::string(), system.fileIndex, system.fileType)) return false;
+    if (!writeMgl(coreFor(system), std::string(), system.fileIndex, system.fileType)) return false;
     return sendCommand(std::string("load_core ") + kMglPath);
 }
 

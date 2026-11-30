@@ -19,6 +19,7 @@ void DetailView::registerStrings(ui::Catalog &c) {
     c.set("detail.shots.loading", "Loading screenshots\xE2\x80\xA6");
     c.set("detail.shots.none", "No screenshots available");
     c.set("detail.hint.pickVersion", "Select version");
+    c.set("detail.hint.achievements", "Show achievements");
 }
 
 void DetailView::reset() {
@@ -36,16 +37,26 @@ DetailView::Result DetailView::handle(Event event, const DetailSubject &s) {
     const int rows = int(s.versions.size());
     const int shots = shownShots(s);
     if (cursor_ >= kShotBase && (!shotsFocusable(s) || cursor_ - kShotBase >= shots)) cursor_ = 0;
-    if (cursor_ >= 1 && cursor_ < kShotBase && cursor_ > rows) cursor_ = 0;
+    if (cursor_ == kAchievements && !(s.achievementsShown && s.achievementsFocusable)) cursor_ = 0;
+    if (cursor_ >= 1 && cursor_ < kShotBase && cursor_ != kAchievements && cursor_ > rows) cursor_ = 0;
     switch (event) {
         case Event::Up:
-            if (cursor_ == 0) { if (rows > 0) { cursor_ = rows; r.used = true; } }
+            if (cursor_ == 0) {
+                if (s.achievementsShown && s.achievementsFocusable) { cursor_ = kAchievements; r.used = true; }
+                else if (rows > 0) { cursor_ = rows; r.used = true; }
+            }
+            else if (cursor_ == kAchievements) { if (rows > 0) { cursor_ = rows; r.used = true; } }
             else if (cursor_ >= kShotBase) { cursor_ = 0; r.used = true; }
             else { cursor_ = std::max(1, cursor_ - 1); r.used = true; }
             return r;
         case Event::Down:
             if (cursor_ == 0) { if (shotsFocusable(s)) { cursor_ = kShotBase; r.used = true; } }
-            else if (cursor_ < kShotBase) { cursor_ = cursor_ < rows ? cursor_ + 1 : 0; r.used = true; }
+            else if (cursor_ == kAchievements) { cursor_ = 0; r.used = true; }
+            else if (cursor_ < kShotBase) {
+                if (cursor_ < rows) cursor_ = cursor_ + 1;
+                else cursor_ = (s.achievementsShown && s.achievementsFocusable) ? kAchievements : 0;
+                r.used = true;
+            }
             return r;
         case Event::Left:
             if (cursor_ > kShotBase) { --cursor_; r.used = true; }
@@ -56,6 +67,7 @@ DetailView::Result DetailView::handle(Event event, const DetailSubject &s) {
         case Event::Confirm:
             r.used = true;
             if (cursor_ >= kShotBase) { r.action = Action::ShowShot; r.index = cursor_ - kShotBase; }
+            else if (cursor_ == kAchievements) { r.action = Action::Achievements; }
             else if (cursor_ == 0) { r.action = Action::Start; }
             else { selected_ = cursor_ - 1; r.action = Action::VersionChosen; r.index = selected_; cursor_ = 0; }
             return r;
@@ -72,6 +84,8 @@ std::vector<ui::Hint> DetailView::hints(const DetailSubject &s) const {
         o.push_back(ui::hint(ui::HintKey::A, "hint.viewShot", true));
     } else if (onButton()) {
         o.push_back(ui::hint(ui::HintKey::A, "hint.startGame", true));
+    } else if (cursor_ == kAchievements) {
+        o.push_back(ui::hint(ui::HintKey::A, "detail.hint.achievements", true));
     } else {
         o.push_back(ui::hint(ui::HintKey::A, "detail.hint.pickVersion", true));
     }
@@ -151,7 +165,20 @@ void DetailView::draw(ui::Painter &p, const ui::Theme &t, const ui::Rect &area, 
     const Rect button{col.x, bottom - btnH, col.w, btnH};
     drawActionButton(p, t, button, s.startLabel.str(), s.startReady ? ButtonState::Ready : ButtonState::Unavailable,
                      cursor_ == 0);
-    const int limit = button.y - gap;
+    int limit = button.y - gap;
+    if (s.achievementsShown) {   // the RetroAchievements row, just above the Start button
+        const Density density = Density::Dense;
+        const Rect row{col.x, button.y - t.px(10) - listItemFrameHeight(t, false, density), col.w, listItemFrameHeight(t, false, density)};
+        ListItemSpec item;
+        item.kind = ListItemKind::Value;
+        item.title = s.achievementsLabel;
+        item.value = Text::data(s.achievementsValue);
+        item.disabled = !s.achievementsFocusable;   // muted: it informs only
+        ListItemState st;
+        st.cursor = cursor_ == kAchievements && s.achievementsFocusable;
+        drawListItem(p, t, row, item, st);
+        limit = row.y - gap;
+    }
 
     // ---- From the top: title, facts, versions or overview.
     int y = col.y;
@@ -183,7 +210,7 @@ void DetailView::draw(ui::Painter &p, const ui::Theme &t, const ui::Rect &area, 
         const Rect rows{col.x, y, col.w, std::max(0, textLimit - y)};
         list_.configure({rows.x, rows.y, rows.w - scrollbarGutter(t), rows.h}, listItemFrameHeight(t, false, density),
                         listItemPitch(t, false, density));
-        if (cursor_ >= 1 && cursor_ < kShotBase) list_.ensureVisible(cursor_ - 1);
+        if (cursor_ >= 1 && cursor_ < kShotBase && cursor_ != kAchievements) list_.ensureVisible(cursor_ - 1);
         p.pushClip(rows.inset(-t.px(4)));
         const int first = list_.scroll();
         const int last = std::min(int(s.versions.size()), first + list_.visibleRows());
@@ -193,7 +220,7 @@ void DetailView::draw(ui::Painter &p, const ui::Theme &t, const ui::Rect &area, 
             item.title = Text::data(s.versions[size_t(i)]);
             item.value = i == selected_ ? s.selectedWord : Text::data(std::string());
             ListItemState st;
-            st.cursor = cursor_ == i + 1;
+            st.cursor = cursor_ == i + 1 && cursor_ != kAchievements;
             drawListItem(p, t, list_.row(i), item, st);
         }
         drawScrollbar(p, t, rows, int(s.versions.size()), list_.visibleRows(), list_.scroll());

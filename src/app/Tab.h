@@ -11,7 +11,9 @@
 
 namespace patsgui {
 
-enum class Tab { Disc, Home, Favorites, Systems, Arcade, Games, Settings, Count };
+// Profile (0.9.1) is the RetroAchievements profile: shown only while RetroAchievements is on and signed in. It is drawn apart from the row,
+// far left in the top bar, and comes first in the tab order (visibleTabs()).
+enum class Tab { Disc, Home, Favorites, Systems, Arcade, Games, Settings, Profile, Count };
 
 // What the host maps its controller input onto. X, Y and Start are the face buttons by position
 // (hints use ui::HintKey::X / Y / Start and follow the user's layout).
@@ -21,8 +23,9 @@ enum class Tab { Disc, Home, Favorites, Systems, Arcade, Games, Settings, Count 
 //   LetterPrev/Next  the trigger buttons: jump to the previous / next first letter
 //   Select         the Select button: opens the Game options of the focused game (Classic does the same).
 //                  A tab with a keyboard open ignores it; Start is its own event.
+//   Profile        the controller's Home (Guide) button: jumps to the Profile tab while it is shown
 enum class Event { TabPrev, TabNext, Up, Down, Left, Right, Confirm, Back, X, Y, Start,
-                   XHold, BHold, LetterPrev, LetterNext, Select };
+                   XHold, BHold, LetterPrev, LetterNext, Select, Profile };
 
 // What a tab gets to work with. Lives as long as the GUI; tabs keep the reference.
 struct SettingsServices;   // src/app/settings/SettingsServices.h

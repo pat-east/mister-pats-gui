@@ -44,6 +44,16 @@ With video previews on, the box art turns into the game's preview video after a 
 | --- |
 | ![Games](screenshots/games.png) |
 
+RetroAchievements: your profile with recent games and achievements, the achievements of a game (Select on a game, then Achievements) and the settings, from the account to the cores:
+
+| Profile | Achievements of a game |
+| --- | --- |
+| ![Profile](screenshots/profile.png) | ![Achievements of a game](screenshots/game-achievements.png) |
+
+| RetroAchievements settings |
+| --- |
+| ![RetroAchievements settings](screenshots/settings-retroachievements.png) |
+
 Settings, including Interface, Accessibility, System, the Changelog, the update page and controller input test:
 
 | Settings | Interface settings |
@@ -156,6 +166,9 @@ usual toolkits and calls for careful, measured software rendering — see
   the official MiSTer distribution with what is installed, lets you pick what to update and
   verifies every download against the official hash before it replaces anything. No BIOS files,
   ROMs or system files are touched.
+- **Play with RetroAchievements:** sign in, install the RetroAchievements cores and see your profile, recent games and
+  achievements; Game options show the achievements of a game. Hardcore is a setting. The GUI ships with odelot's
+  RetroAchievements MiSTer program; see [RETROACHIEVEMENTS.md](docs/RETROACHIEVEMENTS.md).
 - **Update safely:** check for releases, verify downloaded files, install a versioned GUI library
   and choose when to restart. Older installed versions remain available for recovery.
 - **Boot straight into the GUI and launch through MiSTer's own loader.** The FPGA and its core
@@ -271,7 +284,7 @@ docs/             installation, design and performance documentation
 assets/           console icons, example configuration
 patches/          the patch that makes the MiSTer main binary start this GUI
 poc/              the standalone experiments the design was proven with
-third_party/      dependency sources; Main_MiSTer is cloned here when building
+third_party/      dependency sources; main/ holds the pinned MiSTer program that releases ship
 ```
 
 ## Documentation
@@ -292,6 +305,7 @@ third_party/      dependency sources; Main_MiSTer is cloned here when building
 | [THEGAMEDB.md](docs/THEGAMEDB.md) | TheGamesDB API experiments, region/platform matches, screenshot coverage and scraper behavior |
 | [SCREENSCRAPER.md](docs/SCREENSCRAPER.md) | ScreenScraper.fr video previews: behavior, settings, cache, request rules and the open developer-login question |
 | [UPDATER.md](docs/UPDATER.md) | Core and MRA updates: scope, checking, verified installation, safety rules and what was verified on hardware |
+| [RETROACHIEVEMENTS.md](docs/RETROACHIEVEMENTS.md) | RetroAchievements: settings, account and key, profile, achievements of a game, the pinned MiSTer program and its credits |
 | [ISSUES.md](docs/ISSUES.md) | Known issues and open investigations, with the evidence collected so far |
 
 ## Roadmap
@@ -423,6 +437,10 @@ See [CHANGELOG.md](CHANGELOG.md) for the complete 0.5.0 change list.
 
 - [Main_MiSTer](https://github.com/MiSTer-devel/Main_MiSTer) — the MiSTer main binary, which
   this project forks for its boot path and relies on for core loading
+- [odelot/Main_MiSTer](https://github.com/odelot/Main_MiSTer) and odelot's RetroAchievements cores —
+  the MiSTer program that ships with this GUI is this fork, brought up to date with upstream and
+  carrying our patch; [RetroAchievements](https://retroachievements.org) and
+  [rcheevos](https://github.com/RetroAchievements/rcheevos) (MIT) make the achievements work
 - [Console Mode](https://github.com/Retro-Remake/ConsoleMode_Distribution) by Retro Remake —
   whose library cache the GUI currently reads, and whose approach to being gentle with the
   drive it learned from

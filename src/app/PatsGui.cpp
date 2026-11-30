@@ -11,6 +11,7 @@
 #include "app/Strings.h"
 #include "app/SystemsTab.h"
 #include "app/settings/SettingsServices.h"
+#include "app/settings/RetroAchievementsService.h"
 #include "ui-framework/kit/Primitives.h"
 #include "ui-framework/kit/Text.h"
 
@@ -19,15 +20,16 @@ namespace patsgui {
 namespace {
 
 const char *kTabKeys[int(Tab::Count)] = {"tab.disc", "tab.home", "tab.favorites", "tab.systems",
-                                         "tab.arcade", "tab.games", "tab.settings"};
-const char *kTabIcons[int(Tab::Count)] = {"disc", "house", "star", "controller", "joystick", "grid-3x3-gap", "gear"};
+                                         "tab.arcade", "tab.games", "tab.settings", "tab.profile"};
+const char *kTabIcons[int(Tab::Count)] = {"disc", "house", "star", "controller", "joystick", "grid-3x3-gap", "gear", "person-circle"};
 
 }  // namespace
 
 void registerStrings() {
     ui::Catalog &c = ui::Catalog::get();
     registerSharedStrings(c);
-    c.set("nav.disk", "Disk usage");
+    c.set("nav.disk", "Storage");
+    c.set("nav.network.label", "Network");
     c.set("nav.disk.of", "of {1}");
     c.set("nav.disk.ofLow", "of {1} (!)");
     c.set("nav.ethernet", "Ethernet");
@@ -182,13 +184,16 @@ void switchTo(State &state, Tab to) {
 // is shown anyway (the Arcade status opened from Settings) stays until the user leaves it.
 bool refreshTabRow(State &state) {
     InterfaceService *i = interfaceOf(state);
-    const Tab tabs[3] = {Tab::Games, Tab::Arcade, Tab::Disc};
-    bool nowHidden[3];
+    // The Profile tab (0.9.1): only while RetroAchievements is on and an account is signed in.
+    RetroAchievementsService *ra = state.services && state.services->settings ? usable(state.services->settings->retroAchievementsService) : nullptr;
+    const Tab tabs[4] = {Tab::Games, Tab::Arcade, Tab::Disc, Tab::Profile};
+    bool nowHidden[4];
     nowHidden[0] = i && !i->gamesTabVisible();
     nowHidden[1] = i && !i->arcadeTabVisible();
     nowHidden[2] = state.library && !state.library->discTabAvailable();
+    nowHidden[3] = !(ra && ra->enabled() && ra->account().signedIn);
     bool changed = false;
-    for (int k = 0; k < 3; ++k) {
+    for (int k = 0; k < 4; ++k) {
         const bool wasHidden = state.hidden[int(tabs[k])];
         state.hidden[int(tabs[k])] = nowHidden[k];
         if (wasHidden == nowHidden[k]) continue;
@@ -243,8 +248,9 @@ bool offerToView(State &state, Event event) {
 
 std::vector<Tab> visibleTabs(const State &state) {
     std::vector<Tab> out;
+    if (!state.hidden[int(Tab::Profile)]) out.push_back(Tab::Profile);   // first in the order, drawn far left apart from the row
     for (int i = 0; i < int(Tab::Count); ++i)
-        if (!state.hidden[i]) out.push_back(Tab(i));
+        if (i != int(Tab::Profile) && !state.hidden[i]) out.push_back(Tab(i));
     return out;
 }
 
@@ -288,6 +294,9 @@ bool handle(State &state, Event event) {
             switchTo(state, row[size_t((at + (event == Event::TabNext ? 1 : count - 1)) % count)]);
             break;
         }
+        case Event::Profile:   // the Home (Guide) button: the Profile tab, while it is shown
+            if (!state.hidden[int(Tab::Profile)]) { forgetBackTarget(state); switchTo(state, Tab::Profile); }
+            break;
         case Event::Back:
             // Back in the Games tab, opened from a system: return to the Systems tab on that system.
             if (state.tab == Tab::Games && state.backTo == Tab::Systems) {
@@ -320,6 +329,7 @@ ui::ShellSpec shellFor(const State &state, const SystemValues &values, const Ass
     ui::ShellSpec spec;
     const Tab highlighted = highlightedTab(state);
     for (int i = 0; i < int(Tab::Count); ++i) {
+        if (i == int(Tab::Profile)) continue;   // drawn apart, far left (below)
         if (state.hidden[i]) continue;   // Classic: the tab row has only the visible tabs
         ui::TabSpec ts;
         ts.label = ui::Text::key(kTabKeys[i]);
@@ -328,50 +338,76 @@ ui::ShellSpec shellFor(const State &state, const SystemValues &values, const Ass
         spec.tabs.push_back(ts);
     }
     spec.tabDisplay = state.tabDisplay;
+    if (!state.hidden[int(Tab::Profile)]) {
+        spec.hasLeadTab = true;
+        // The tab is named after the signed-in user (the name is what the owner wants to see up there); "Profile" only when it is not known.
+        RetroAchievementsService *ra = state.services && state.services->settings ? usable(state.services->settings->retroAchievementsService) : nullptr;
+        const std::string user = ra ? ra->account().user : std::string();
+        spec.leadTab.label = user.empty() ? ui::Text::key(kTabKeys[int(Tab::Profile)]) : ui::Text::data(user);
+        if (size_t(Tab::Profile) < assets.tabIcons.size()) spec.leadTab.icon = assets.tabIcons[size_t(Tab::Profile)];
+        // The RetroAchievements avatar replaces the person symbol once it is on the card (the Profile answer names it).
+        if (ra) {
+            const std::string pic = ra->profile().userPic;
+            if (!pic.empty()) spec.leadTab.picture = ra->image(pic);
+        }
+        spec.leadActive = highlighted == Tab::Profile;
+        if (spec.leadActive) spec.activeTab = -1;   // no tab of the row is the active one
+    }
 
+    // Top right: the time over the date (0.9.1: the clock moved here from the top left, where the Profile tab sits).
     ui::NavItemSpec clock;
     clock.primary = ui::Text::data(values.clock);
     clock.secondary = ui::Text::data(values.date);
     clock.isClock = true;
     clock.priority = 10;
-    spec.left.push_back(clock);
+    spec.right.push_back(clock);
 
-    ui::NavItemSpec disk;
-    disk.primary = ui::Text::key("nav.disk");
-    // "fat:    7% of 128GB" / "usb0:  80% of 512GB": the item lines the columns up. A nearly full volume says so in
-    // words as well as in colour (Classic: "(!)").
-    for (const DiskVolume &v : values.disks) {
-        ui::NavRow row;
-        row.label = ui::Text::data(v.name + ":");
-        row.value = ui::Text::data(std::to_string(v.percentUsed) + "%");
-        row.note = ui::Text::data(ui::format(v.low ? "nav.disk.ofLow" : "nav.disk.of", {v.size}));
-        row.tone = v.low ? ui::Tone::Warning : ui::Tone::Neutral;
-        disk.rows.push_back(row);
+    // Bottom right (0.9.1, a small grid; docs/DESIGN.md): "Storage" then one item per volume (name, a mini bar, the percent; a nearly full
+    // volume is orange and ends in "(!)", Classic's warning), and "Network" then the symbol (Ethernet or Wi-Fi) and the address, then the version far right.
+    {
+        ui::FooterTextSpec label;
+        label.text = ui::Text::key("nav.disk");
+        label.label = true;
+        label.line = 0;
+        spec.footer.push_back(label);
+        for (const DiskVolume &v : values.disks) {
+            ui::FooterTextSpec f;
+            f.text = ui::Text::data(v.name);
+            f.bar = std::max(0, std::min(100, v.percentUsed)) / 100.0f;
+            f.value = ui::Text::data(std::to_string(v.percentUsed) + "%" + (v.low ? " (!)" : ""));
+            f.tone = v.low ? ui::Tone::Warning : ui::Tone::Neutral;
+            f.line = 0;
+            spec.footer.push_back(f);
+        }
     }
-    disk.priority = 5;
-    spec.right.push_back(disk);
-    ui::NavItemSpec net;
-    // Classic (TopBar): the link type over the address; "Offline" alone, in the warning colour, without a link.
-    switch (values.link) {
-        case NetworkLink::Ethernet:
-            net.primary = ui::Text::key("nav.ethernet");
-            net.icon = ui::IconId::Network;
-            net.tone = ui::Tone::Done;
-            break;
-        case NetworkLink::Wifi:
-            net.primary = ui::Text::key("nav.wifi");
-            net.icon = ui::IconId::Wifi;
-            net.tone = ui::Tone::Done;
-            break;
-        case NetworkLink::Offline:
-            net.primary = ui::Text::key("nav.offline");
-            net.icon = ui::IconId::Alert;
-            net.tone = ui::Tone::Warning;
-            break;
+    {
+        ui::FooterTextSpec label;
+        label.text = ui::Text::key("nav.network.label");
+        label.label = true;
+        label.line = 1;
+        spec.footer.push_back(label);
+        ui::FooterTextSpec net;
+        net.line = 1;
+        // The link is the symbol (Ethernet or Wi-Fi) and the address; "Offline" alone, in the warning colour, without a link.
+        switch (values.link) {
+            case NetworkLink::Ethernet:
+                net.text = ui::Text::data(values.address);   // the symbol says Ethernet; no word needed
+                net.icon = ui::IconId::Network;
+                net.tone = ui::Tone::Done;
+                break;
+            case NetworkLink::Wifi:
+                net.text = ui::Text::data(values.address);   // the symbol says Wi-Fi; no word needed
+                net.icon = ui::IconId::Wifi;
+                net.tone = ui::Tone::Done;
+                break;
+            case NetworkLink::Offline:
+                net.text = ui::Text::key("nav.offline");
+                net.icon = ui::IconId::Alert;
+                net.tone = ui::Tone::Warning;
+                break;
+        }
+        spec.footer.push_back(net);
     }
-    if (values.link != NetworkLink::Offline) net.secondary = ui::Text::data(values.address);
-    net.priority = 4;
-    spec.right.push_back(net);
 
     const TabView *view = activeView(state);
     if (state.firstRun.active()) {
@@ -414,6 +450,9 @@ ui::ShellSpec shellFor(const State &state, const SystemValues &values, const Ass
     }
     ui::FooterTextSpec version;
     version.text = ui::Text::data(ui::format("footer.version", {values.version}));
+    version.line = 1;
+    version.tier = ui::TextTier::Faint;
+    version.spaceBefore = 44;   // apart from the network: another group
     spec.footer.push_back(version);
     for (const auto &v : state.views) {   // a note from a tab, shown on every tab (an update is available)
         if (!v) continue;
@@ -422,6 +461,7 @@ ui::ShellSpec shellFor(const State &state, const SystemValues &values, const Ass
         ui::FooterTextSpec n;
         n.text = note;
         n.tone = ui::Tone::Action;
+        n.line = 1;
         spec.footer.push_back(n);
     }
     return spec;

@@ -27,6 +27,7 @@
 #include <string>
 #include <vector>
 
+#include "app/AchievementsList.h"
 #include "app/Library.h"
 #include "app/DetailView.h"
 #include "app/PreviewSlot.h"
@@ -58,7 +59,7 @@ public:
     // lies on the panel's own surface, so nothing but the picture changes. False when the panel is closed,
     // the viewer is open, or no video was in the last draw.
     bool redrawPreview(ui::Painter &p, const ui::Theme &t, ui::Rect &damage) {
-        return open_ && viewer_.empty() && slot_.redrawVideo(p, t, damage);
+        return open_ && viewer_.empty() && !achievements_.isOpen() && slot_.redrawVideo(p, t, damage);
     }
 
     static void registerStrings(ui::Catalog &catalog);
@@ -71,6 +72,10 @@ private:
     Library &library_;
     PreviewSlot slot_;
     DetailView view_;
+    AchievementsList achievements_;   // RetroAchievements of this game, drawn in place of the detail view
+    RaGameProgress::Phase seenPhase_ = RaGameProgress::Phase::Unsupported;   // what update() last saw of the answer (a change redraws)
+    int seenEarned_ = 0, seenTotal_ = 0;
+    std::string selectedVersionId() const;
     bool open_ = false;
     GameRef game_;
     GameDetail detail_;

@@ -403,6 +403,7 @@ void usage() {
         "  --launch-now                             start the preselected game at once\n"
         "  --dry-run                                print the MGL instead of loading it\n"
         "  --no-wizard                              never open the database wizard\n"
+        "  --boxart-only                            game lists show only games that have box art (for screenshots)\n"
         "  --classic                                start in the Classic GUI (the default is the new GUI)\n"
         "  --scan                                   build the game database and exit\n"
         "  --no-input                               do not open the input devices\n"
@@ -447,6 +448,8 @@ bool parse(int argc, char **argv, App::Options &options) {
             options.dryRun = true;
         } else if (arg == "--no-wizard") {
             options.wizard = false;
+        } else if (arg == "--boxart-only") {
+            options.boxartOnly = true;
         } else if (arg == "--classic") {
             options.classic = true;
         } else if (arg == "--scan") {

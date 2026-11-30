@@ -59,6 +59,10 @@ public:
     int arcadeView() override;                          // Arcade tab: the global Game view, Grid in Individual mode
     void setGamesView(bool oneSystem, int view) override;
     patsgui::ScreenshotState gameScreenshots(const patsgui::GameRef &game) override;
+    patsgui::RaGameProgress gameAchievements(const patsgui::GameRef &game, const std::string &versionId) override;
+    ui::ImagePtr achievementImage(const std::string &path) override { return achievements_ ? achievements_->image(path) : ui::ImagePtr(); }
+    // The RetroAchievements service the achievements come from (set by PatsGuiScreen once both exist; null = none).
+    void setAchievements(patsgui::RetroAchievementsService *service) { achievements_ = service; }
     patsgui::Art gameScreenshot(const patsgui::GameRef &game, int index, patsgui::ArtSize size,
                                 bool priority = false) override;
     void focusPreview(const patsgui::GameRef &game, int slotWidth, int slotHeight) override;
@@ -188,4 +192,9 @@ private:
     bool launching_ = false;
     uint64_t launchGeneration_ = 0, launchRevision_ = 0;
     std::chrono::steady_clock::time_point launchStarted_{};
+
+private:
+    patsgui::RetroAchievementsService *achievements_ = nullptr;
+    std::map<std::string, std::string> romPaths_;   // "<system>|<path>" -> the ROM path for hashing (resolved once: reading a zip's directory is I/O)
 };
+

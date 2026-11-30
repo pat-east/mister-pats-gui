@@ -5,6 +5,7 @@
 #include <cstring>
 #include <fcntl.h>
 #include <fstream>
+#include <functional>
 #include <sstream>
 #include <signal.h>
 #include <sys/stat.h>
@@ -12,6 +13,7 @@
 #include <utility>
 #include <unistd.h>
 
+#include "MainBinary.h"
 #include "UpdateFiles.h"
 #include "Version.h"
 
@@ -155,6 +157,25 @@ bool validDiscIndex(const std::string &path) {
         if (++entries > 100000) return false;
     }
     return input.eof() && entries > 0;
+}
+
+// The MiSTer Main of the same release (MiSTer_gui), after the library is committed: since 0.9.1 every update brings the newest Main,
+// whatever library version was already installed. Never fatal: the library is what the update promised, so a Main that could not be
+// installed is reported in the message and can be retried in Settings -> System -> MiSTer Main. Returns the sentence to append.
+std::string updateMain(const ReleaseCandidate &candidate, const VerifiedDownloader &downloader, std::atomic<bool> &cancel,
+                       const std::function<void(uint64_t)> &progress) {
+    const auto hash = candidate.hashes.find("MiSTer_gui");
+    if (hash == candidate.hashes.end()) return std::string();
+    MainBinary::Paths paths;
+    paths.root = kRoot;
+    const MainBinary::Result done = MainBinary::install(paths, candidate.tag, hash->second, downloader, cancel, progress);
+    switch (done.code) {
+        case MainBinary::Result::Code::Installed: return "; MiSTer Main updated";
+        case MainBinary::Result::Code::AlreadyCurrent: return std::string();
+        case MainBinary::Result::Code::Cancelled: return "; MiSTer Main not updated (stopped)";
+        case MainBinary::Result::Code::Failed: break;
+    }
+    return "; MiSTer Main not updated (" + done.message + ") \xE2\x80\x94 try Settings > System > MiSTer Main";
 }
 
 } // namespace
@@ -312,8 +333,11 @@ InstallResult UpdateInstaller::install(const ReleaseCandidate &candidate,
         if (!installDiscAssets() || !installBackupScripts())
             return result(cancel.load() ? InstallResult::Code::Cancelled
                                         : InstallResult::Code::RetryableError, error);
+        const std::string mainNote = updateMain(candidate, downloader, cancel, [&](uint64_t bytes) {
+            if (progress) progress(InstallStep::Downloading, bytes);
+        });
         return result(InstallResult::Code::Installed,
-                      "v" + versionText(candidate.version) + " already installed; disc index refreshed" +
+                      "v" + versionText(candidate.version) + " already installed; disc index refreshed" + mainNote +
                           (selection.pinned ? "; version pin remains active" : "; restart MiSTer"));
     }
     DownloadResult transfer;
@@ -368,9 +392,28 @@ InstallResult UpdateInstaller::install(const ReleaseCandidate &candidate,
                       "cannot publish " + destination + ": " + std::strerror(errno));
     }
     sync();
+    // The library is published; now the Main of the same release (see updateMain).
+    const std::string mainNote = updateMain(candidate, downloader, cancel, [&](uint64_t bytes) {
+        if (progress) progress(InstallStep::Downloading, bytes);
+    });
     return result(InstallResult::Code::Installed,
-                  "v" + versionText(candidate.version) + " installed" +
+                  "v" + versionText(candidate.version) + " installed" + mainNote +
                       (selection.pinned ? "; version pin remains active" : " — restart MiSTer"));
+}
+
+MainBinary::Result UpdateInstaller::installMain(const std::string &tag, const std::string &hash, const VerifiedDownloader &downloader,
+                                                std::atomic<bool> &cancel, const std::function<void(uint64_t)> &progress) {
+    std::string error;
+    UpdateLock lock;
+    if (!lock.acquire(error)) {
+        MainBinary::Result r;
+        r.message = "An update is already running";
+        r.detail = error;
+        return r;
+    }
+    MainBinary::Paths paths;
+    paths.root = kRoot;
+    return MainBinary::install(paths, tag, hash, downloader, cancel, progress);
 }
 
 bool UpdateInstaller::removeVersionPin(const Version &expectedSelected,

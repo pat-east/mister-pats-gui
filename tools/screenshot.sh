@@ -68,6 +68,7 @@ render() {
     # other screen needs SHOT_ALLOW_LAUNCH=1, said on purpose.
     case " $* " in
     *" --tab settings "*) ;;
+    *" --press next,next,next,next,next,"*) ;;   # the new GUI's Settings tab (five LB/RB from Home): confirm opens rows there
     *confirm*)
         if [ "${SHOT_ALLOW_LAUNCH:-0}" != 1 ]; then
             echo "  $name: refused, its key list contains confirm outside Settings and could start a game"
@@ -76,8 +77,13 @@ render() {
         fi ;;
     esac
 
-    $SSH "$REMOTE/$GUI --frames $frames --dump /tmp/shot.raw $*" > "$out/$name.log" 2>&1 \
-        || { echo "  $name: the GUI failed"; tail -5 "$out/$name.log"; return 1; }
+    # The copy writes its canvas and should then exit; on the device it can stay behind (and keep drawing to the television), so it is
+    # watched and ended as soon as the picture exists (at most 5 minutes; more for the long Arcade list, see FRAMES).
+    $SSH "rm -f /tmp/shot.raw /tmp/shot.log; $REMOTE/$GUI --frames $frames --dump /tmp/shot.raw $* > /tmp/shot.log 2>&1 &
+          pid=\$!; i=0
+          while [ \$i -lt \${SHOT_WAIT:-300} ]; do grep -q 'canvas written' /tmp/shot.log 2>/dev/null && break; sleep 1; i=\$((i + 1)); done
+          sleep 1; kill -9 \$pid 2>/dev/null; grep -q 'canvas written' /tmp/shot.log" > "$out/$name.log" 2>&1 \
+        || { echo "  $name: the GUI failed or did not finish"; tail -5 "$out/$name.log"; return 1; }
 
     $SSH 'cat /tmp/shot.raw' > "$out/$name.raw" 2>/dev/null
     python3 "$HERE/tools/fbshot.py" "$out/$name.raw" "$out/$name.png" > /dev/null
@@ -119,65 +125,60 @@ navigate() {
 # ---------------------------------------------------------------------------------------
 # arcade-games is not in the standard set: it takes several minutes on the device and the
 # README does not show it. Ask for it by name.
-STANDARD="home favorites systems disc snes snes-grid snes-small snes-list arcade games settings
+STANDARD="home favorites systems disc arcade games snes-grid snes-small snes-list select-version profile game-achievements settings settings-retroachievements
 settings-interface settings-accessibility settings-system settings-updates controller-test"
 
+# The GUI of the screenshots is the new one: it starts on the Start tab (Home unless changed) when no --tab is given (an explicit --tab
+# starts the Classic GUI). The tabs are reached with LB/RB: Profile, Disc, Home, Favorites, Systems, Arcade, Games, Settings.
 shot_set() {
     wanted=${*:-$STANDARD}
 
     for name in $wanted; do
         case $name in
-        home)        render $name 120 "$SET_DIR" --no-grab --tab home ;;
-        favorites)   render $name 120 "$SET_DIR" --no-grab --tab favorites ;;
-        systems)     render $name 500 "$SET_DIR" --no-grab --tab systems ;;
-        disc)        render $name 150 "$SET_DIR" --no-grab --tab disc ;;
-        snes)        render $name 150 "$SET_DIR" --no-grab --tab games --system SNES ;;
-        snes-grid)   render $name 180 "$SET_DIR" --no-grab --tab games --system SNES --view grid \
-                         --press "$(navigate 1 8 3 1)" ;;
-        snes-small)  render $name 180 "$SET_DIR" --no-grab --tab games --system SNES --view small \
-                         --press "$(navigate 2 8 3 1)" ;;
-        snes-list)   render $name 180 "$SET_DIR" --no-grab --tab games --system SNES --view list \
-                         --press "$(navigate 3 8 0)" ;;
+        home)        render $name 120 "$SET_DIR" --no-grab ;;
+        favorites)   render $name 120 "$SET_DIR" --no-grab --press "next" ;;
+        systems)     render $name 500 "$SET_DIR" --no-grab --press "next,next,wait:400" ;;
+        disc)        render $name 150 "$SET_DIR" --no-grab --press "prev" ;;
+        arcade)      render $name 400 "$SET_DIR" --no-grab --boxart-only --press "next,next,next,wait:100,$(navigate 4 3 4)" ;;
+        games)       render $name 150 "$SET_DIR" --no-grab --press "next,next,next,next" ;;
+        snes-grid)   (SHOT_ALLOW_LAUNCH=1; render $name 300 "$SET_DIR" --no-grab \
+                         --press "next,next,right,right,right,right,right,down,confirm,wait:150,$(navigate 1 3 3 1)") ;;
+        snes-small)  (SHOT_ALLOW_LAUNCH=1; render $name 300 "$SET_DIR" --no-grab \
+                         --press "next,next,right,right,right,right,right,down,confirm,wait:150,view,$(navigate 2 3 3 1)") ;;
+        snes-list)   (SHOT_ALLOW_LAUNCH=1; render $name 300 "$SET_DIR" --no-grab \
+                         --press "next,next,right,right,right,right,right,down,confirm,wait:150,view,view,$(navigate 3 3 0)") ;;
+        game-achievements)
+            # From Home: the third game of "Recently played" is Street Fighter II Turbo (SNES) while it was the last one played; Select opens its
+            # options, which start on "Start game"; one "up" focuses Achievements (checked on the picture before "confirm" was added: a "confirm"
+            # that missed would START the game), A opens the list.
+            (SHOT_ALLOW_LAUNCH=1; render $name 600 "$SET_DIR" --no-grab \
+                --press "right,right,select,wait:300,up,confirm,wait:300") ;;
         select-version)
-            # Not in the standard set any more: it ends in "confirm" on a game, and render()
-            # refuses that unless SHOT_ALLOW_LAUNCH=1. From Home: RB twice to Consoles, right three times to Game Gear, A to open it,
-            # right twice to Adventures of Batman & Robin, Select, down to Choose version, A.
-            # The GUI is already running here, so the physical Start that launches it is implicit.
-            render $name 300 "$SET_DIR" --no-grab --tab home \
-                --press "next,next,right,right,right,confirm,right,right,select,down,confirm" ;;
-        arcade)      render $name 180 "$SET_DIR" --no-grab --tab arcade \
-                         --press "$(navigate 4 3 4)" ;;
-        games)       render $name 150 "$SET_DIR" --no-grab --tab games ;;
-        settings)    render $name 60 "$SET_DIR" --no-grab --tab settings --press "right,wait:5" ;;
+            # Systems -> Game Gear (third "right" from the first system... fourth tile) -> Adventures of Batman & Robin (third game) -> Select. The
+            # "confirm" opens a system and only that; no confirm follows on a game. The long wait lets the video check settle.
+            (SHOT_ALLOW_LAUNCH=1; render $name 900 "$SET_DIR" --no-grab \
+                --press "next,next,right,right,right,confirm,wait:150,right,right,select,wait:700") ;;
+        profile)     render $name 500 "$SET_DIR" --no-grab --press "prev,prev,wait:400" ;;
+        settings)    render $name 100 "$SET_DIR" --no-grab --press "next,next,next,next,next,right,wait:5" ;;
+        settings-retroachievements)
+            render $name 100 "$SET_DIR" --no-grab --press "next,next,next,next,next,down,right,wait:20" ;;
         settings-interface)
-            render $name 60 "$SET_DIR" --no-grab --tab settings --press "down,down,right,wait:5" ;;
+            render $name 100 "$SET_DIR" --no-grab --press "next,next,next,next,next,down,down,down,right,wait:5" ;;
         settings-accessibility)
-            render $name 60 "$SET_DIR" --no-grab --tab settings \
-                --press "down,down,down,right,down,down,wait:5" ;;
+            render $name 100 "$SET_DIR" --no-grab --press "next,next,next,next,next,down,down,down,down,right,down,down,wait:5" ;;
         settings-system)
-            render $name 60 "$SET_DIR" --no-grab --tab settings \
-                --press "down,down,down,down,down,right,down,down,down,wait:5" ;;
+            render $name 100 "$SET_DIR" --no-grab --press "next,next,next,next,next,down,down,down,down,down,down,right,down,down,down,wait:5" ;;
         settings-updates)
-            # Offline or not, the page shows the running and selected versions and the check
-            # state; "wait" gives the update service time to settle.
-            render $name 90 "$SET_DIR" --no-grab --tab settings --press "down,down,down,down,right,wait:30" ;;
+            # Offline or not, the page shows the running and selected versions and the check state; "wait" gives the update service time.
+            render $name 120 "$SET_DIR" --no-grab --press "next,next,next,next,next,down,down,down,down,down,right,wait:30" ;;
         controller-test)
-            # Needs the input devices, so no --no-grab. Controllers is the second category and
-            # holds one row of the same name. The test hands the screen back after ten idle
-            # seconds, hence the short run.
-            render $name 50 "$SET_DIR" --tab settings \
-                --press "down,confirm,confirm,wait:5$(downs "$CONTROLLER_ROW"),confirm,wait:20"
-            ;;
-        arcade-games)
-            # Library row 5 is Manage Arcade, its first row Arcade Games. "view" at the end
-            # switches the table's filter from All to Working, which leaves out the games
-            # whose ROMs are not there.
-            echo "  arcade-games: reads every .mra, this takes several minutes"
-            render $name 4100 "$SET_DIR" --no-grab --tab settings \
-                --press "confirm,down,down,down,down,down,confirm,confirm,wait:3950,view,wait:10"
-            ;;
+            # Needs the input devices, so no --no-grab. Controllers is the third category (after RetroAchievements) and holds one row of
+            # the same name; its list has one row per pad (CONTROLLER_ROW counts down from the first). The test hands the screen back
+            # after ten idle seconds, hence the short run.
+            render $name 100 "$SET_DIR" \
+                --press "next,next,next,next,next,down,down,right,confirm,wait:5$(downs "$CONTROLLER_ROW"),confirm,wait:20" ;;
         *)
-            echo "  unknown picture: $name (known: $STANDARD arcade-games)" ; return 1 ;;
+            echo "  unknown picture: $name (known: $STANDARD)" ; return 1 ;;
         esac
     done
 

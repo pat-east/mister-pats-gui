@@ -38,6 +38,10 @@ GALLERY = [
              "is the real video placed into a screenshot of the List view:"),
     ("animation", ("video-preview", "List view with a video preview")),
     ("single", ("games", "Games")),
+    ("text", "RetroAchievements: your profile with recent games and achievements, the achievements of a game (Select on a game, then Achievements) "
+             "and the settings, from the account to the cores:"),
+    ("pair", [("profile", "Profile"), ("game-achievements", "Achievements of a game")]),
+    ("single", ("settings-retroachievements", "RetroAchievements settings")),
     ("text", "Settings, including Interface, Accessibility, System, the Changelog, the update page and controller input test:"),
     ("pair", [("settings", "Settings"), ("settings-interface", "Interface settings")]),
     ("pair", [("settings-accessibility", "Accessibility settings"),

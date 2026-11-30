@@ -5,7 +5,9 @@
 #include "bridge/settings/AppDeveloperSettings.h"
 #include "bridge/settings/AppInterfaceSettings.h"
 #include "bridge/settings/AppLibrarySettings.h"
+#include "bridge/settings/AppMainProgramSettings.h"
 #include "bridge/settings/AppOnboardingSettings.h"
+#include "bridge/settings/AppRetroAchievementsSettings.h"
 #include "bridge/settings/AppSystemSettings.h"
 #include "bridge/settings/AppUpdatesSettings.h"
 
@@ -17,6 +19,8 @@ SettingsAdapters::SettingsAdapters(const AdapterEnv &env)
       updates_(new AppUpdatesSettings(env)),
       system_(new AppSystemSettings(env)),
       developer_(new AppDeveloperSettings(env)),
+      retroAchievements_(new AppRetroAchievementsSettings(env)),
+      mainProgram_(new AppMainProgramSettings(env)),
       onboarding_(new AppOnboardingSettings(env)) {
     services_.libraryService = library_.get();
     services_.controllersService = controllers_.get();
@@ -25,6 +29,8 @@ SettingsAdapters::SettingsAdapters(const AdapterEnv &env)
     services_.updatesService = updates_.get();
     services_.systemService = system_.get();
     services_.developerService = developer_.get();
+    services_.retroAchievementsService = retroAchievements_.get();
+    services_.mainProgramService = mainProgram_.get();
     services_.onboardingService = onboarding_.get();
 }
 

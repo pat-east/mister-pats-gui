@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "app/settings/StandardPages.h"
+#include "app/settings/system/MainProgramPages.h"
 #include "app/settings/system/SystemFlows.h"
 #include "app/settings/system/WifiFlow.h"
 
@@ -41,6 +42,9 @@ const MenuCategory &table() {
             status("system.disccores", "Install/update Disc cores",
                    "Download the pinned Physical Disc package, verify its checksums, back up managed files and MiSTer.ini, then configure only [CD-*]. Open it again during a download to see the progress or cancel.",
                    "Classic: confirmation, then download/verify/install; value is the package state"),
+            status("system.main", "MiSTer Main",
+                   "The MiSTer Main is the program that starts this GUI and runs your games. Open this to see whether it is the newest one and to install the newest one from the latest release. A restart is needed afterwards.",
+                   "0.9.1: check against the newest release, then install"),
             action("system.info", "Info", "View details about this MiSTer, its hardware, storage, network and software.",
                    "Classic: System information panel (machine, networking, storage, library, display)"),
             cycle("system.timeformat", "Time format",
@@ -206,6 +210,7 @@ int indexOfStyle(const std::string &style) { return style == "boxart" ? 1 : styl
 
 void strings(ui::Catalog &c) {
     registerTable(c, table());
+    mainprogram::registerMainProgramStrings(c);
     c.set("settings.value.noDrive", "No drive");
     c.set("settings.value.noAdapter", "No adapter");
     c.set("settings.value.systemDefault", "System default");
@@ -303,6 +308,10 @@ bool SystemSettings::activate(const std::string &rowId, PageStack &pages) {
     if (!s) return false;
     if (rowId == "system.disc") { openDiscPage(pages); return true; }
     if (rowId == "system.disccores") { openDiscInstallFlow(*s, pages); return true; }
+    if (rowId == "system.main") {
+        if (MainProgramService *m = usable(env().services.mainProgramService)) mainprogram::openMainProgram(*m, pages);
+        return true;
+    }
     if (rowId == "system.info") { openInfoPage(pages); return true; }
     if (rowId == "system.timezone") { openTimeZoneFlow(*s, pages); return true; }
     if (rowId == "system.backup") { openBackupFlow(*s, pages, backupReporting_); return true; }
@@ -333,6 +342,9 @@ bool SystemSettings::refresh(bool force) {
     const std::string zone = s->timeZone();
     setStatus("system.timezone", zone.empty() ? ui::Catalog::get().tr("settings.value.systemDefault") : zone);
     setStatus("system.icons", iconsText(s->icons().statusText));
+    if (MainProgramService *m = usable(env().services.mainProgramService)) {
+        setStatus("system.main", mainprogram::valueText(m->state()));
+    }
     return changed;
 }
 
@@ -340,6 +352,7 @@ bool SystemSettings::update(float deltaSeconds) {
     SystemService *s = service();
     if (!s || !attached()) return false;
     s->update(deltaSeconds);
+    if (MainProgramService *m = usable(env().services.mainProgramService)) m->update(deltaSeconds);
     bool changed = refresh(false);
     reportBackup(s);
     return changed;
@@ -382,7 +395,7 @@ void SystemSettings::openInfoPage(PageStack &pages) {
 }
 
 std::vector<std::string> SystemSettings::pageIds() const {
-    return {"reboot", "reboot.failed", "disc", "discinstall", "discinstall.working", "discinstall.done", "discinstall.failed",
+    return {"main", "reboot", "reboot.failed", "disc", "discinstall", "discinstall.working", "discinstall.done", "discinstall.failed",
             "discinstall.cancelled", "discinstall.blocked", "info", "timezone", "timezone.city", "timezone.failed", "timezone.nolist",
             "backup", "backup.done", "backup.failed", "icons", "icons.done", "icons.ready", "icons.failed",
             "wifi.scanning", "wifi.networks", "wifi.ssid", "wifi.password", "wifi.prompt", "wifi.testing", "wifi.review",
@@ -394,6 +407,7 @@ bool SystemSettings::openPage(const std::string &pageId, PageStack &pages) {
     if (!s) return false;
     if (pageId == "disc") { openDiscPage(pages); return true; }
     if (pageId == "info") { openInfoPage(pages); return true; }
+    if (pageId == "main") { if (MainProgramService *m = usable(env().services.mainProgramService)) { mainprogram::openMainProgram(*m, pages); return true; } return false; }
     if (pageId.compare(0, 5, "wifi.") == 0) return openWifiStepForTest(*s, pages, pageId.substr(5));
     return openSystemFlowStepForTest(*s, pages, pageId, backupReporting_);
 }

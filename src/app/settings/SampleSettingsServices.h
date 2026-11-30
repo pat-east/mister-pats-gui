@@ -13,7 +13,9 @@
 #include "app/settings/SampleDeveloperService.h"
 #include "app/settings/SampleInterfaceService.h"
 #include "app/settings/SampleLibraryService.h"
+#include "app/settings/SampleMainProgramService.h"
 #include "app/settings/SampleOnboardingService.h"
+#include "app/settings/SampleRetroAchievementsService.h"
 #include "app/settings/SampleSystemService.h"
 #include "app/settings/SampleUpdatesService.h"
 #include "app/settings/SettingsServices.h"
@@ -31,6 +33,8 @@ public:
     SampleUpdatesService updates;
     SampleSystemService system;
     SampleDeveloperService developer;
+    SampleRetroAchievementsService retroAchievements;
+    SampleMainProgramService mainProgram;
     SampleOnboardingService onboarding;
 
     // The aggregate the Settings tab takes. The pointers stay valid as long as this object lives.
