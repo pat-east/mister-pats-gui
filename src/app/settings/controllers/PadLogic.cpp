@@ -60,8 +60,9 @@ bool InputTestLogic::anyActive(const PadSnapshot &pad) {
 InputTestLogic::Outcome InputTestLogic::update(float dt, const PadSnapshot &pad) {
     if (!pad.connected) return Outcome::Disconnected;
 
-    // Hold Start for 5 s: the raw BTN_START (not the logical mapping), as Classic.
-    if (pad.keys[code::kBtnStart]) {
+    // Hold Start for 5 s. Classic read the raw BTN_START only; a generic pad (an arcade encoder: its buttons are BTN_TRIGGER + n) never sends it, so
+    // its Start (the eighth joystick button, see Input::gamepadCode) counts through the logical keys as well.
+    if (pad.keys[code::kBtnStart] || pad.logicalKeys[code::kBtnStart]) {
         startHold_ += dt;
         if (startHold_ >= kHoldSeconds) {
             startHold_ = 0.0f;
@@ -138,12 +139,23 @@ void MappingWizard::confirmOpening(const PadSnapshot &pad) {
     primeButtons(pad);   // the confirming press (still down for a few ms) must not answer step 0
 }
 
+namespace {
+// How far an axis is pushed from its centre, as a share of the half-range: -1 .. 1 (0 for an axis the pad does not have).
+float axisFraction(const AxisReading &a) {
+    if (!a.present || a.maximum <= a.minimum) return 0.0f;
+    const float half = float(a.maximum - a.minimum) / 2.0f;
+    const float centre = float(a.minimum) + half;
+    return (float(a.value) - centre) / half;
+}
+}  // namespace
+
 void MappingWizard::primeButtons(const PadSnapshot &pad) {
     buttonBaselineHeld_.fill(false);
     for (int &e : hatBaselineEdge_) e = 0;
     if (!pad.connected) return;
     for (uint16_t k : candidateButtonCodes()) buttonBaselineHeld_[k] = pad.keys[k];
     for (int h = 0; h < 8; ++h) hatBaselineEdge_[h] = hatEdge(pad.hats[h]);
+    for (int k = 0; k < 6; ++k) axisHeld_[k] = std::abs(axisFraction(pad.axes[k])) >= kAxisRearm;   // a lever held while the step began is not an answer
 }
 
 void MappingWizard::primeAxes(const PadSnapshot &pad) {
@@ -155,12 +167,38 @@ bool MappingWizard::used(uint32_t c, bool exempt) const {
     return std::find(usedButtons_.begin(), usedButtons_.end(), c) != usedButtons_.end();
 }
 
+namespace {
+bool axisUsable(const AxisReading &a) { return a.present && a.maximum > a.minimum; }
+// True when one of the four D-pad slots was answered by a push of this axis (KEY_EMU + (axis << 1) + 0|1).
+bool dpadOnAxis(const Slots &slots, uint16_t absCode) {
+    for (int s : {DpadRight, DpadLeft, DpadDown, DpadUp}) {
+        const uint32_t v = slots[size_t(s)];
+        if (v >= code::kKeyEmu && ((v - code::kKeyEmu) >> 1) == absCode) return true;
+    }
+    return false;
+}
+// A stick needs both of its axes: stick 1 is ABS_X / ABS_Y, stick 2 ABS_RX / ABS_RY. And an axis pair that already answered the D-pad steps is the
+// pad's D-pad (an arcade lever is four switches reported as two axes), not a stick: asking for it again would only wait. Steps that are not stick
+// steps are always available.
+bool stepAvailable(const WizardStep &s, const PadSnapshot &pad, const Slots &slots) {
+    if (!s.isAxis) return true;
+    const bool first = s.slot == Stick1X || s.slot == Stick1Y;
+    if (first) return axisUsable(pad.axes[code::kAbsX]) && axisUsable(pad.axes[code::kAbsY]) &&
+                      !dpadOnAxis(slots, code::kAbsX) && !dpadOnAxis(slots, code::kAbsY);
+    return axisUsable(pad.axes[code::kAbsRX]) && axisUsable(pad.axes[code::kAbsRY]) &&
+           !dpadOnAxis(slots, code::kAbsRX) && !dpadOnAxis(slots, code::kAbsRY);
+}
+}  // namespace
+
 MappingWizard::Outcome MappingWizard::advance(const PadSnapshot &pad) {
     ++index_;
     stepIdle_ = 0.0f;
     startHeldLast_ = false;
     startHold_ = 0.0f;
     startArmed_ = false;
+    // A stick step the pad has no axes for is not asked at all: waiting for a stick that does not exist cost a minute per step (the step's idle
+    // limit), two minutes for the second stick of an arcade encoder that has none.
+    while (index_ < count() && !stepAvailable(wizardSteps()[index_], pad, slots_)) ++index_;
     if (index_ >= count()) return Outcome::Finished;
     if (wizardSteps()[index_].isAxis) primeAxes(pad);
     else primeButtons(pad);
@@ -239,6 +277,30 @@ MappingWizard::Outcome MappingWizard::capture(const PadSnapshot &pad) {
         if (used(c, exempt)) continue;
         return assign(c, pad);
     }
+
+    // A lever or stick that moves an axis instead of keys or a hat (an arcade encoder, ABS_X / ABS_Y with a digital 0..255 range): Main_MiSTer takes
+    // any axis for a D-pad slot, as KEY_EMU + (axis << 1) + 0 for its minimum or + 1 for its maximum (input.cpp, the axis edge that its own wizard
+    // turns into a key). Only the four D-pad steps, only a firm push, and only one axis at a time: a push to the right that also touches the up
+    // switch answers nothing, however the lever is let go, until it has been back near the centre and pushed again, so the wrong direction is
+    // never written. An axis that was off-centre when
+    // the step began is ignored until it has been back near the centre.
+    if (s.slot >= DpadRight && s.slot <= DpadUp) {
+        int fired = -1, count = 0;
+        bool positive = false;
+        for (uint16_t k : kStickAxes) {
+            const float f = axisFraction(pad.axes[k]);
+            if (std::abs(f) < kAxisRearm) axisHeld_[k] = false;
+            if (axisHeld_[k]) continue;
+            if (std::abs(f) > kAxisThreshold) { fired = int(k); positive = f > 0.0f; ++count; }
+        }
+        if (count > 1) {   // a diagonal: neither axis answers, whichever one is let go first
+            for (uint16_t k : kStickAxes)
+                if (std::abs(axisFraction(pad.axes[k])) > kAxisThreshold) axisHeld_[k] = true;
+        } else if (count == 1) {
+            const uint32_t c = code::kKeyEmu + (uint32_t(fired) << 1) + uint32_t(positive ? 1 : 0);
+            if (!used(c, exempt)) return assign(c, pad);
+        }
+    }
     return Outcome::Running;
 }
 
@@ -273,7 +335,7 @@ MappingWizard::Outcome MappingWizard::update(float dt, bool present, const PadSn
     if (startHeldLast_) return advance(pad);   // held and released before 5 s: a tap, skip this button
 
     stepIdle_ += dt;
-    if (stepIdle_ >= kStepIdleSeconds) return advance(pad);   // nothing for a minute: skip
+    if (stepIdle_ >= kStepIdleSeconds) return advance(pad);   // nothing for 15 seconds: skip
     return capture(pad);
 }
 

@@ -1,3 +1,4 @@
+#include "MraFile.h"
 #include "Library.h"
 
 #include "SystemCatalog.h"
@@ -391,11 +392,13 @@ bool Library::loadFromDatabase() {
             // only the volume the catalogue happened to record as its directory.
             for (const std::string &root : database_.roots()) {
                 if (root.empty()) continue;
-                const std::string dir = root + "/_Arcade";
-                if (std::find(system.romDirs.begin(), system.romDirs.end(), dir) ==
-                    system.romDirs.end()) {
-                    system.romDirs.push_back(dir);
-                    system.mediaDirs.push_back(dir + "/media");
+                for (const std::string &folder : MraFile::arcadeFolders()) {
+                    const std::string dir = root + "/" + folder;
+                    if (std::find(system.romDirs.begin(), system.romDirs.end(), dir) ==
+                        system.romDirs.end()) {
+                        system.romDirs.push_back(dir);
+                        system.mediaDirs.push_back(dir + "/media");
+                    }
                 }
             }
         }

@@ -206,6 +206,43 @@ int main() {
         check(only.gamesFound() == 1, "and finds its game");
     }
 
+
+    // --- Extra games: an _Extra folder is a second arcade folder with a cores folder of its own ----------------------------
+    {
+        const std::string extra = base + "-extra";
+        const std::string edb = base + "-extradb";
+        std::system(("rm -rf '" + extra + "' '" + edb + "' '" + edb + ".new' '" + edb + ".old'").c_str());
+        touch(extra + "/_Console/NES_20200101.rbf");
+        touch(extra + "/games/NES/Zelda.nes");
+        write(extra + "/games/mame/good.zip", zipWith("a", 0x11111111));
+        touch(extra + "/_Arcade/cores/Arcade-Core.rbf");
+        touch(extra + "/_Arcade/cores/Arcade-OnlyOfficial.rbf");
+        touch(extra + "/_Extra/cores/Core_20261101.rbf");
+        write(extra + "/_Arcade/Pac.mra", mra("Core", "good.zip", "Namco", "Maze"));
+        write(extra + "/_Extra/Pac.mra", mra("Core", "good.zip", "Namco", "Maze"));            // the same file name, another folder
+        write(extra + "/_Extra/Only Extra.mra", mra("Core", "good.zip", "Rare", "Fighter"));
+        write(extra + "/_Extra/Needs Official Core.mra", mra("OnlyOfficial", "good.zip"));     // its core is not in _Extra/cores
+        write(extra + "/_Extra/cores/Cores Only.mra", mra("Core", "good.zip"));
+        write(extra + "/_Extra/media/Media Only.mra", mra("Core", "good.zip"));
+
+        LibraryScan scan2(edb);
+        scan2.setRomSearchOrder({extra});
+        scan2.start({extra});
+        for (int guard = 0; !scan2.finished() && guard < 10000; ++guard) scan2.step();
+        check(scan2.state() == LibraryScan::State::Done, "extra: the scan finishes");
+
+        GameDatabase db2(edb);
+        db2.setMountPoints({extra});
+        check(db2.load(), "extra: the database loads");
+        const std::vector<std::string> p2 = db2.pathsFor("Arcade");
+        check(any(p2, "/_Extra/Only Extra.mra"), "extra: a game in _Extra is in the library");
+        check(any(p2, "/_Extra/Pac.mra") && any(p2, "/_Arcade/Pac.mra"), "extra: the same file name in _Arcade and _Extra is two games");
+        check(!any(p2, "Needs Official Core.mra"), "extra: a game needs the core of its own folder, not one of _Arcade");
+        check(!any(p2, "Cores Only.mra") && !any(p2, "Media Only.mra"), "extra: cores and media folders of _Extra are not listed");
+        check(p2.size() == 3, "extra: exactly the three working games");
+        std::system(("rm -rf '" + extra + "' '" + edb + "' '" + edb + ".new' '" + edb + ".old'").c_str());
+    }
+
     std::system(clean.c_str());
     std::printf("\n%s\n", failures ? "FAILURES" : "all good");
     return failures ? 1 : 0;

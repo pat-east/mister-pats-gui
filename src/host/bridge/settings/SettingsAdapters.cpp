@@ -3,6 +3,7 @@
 #include "bridge/settings/AppAccessibilitySettings.h"
 #include "bridge/settings/AppControllersSettings.h"
 #include "bridge/settings/AppDeveloperSettings.h"
+#include "bridge/settings/AppExtraGamesSettings.h"
 #include "bridge/settings/AppInterfaceSettings.h"
 #include "bridge/settings/AppLibrarySettings.h"
 #include "bridge/settings/AppMainProgramSettings.h"
@@ -21,7 +22,8 @@ SettingsAdapters::SettingsAdapters(const AdapterEnv &env)
       developer_(new AppDeveloperSettings(env)),
       retroAchievements_(new AppRetroAchievementsSettings(env)),
       mainProgram_(new AppMainProgramSettings(env)),
-      onboarding_(new AppOnboardingSettings(env)) {
+      onboarding_(new AppOnboardingSettings(env)),
+      extraGames_(new AppExtraGamesSettings(env)) {
     services_.libraryService = library_.get();
     services_.controllersService = controllers_.get();
     services_.interfaceService = interface_.get();
@@ -32,6 +34,7 @@ SettingsAdapters::SettingsAdapters(const AdapterEnv &env)
     services_.retroAchievementsService = retroAchievements_.get();
     services_.mainProgramService = mainProgram_.get();
     services_.onboardingService = onboarding_.get();
+    services_.extraGamesService = extraGames_.get();
 }
 
 SettingsAdapters::~SettingsAdapters() = default;

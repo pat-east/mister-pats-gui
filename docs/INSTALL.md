@@ -177,8 +177,9 @@ for new games. The database scan does not alter the games on your drives.
 ## After a game
 
 Starting a game releases the input devices and the screen and exits the GUI, because
-otherwise the game would get no controller input. **Hold the menu button** for about a second
-and a half to leave the game: the menu core is reloaded and the GUI comes back on its own.
+otherwise the game would get no controller input. To leave the game, open the core's OSD (the menu
+button of the pad, or F12) and choose **Reboot** at the bottom of its menu. A short press reloads the menu core and
+the GUI comes back on its own; **holding** the button does a cold reboot instead.
 
 ## Updating
 

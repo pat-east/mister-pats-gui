@@ -80,10 +80,10 @@ index 70b56e7..aa4f1cb 100644
  	char autofire_rates[3072];
  	uint8_t autofire_on_directions;
 diff --git a/menu.cpp b/menu.cpp
-index 10d367b..e903278 100644
+index 10d367b..f5fedc4 100644
 --- a/menu.cpp
 +++ b/menu.cpp
-@@ -1355,6 +1355,111 @@ void HandleUI(void)
+@@ -1355,6 +1355,87 @@ void HandleUI(void)
  	static pid_t ttypid = 0;
  	static int ttystatus = 0;
  	static int has_fb_terminal = 0;
@@ -95,30 +95,6 @@ index 10d367b..e903278 100644
 +	if (cfg.gui[0] && ttypid && !user_io_osd_is_visible() && !video_fb_state())
 +	{
 +		video_fb_enable(1);
-+	}
-+
-+	// Holding the menu button inside a running core returns to the main menu, where the
-+	// replacement GUI starts again. Without it there is no quick way back from a game — the
-+	// stock OSD only offers the reset entry, which is far from obvious.
-+	if (cfg.gui[0] && !is_menu())
-+	{
-+		static unsigned long gui_exit_at = 0;
-+		const bool menu_held = menu_key && !(menu_key & UPSTROKE) && (menu_key & 0xFFFF) == KEY_MENU;
-+
-+		if (!menu_held)
-+		{
-+			gui_exit_at = 0;
-+		}
-+		else if (!gui_exit_at)
-+		{
-+			gui_exit_at = GetTimer(1500);
-+		}
-+		else if (CheckTimer(gui_exit_at))
-+		{
-+			gui_exit_at = 0;
-+			printf("Menu button held, returning to the menu core\n");
-+			fpga_load_rbf("menu.rbf");
-+		}
 +	}
 +
 +	// Start the configured replacement GUI, and bring it back if it exits normally while the
@@ -195,7 +171,7 @@ index 10d367b..e903278 100644
  	static unsigned long flash_timer = 0;
  	static int flash_state = 0;
  	static uint32_t dip_submenu;
-@@ -2996,7 +3101,7 @@ void HandleUI(void)
+@@ -2996,7 +3077,7 @@ void HandleUI(void)
  									// decoded inside savestate_ui.sv and never reach the ARM, so
  									// those two paths stay uncovered until the RTL reports them.)
  									if (!bit) achievements_notify_core_reset();

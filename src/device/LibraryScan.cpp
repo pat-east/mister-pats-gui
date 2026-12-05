@@ -306,9 +306,11 @@ bool LibraryScan::prepareArcade() {
     for (const ArcadeEntry &entry : arcade_.entries()) {
         if (!entry.mightWork()) continue;
 
-        const size_t marker = entry.mraPath.find("/_Arcade/");
+        // the same game on two volumes is one game; the same file name in two different folders (_Arcade and _Extra) is two
+        const std::string arcadeRoot = MraFile::arcadeRootOf(entry.mraPath);
+        const size_t volumeEnd = arcadeRoot.empty() ? std::string::npos : arcadeRoot.rfind("/_");
         const std::string relative =
-            marker == std::string::npos ? entry.mraPath : entry.mraPath.substr(marker + 9);
+            volumeEnd == std::string::npos ? entry.mraPath : entry.mraPath.substr(volumeEnd + 1);
         if (seen.insert(relative).second) kept.push_back(&entry);
     }
     if (kept.empty()) return true;
@@ -337,6 +339,9 @@ bool LibraryScan::prepareArcade() {
     for (const std::string &root : roots_) {
         if (isDirectory(root + "/_Arcade")) { home = root + "/_Arcade"; break; }
     }
+    if (home.empty())
+        for (const std::string &root : roots_)
+            if (isDirectory(root + "/_Extra")) { home = root + "/_Extra"; break; }
 
     DatabaseSystem record;
     record.key = "Arcade";
@@ -400,7 +405,8 @@ void LibraryScan::step() {
         // worth scanning.
         bool hasArcade = false;
         for (const std::string &root : roots_)
-            if (isDirectory(root + "/_Arcade")) hasArcade = true;
+            for (const std::string &folder : MraFile::arcadeFolders())
+                if (isDirectory(root + "/" + folder)) hasArcade = true;
         hasArcade_ = hasArcade;
 
         cores_.scan(roots_);

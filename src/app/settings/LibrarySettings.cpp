@@ -1,4 +1,6 @@
 #include "app/settings/LibrarySettings.h"
+#include <algorithm>
+#include "app/settings/extragames/ExtraGamesPages.h"
 
 #include "app/settings/StandardPages.h"
 #include "app/settings/library/LibraryPages.h"
@@ -74,6 +76,15 @@ const MenuCategory &table() {
                   "The most space downloaded videos may use on the card. The oldest videos are deleted first when the limit is reached. Unlimited still keeps some free space on the card.",
                   kStorage, PATSGUI_COUNT(kStorage)),
         };
+        // Extra games are held back from releases until the owner has tested them on a device (see _vnext/EXTRA-CORES.md); the pages and the
+        // service stay built and tested, only the row that opens them is missing.
+        if (extragames::kShownInSettings) {
+            const auto at = std::find_if(library.rows.begin(), library.rows.end(), [](const auto &r) { return r.id == "library.arcade"; });
+            library.rows.insert(at,
+            action("library.extragames", "Extra games",
+                   "Games that the official updates do not include, with a guided setup for each one. The GUI installs the game and tells you which game files you still need. It never provides game files.",
+                   "New: the list of extra games (Library -> Extra games)"));
+        }
         return library;
     }();
     return category;
@@ -82,6 +93,7 @@ const MenuCategory &table() {
 void strings(ui::Catalog &c) {
     registerTable(c, table());
     library::registerPageStrings(c);
+    extragames::registerStrings(c);
     // Notices (Classic: Context::notify in SettingsScreen.cpp, with its seconds)
     c.set("settings.library.reload.working", "Reloading the saved game list\xE2\x80\xA6");
     c.set("settings.library.reload.done", "Saved game list loaded");
@@ -127,6 +139,7 @@ bool LibrarySettings::update(float deltaSeconds) {
     LibraryService *s = service();
     if (!s || !attached()) return false;
     s->update(deltaSeconds);
+    if (ExtraGamesService *e = usable(env().services.extraGamesService)) e->update(deltaSeconds);
     MenuState &st = env().state;
     bool changed = false;
     auto setStatus = [&](const char *id, const std::string &text) {
@@ -158,6 +171,12 @@ bool LibrarySettings::activate(const std::string &rowId, PageStack &pages) {
         return true;
     }
     if (rowId == "library.coreupdates") { library::openCoreUpdater(*s, pages); return true; }
+    if (rowId == "library.extragames") {
+        ExtraGamesService *e = usable(env().services.extraGamesService);
+        if (!e) return false;
+        extragames::openExtraGames(*e, pages);
+        return true;
+    }
     if (rowId == "library.arcade") {
         if (!env().openArcadeStatus) return false;
         env().openArcadeStatus();   // Classic: App::openArcadeGames(); here the Arcade tab's status screen
@@ -177,9 +196,15 @@ bool LibrarySettings::activate(const std::string &rowId, PageStack &pages) {
     return false;
 }
 
-std::vector<std::string> LibrarySettings::pageIds() const { return library::pageIds(); }
+std::vector<std::string> LibrarySettings::pageIds() const {
+    std::vector<std::string> ids = library::pageIds();
+    for (const std::string &id : extragames::pageIds()) ids.push_back(id);
+    return ids;
+}
 
 bool LibrarySettings::openPage(const std::string &pageId, PageStack &pages) {
+    if (ExtraGamesService *e = usable(env().services.extraGamesService))
+        if (extragames::openPage(*e, pages, pageId)) return true;
     LibraryService *s = service();
     return s && library::openPage(*s, pages, pageId);
 }

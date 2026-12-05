@@ -89,8 +89,9 @@ const std::vector<WizardStep> &wizardSteps();
 class MappingWizard {
 public:
     enum class Outcome { Running, Finished, Aborted };
-    static constexpr float kAbortHoldSeconds = 5.0f, kStepIdleSeconds = 60.0f;
+    static constexpr float kAbortHoldSeconds = 5.0f, kStepIdleSeconds = 15.0f;
     static constexpr float kAxisThreshold = 0.75f;
+    static constexpr float kAxisRearm = 0.25f;   // an axis is armed again once it is back within a quarter of the half-range of its centre
 
     // beginWizard(): `existing` is the device's .map file (all zero when there is none: read-modify-write), the opening
     // screen is showing, nothing is captured.
@@ -129,6 +130,7 @@ private:
     int32_t axisBaseline_[6] = {};
     std::array<bool, PadSnapshot::kKeyCount> buttonBaselineHeld_{};
     int hatBaselineEdge_[8] = {};
+    bool axisHeld_[6] = {};   // off-centre when the step began (or since): ignored for a D-pad answer until it was back near the centre
     std::vector<uint32_t> usedButtons_;
     std::vector<uint16_t> usedAxes_;
 };

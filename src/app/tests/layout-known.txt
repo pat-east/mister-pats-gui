@@ -20,6 +20,10 @@ layout: lo-pseudo-first-assets: elided: "Sample t..." at 289,442 187x15
 layout: lo-pseudo-first-assets: elided: "Sample t..." at 289,751 187x15
 layout: lo-pseudo-first-assets: elided: "Sample t..." at 73,442 187x15
 layout: lo-pseudo-first-assets: elided: "Sample t..." at 73,751 187x15
+layout: lo-pseudo-library_extragames: elided: "[!! çŕç? ~~..." at 747,208 98x20
+layout: lo-pseudo-library_extragames: elided: "[!! ðíšķ ímáĝé? ~~~..." at 868,208 169x20
+layout: lo-pseudo-library_extragames: elided: "[!! ŕöm? ~..." at 626,208 95x20
+layout: lo-pseudo-library_extragames: elided: "[!! ýéáŕ ~~..." at 501,208 97x20
 layout: lo-pseudo-library_ss.password: elided: "[!! šĥí..." at 404,646 62x20
 layout: lo-pseudo-library_ss.password: elided: "[!! šýmßöļš ~~..." at 405,696 130x20
 layout: lo-pseudo-library_ss.saveError: elided: "[!! çöúļð ñöţ šávé ţĥé ļöĝíñ ~~~ ~~~ ~~..." at 608,473 686x41

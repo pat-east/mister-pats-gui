@@ -263,12 +263,28 @@ bool MraFile::parse(const std::string &path, ArcadeEntry &entry) {
     return true;
 }
 
+std::string MraFile::arcadeRootOf(const std::string &mraPath) {
+    const size_t first = mraPath.find("/_");
+    if (first == std::string::npos) return std::string();
+    const size_t end = mraPath.find('/', first + 1);
+    return end == std::string::npos ? std::string() : mraPath.substr(0, end);
+}
+
+const std::vector<std::string> &MraFile::arcadeFolders() {
+    static const std::vector<std::string> folders = {"_Arcade", "_Extra"};
+    return folders;
+}
+
 void MraFile::resolveCore(ArcadeEntry &entry) {
     entry.coreFound = false;
     entry.coreFile.clear();
     if (entry.root.empty() || entry.rbf.empty()) return;
 
-    const std::string coresDir = entry.root + "/_Arcade/cores";
+    // MiSTer's set_arcade_root: the cores folder is "<first top-level _folder of the MRA's path>/cores". For "/media/fat/_Arcade/x.mra" that
+    // is _Arcade/cores, as ever; for "/media/fat/_Extra/x.mra" it is _Extra/cores, a folder of its own (Extra games use this to stay apart
+    // from the official cores). A subfolder of _Arcade does NOT get its own cores folder: the first "/_" in the path decides.
+    const std::string rootOfMra = arcadeRootOf(entry.mraPath);
+    const std::string coresDir = (rootOfMra.empty() ? entry.root + "/_Arcade" : rootOfMra) + "/cores";
     DIR *dir = opendir(coresDir.c_str());
     if (!dir) return;
 

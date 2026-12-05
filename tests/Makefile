@@ -31,6 +31,10 @@ SSSTORE := $(BUILDDIR)/screenscraper_store_test
 UISOUNDS := $(BUILDDIR)/ui_sounds_test
 RAFILES := $(BUILDDIR)/retroachievements_files_test
 MAINBIN := $(BUILDDIR)/main_binary_test
+EXTRACORE := $(BUILDDIR)/extra_core_test
+EXTRACHECKS := $(BUILDDIR)/extra_core_checks_test
+DIRLOCK := $(BUILDDIR)/direction_lock_test
+TRIGGERPROBE := $(BUILDDIR)/trigger_probe_test
 IMAGE_LIBS := $(shell pkg-config --libs libpng libjpeg)
 IMAGE_CFLAGS := $(shell pkg-config --cflags libpng libjpeg)
 
@@ -50,11 +54,11 @@ $(ALPHABET): alphabet_test.cpp ../src/device/Alphabet.cpp ../src/device/Alphabet
 	$(CXX) $(CXXFLAGS) alphabet_test.cpp ../src/device/Alphabet.cpp -o $@
 
 $(GAMESDB): gamesdb_test.cpp ../src/device/GameDatabase.cpp ../src/device/SystemCatalog.cpp ../src/device/CoreIndex.cpp \
-            ../src/device/Library.cpp ../src/device/DebugLog.cpp \
+            ../src/device/Library.cpp ../src/device/DebugLog.cpp ../src/device/MraFile.cpp ../src/device/Archive.cpp \
             ../src/device/GameDatabase.h ../src/device/SystemCatalog.h ../src/device/CoreIndex.h ../src/device/Library.h ../src/device/Paths.h
 	@mkdir -p $(BUILDDIR)
 	$(CXX) $(CXXFLAGS) gamesdb_test.cpp ../src/device/GameDatabase.cpp ../src/device/SystemCatalog.cpp \
-	    ../src/device/CoreIndex.cpp ../src/device/Library.cpp ../src/device/DebugLog.cpp -o $@
+	    ../src/device/CoreIndex.cpp ../src/device/Library.cpp ../src/device/DebugLog.cpp ../src/device/MraFile.cpp ../src/device/Archive.cpp -o $@
 
 $(MISTERINI): mister_ini_test.cpp ../src/device/MisterIni.cpp ../src/device/SafeFileWrite.cpp \
               ../src/device/MisterIni.h ../src/device/SafeFileWrite.h ../src/device/Paths.h
@@ -133,7 +137,30 @@ $(UISOUNDS): ui_sounds_test.cpp ../src/host/UiSounds.cpp ../src/host/UiSounds.h
 	@mkdir -p $(BUILDDIR)
 	$(CXX) $(CXXFLAGS) -pthread -I../src/device -I../src/host ui_sounds_test.cpp ../src/host/UiSounds.cpp -o $@
 
-run: $(MAINBIN) $(RAFILES) $(UISOUNDS) $(DAMAGE) $(ALPHABET) $(GAMESDB) $(MISTERINI) $(CONTROLLERMAP) $(ARCHIVE) $(MRAFILE) $(ARCADESCAN) $(LIBRETRO) $(LRMETA) $(RELEASEINFO) $(IMAGECACHE) $(SSNAMES) $(SSSTORE)
+$(EXTRACORE): extra_core_test.cpp ../src/device/ExtraCoreCatalog.cpp ../src/device/ExtraCoreCatalog.h ../src/device/ExtraCoreData.h ../src/device/ExtraCoreInstaller.cpp ../src/device/ExtraCoreInstaller.h ../src/device/MiniJson.cpp ../src/device/Downloader.cpp ../src/device/UpdateFiles.cpp ../src/device/ReleaseInfo.cpp ../src/device/SafeFileWrite.cpp ../src/device/VerifiedDownloader.cpp ../src/device/DebugLog.cpp
+	@mkdir -p $(BUILDDIR)
+	$(CXX) $(CXXFLAGS) -pthread -Dst_mtim=st_mtimespec -Dst_ctim=st_ctimespec extra_core_test.cpp ../src/device/ExtraCoreCatalog.cpp ../src/device/ExtraCoreInstaller.cpp ../src/device/MiniJson.cpp ../src/device/Downloader.cpp ../src/device/UpdateFiles.cpp ../src/device/ReleaseInfo.cpp ../src/device/SafeFileWrite.cpp ../src/device/VerifiedDownloader.cpp ../src/device/DebugLog.cpp -o $@
+
+$(EXTRACHECKS): extra_core_checks_test.cpp ../src/device/ExtraCoreChecks.cpp ../src/device/ExtraCoreChecks.h ../src/device/MraFile.cpp ../src/device/Archive.cpp ../src/device/MraFile.h ../src/device/Archive.h
+	@mkdir -p $(BUILDDIR)
+	$(CXX) $(CXXFLAGS) extra_core_checks_test.cpp ../src/device/ExtraCoreChecks.cpp ../src/device/MraFile.cpp ../src/device/Archive.cpp -o $@
+
+$(DIRLOCK): direction_lock_test.cpp ../src/host/DirectionLock.h
+	@mkdir -p $(BUILDDIR)
+	$(CXX) $(CXXFLAGS) direction_lock_test.cpp -o $@
+
+$(TRIGGERPROBE): trigger_probe_test.cpp ../src/host/TriggerProbe.h
+	@mkdir -p $(BUILDDIR)
+	$(CXX) $(CXXFLAGS) trigger_probe_test.cpp -o $@
+
+run: $(TRIGGERPROBE) $(DIRLOCK) $(EXTRACHECKS) $(EXTRACORE) $(MAINBIN) $(RAFILES) $(UISOUNDS) $(DAMAGE) $(ALPHABET) $(GAMESDB) $(MISTERINI) $(CONTROLLERMAP) $(ARCHIVE) $(MRAFILE) $(ARCADESCAN) $(LIBRETRO) $(LRMETA) $(RELEASEINFO) $(IMAGECACHE) $(SSNAMES) $(SSSTORE)
+	@$(TRIGGERPROBE)
+	@echo
+	@$(DIRLOCK)
+	@echo
+	@$(EXTRACHECKS)
+	@echo
+	@$(EXTRACORE)
 	@$(MAINBIN)
 	@echo
 	@$(DAMAGE)

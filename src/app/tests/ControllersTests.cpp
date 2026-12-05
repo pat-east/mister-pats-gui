@@ -3,6 +3,7 @@
 // (ControllersService::setRawInputWanted): set while a Capture page that reads the pad is current, cleared on leaving it,
 // when the flow ends and when the GUI closes.
 
+#include "app/settings/controllers/PadLogic.h"
 #include "app/tests/Generic.h"
 #include "app/tests/Test.h"
 
@@ -33,6 +34,167 @@ void expectTone(Rig &r, ui::Tone tone, const char *what) {
 }
 
 // ================================================================================================ button mapping
+
+// An arcade encoder (DragonRise, 0079:0006) reports its lever as ABS_X / ABS_Y with a digital 0..255 range and nothing on the hat: the four D-pad
+// steps must take it, as Main_MiSTer does (KEY_EMU + (axis << 1) + 0 minimum / 1 maximum).
+namespace axisLever {
+using namespace patsgui::controllers;
+
+PadSnapshot lever() {
+    PadSnapshot s;
+    s.connected = true;
+    for (int i = 0; i < 2; ++i) { s.axes[i].present = true; s.axes[i].minimum = 0; s.axes[i].maximum = 255; s.axes[i].value = 127; }
+    return s;
+}
+void run(MappingWizard &w, const PadSnapshot &s, int frames = 3) { for (int i = 0; i < frames; ++i) w.update(0.05f, true, s); }
+void startAnswered(MappingWizard &w, PadSnapshot &s) {
+    w.begin(Slots{}, s);
+    w.confirmOpening(s);
+    run(w, s);
+    s.keys.set(0x13b);   // BTN_START answers step 0
+    run(w, s, 2);
+    s.keys.reset();
+    run(w, s, 10);       // let go: the next step is armed
+}
+}  // namespace axisLever
+
+TEST(input_test_leaves_on_a_held_start_of_a_generic_pad) {
+    using namespace patsgui::controllers;
+    PadSnapshot s;
+    s.connected = true;
+    s.genericPad = true;
+    s.keys.set(0x127);                    // BTN_TRIGGER + 7, as the pad sends it
+    s.logicalKeys.set(code::kBtnStart);   // what the host maps it to
+    InputTestLogic l;
+    l.begin(s);
+    InputTestLogic::Outcome o = InputTestLogic::Outcome::Running;
+    float t = 0.0f;
+    for (; t < 4.5f; t += 0.1f) o = l.update(0.1f, s);
+    CHECK(o == InputTestLogic::Outcome::Running);   // not yet: five seconds
+    bool exited = false;
+    for (; t < 5.3f; t += 0.1f)
+        if (l.update(0.1f, s) == InputTestLogic::Outcome::Exit) exited = true;   // the hold restarts after it, so catch the one Exit
+    CHECK(exited);
+    PadSnapshot other = s;                // a button that is not Start keeps the test open
+    other.logicalKeys.reset();
+    other.logicalKeys.set(code::kBtnSouth);
+    InputTestLogic m;
+    m.begin(other);
+    o = InputTestLogic::Outcome::Running;
+    for (int i = 0; i < 80; ++i) o = m.update(0.1f, other);
+    CHECK(o == InputTestLogic::Outcome::Running);
+}
+
+TEST(wizard_takes_the_directions_of_an_axis_lever) {
+    using namespace axisLever;
+    PadSnapshot s = lever();
+    MappingWizard w;
+    startAnswered(w, s);
+    CHECK_EQ(int(w.index()), 1);                                    // Right
+    s.axes[0].value = 255; run(w, s);                               // X to its maximum
+    CHECK_EQ(int(w.index()), 2);
+    s.axes[0].value = 127; run(w, s);
+    s.axes[0].value = 0; run(w, s);                                 // X to its minimum: Left
+    CHECK_EQ(int(w.index()), 3);
+    s.axes[0].value = 127; run(w, s);
+    s.axes[1].value = 255; run(w, s);                               // Y to its maximum: Down
+    CHECK_EQ(int(w.index()), 4);
+    s.axes[1].value = 127; run(w, s);
+    s.axes[1].value = 0; run(w, s);                                 // Y to its minimum: Up
+    CHECK_EQ(int(w.index()), 5);
+    const uint32_t emu = code::kKeyEmu;
+    CHECK_EQ(w.slots()[DpadRight], emu + 1);                        // ABS_X maximum
+    CHECK_EQ(w.slots()[DpadLeft], emu + 0);                         // ABS_X minimum
+    CHECK_EQ(w.slots()[DpadDown], emu + 3);                         // ABS_Y maximum
+    CHECK_EQ(w.slots()[DpadUp], emu + 2);                           // ABS_Y minimum
+}
+
+TEST(wizard_does_not_ask_for_a_second_stick_the_pad_does_not_have) {
+    using namespace axisLever;
+    PadSnapshot s = lever();                 // ABS_X / ABS_Y only (an arcade encoder: RY has no range, RX and Z do not move)
+    s.axes[3].present = true; s.axes[3].minimum = 0; s.axes[3].maximum = 255; s.axes[3].value = 127;   // RX advertised, unconnected
+    s.axes[4].present = false;                                                                         // RY: no range
+    MappingWizard w;
+    startAnswered(w, s);
+    // the four D-pad steps by the lever
+    const int dir[4][2] = {{0, 255}, {0, 0}, {1, 255}, {1, 0}};
+    for (const auto &d : dir) {
+        s.axes[d[0]].value = d[1]; run(w, s);
+        s.axes[d[0]].value = 127; run(w, s, 6);
+    }
+    // the seven button steps (B, A, Y, X, L, R, Select)
+    for (int i = 0; i < 7; ++i) {
+        s.keys.set(size_t(0x120 + i)); run(w, s, 2);
+        s.keys.reset(); run(w, s, 6);
+    }
+    // the lever answered the D-pad with ABS_X / ABS_Y: that is the D-pad, so neither stick 1 nor stick 2 is asked: straight to the menu button
+    CHECK(w.step().slot == -1);
+    CHECK_EQ(int(w.step().isAxis), 0);
+}
+
+TEST(wizard_still_asks_for_a_stick_when_the_dpad_is_a_hat) {
+    using namespace axisLever;
+    PadSnapshot s = lever();                 // a real stick on ABS_X / ABS_Y and a D-pad on the hat
+    s.hats[0].present = true; s.hats[0].minimum = -1; s.hats[0].maximum = 1;
+    s.hats[1].present = true; s.hats[1].minimum = -1; s.hats[1].maximum = 1;
+    MappingWizard w;
+    startAnswered(w, s);
+    const int hat[4][2] = {{0, 1}, {0, -1}, {1, 1}, {1, -1}};
+    for (const auto &h : hat) {
+        s.hats[h[0]].value = h[1]; run(w, s);
+        s.hats[h[0]].value = 0; run(w, s, 6);
+    }
+    for (int i = 0; i < 7; ++i) {
+        s.keys.set(size_t(0x120 + i)); run(w, s, 2);
+        s.keys.reset(); run(w, s, 6);
+    }
+    CHECK_EQ(w.step().slot, int(Stick1X));   // the D-pad is a hat: ABS_X / ABS_Y are a stick and are asked
+    s.axes[0].value = 255; run(w, s, 2);
+    s.axes[0].value = 127; run(w, s, 6);
+    CHECK_EQ(w.step().slot, int(Stick1Y));
+}
+
+TEST(wizard_asks_for_no_stick_at_all_when_the_pad_has_none) {
+    using namespace axisLever;
+    PadSnapshot s;                           // buttons and a hat only: no ABS_X / ABS_Y, no stick
+    s.connected = true;
+    s.hats[0].present = true; s.hats[0].minimum = -1; s.hats[0].maximum = 1;
+    s.hats[1].present = true; s.hats[1].minimum = -1; s.hats[1].maximum = 1;
+    MappingWizard w;
+    startAnswered(w, s);
+    const int hat[4][2] = {{0, 1}, {0, -1}, {1, 1}, {1, -1}};
+    for (const auto &h : hat) {
+        s.hats[h[0]].value = h[1]; run(w, s);
+        s.hats[h[0]].value = 0; run(w, s, 6);
+    }
+    for (int i = 0; i < 7; ++i) {
+        s.keys.set(size_t(0x120 + i)); run(w, s, 2);
+        s.keys.reset(); run(w, s, 6);
+    }
+    CHECK(w.step().slot == -1);              // straight to the menu button: neither stick 1 nor stick 2 is asked
+}
+
+TEST(wizard_ignores_a_diagonal_and_a_lever_held_at_the_start_of_a_step) {
+    using namespace axisLever;
+    PadSnapshot s = lever();
+    MappingWizard w;
+    startAnswered(w, s);
+    CHECK_EQ(int(w.index()), 1);
+    s.axes[0].value = 255; s.axes[1].value = 0; run(w, s);          // right and up at once
+    CHECK_EQ(int(w.index()), 1);
+    s.axes[1].value = 127; run(w, s);                               // up opens first: the right that is still held answers nothing
+    CHECK_EQ(int(w.index()), 1);
+    s.axes[0].value = 127; run(w, s);                               // everything let go
+    s.axes[0].value = 255; run(w, s);                               // a clean push right now answers
+    CHECK_EQ(int(w.index()), 2);
+    s.axes[0].value = 255; run(w, s, 5);                            // still held into the next step (Left): not an answer
+    CHECK_EQ(int(w.index()), 2);
+    s.axes[0].value = 127; run(w, s);                               // back at the centre: that is not a push left either
+    CHECK_EQ(int(w.index()), 2);
+    s.axes[0].value = 0; run(w, s);
+    CHECK_EQ(int(w.index()), 3);
+    CHECK_EQ(w.slots()[DpadLeft], code::kKeyEmu + 0);
+}
 
 TEST(mapping_open_and_cancel) {
     PadRig r;

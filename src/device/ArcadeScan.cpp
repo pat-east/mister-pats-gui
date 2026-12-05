@@ -39,7 +39,8 @@ void ArcadeScan::start(const std::vector<std::string> &roots,
     gameSearchRoots_ =
         romSearchOrder.empty() ? MraFile::misterGameSearchOrder(mounted) : romSearchOrder;
 
-    for (const std::string &root : mounted) pendingDirs_.push_back(root + "/_Arcade");
+    for (const std::string &root : mounted)
+        for (const std::string &folder : MraFile::arcadeFolders()) pendingDirs_.push_back(root + "/" + folder);
 
     state_ = pendingDirs_.empty() ? State::Done : State::Discovering;
 }

@@ -5,6 +5,31 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.9.6] - 2026-12-06
+
+**Arcade cabinet support.** This release makes the GUI work with the arcade levers and encoders found in cabinets and kits
+(DragonRise-style USB encoders and cheap microswitch levers). Version 0.9.5 was a development build and is included here.
+
+### Fixed
+
+- **A joystick or arcade lever no longer jumps around the menus.** Some arcade encoders (for example the DragonRise) report an unused
+  axis that floats around its middle value. The GUI took it for an analog trigger and pressed "previous letter" about ten times a
+  second, which looked like the lever sometimes moving left. Only an axis that rests at its minimum is treated as a trigger now.
+- **Cheap levers are handled with more patience:** while one direction is held, other directions are ignored until the lever is let go
+  once, and a different direction that appears within 80 ms of letting go is taken as contact bounce. Pushing down no longer drifts into
+  left, and right no longer drifts into up or down.
+- **Controllers setup works with levers.** A pad whose directions are reported as axes (the lever's X and Y) is now accepted for the
+  D-pad steps, one firm push per direction. Setup no longer asks for analog sticks the pad does not have: those steps are skipped,
+  which also saves the wait.
+- **Hold Start in the input test** also works with the Start button you chose in the setup.
+
+### Changed
+
+- **A setup step that gets no input is skipped after 15 seconds** instead of 60.
+- **The MiSTer program no longer has a "hold the menu button" action.** Returning from the GUI to the MiSTer menu and a cold reset
+  work as in the stock MiSTer (OSD → Reboot, hold for a cold reset), which keeps the patch smaller and closer to upstream.
+  `docs/INSTALL.md` describes the way back. The upstream Main_MiSTer commit is unchanged (`e23f782`); only our patch changed.
+
 ## [0.9.4] - 2026-11-30
 
 ### Added

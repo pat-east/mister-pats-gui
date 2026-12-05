@@ -81,6 +81,14 @@ public:
     // independent root lookups".
     static std::vector<std::string> misterGameSearchOrder(const std::vector<std::string> &mountedRoots);
 
+    // "<volume>/_<Folder>" of an MRA path: the arcade root the Main derives for it (set_arcade_root: the path up to the end of the first
+    // top-level "_" folder). Its cores/ folder holds the cores. Empty when the path has no such folder.
+    static std::string arcadeRootOf(const std::string &mraPath);
+
+    // The folders below every volume where this project looks for MRAs: "_Arcade" (the official games) and "_Extra" (Extra games, with
+    // a cores folder of their own, see _vnext/EXTRA-CORES.md).
+    static const std::vector<std::string> &arcadeFolders();
+
     // Every currently mounted volume this project already knows how to find:
     // /media/fat, /media/usb0 .. /media/usb7 — filtered to the ones that actually exist.
     static std::vector<std::string> mountedRoots();

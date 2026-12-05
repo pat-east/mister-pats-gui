@@ -1,3 +1,4 @@
+#include "MraFile.h"
 #include "ArtworkIndex.h"
 #include "MediaScraper.h"
 
@@ -345,9 +346,8 @@ bool MediaScraper::prepareNextSystem() {
             // — the place Library::resolveArtwork looks.
             std::string where = mediaDir;
             if (arcade_) {
-                const size_t marker = path.find("/_Arcade/");
-                where = marker == std::string::npos ? mediaDir
-                                                    : path.substr(0, marker) + "/_Arcade/media";
+                const std::string arcadeRoot = MraFile::arcadeRootOf(path);   // "_Arcade" or "_Extra" of the game's own volume
+                where = arcadeRoot.empty() ? mediaDir : arcadeRoot + "/media";
             }
             jobs_.push_back({path, Library::nameFor(shape, path), where});
         }

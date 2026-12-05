@@ -1,3 +1,4 @@
+#include "TriggerProbe.h"
 #include "Input.h"
 
 #include "DebugLog.h"
@@ -49,6 +50,10 @@ void Input::forget(size_t slot) {
     // Free the number so the next scan picks up whatever takes its place.
     opened_[device.index] = false;
     device.fd = -1;
+    device.lock.reset();
+    // The release of a held direction can never arrive from a pad that is gone; without this the
+    // auto-repeat would keep scrolling forever.
+    heldDirection_ = Action::None;
 }
 
 void Input::releaseAll() {
@@ -133,12 +138,9 @@ void Input::probeTrigger(int fd, uint16_t code, int &threshold) {
     input_absinfo info{};
     if (ioctl(fd, EVIOCGABS(code), &info) < 0) return;
 
-    // ABS_Z and ABS_RZ carry the triggers on one pad and the right stick on the next. A
-    // trigger rests at its minimum and only climbs; a stick rests centred and swings both
-    // ways. So a range starting at zero is the honest signature of a trigger.
-    if (info.minimum != 0 || info.maximum <= 0) return;
-
-    threshold = info.maximum / 2;
+    // A trigger rests at its minimum and only climbs (TriggerProbe.h); an axis that rests in the middle, like the unused ABS_Z of an arcade
+    // encoder, is noise and must not move the list.
+    threshold = triggerThreshold(info.minimum, info.maximum, info.value);
 }
 
 bool Input::probeHat(int fd) {
@@ -301,34 +303,72 @@ void Input::handleKey(const Device &device, uint16_t code, int32_t value, std::v
     }
 }
 
-void Input::handleAbs(Device &device, uint16_t code, int32_t value, std::vector<Action> &out) {
-    // D-pads arrive as a hat on most pads, analogue sticks as scaled axes.
-    auto axis = [&](int &state, Action negative, Action positive, int threshold,
-                    int center = 0) {
-        const int offset = value - center;
-        const int next = (offset <= -threshold) ? -1 : (offset >= threshold ? 1 : 0);
-        if (next == state) return;
+// A direction the lock ignored goes to the debug log, a few lines at most, so that the window can be tuned with what a real lever does
+// (which switch closed, how long after the last one let go).
+void Input::logIgnoredDirection(const Device &device, const DirectionLock::Change &change, int64_t now) {
+    if (ignoredLogged_ >= 60 || now - lastIgnoredLogMs_ < 300) return;
+    ++ignoredLogged_;
+    lastIgnoredLogMs_ = now;
+    const auto name = [](DirectionLock::Dir d) {
+        switch (d) {
+            case DirectionLock::Dir::Up: return "up";
+            case DirectionLock::Dir::Down: return "down";
+            case DirectionLock::Dir::Left: return "left";
+            case DirectionLock::Dir::Right: return "right";
+            default: return "none";
+        }
+    };
+    char message[200];
+    if (change.rebound)
+        std::snprintf(message, sizeof(message), "input: event%d: %s ignored, %lld ms after the lever let go of another direction (spring-back)",
+                      device.index, name(change.ignored), (long long)change.sinceRelease);
+    else
+        std::snprintf(message, sizeof(message), "input: event%d: %s ignored, another direction (%s) is held", device.index,
+                      name(change.ignored), name(device.lock.owner()));
+    DebugLog::info(message);
+}
 
-        if (state == -1) emitDirection(negative, false, out);
-        if (state == 1) emitDirection(positive, false, out);
-        state = next;
-        if (next == -1) emitDirection(negative, true, out);
-        if (next == 1) emitDirection(positive, true, out);
+void Input::applyDirectionLock(Device &device, std::vector<Action> &out) {
+    const auto toAction = [](DirectionLock::Dir d) {
+        switch (d) {
+            case DirectionLock::Dir::Up: return Action::Up;
+            case DirectionLock::Dir::Down: return Action::Down;
+            case DirectionLock::Dir::Left: return Action::Left;
+            case DirectionLock::Dir::Right: return Action::Right;
+            default: return Action::None;
+        }
+    };
+    // negative is left / up on every axis and hat (the same rule as before)
+    const bool left = device.hatX < 0 || device.axisX < 0, right = device.hatX > 0 || device.axisX > 0;
+    const bool up = device.hatY < 0 || device.axisY < 0, down = device.hatY > 0 || device.axisY > 0;
+    const int64_t now = int64_t(nowMs());
+    const DirectionLock::Change change = device.lock.update(up, down, left, right, now);
+    if (change.ignored != DirectionLock::Dir::None) logIgnoredDirection(device, change, now);
+    if (change.released != DirectionLock::Dir::None) emitDirection(toAction(change.released), false, out);
+    if (change.pressed != DirectionLock::Dir::None) emitDirection(toAction(change.pressed), true, out);
+}
+
+void Input::handleAbs(Device &device, uint16_t code, int32_t value, std::vector<Action> &out) {
+    // D-pads arrive as a hat on most pads, analogue sticks as scaled axes. The lambda only records which way an axis is
+    // pushed; applyDirectionLock() then decides what moves the cursor (one direction at a time).
+    auto axis = [&](int &state, int threshold, int center = 0) {
+        const int offset = value - center;
+        state = (offset <= -threshold) ? -1 : (offset >= threshold ? 1 : 0);
     };
 
     // Triggers fire once per pull; holding one down must not run through the alphabet.
     auto trigger = [&](int &state, Action action, int threshold) {
-        const int next = (value >= threshold) ? 1 : 0;
+        const int next = triggerPulled(state != 0, value, threshold) ? 1 : 0;
         if (next == state) return;
         state = next;
         if (next) out.push_back(action);
     };
 
     switch (code) {
-    case ABS_HAT0X: axis(device.hatX, Action::Left, Action::Right, 1); break;
-    case ABS_HAT0Y: axis(device.hatY, Action::Up, Action::Down, 1); break;
-    case ABS_X:     axis(device.axisX, Action::Left, Action::Right, device.axisThresholdX, device.axisCenterX); break;
-    case ABS_Y:     axis(device.axisY, Action::Up, Action::Down, device.axisThresholdY, device.axisCenterY); break;
+    case ABS_HAT0X: axis(device.hatX, 1); applyDirectionLock(device, out); break;
+    case ABS_HAT0Y: axis(device.hatY, 1); applyDirectionLock(device, out); break;
+    case ABS_X:     axis(device.axisX, device.axisThresholdX, device.axisCenterX); applyDirectionLock(device, out); break;
+    case ABS_Y:     axis(device.axisY, device.axisThresholdY, device.axisCenterY); applyDirectionLock(device, out); break;
     case ABS_Z:
         if (device.triggerLeftThreshold)
             trigger(device.triggerLeft, Action::JumpPrev, device.triggerLeftThreshold);
@@ -341,12 +381,34 @@ void Input::handleAbs(Device &device, uint16_t code, int32_t value, std::vector<
     }
 }
 
+// True while any pad still has a direction pressed, judged by the kernel's own state. The repeat
+// relies on seeing the release event; if that was lost (dropped events, a pad that fell asleep)
+// this is what stops the cursor from running away on its own.
+bool Input::anyDirectionPressed() const {
+    for (size_t slot = 0; slot < devices_.size(); ++slot) {
+        const int s = int(slot);
+        for (uint16_t code : {uint16_t(KEY_UP), uint16_t(KEY_DOWN), uint16_t(KEY_LEFT), uint16_t(KEY_RIGHT),
+                              uint16_t(BTN_DPAD_UP), uint16_t(BTN_DPAD_DOWN), uint16_t(BTN_DPAD_LEFT),
+                              uint16_t(BTN_DPAD_RIGHT)})
+            if (keyState(s, code)) return true;
+        if (absValue(s, ABS_HAT0X) != 0 || absValue(s, ABS_HAT0Y) != 0) return true;
+        if (axisDirection(s, ABS_X) != 0 || axisDirection(s, ABS_Y) != 0) return true;
+    }
+    return false;
+}
+
 void Input::appendRepeats(std::vector<Action> &out) {
     if (heldDirection_ == Action::None) return;
 
     const int64_t now = nowMs();
     if (now - heldSince_ < kRepeatDelayMs) return;
     if (now - lastRepeat_ < kRepeatRateMs) return;
+
+    if (!anyDirectionPressed()) {
+        DebugLog::warn("input: direction repeat stopped, the release event was lost");
+        heldDirection_ = Action::None;
+        return;
+    }
 
     lastRepeat_ = now;
     out.push_back(heldDirection_);
@@ -400,7 +462,14 @@ std::vector<Action> Input::poll(int timeoutMs) {
             input_event ev{};
             ssize_t got;
             while ((got = read(pfds[i].fd, &ev, sizeof(ev))) == sizeof(ev)) {
-                if (ev.type == EV_KEY) handleKey(devices_[i], ev.code, ev.value, out);
+                if (ev.type == EV_SYN && ev.code == SYN_DROPPED) {
+                    // The kernel dropped events (our buffer overflowed while the GUI was busy), so a
+                    // release may be among them. Forget what we think is held rather than repeat it forever.
+                    Device &lost = devices_[i];
+                    lost.hatX = lost.hatY = lost.axisX = lost.axisY = 0;
+                    lost.lock.reset();
+                    heldDirection_ = Action::None;
+                } else if (ev.type == EV_KEY) handleKey(devices_[i], ev.code, ev.value, out);
                 else if (ev.type == EV_ABS) handleAbs(devices_[i], ev.code, ev.value, out);
             }
 

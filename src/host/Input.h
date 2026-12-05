@@ -6,6 +6,8 @@
 #include <string>
 #include <vector>
 
+#include "DirectionLock.h"
+
 enum class Action {
     None,
     Up,
@@ -118,6 +120,8 @@ private:
         int hatY = 0;
         int axisX = 0;
         int axisY = 0;
+        // Which one direction of this device moves the cursor (a lever that touches two switches is not a diagonal).
+        DirectionLock lock;
         // Centre and trigger distance of ABS_X/ABS_Y, from the axis' own range. A pad whose
         // D-pad is an axis running 0..255 rests at 127 and never reaches +-16000.
         int axisCenterX = 0;
@@ -157,6 +161,12 @@ private:
     static uint16_t joystickCode(uint16_t code);
     static bool probeHat(int fd);
     void emitDirection(Action action, bool pressed, std::vector<Action> &out);
+    // Turns the held hat and axis directions of a device into the one direction that owns it (DirectionLock.h).
+    void applyDirectionLock(Device &device, std::vector<Action> &out);
+    void logIgnoredDirection(const Device &device, const DirectionLock::Change &change, int64_t now);
+    int ignoredLogged_ = 0;          // lines written for ignored directions since the start (capped)
+    int64_t lastIgnoredLogMs_ = 0;
+    bool anyDirectionPressed() const;
     void appendRepeats(std::vector<Action> &out);
     void forget(size_t slot);
 
