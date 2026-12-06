@@ -24,6 +24,11 @@ public:
     std::string zone;
     int saverDelay = 0;
     std::string saverStyle = "dimmed";
+    std::string attractSrc = "all";
+    int attractMinutes = 5;
+    bool kioskOn = false;
+    std::string kioskPin;
+    bool kioskSaveOk = true;
     BackupInfo backupInfo;
     bool backupOk = true;
     BackupInfo::State backupReported = BackupInfo::State::Idle;   // App::backupStateReported_
@@ -143,6 +148,29 @@ public:
     void setScreensaverDelay(int s) override { saverDelay = s; calls.push_back("saver.delay " + std::to_string(s)); }
     std::string screensaverStyle() const override { return saverStyle; }
     void setScreensaverStyle(const std::string &s) override { saverStyle = s; calls.push_back("saver.style " + s); }
+    std::string attractSource() const override { return attractSrc; }
+    void setAttractSource(const std::string &s) override { attractSrc = s; calls.push_back("attract.source " + s); }
+    int attractGameMinutes() const override { return attractMinutes; }
+    void setAttractGameMinutes(int m) override { attractMinutes = m; calls.push_back("attract.minutes " + std::to_string(m)); }
+    bool kioskEnabled() const override { return kioskOn; }
+    bool kioskCheckPin(const std::string &pin) const override { return kioskOn && pin == kioskPin; }
+    bool kioskEnable(const std::string &pin) override {
+        calls.push_back("kiosk.enable " + pin);
+        if (!kioskSaveOk) return false;
+        kioskOn = true;
+        kioskPin = pin;
+        return true;
+    }
+    bool kioskDisable() override {
+        calls.push_back("kiosk.disable");
+        if (!kioskSaveOk) return false;
+        kioskOn = false;
+        kioskPin.clear();
+        return true;
+    }
+    std::vector<std::string> attractSystems() const override {
+        return {"Arcade", "Game Boy", "Genesis", "NES", "Neo Geo", "SNES", "TurboGrafx-16"};
+    }
 
     // ---- Backup
     bool startBackup() override {
@@ -345,6 +373,8 @@ public:
         if (key == "system.zone") { zone = v == "default" ? "" : v; return true; }
         if (key == "system.saver") { saverDelay = std::atoi(v.c_str()); return true; }
         if (key == "system.saverstyle") { saverStyle = v; return true; }
+        if (key == "system.kiosk") { kioskOn = v.compare(0, 2, "on") == 0; kioskPin = kioskOn && v.size() > 3 ? v.substr(3) : std::string(); return true; }
+        if (key == "system.kiosksave") { kioskSaveOk = v == "ok"; return true; }
         if (key == "system.reboot") { rebootFails = v == "fails"; return true; }
         if (key == "system.auto") { autoAdvance = sampleBool(v); return true; }
         return false;
@@ -359,7 +389,7 @@ public:
                 "system.country=0|1 (the save asks for a country code)", "system.save=ok|fail",
                 "system.backup=idle|running|complete|failed", "system.backupresult=ok|fail (how a started backup ends)",
                 "system.icons=idle|running|failed|startfails|ready|<n> (n icons missing)", "system.iconsresult=ok|fail",
-                "system.zones=ok|empty|regionempty", "system.zonesave=ok|fail", "system.volumes=<n> (Info storage rows)",
+                "system.zones=ok|empty|regionempty", "system.zonesave=ok|fail", "system.kiosk=off|on:<pin>", "system.kiosksave=ok|fail", "system.volumes=<n> (Info storage rows)",
                 "system.clock=24|12", "system.zone=default|Region/City", "system.saver=0|30|300|600|1200|1800|3600",
                 "system.saverstyle=dimmed|boxart|boxart-collage", "system.reboot=ok|fails",
                 "system.auto=0|1 (tasks advance by themselves)"};

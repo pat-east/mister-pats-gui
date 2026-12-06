@@ -2,6 +2,7 @@
 
 #include <string>
 #include <functional>
+#include <vector>
 
 #include "Favorites.h"
 #include "DiscDriveService.h"
@@ -126,6 +127,14 @@ struct Context {
 
     // Set after starting a game: the core needs the inputs and the screen.
     bool standDown = false;
+
+    // Jobs that must not be cut off by the GUI ending (the attract mode starts a game, which ends the GUI): each adapter that runs one
+    // registers a probe that says whether it is running now.
+    std::vector<std::function<bool()>> busyProbes;
+    bool anyJobBusy() const {
+        for (const auto &probe : busyProbes) if (probe && probe()) return true;
+        return false;
+    }
 
     void notify(const std::string &text, float seconds = 3.5f) {
         message = text;

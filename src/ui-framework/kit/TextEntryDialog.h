@@ -22,6 +22,7 @@ struct TextEntrySpec {
     bool live = true;            // Changed fires while typing; false: only Submitted / Cancelled report
     size_t maxLength = 64;       // Classic's limit; 0 = unlimited. Keys that would exceed it do nothing
     bool trim = false;           // Submitted value has leading and trailing whitespace removed
+    bool numeric = false;        // the number pad only (a PIN): digits, Delete and Done; the panel is narrower and there is no Space
     // The words of the help hints, when the generic ones do not fit (empty = the default: Type, Done, Back).
     Text pressHint, doneHint, cancelHint;
 };

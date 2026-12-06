@@ -32,6 +32,7 @@ device are in `build/shots/`. Deviations from this design that came out of the i
 - **Screensaver:** Settings → System offers Disabled, 30 seconds, 5, 10, 20, 30, or 60 minutes and
   Dimmed or Boxart. Any controller input wakes it. Boxart covers use the already loaded library
   and are decoded by the background image worker.
+  A fourth style, **Attract mode**, starts real games instead of drawing a screensaver; see [ATTRACT.md](ATTRACT.md).
 - **GUI settings backup:** Settings → System can save personal configuration files to a mounted
   USB drive. `tools/restore-mister-pat.sh <archive>` restores a validated backup from the console.
 

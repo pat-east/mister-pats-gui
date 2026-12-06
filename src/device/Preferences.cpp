@@ -103,6 +103,8 @@ bool Preferences::load(const std::string &file) {
     screenScraperStorageMb_ = 256;
     screensaverDelay_ = 0;
     screensaverStyle_ = "dimmed";
+    attractSource_ = "all";
+    attractGameMinutes_ = 5;
     defaultView_ = "grid";
     homeView_ = favoritesView_ = consolesView_ = gamesView_ = "grid";
     faceButtonStyle_ = "xbox";
@@ -189,6 +191,16 @@ bool Preferences::load(const std::string &file) {
         else if (line == "screensaverStyle=boxart") screensaverStyle_ = "boxart";
         else if (line == "screensaverStyle=boxart-collage") screensaverStyle_ = "boxart-collage";
         else if (line == "screensaverStyle=dimmed") screensaverStyle_ = "dimmed";
+        else if (line == "screensaverStyle=attract") screensaverStyle_ = "attract";
+        else if (line.compare(0, 14, "attractSource=") == 0) {
+            const std::string value = line.substr(14);
+            if (value == "all" || value == "favorites" || value == "recent" || (value.compare(0, 7, "system:") == 0 && value.size() > 7))
+                attractSource_ = value;
+        }
+        else if (line.compare(0, 19, "attractGameMinutes=") == 0) {
+            const int value = std::atoi(line.c_str() + 19);
+            if (value == 3 || value == 5 || value == 10 || value == 20) attractGameMinutes_ = value;
+        }
         else if (line == "checkForUpdates=1") { checkForUpdates_ = true; hasCheckForUpdates = true; }
         else if (line == "checkForUpdates=0") { checkForUpdates_ = false; hasCheckForUpdates = true; }
         else if (line == "retroAchievements=1") retroAchievementsEnabled_ = true;
@@ -375,8 +387,21 @@ void Preferences::setScreensaverDelay(int seconds) {
 }
 
 void Preferences::setScreensaverStyle(const std::string &style) {
-    if (style != "dimmed" && style != "boxart" && style != "boxart-collage") return;
+    if (style != "dimmed" && style != "boxart" && style != "boxart-collage" && style != "attract") return;
     screensaverStyle_ = style;
+    save();
+}
+
+void Preferences::setAttractSource(const std::string &source) {
+    if (!(source == "all" || source == "favorites" || source == "recent" ||
+          (source.compare(0, 7, "system:") == 0 && source.size() > 7 && source.find('\n') == std::string::npos))) return;
+    attractSource_ = source;
+    save();
+}
+
+void Preferences::setAttractGameMinutes(int minutes) {
+    if (minutes != 3 && minutes != 5 && minutes != 10 && minutes != 20) return;
+    attractGameMinutes_ = minutes;
     save();
 }
 
@@ -516,6 +541,8 @@ bool Preferences::save() const {
     if (screenScraperStorageMb_ != 256) out << "screenScraperStorageMb=" << screenScraperStorageMb_ << "\n";
     if (screensaverDelay_ != 0) out << "screensaverDelay=" << screensaverDelay_ << "\n";
     if (screensaverStyle_ != "dimmed") out << "screensaverStyle=" << screensaverStyle_ << "\n";
+    if (attractSource_ != "all") out << "attractSource=" << attractSource_ << "\n";
+    if (attractGameMinutes_ != 5) out << "attractGameMinutes=" << attractGameMinutes_ << "\n";
     if (defaultView_ != "grid") out << "defaultView=" << defaultView_ << "\n";
     if (homeView_ != "grid") out << "homeView=" << homeView_ << "\n";
     if (favoritesView_ != "grid") out << "favoritesView=" << favoritesView_ << "\n";

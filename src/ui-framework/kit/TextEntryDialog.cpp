@@ -19,6 +19,7 @@ std::string trimmed(const std::string &s) {
 
 TextEntryDialog::TextEntryDialog(const TextEntrySpec &spec) : spec_(spec) {
     keyboard_.setMaxLength(spec_.maxLength > 0 ? spec_.maxLength : std::string::npos);
+    keyboard_.setNumeric(spec_.numeric);
     keyboard_.setMasked(spec_.masked);
     keyboard_.setValue(spec_.value);
 }
@@ -53,7 +54,7 @@ std::vector<Hint> TextEntryDialog::hints() const {
     if (!spec_.pressHint.empty()) a.action = spec_.pressHint;
     h.push_back(a);
     h.push_back(hint(HintKey::X, "hint.delete", false));
-    h.push_back(hint(HintKey::Y, "hint.space", false));
+    if (!spec_.numeric) h.push_back(hint(HintKey::Y, "hint.space", false));
     Hint start = hint(HintKey::Start, "hint.done", true);
     if (!spec_.doneHint.empty()) start.action = spec_.doneHint;
     h.push_back(start);
@@ -65,7 +66,7 @@ std::vector<Hint> TextEntryDialog::hints() const {
 
 Rect TextEntryDialog::panelRect(const Theme &t, const Rect &canvas) const {
     const int pad = t.px(Space::pad);
-    const int w = std::min(t.px(1200), canvas.w - 2 * t.px(Space::margin));
+    const int w = std::min(t.px(spec_.numeric ? 640 : 1200), canvas.w - 2 * t.px(Space::margin));
     const int titleH = t.px(60);           // fixed: does not follow the text size
     const int fieldH = t.px(kFieldH);
     const int h = 2 * pad + titleH + fieldH + t.px(Space::titleGap) + keyboard_.height(t);

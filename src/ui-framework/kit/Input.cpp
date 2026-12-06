@@ -109,9 +109,23 @@ void wipe(std::string &s) {
 
 Keyboard::~Keyboard() { wipe(value_); }
 
+void Keyboard::setNumeric(bool numeric) {
+    numeric_ = numeric;
+    cursor_ = numeric ? 4 : 0;   // the 5, in the middle of the pad
+}
+
 std::vector<Keyboard::Key> Keyboard::keys() const {
     std::vector<Key> out;
     auto character = [&](int row, int column, char c) { out.push_back({Kind::Character, c, nullptr, row, column, 1}); };
+    if (numeric_) {
+        const char *digits[] = {"789", "456", "123"};
+        for (int row = 0; row < 3; ++row)
+            for (int col = 0; col < 3; ++col) character(row, col, digits[row][col]);
+        out.push_back({Kind::Backspace, 0, "keyboard.delete", 3, 0, 1});
+        character(3, 1, '0');
+        out.push_back({Kind::Done, 0, "keyboard.done", 3, 2, 1});
+        return out;
+    }
     const char *row0 = symbols_ ? "~!@#$%^&*()_" : "!@#$%^&*()-=";
     const char *row1 = symbols_ ? "[]{}|\\<>?:;=" : "qwertyuiop[]";
     const char *row2 = symbols_ ? "`\"'.,/?\\~+-_" : "asdfghjkl;'\\";
@@ -146,7 +160,7 @@ void Keyboard::move(int dx, int dy) {
     cursor_ = std::min(std::max(cursor_, 0), int(all.size()) - 1);
     const Key &current = all[size_t(cursor_)];
     const float center = float(current.column) + float(current.units) / 2.0f;
-    const bool inNumberPad = current.column >= kPadColumn;
+    const bool inNumberPad = numeric_ || current.column >= kPadColumn;
     const int lastRow = inNumberPad ? 3 : 4;
     int targetRow = current.row + dy;
     if (dy && targetRow < 0) targetRow = lastRow;
@@ -157,7 +171,7 @@ void Keyboard::move(int dx, int dy) {
         const Key &candidate = all[i];
         if ((dy && candidate.row != targetRow) || (dx && candidate.row != current.row)) continue;
         // The number pad is a separate vertical block: Up/Down never cross between it and the keyboard.
-        if (dy && (candidate.column >= kPadColumn) != inNumberPad) continue;
+        if (dy && (numeric_ || candidate.column >= kPadColumn) != inNumberPad) continue;
         const float candidateCenter = float(candidate.column) + float(candidate.units) / 2.0f;
         if (dx && (dx < 0 ? candidateCenter >= center : candidateCenter <= center)) continue;
         const float distance = std::abs(candidateCenter - center);
@@ -215,26 +229,28 @@ void Keyboard::clear() { wipe(value_); }
 
 namespace {
 struct Metrics { int pad, gap, keyH, unit, width, x; };
-Metrics metrics(const Theme &t, const Rect &area) {
+Metrics metrics(const Theme &t, const Rect &area, bool numeric) {
     Metrics m;
     m.pad = t.px(12);
-    m.gap = std::max(1, t.px(4));
-    m.keyH = t.px(46);
-    m.unit = std::max(1, std::min(t.px(70), (area.w - 2 * m.pad - m.gap * (kUnits - 1)) / kUnits));
-    m.width = m.unit * kUnits + m.gap * (kUnits - 1);
+    m.gap = std::max(1, t.px(numeric ? 8 : 4));
+    m.keyH = t.px(numeric ? 68 : 46);
+    const int columns = numeric ? 3 : kUnits;
+    m.unit = std::max(1, std::min(t.px(numeric ? 150 : 70), (area.w - 2 * m.pad - m.gap * (columns - 1)) / columns));
+    m.width = m.unit * columns + m.gap * (columns - 1);
     m.x = area.x + m.pad + std::max(0, (area.w - 2 * m.pad - m.width) / 2);
     return m;
 }
 }  // namespace
 
 int Keyboard::height(const Theme &t) const {
+    if (numeric_) return 2 * t.px(12) + 4 * t.px(68) + 3 * std::max(1, t.px(8));
     const int gap = std::max(1, t.px(4));
     return 2 * t.px(12) + 5 * t.px(46) + 4 * gap;
 }
 
 void Keyboard::draw(Painter &p, const Theme &t, const Rect &area) const {
     const std::vector<Key> all = keys();
-    const Metrics m = metrics(t, area);
+    const Metrics m = metrics(t, area, numeric_);
     const Rect panel{m.x - m.pad, area.y, m.width + 2 * m.pad, height(t)};
     p.fillRoundedRect(panel, t.px(Radius::panel), t.palette.surface);
     if (t.borders()) p.strokeRoundedRect(panel, t.px(Radius::panel), std::max(1, t.px(2)), Color::rgb(0xFFFFFF));

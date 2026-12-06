@@ -23,7 +23,7 @@ LOADER_OBJ := build/obj/$(FLAVOR)/host/Loader.o
 # Source layout (src/README.md): src/device (the services), src/host (the process, display, input and the bridge that
 # connects the new GUI to the services), src/ui-framework, src/app. Object files mirror the source tree below
 # build/obj/$(FLAVOR)/.
-APP_SOURCES := $(wildcard src/device/*.cpp src/host/*.cpp src/host/bridge/*.cpp src/host/bridge/settings/*.cpp)
+APP_SOURCES := $(wildcard src/device/*.cpp src/host/*.cpp src/host/attract/*.cpp src/host/bridge/*.cpp src/host/bridge/settings/*.cpp)
 APP_OBJECTS := $(patsubst src/%.cpp,build/obj/$(FLAVOR)/%.o,$(APP_SOURCES))
 # The UI framework (src/ui-framework) and the new GUI (src/app) are compiled into the library; the
 # framework's host runner and PNG presenter (demo/main.cpp, platform/host) and src/app/host stay out.

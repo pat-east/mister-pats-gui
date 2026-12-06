@@ -17,7 +17,7 @@ bool hintWordAllowed(ui::HintKey key, const std::string &word) {
     // ("Play", "Set time zone", "Restart MiSTer" in its notes table).
     static const std::set<std::string> words = {"Back", "Close", "Cancel", "Skip", "Later", "Open", "Choose", "Select", "Continue", "Start",
                                                 "Install", "Restart", "Done", "Save", "Try again", "Move", "Scroll", "Jump", "Play",
-                                                "Set time zone", "Restart MiSTer",
+                                                "Set time zone", "Restart MiSTer", "Turn off",
                                                 // the on-screen keyboard's own hints (docs/components/Modal.md: TextEntryDialog)
                                                 "Choose key", "Type", "Delete", "Space"};
     if (words.count(word)) return true;

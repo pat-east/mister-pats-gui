@@ -86,6 +86,12 @@ public:
     void setScreensaverDelay(int seconds);
     const std::string &screensaverStyle() const { return screensaverStyle_; }
     void setScreensaverStyle(const std::string &style);
+    // The attract mode (screensaver style "attract", docs: _vnext/ATTRACT-MODE.md): where its games come from ("all", "favorites", "recent" or
+    // "system:<NAME>") and how long each one runs (3, 5, 10 or 20 minutes).
+    const std::string &attractSource() const { return attractSource_; }
+    void setAttractSource(const std::string &source);
+    int attractGameMinutes() const { return attractGameMinutes_; }
+    void setAttractGameMinutes(int minutes);
 
     // A shared game view (grid/list/small) or "individual" for per-tab views.
     const std::string &defaultView() const { return defaultView_; }
@@ -162,6 +168,8 @@ private:
     int screenScraperStorageMb_ = 256;
     int screensaverDelay_ = 0;
     std::string screensaverStyle_ = "dimmed";
+    std::string attractSource_ = "all";
+    int attractGameMinutes_ = 5;
     std::string defaultView_ = "grid";
     std::string homeView_ = "grid";
     std::string favoritesView_ = "grid";

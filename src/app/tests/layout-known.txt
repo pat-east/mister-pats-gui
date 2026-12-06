@@ -34,7 +34,7 @@ layout: lo-pseudo-menu-controllers: elided: "[!! çöñƒíŕm ßúţţöñ ~~..
 layout: lo-pseudo-menu-interface: elided: "[!! ļöáð šmáļļ ßöxáŕţš íñ ĝŕíð-víé..." at 700,826 321x24
 layout: lo-pseudo-menu-interface: elided: "[!! šĥöŵ áŕçáðé íñ çöñšöļéš ~~~ ..." at 700,442 328x24
 layout: lo-pseudo-menu-library: elided: "[!! öŕĝáñížé ĝámé-véŕšíöñš ~~~ ..." at 700,634 323x24
-layout: lo-pseudo-menu-system: elided: "[!! ðöŵñļöáð m..." at 700,826 158x24
+layout: lo-pseudo-menu-system: elided: "[!! ðöŵñļöáð m..." at 700,890 158x24
 layout: lo-pseudo-menu-system: elided: "[!! íñšţáļļ/úþðáţé ðíšç ç..." at 700,314 234x24
 layout: lo-pseudo-menu-system: elided: "[!! míšţéŕ máíñ ~~..." at 700,378 186x24
 layout: lo-pseudo-menu-system: elided: "[!! ţímé žöñé ~~..." at 700,570 167x24
@@ -112,7 +112,7 @@ layout: lo-text130-first-working: elided: "Sample title 0..." at 288,464 189x31
 layout: lo-text130-first-working: elided: "Sample title 0..." at 288,813 189x31
 layout: lo-text130-first-working: elided: "Sample title 0..." at 72,464 189x31
 layout: lo-text130-first-working: elided: "Sample title 0..." at 72,813 189x31
-layout: lo-text130-menu-system: elided: "Download missing i..." at 700,822 259x31
+layout: lo-text130-menu-system: elided: "Download missing i..." at 700,886 259x31
 layout: lo-text130-menu-system: elided: "Install/update Disc co..." at 700,310 286x31
 layout: lo-text130-menu-updates: elided: "Version used on next ..." at 700,374 289x31
 layout: look-pseudo-controllers_wizard: elided: "[!! çöññéçţ ñéŵ çöñţŕöļļéŕ víá ßļúéţööţĥ ~~~ ~..." at 90,344 449x24

@@ -7,6 +7,7 @@
 //   images, theme; Context::settingsHost: backup hooks, rebootMister, startAssetDownload/assetDownloadStatus/...,
 //   startMisterCore, framebufferInfo; owns a Wifi and a SystemInfo (as SettingsScreen does).
 
+#include "KioskLock.h"
 #include "Preferences.h"
 #include "SystemInfo.h"
 #include "Wifi.h"
@@ -34,6 +35,15 @@ public:
     void setScreensaverDelay(int seconds) override;
     std::string screensaverStyle() const override;
     void setScreensaverStyle(const std::string &style) override;
+    std::string attractSource() const override;
+    void setAttractSource(const std::string &source) override;
+    int attractGameMinutes() const override;
+    void setAttractGameMinutes(int minutes) override;
+    std::vector<std::string> attractSystems() const override;
+    bool kioskEnabled() const override;
+    bool kioskCheckPin(const std::string &pin) const override;
+    bool kioskEnable(const std::string &pin) override;
+    bool kioskDisable() override;
     bool startBackup() override;
     patsgui::BackupInfo backup() const override;
     void acknowledgeBackup() override;
@@ -60,4 +70,5 @@ private:
     AdapterEnv env_;
     Wifi wifi_;           // SettingsScreen::wifi_
     SystemInfo info_;     // SettingsScreen::system_
+    mutable KioskLock kiosk_;   // the PIN file (docs/KIOSK.md); read again at most every two seconds
 };

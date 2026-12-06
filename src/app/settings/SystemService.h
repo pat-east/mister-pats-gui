@@ -98,8 +98,20 @@ public:
     virtual std::vector<std::string> timeZonesIn(const std::string &region) const = 0;
     virtual int screensaverDelay() const = 0;                 // seconds: 0 30 300 600 1200 1800 3600
     virtual void setScreensaverDelay(int seconds) = 0;
-    virtual std::string screensaverStyle() const = 0;         // "dimmed" "boxart" "boxart-collage"
+    virtual std::string screensaverStyle() const = 0;         // "dimmed" "boxart" "boxart-collage" "attract"
     virtual void setScreensaverStyle(const std::string &style) = 0;
+    // The attract mode (style "attract"): where the games come from and how long each one runs.
+    virtual std::string attractSource() const = 0;            // "all" "favorites" "recent" "system:<NAME>"
+    virtual void setAttractSource(const std::string &source) = 0;
+    virtual int attractGameMinutes() const = 0;               // 3 5 10 20
+    virtual void setAttractGameMinutes(int minutes) = 0;
+    virtual std::vector<std::string> attractSystems() const = 0;   // the systems that have games it can play, in list order
+
+    // ---- Kiosk mode (docs/KIOSK.md): Settings ask for a 4-digit PIN. The shell's gate reads these too (SettingsTab).
+    virtual bool kioskEnabled() const = 0;
+    virtual bool kioskCheckPin(const std::string &pin) const = 0;
+    virtual bool kioskEnable(const std::string &pin) = 0;     // four digits; false: could not be saved
+    virtual bool kioskDisable() = 0;                          // false: could not be removed
 
     // ---- Backup (Classic: BackupTask)
     virtual bool startBackup() = 0;                           // false: already running (Classic is silent then)

@@ -117,6 +117,7 @@ CoreMraProgress::Phase phaseOf(CoreMraPhase p) {
 }  // namespace
 
 AppLibrarySettings::AppLibrarySettings(const AdapterEnv &env) : env_(env) {
+    env.context.busyProbes.push_back([this] { return coreUpdater_.busy(); });
     refreshLogin();   // SettingsScreen::buildRows(): refreshScreenScraperLogin() once
     refreshCores();
     refreshTheGamesDb();

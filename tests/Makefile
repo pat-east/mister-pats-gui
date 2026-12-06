@@ -35,6 +35,8 @@ EXTRACORE := $(BUILDDIR)/extra_core_test
 EXTRACHECKS := $(BUILDDIR)/extra_core_checks_test
 DIRLOCK := $(BUILDDIR)/direction_lock_test
 TRIGGERPROBE := $(BUILDDIR)/trigger_probe_test
+ATTRACT := $(BUILDDIR)/attract_test
+KIOSKLOCK := $(BUILDDIR)/kiosk_lock_test
 IMAGE_LIBS := $(shell pkg-config --libs libpng libjpeg)
 IMAGE_CFLAGS := $(shell pkg-config --cflags libpng libjpeg)
 
@@ -153,7 +155,21 @@ $(TRIGGERPROBE): trigger_probe_test.cpp ../src/host/TriggerProbe.h
 	@mkdir -p $(BUILDDIR)
 	$(CXX) $(CXXFLAGS) trigger_probe_test.cpp -o $@
 
-run: $(TRIGGERPROBE) $(DIRLOCK) $(EXTRACHECKS) $(EXTRACORE) $(MAINBIN) $(RAFILES) $(UISOUNDS) $(DAMAGE) $(ALPHABET) $(GAMESDB) $(MISTERINI) $(CONTROLLERMAP) $(ARCHIVE) $(MRAFILE) $(ARCADESCAN) $(LIBRETRO) $(LRMETA) $(RELEASEINFO) $(IMAGECACHE) $(SSNAMES) $(SSSTORE)
+ATTRACT_SOURCES := ../src/host/attract/AttractInput.cpp ../src/host/attract/AttractQueue.cpp ../src/host/attract/AttractRunner.cpp
+
+$(ATTRACT): attract_test.cpp $(ATTRACT_SOURCES) $(wildcard ../src/host/attract/*.h)
+	@mkdir -p $(BUILDDIR)
+	$(CXX) $(CXXFLAGS) attract_test.cpp $(ATTRACT_SOURCES) -o $@
+
+$(KIOSKLOCK): kiosk_lock_test.cpp ../src/device/KioskLock.cpp ../src/device/KioskLock.h
+	@mkdir -p $(BUILDDIR)
+	$(CXX) $(CXXFLAGS) kiosk_lock_test.cpp ../src/device/KioskLock.cpp -o $@
+
+run: $(KIOSKLOCK) $(ATTRACT) $(TRIGGERPROBE) $(DIRLOCK) $(EXTRACHECKS) $(EXTRACORE) $(MAINBIN) $(RAFILES) $(UISOUNDS) $(DAMAGE) $(ALPHABET) $(GAMESDB) $(MISTERINI) $(CONTROLLERMAP) $(ARCHIVE) $(MRAFILE) $(ARCADESCAN) $(LIBRETRO) $(LRMETA) $(RELEASEINFO) $(IMAGECACHE) $(SSNAMES) $(SSSTORE)
+	@$(KIOSKLOCK)
+	@echo
+	@$(ATTRACT)
+	@echo
 	@$(TRIGGERPROBE)
 	@echo
 	@$(DIRLOCK)

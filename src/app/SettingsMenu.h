@@ -32,6 +32,7 @@ enum class Cond {
     DiscDrive,             // an optical drive is present
     WifiAdapter,           // a Wi-Fi adapter is present
     HighContrastOn,        // the High contrast switch is on
+    AttractOn,             // the screensaver style is the attract mode
     Pinned,                // the GUI version is pinned
     PinnedNewer,           // pinned and a newer version is installed than the selected one
     UseNewestAllowed,      // phase Idle, Current, Available, Blocked, Error or RestartRequired
@@ -89,6 +90,7 @@ struct MenuState {
     bool fontAvailable = true;             // Space Grotesk installed: the row shows On/Off, else a download status
     bool wifiAdapter = true;
     bool highContrast = false;             // kept in step with the High contrast switch
+    bool attract = false;                  // the screensaver style is the attract mode (kept in step by System settings)
     UpdatePhase phase = UpdatePhase::Current;
     bool pinned = false;
     bool canInstall = false;
@@ -107,6 +109,8 @@ struct MenuState {
         {"system.disccores", "Install v0.7.0"},
         {"system.icons", "All icons ready"},
         {"system.timezone", "System default"},
+        {"system.attractsource", "All games"},
+        {"system.kiosk", "Off"},
     };
 };
 

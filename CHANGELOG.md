@@ -5,6 +5,26 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.9.8] - 2026-12-06
+
+**Attract mode and Kiosk mode, for the arcade cabinet and the living room.** Version 0.9.7 was a development build and is included here.
+
+### Added
+
+- **Attract mode.** Settings → System → Screensaver style → **Attract mode**: after the idle time of the Screensaver setting the MiSTer starts
+  real games from your library, one after another, and keeps going for as long as nobody touches the controller. Press **Start** or **A** to
+  keep the game on screen (it joins Recently played), **Select** for the next game, the **main menu button** to open the MiSTer's own menu
+  with the game still running, or any other button or direction to come back to the GUI. Settings → System also offers **Attract source**
+  (All games, Favorites, Recently played or one system; with all games every system is shown equally often) and **Attract game time**
+  (3, 5, 10 or 20 minutes). It starts only when nothing is running that must not be cut off (a scan, a download, an update, a core
+  installation, a backup), plays cartridge systems, handhelds and arcade, and stops by itself after three games in a row that do not
+  start. See [docs/ATTRACT.md](docs/ATTRACT.md).
+- **Kiosk mode.** Settings → System → **Kiosk mode** locks Settings behind a 4-digit PIN, for a MiSTer that others use: children, guests, an
+  arcade cabinet. The Settings tab stays in the tab bar and asks for the PIN on a number pad that the D-pad or the lever and A can operate;
+  a wrong PIN shows a warning and nothing more. Everything else stays usable. The PIN is kept in a plain file (`kiosk.txt` in the
+  `mister-pat` folder); delete it over SSH if the PIN is forgotten. This is a child lock, not security: the MiSTer's own menu button and OSD
+  are not locked. See [docs/KIOSK.md](docs/KIOSK.md).
+
 ## [0.9.6] - 2026-12-06
 
 **Arcade cabinet support.** This release makes the GUI work with the arcade levers and encoders found in cabinets and kits

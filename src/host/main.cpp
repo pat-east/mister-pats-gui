@@ -15,6 +15,7 @@
 #include <ucontext.h>
 #include <unistd.h>
 
+#include "attract/AttractMain.h"
 #include "App.h"
 #include "CoreMraUpdater.h"
 #include "bridge/HostScreens.h"
@@ -508,6 +509,9 @@ static int runGui(int argc, char **argv) {
 
 extern "C" __attribute__((visibility("default")))
 int mister_gui_main_v1(int argc, char **argv) noexcept {
+    // The attract mode's helper (`mister-gui --attract`) is decided before anything else: it must not set up logging, the crash log,
+    // assets or the GUI. See src/host/attract/ and _vnext/ATTRACT-MODE.md.
+    if (argc >= 2 && std::strcmp(argv[1], "--attract") == 0) return attract::attractMain(argc, argv);
     try {
         return runGui(argc, argv);
     } catch (const std::exception &error) {

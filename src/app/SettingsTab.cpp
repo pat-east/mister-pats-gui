@@ -25,6 +25,9 @@ void strings(ui::Catalog &c) {
     c.set("settings.col.help", "What this does");
     c.set("settings.hint.turnOn", "Turn on");         // A on a switch that is off
     c.set("settings.hint.turnOff", "Turn off");       // A on a switch that is on
+    c.set("settings.kiosk.locked.title", "Settings are locked");   // the kiosk gate: the number pad's title
+    c.set("settings.kiosk.wrong", "That PIN is not right. Try again.");
+    c.set("settings.kiosk.four", "A PIN has four digits.");
     c.set("settings.notAvailable", "Not available: {1}");   // the help pane, under the help text of a disabled row
     registerStandardPageStrings(c);
     registerSettingsCategoryStrings(c);   // every category's labels, help, options and page texts
@@ -38,6 +41,7 @@ SettingsTab::SettingsTab(Services &s)
     : services_(s.settings ? *s.settings : fallback_),
       env_{services_, s.library, state_, pages_, s.openArcadeStatus},
       cats_(createSettingsCategories()) {
+    notice_ = s.notice;
     pages_.setNotice(s.notice);   // PageStack::toast() is the shell's toast
     for (auto &cat : cats_) cat->attach(env_);
 }
@@ -156,7 +160,55 @@ void SettingsTab::activate() {
     activateRow(*cat, id);   // the seam: a flow or submenu
 }
 
+bool SettingsTab::kioskLocked() const {
+    SystemService *system = services_.systemService;
+    return system && !unlocked_ && system->kioskEnabled();
+}
+
+void SettingsTab::openPinDialog() {
+    ui::TextEntrySpec spec;
+    spec.title = ui::Text::key("settings.kiosk.locked.title");
+    spec.placeholder = ui::Text::key("settings.system.kiosk.placeholder");
+    spec.masked = true;
+    spec.numeric = true;
+    spec.maxLength = 4;   // the fourth digit asks the question; Done does as well
+    spec.live = true;
+    spec.cancelHint = ui::Text::key("hint.leave");
+    pin_.reset(new ui::TextEntryDialog(spec));
+}
+
+bool SettingsTab::handleLocked(Event e) {
+    if (!pin_) openPinDialog();
+    ui::TextEntryEvent te;
+    switch (e) {
+        case Event::Up: te = ui::TextEntryEvent::Up; break;
+        case Event::Down: te = ui::TextEntryEvent::Down; break;
+        case Event::Left: te = ui::TextEntryEvent::Left; break;
+        case Event::Right: te = ui::TextEntryEvent::Right; break;
+        case Event::Confirm: te = ui::TextEntryEvent::Press; break;
+        case Event::X: te = ui::TextEntryEvent::Delete; break;
+        case Event::Start: te = ui::TextEntryEvent::Done; break;
+        default: return false;   // B leaves, LB/RB change the tab: the shell does what it always does
+    }
+    const ui::TextEntryResult result = pin_->handle(te);
+    if (result != ui::TextEntryResult::Changed && result != ui::TextEntryResult::Submitted) return true;
+    const std::string typed = pin_->value();
+    if (typed.size() < 4) {
+        if (result == ui::TextEntryResult::Submitted) notice(notice_, ui::Text::key("settings.kiosk.four"), ui::Tone::Warning, 2.5f);
+        return true;
+    }
+    if (services_.systemService && services_.systemService->kioskCheckPin(typed)) {
+        unlocked_ = true;
+        pin_.reset();
+        return true;
+    }
+    notice(notice_, ui::Text::key("settings.kiosk.wrong"), ui::Tone::Warning, 3.0f);   // a warning and nothing more (no lock-out)
+    openPinDialog();                                                                    // a clean pad for the next try
+    return true;
+}
+
 bool SettingsTab::handle(Event e) {
+    if (kioskLocked()) return handleLocked(e);
     if (!pages_.empty()) return pages_.handle(e);   // an open page owns every event
     switch (e) {
         case Event::Up: move(-1); return true;
@@ -187,6 +239,7 @@ bool SettingsTab::handle(Event e) {
 // disabled or inert row lists no A (the help pane says why). A category may name B itself (while an update
 // downloads: "B Cancel download"). An open page's hints are the whole help line.
 std::vector<ui::Hint> SettingsTab::hints() const {
+    if (kioskLocked()) return pin_ ? pin_->hints() : std::vector<ui::Hint>();
     if (!pages_.empty()) return pages_.hints();
     std::vector<ui::Hint> h;
     h.push_back(ui::hint(ui::HintKey::UpDown, "hint.move"));
@@ -237,11 +290,18 @@ bool SettingsTab::update(float dt) {
 
 void SettingsTab::onShow() {
     shown_ = true;
+    // Kiosk mode on: the PIN is asked for each time the tab is shown. Off: this visit is open, also when the mode is turned on in it.
+    SystemService *system = services_.systemService;
+    unlocked_ = !(system && system->kioskEnabled());
+    pin_.reset();
+    if (!unlocked_) openPinDialog();
     for (const auto &cat : cats_) cat->onShow();
 }
 
 void SettingsTab::onHide() {
     shown_ = false;
+    unlocked_ = true;
+    pin_.reset();   // a typed digit does not outlive the visit
     pages_.clear();   // every open page is closed (their onClose stops what only they started)
     for (const auto &cat : cats_) cat->onHide();
 }
@@ -296,6 +356,14 @@ void SettingsTab::focusCategoryForTest(const std::string &categoryId) {
 }
 
 void SettingsTab::draw(ui::Painter &p, const ui::Theme &t, const ui::Rect &c) {
+    if (kioskLocked()) {   // only the title and the number pad: nothing of Settings is shown
+        if (!pin_) openPinDialog();
+        ui::PageHeaderSpec header;
+        header.title = ui::Text::key("tab.settings");
+        ui::drawPageHeader(p, t, c, header);
+        pin_->draw(p, t, c);
+        return;
+    }
     if (!pages_.coversPanes()) drawPanes(p, t, c);
     pages_.draw(p, t, c);
 }

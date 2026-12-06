@@ -48,6 +48,9 @@ public:
     // A masked keyboard shows the Show / Hide key; masked() is whether the text is hidden right now.
     void setMasked(bool masked) { masked_ = masked; revealEnabled_ = masked; }
     bool masked() const { return masked_; }
+    // The number pad only (a PIN): 7 8 9 / 4 5 6 / 1 2 3 / Delete 0 Done, centered, with larger keys. No letters, symbols, space or reveal.
+    void setNumeric(bool numeric);
+    bool numeric() const { return numeric_; }
     void clear();                    // wipes the text
 
     void move(int dx, int dy);       // the D-pad
@@ -77,6 +80,7 @@ private:
     bool symbols_ = false;
     bool masked_ = false;
     bool revealEnabled_ = false;
+    bool numeric_ = false;
 };
 
 }  // namespace ui

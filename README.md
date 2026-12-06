@@ -188,6 +188,11 @@ usual toolkits and calls for careful, measured software rendering — see
 - **Play with RetroAchievements:** sign in, install the RetroAchievements cores and see your profile, recent games and
   achievements; Game options show the achievements of a game. Hardcore is a setting. The GUI ships with odelot's
   RetroAchievements MiSTer program; see [RETROACHIEVEMENTS.md](docs/RETROACHIEVEMENTS.md).
+- **Attract mode:** after the idle time the MiSTer starts real games from your library one after another (all games, favorites,
+  recently played or one system). Press Start or A to keep playing, Select for the next game, any other button to come back to
+  the GUI. See [ATTRACT.md](docs/ATTRACT.md).
+- **Kiosk mode:** lock Settings with a 4-digit PIN, for a MiSTer that others use (children, guests, an arcade cabinet).
+  Everything else stays usable. A child lock, not security; see [KIOSK.md](docs/KIOSK.md).
 - **Update safely:** check for releases, verify downloaded files, install a versioned GUI library
   and choose when to restart. Older installed versions remain available for recovery.
 - **Boot straight into the GUI and launch through MiSTer's own loader.** The FPGA and its core
@@ -328,6 +333,8 @@ third_party/      dependency sources; main/ holds the pinned MiSTer program that
 | [CONTROLLER.md](docs/CONTROLLER.md) | Controller-first setup — listing pads, an input test, deadzone, button mapping and Bluetooth pairing: the design, and what real hardware testing found along the way |
 | [ARCADE.md](docs/ARCADE.md) | Arcade support — the analysis, the design and what was built from it. The MRA format, a ROM-storage-priority bug found on real hardware, how the library, the tab and the box art work, and what is still open |
 | [GAME-VERSIONS.md](docs/GAME-VERSIONS.md) | Game version grouping behavior and safeguards for future parser changes |
+| [KIOSK.md](docs/KIOSK.md) | Kiosk mode: what it locks, how to turn it on and off, and what to do when the PIN is forgotten |
+| [ATTRACT.md](docs/ATTRACT.md) | The attract mode: what it does, the controls, how the helper process works and what keeps it safe |
 | [DISCDRIVE.md](docs/DISCDRIVE.md) | Physical PlayStation and Saturn disc detection, artwork lookup, safe MGL launch and remaining hardware acceptance |
 | [THEGAMEDB.md](docs/THEGAMEDB.md) | TheGamesDB API experiments, region/platform matches, screenshot coverage and scraper behavior |
 | [SCREENSCRAPER.md](docs/SCREENSCRAPER.md) | ScreenScraper.fr video previews: behavior, settings, cache, request rules and the open developer-login question |
@@ -343,9 +350,6 @@ dated. Finished work is recorded in [CHANGELOG.md](CHANGELOG.md), not here.
 
 ### Backlog
 
-- [ ] **Kiosk mode.** Lock Settings with a 4-digit PIN, for a MiSTer that others use (children,
-      guests): everything else stays usable. The PIN is kept in a plain file on the card, a child
-      lock and not security, entered on a reduced on-screen keyboard with only the number pad.
 - [ ] **Choose the order of consoles** in the Consoles tab. Hiding unused consoles already works.
 - [ ] **Boxart scraping using TheGamesDB**, with a list of titles that have no match and the
       option to retry artwork lookup for one title or all unmatched titles.

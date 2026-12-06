@@ -194,6 +194,7 @@ Notes for the New GUI (strings that must change; application wording, not framew
 | "B Do this later", "B Skip for now", "B Not now" | `B Skip` or `B Later` |
 | "A Reboot", "Reboot MiSTer" | Restart MiSTer |
 | "A Set Linux time zone", "A Set this time zone" | `A Set time zone` |
+| "A Disable kiosk", "A Switch off", "A Unlock for good" | `A Turn off` (the confirmation that turns a setting off, Kiosk mode) |
 | "A Install", "A Install package", "A Install update" | `A Install` |
 | "Read more", "Read release notes", "Scroll" | `^/v Scroll` |
 | "D-pad Choose key" | `{DPAD} Choose key` |

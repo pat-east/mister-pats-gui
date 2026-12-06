@@ -157,6 +157,9 @@ private:
     std::string takeoverErrorKey_;      // its title and text, to repaint when they change
     bool needsFullRedraw_ = true; // set on start and whenever the screen changes
     float idleSeconds_ = 0.0f;
+    float attractNextTry_ = 0.0f;   // seconds until the attract mode looks again after finding something running
+    bool attractBlocked() const;    // a job is running that must not be cut off by the GUI ending
+    bool startAttract();            // writes the queue, starts the helper (`mister-gui --attract`) and stands down
     bool screensaverActive_ = false;
     bool screensaverDrawn_ = false;
     bool screensaverNeedsBlackout_ = false;

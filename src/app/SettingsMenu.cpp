@@ -25,6 +25,7 @@ bool holds(Cond cond, const MenuState &s) {
         case Cond::DiscDrive: return s.discDrive;
         case Cond::WifiAdapter: return s.wifiAdapter;
         case Cond::HighContrastOn: return s.highContrast;
+        case Cond::AttractOn: return s.attract;
         case Cond::Pinned: return s.pinned;
         case Cond::PinnedNewer: return s.pinned && s.newest != s.selected;
         case Cond::UseNewestAllowed:

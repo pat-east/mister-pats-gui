@@ -12,6 +12,7 @@
 #include "app/settings/SettingsPage.h"
 #include "app/settings/SettingsServices.h"
 #include "ui-framework/kit/List.h"
+#include "ui-framework/kit/TextEntryDialog.h"
 
 namespace patsgui {
 
@@ -74,6 +75,11 @@ private:
     void move(int delta);
     void activate();
     void activateRow(SettingsCategory &cat, const std::string &id);
+    // Kiosk mode (docs/KIOSK.md): while it is on and the PIN has not been entered since the tab was shown, the tab shows the number pad
+    // instead of the panes. The tab stays in the bar; B and LB/RB leave as always.
+    bool kioskLocked() const;
+    void openPinDialog();
+    bool handleLocked(Event event);
 
     SettingsServices fallback_;       // all null: used when the host gives no services
     SettingsServices &services_;
@@ -82,6 +88,9 @@ private:
     SettingsEnv env_;
     std::vector<std::unique_ptr<SettingsCategory>> cats_;
     bool shown_ = false;
+    Notice *notice_ = nullptr;
+    bool unlocked_ = true;                         // false only while the PIN is asked for
+    std::unique_ptr<ui::TextEntryDialog> pin_;     // the number pad of the gate
     SettingsActions actions_;
     std::map<std::string, int> memory_;
     int catCursor_ = 0;

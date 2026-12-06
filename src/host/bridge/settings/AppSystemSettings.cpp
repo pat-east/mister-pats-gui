@@ -2,7 +2,9 @@
 
 #include "bridge/LookBridge.h"
 
+#include "AttractStarter.h"
 #include "BackupTask.h"
+#include "DebugLog.h"
 #include "DiscCoreInstaller.h"
 #include "DiscCoreManager.h"
 #include "DiscCorePackage.h"
@@ -180,6 +182,28 @@ int AppSystemSettings::screensaverDelay() const { return env_.context.preference
 void AppSystemSettings::setScreensaverDelay(int seconds) { env_.context.preferences.setScreensaverDelay(seconds); }
 std::string AppSystemSettings::screensaverStyle() const { return env_.context.preferences.screensaverStyle(); }
 void AppSystemSettings::setScreensaverStyle(const std::string &style) { env_.context.preferences.setScreensaverStyle(style); }
+std::string AppSystemSettings::attractSource() const { return env_.context.preferences.attractSource(); }
+void AppSystemSettings::setAttractSource(const std::string &source) { env_.context.preferences.setAttractSource(source); }
+int AppSystemSettings::attractGameMinutes() const { return env_.context.preferences.attractGameMinutes(); }
+void AppSystemSettings::setAttractGameMinutes(int minutes) { env_.context.preferences.setAttractGameMinutes(minutes); }
+bool AppSystemSettings::kioskEnabled() const { return kiosk_.enabled(); }
+bool AppSystemSettings::kioskCheckPin(const std::string &pin) const { return kiosk_.check(pin); }
+bool AppSystemSettings::kioskEnable(const std::string &pin) {
+    const bool ok = kiosk_.enable(pin);
+    DebugLog::info(ok ? "kiosk: mode switched on" : "kiosk: the PIN file could not be written");
+    return ok;
+}
+bool AppSystemSettings::kioskDisable() {
+    const bool ok = kiosk_.disable();
+    DebugLog::info(ok ? "kiosk: mode switched off" : "kiosk: the PIN file could not be removed");
+    return ok;
+}
+std::vector<std::string> AppSystemSettings::attractSystems() const {
+    std::vector<std::string> names;
+    for (const GameSystem &system : env_.context.library.systems())
+        if (AttractStarter::isEligible(system) && env_.context.library.hasGames(system)) names.push_back(system.name);
+    return names;
+}
 
 // The App lambda of Classic's onBackupSettings, without its notify (the page toasts).
 bool AppSystemSettings::startBackup() { return env_.context.settingsHost.startBackup(); }

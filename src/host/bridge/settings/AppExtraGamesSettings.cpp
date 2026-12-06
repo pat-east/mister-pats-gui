@@ -37,7 +37,9 @@ bool isInstalled(ExtraGame::Install i) {
 
 }  // namespace
 
-AppExtraGamesSettings::AppExtraGamesSettings(const AdapterEnv &env) : env_(env), root_(extracores::kDefaultRoot), installer_(root_) {}
+AppExtraGamesSettings::AppExtraGamesSettings(const AdapterEnv &env) : env_(env), root_(extracores::kDefaultRoot), installer_(root_) {
+    env.context.busyProbes.push_back([this] { return installer_.snapshot().busy(); });
+}
 
 AppExtraGamesSettings::~AppExtraGamesSettings() {
     stop_ = true;

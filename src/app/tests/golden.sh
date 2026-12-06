@@ -53,6 +53,11 @@ cases="$work/cases.txt"; : > "$cases"
 fname() { echo "$1" | tr '/' '_'; }
 for t in disc home favorites systems arcade games settings; do echo "tab-$t|--tab $t" >> "$cases"; done
 for c in library controllers interface updates system accessibility developer; do echo "menu-$c|--tab settings --category $c" >> "$cases"; done
+# System with the attract mode chosen: the attract source and game time rows appear
+echo "menu-system-attract|--tab settings --category system --set system.saverstyle=attract" >> "$cases"
+# Kiosk mode: the row says On, and the Settings tab asks for the PIN (the gate)
+echo "menu-system-kiosk|--tab settings --category system --set system.kiosk=on:4821 --set system.auto=0" >> "$cases"
+echo "gate-kiosk|--tab settings --set system.kiosk=on:4821" >> "$cases"
 # the first start (src/app/FirstRun.h): every page of --list-first-run, each with the sample state that makes its page true
 first_sets() {
     case "$1" in

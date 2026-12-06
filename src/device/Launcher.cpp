@@ -183,8 +183,7 @@ std::string Launcher::resolveDisc(const std::string &path) {
     return path;
 }
 
-bool Launcher::writeMgl(const std::string &core, const std::string &romPath, int fileIndex,
-                        char fileType) {
+std::string Launcher::buildMgl(const std::string &core, const std::string &romPath, int fileIndex, char fileType) {
     std::string content = "<mistergamedescription>\n\t<rbf>" + xmlEscape(core) + "</rbf>\n";
 
     if (!romPath.empty()) {
@@ -193,6 +192,12 @@ bool Launcher::writeMgl(const std::string &core, const std::string &romPath, int
                    "\"/>\n";
     }
     content += "</mistergamedescription>\n";
+    return content;
+}
+
+bool Launcher::writeMgl(const std::string &core, const std::string &romPath, int fileIndex,
+                        char fileType) {
+    const std::string content = buildMgl(core, romPath, fileIndex, fileType);
 
     std::ofstream out(kMglPath, std::ios::trunc);
     if (!out) {
@@ -201,6 +206,30 @@ bool Launcher::writeMgl(const std::string &core, const std::string &romPath, int
     }
     out << content;
     mgl_ = content;
+    return true;
+}
+
+bool Launcher::prepare(const GameSystem &system, const Game &game, Prepared &out) {
+    error_.clear();
+    if (system.isArcade) {
+        struct stat info {};
+        if (stat(game.path.c_str(), &info) != 0) { error_ = game.path + " is gone"; return false; }
+        out.isMra = true;
+        out.value = game.path;
+        return true;
+    }
+    if (!system.launchable() || system.discBased) { error_ = "not prepared: " + system.name; return false; }
+
+    struct stat info {};
+    if (stat(game.path.c_str(), &info) != 0) { error_ = game.path + " is gone"; return false; }
+    std::string romPath = game.path;
+    if (game.isArchive()) {
+        const std::string inner = Archive::findRom(game.path, system.romExts);
+        if (inner.empty()) { error_ = "no ROM inside " + game.name; return false; }
+        romPath += "/" + inner;
+    }
+    out.isMra = false;
+    out.value = buildMgl(coreFor(system), romPath, system.fileIndex, system.fileType);
     return true;
 }
 

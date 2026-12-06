@@ -315,6 +315,218 @@ TEST(discinstall_follows_a_running_install) {
 // ================================================================================================ Reboot
 enum { kRebootConfirm = 0, kRebootFailed = 1 };
 
+// ================================================================================================ Attract source
+TEST(attract_source_starts_on_the_current_choice) {
+    Rig r;
+    r.open("system", "system.attractsource");
+    CHECK(r.active());
+    CHECK_EQ(r.hintWord(K::A), std::string("Choose"));
+    r.keys("a");                                   // the cursor starts on "All games", the one in use
+    CHECK(!r.active());
+    CHECK_EQ(r.sys().attractSrc, std::string("all"));
+}
+
+TEST(attract_source_choose_favorites_recent_and_a_system) {
+    Rig r;
+    r.open("system", "system.attractsource");
+    r.keys("down,a");
+    CHECK_EQ(r.sys().attractSrc, std::string("favorites"));
+    r.open("system", "system.attractsource");
+    r.keys("down,a");                              // the cursor starts on Favorites: the next row is Recently played
+    CHECK_EQ(r.sys().attractSrc, std::string("recent"));
+    r.open("system", "system.attractsource");
+    r.keys("down,a");                              // the first system
+    CHECK_EQ(r.sys().attractSrc, std::string("system:Arcade"));
+    CHECK_EQ(r.calls("attract.source"), 3);
+}
+
+TEST(attract_source_back_changes_nothing) {
+    Rig r;
+    r.open("system", "system.attractsource");
+    r.keys("down,down,b");
+    CHECK(!r.active());
+    CHECK_EQ(r.calls("attract.source"), 0);
+    CHECK_EQ(r.sys().attractSrc, std::string("all"));
+}
+
+TEST(attract_rows_follow_the_style) {
+    MenuState state;
+    state.attract = false;
+    CHECK(!holds(Cond::AttractOn, state));
+    state.attract = true;
+    CHECK(holds(Cond::AttractOn, state));
+}
+
+// ================================================================================================ Kiosk mode
+enum { kKioskNew = 0, kKioskRepeat = 1, kKioskFailed = 2, kKioskOff = 3, kKioskOffFailed = 4 };
+
+// Types a PIN on the number pad. The cursor starts on the 5 of every new pad: rows 7 8 9 / 4 5 6 / 1 2 3 / Delete 0 Done.
+void typePin(Rig &r, const std::string &pin) {
+    int row = 1, col = 1;
+    for (char digit : pin) {
+        int wantRow = 1, wantCol = 1;
+        if (digit == '0') { wantRow = 3; wantCol = 1; }
+        else { const int n = digit - '1'; wantRow = 2 - n / 3; wantCol = n % 3; }
+        while (row < wantRow) { r.press(Event::Down); ++row; }
+        while (row > wantRow) { r.press(Event::Up); --row; }
+        while (col < wantCol) { r.press(Event::Right); ++col; }
+        while (col > wantCol) { r.press(Event::Left); --col; }
+        r.press(Event::Confirm);
+    }
+}
+
+TEST(kiosk_turn_on_with_a_new_pin_entered_twice) {
+    Rig r;
+    r.open("system", "system.kiosk");
+    CHECK_EQ(r.id(), int(kKioskNew));
+    CHECK(!r.hasHint(K::Y));                       // a number pad has no Space
+    typePin(r, "4821");
+    r.keys("start");
+    CHECK_EQ(r.id(), int(kKioskRepeat));
+    CHECK_EQ(r.calls("kiosk.enable"), 0);
+    typePin(r, "4821");
+    r.keys("start");
+    CHECK(!r.active());
+    CHECK_EQ(r.calls("kiosk.enable"), 1);
+    CHECK(r.sys().kioskOn);
+    CHECK_EQ(r.sys().kioskPin, std::string("4821"));
+}
+
+TEST(kiosk_a_short_pin_is_not_taken) {
+    Rig r;
+    r.open("system", "system.kiosk");
+    typePin(r, "48");
+    r.keys("start");
+    CHECK_EQ(r.id(), int(kKioskNew));
+    CHECK_EQ(r.calls("kiosk.enable"), 0);
+}
+
+TEST(kiosk_two_different_pins_stay_on_the_page) {
+    Rig r;
+    r.open("system", "system.kiosk");
+    typePin(r, "4821");
+    r.keys("start");
+    typePin(r, "4822");
+    r.keys("start");
+    CHECK_EQ(r.id(), int(kKioskRepeat));
+    CHECK_EQ(r.calls("kiosk.enable"), 0);
+    r.keys("b");                                   // back to the first entry
+    CHECK_EQ(r.id(), int(kKioskNew));
+    r.keys("b");
+    CHECK(!r.active());
+    CHECK(!r.sys().kioskOn);
+}
+
+TEST(kiosk_save_fails_then_retry) {
+    Rig r;
+    r.set("system.kiosksave", "fail");
+    r.open("system", "system.kiosk");
+    typePin(r, "1234");
+    r.keys("start");
+    typePin(r, "1234");
+    r.keys("start");
+    CHECK_EQ(r.id(), int(kKioskFailed));
+    expectTone(r, ui::Tone::Error, "kiosk save failed");
+    CHECK(!r.sys().kioskOn);
+    r.keys("a");                                   // Try again: the first entry
+    CHECK_EQ(r.id(), int(kKioskNew));
+}
+
+TEST(kiosk_turn_off_asks_once) {
+    Rig r;
+    r.set("system.kiosk", "on:1234");
+    r.open("system", "system.kiosk");
+    CHECK_EQ(r.id(), int(kKioskOff));
+    CHECK_EQ(r.hintWord(K::A), std::string("Turn off"));
+    r.keys("b");
+    CHECK(!r.active());
+    CHECK(r.sys().kioskOn);
+    r.open("system", "system.kiosk");
+    r.keys("a");
+    CHECK(!r.active());
+    CHECK_EQ(r.calls("kiosk.disable"), 1);
+    CHECK(!r.sys().kioskOn);
+}
+
+TEST(kiosk_turn_off_fails) {
+    Rig r;
+    r.set("system.kiosk", "on:1234");
+    r.set("system.kiosksave", "fail");
+    r.open("system", "system.kiosk");
+    r.keys("a");
+    CHECK_EQ(r.id(), int(kKioskOffFailed));
+    expectTone(r, ui::Tone::Error, "kiosk off failed");
+    CHECK(r.sys().kioskOn);
+}
+
+// The gate: with kiosk mode on, the tab asks for the PIN each time it is shown. Locked hints start with the pad's own (choose a key).
+bool askingForPin(Rig &r) {
+    const std::vector<ui::Hint> h = r.tab.hints();
+    return !h.empty() && h.front().key == ui::HintKey::Dpad;
+}
+
+TEST(kiosk_gate_opens_with_the_right_pin_only) {
+    Rig r;
+    r.set("system.kiosk", "on:4821");
+    r.tab.onHide();
+    r.tab.onShow();
+    CHECK(askingForPin(r));
+    typePin(r, "1111");                            // the fourth digit asks the question
+    CHECK(askingForPin(r));                        // a wrong PIN: a warning and a clean pad, no lock-out
+    typePin(r, "2222");
+    CHECK(askingForPin(r));
+    typePin(r, "4821");
+    CHECK(!askingForPin(r));
+    CHECK(!r.tab.hints().empty() && r.tab.hints().front().key == ui::HintKey::UpDown);   // the ordinary first level
+}
+
+TEST(kiosk_gate_leaves_with_b_and_the_tab_keys) {
+    Rig r;
+    r.set("system.kiosk", "on:4821");
+    r.tab.onHide();
+    r.tab.onShow();
+    CHECK(!r.tab.handle(Event::Back));             // the shell goes Home
+    CHECK(!r.tab.handle(Event::TabNext));
+    CHECK(!r.tab.handle(Event::TabPrev));
+    CHECK(askingForPin(r));
+    typePin(r, "48");
+    r.keys("start");                               // too short: still asking
+    CHECK(askingForPin(r));
+}
+
+TEST(kiosk_gate_asks_again_after_the_tab_was_left) {
+    Rig r;
+    r.set("system.kiosk", "on:4821");
+    r.tab.onHide();
+    r.tab.onShow();
+    typePin(r, "4821");
+    CHECK(!askingForPin(r));
+    r.tab.onHide();
+    r.tab.onShow();
+    CHECK(askingForPin(r));
+}
+
+TEST(kiosk_turned_on_inside_settings_does_not_lock_that_visit) {
+    Rig r;
+    r.open("system", "system.kiosk");
+    typePin(r, "4821");
+    r.keys("start");
+    typePin(r, "4821");
+    r.keys("start");
+    CHECK(r.sys().kioskOn);
+    CHECK(!askingForPin(r));                       // the owner who turned it on stays in
+    r.tab.onHide();
+    r.tab.onShow();
+    CHECK(askingForPin(r));                        // the next visit asks
+}
+
+TEST(kiosk_off_means_no_gate) {
+    Rig r;
+    r.tab.onHide();
+    r.tab.onShow();
+    CHECK(!askingForPin(r));
+}
+
 TEST(reboot_success) {
     Rig r;
     r.open("system", "system.reboot");

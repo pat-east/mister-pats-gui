@@ -1,4 +1,5 @@
 #include "App.h"
+#include "AttractStarter.h"
 #include "ArtworkIndex.h"
 #include "ButtonLabels.h"
 #include "DebugLog.h"
@@ -118,6 +119,7 @@ bool App::initialize(const Options &options) {
 
     favorites_.load();
     history_.load();
+    AttractStarter::importPlayed(history_, library_);   // a game kept with Start in the attract mode joins the history
     hiddenSystems_.load();
     updateService_.initializeLocalState();
     updateSnapshot_ = updateService_.snapshot();
@@ -214,6 +216,30 @@ bool App::initialize(const Options &options) {
         }
     }
 
+    return true;
+}
+
+bool App::attractBlocked() const {
+    const UpdatePhase phase = updateSnapshot_.phase;
+    const bool updating = phase == UpdatePhase::Confirming || phase == UpdatePhase::Downloading || phase == UpdatePhase::Verifying ||
+                          phase == UpdatePhase::Installing || phase == UpdatePhase::RestartRequired;
+    return scan_.running() || scraper_.running() || gameInfo_.running() || assetsDownloadActive_ || spaceGroteskDownload_.running() ||
+           backupTask_.snapshot().state == BackupTask::State::Running || discCoreInstaller_.busy() || updating ||
+           context_->errorActive || context_->anyJobBusy();
+}
+
+bool App::startAttract() {
+    AttractStarter starter(library_, favorites_, history_, launcher_);
+    AttractStarter::Settings settings;
+    settings.source = preferences_.attractSource();
+    settings.gameMinutes = preferences_.attractGameMinutes();
+    settings.confirmOnRight = preferences_.confirmOnRight();
+    gamePreview_.update(0.0f, true);   // a running preview video stops before the screen goes
+    if (!starter.start(settings)) {
+        DebugLog::warn("attract: not started: " + starter.error());
+        return false;
+    }
+    context_->standDown = true;   // the loop ends the GUI and hands the devices back, as for any game; the helper loads the first game
     return true;
 }
 
@@ -662,7 +688,15 @@ int App::run() {
             const int scaled = int(long(design) * screenHeight / 1080);
             return (design > 0 && scaled < 1) ? 1 : scaled;
         };
+        if (attractNextTry_ > 0.0f) attractNextTry_ -= dt;
         if (!screensaverActive_ && preferences_.screensaverDelay() > 0 &&
+            idleSeconds_ >= preferences_.screensaverDelay() && preferences_.screensaverStyle() == "attract") {
+            // The attract mode starts real games, which ends the GUI: never while a job runs, and not again for a while after a failure.
+            if (attractNextTry_ <= 0.0f) {
+                if (attractBlocked()) attractNextTry_ = 30.0f;
+                else if (!startAttract()) attractNextTry_ = 300.0f;
+            }
+        } else if (!screensaverActive_ && preferences_.screensaverDelay() > 0 &&
             idleSeconds_ >= preferences_.screensaverDelay()) {
             screensaverActive_ = true;
             screensaverDrawn_ = false;

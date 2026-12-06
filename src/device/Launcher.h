@@ -29,6 +29,14 @@ public:
     // which needs an .mgl naming a core plus a ROM. No .mgl is written for this path at all.
     bool launchArcade(const std::string &mraPath, const std::string &name);
 
+    // For the attract mode (docs: _vnext/ATTRACT-MODE.md): everything launchGame() does except writing the MGL file and sending the command.
+    // `value` is the complete MGL text, or the .mra path for an arcade game (loaded directly). Disc-based systems are not prepared.
+    struct Prepared {
+        bool isMra = false;
+        std::string value;
+    };
+    bool prepare(const GameSystem &system, const Game &game, Prepared &out);
+
     const std::string &lastError() const { return error_; }
     const std::string &lastMgl() const { return mgl_; }
 
@@ -40,6 +48,7 @@ private:
     // be handed the disc file inside it. Returns `path` unchanged for ordinary ROMs.
     static std::string resolveDisc(const std::string &path);
 
+    static std::string buildMgl(const std::string &core, const std::string &romPath, int fileIndex, char fileType);
     bool writeMgl(const std::string &core, const std::string &romPath, int fileIndex,
                   char fileType);
     bool sendCommand(const std::string &command);

@@ -7,6 +7,8 @@
 //   Download icons       IconsFlow.cpp      Working -> Done | Failed
 //   Install Disc cores   DiscInstallFlow.cpp Confirm -> Working -> Result (done, failed, cancelled, blocked)
 //   Reboot               RebootFlow.cpp     Confirm ; Failed
+//   Attract source       AttractSourceFlow.cpp  one list (All games, Favorites, Recently played, the systems)
+//   Kiosk mode           KioskFlow.cpp      New PIN -> Repeat -> done | Mismatch | Failed ; Turn off? -> done | Failed
 // Info, Disc drive status and the changelog stay pages (reading): InfoPage in StandardPages.
 
 #include <memory>
@@ -26,6 +28,11 @@ void openBackupFlow(SystemService &service, PageStack &pages, const std::shared_
 void openIconsFlow(SystemService &service, PageStack &pages);
 void openDiscInstallFlow(SystemService &service, PageStack &pages);
 void openRebootFlow(SystemService &service, PageStack &pages);
+// Attract source (AttractSourceFlow.cpp): one list, A saves and closes. `attractSourceLabel` is the row's value text.
+void openAttractSourceFlow(SystemService &service, PageStack &pages);
+// Kiosk mode (KioskFlow.cpp): off -> new PIN, the PIN again, on; on -> turn off? (A). Shell gate: SettingsTab.
+void openKioskFlow(SystemService &service, PageStack &pages);
+std::string attractSourceLabel(const std::string &source);
 
 // The host runner opens one step (`--page system/<id>`): timezone, timezone.city, timezone.failed, backup, backup.failed,
 // backup.done, icons, icons.failed, icons.done, discinstall, discinstall.working, discinstall.failed, discinstall.cancelled,
@@ -41,11 +48,15 @@ bool openBackupStep(SystemService &service, PageStack &pages, const std::string 
 bool openIconsStep(SystemService &service, PageStack &pages, const std::string &step);
 bool openDiscInstallStep(SystemService &service, PageStack &pages, const std::string &step);
 bool openRebootStep(SystemService &service, PageStack &pages, const std::string &step);
+bool openAttractSourceStep(SystemService &service, PageStack &pages, const std::string &step);
+bool openKioskStep(SystemService &service, PageStack &pages, const std::string &step);
 void registerTimeZoneStrings(ui::Catalog &c);
 void registerBackupStrings(ui::Catalog &c);
 void registerIconsStrings(ui::Catalog &c);
 void registerDiscInstallStrings(ui::Catalog &c);
 void registerRebootStrings(ui::Catalog &c);
+void registerAttractSourceStrings(ui::Catalog &c);
+void registerKioskStrings(ui::Catalog &c);
 
 // ---- Shared by the flows (FlowParts)
 namespace sysflow {

@@ -17,11 +17,14 @@ PATSGUI_OPTIONS(kScreensaver, {"settings.opt.saverOff", "Disabled"}, {"settings.
      {"settings.opt.m5", "5 minutes"}, {"settings.opt.m10", "10 minutes"}, {"settings.opt.m20", "20 minutes"},
      {"settings.opt.m30", "30 minutes"}, {"settings.opt.m60", "60 minutes"});
 PATSGUI_OPTIONS(kSaverStyle, {"settings.opt.dimmed", "Dimmed"}, {"settings.opt.slideshow", "Boxart slideshow"},
-     {"settings.opt.collage", "Boxart collage"});
+     {"settings.opt.collage", "Boxart collage"}, {"settings.opt.attract", "Attract mode"});
+PATSGUI_OPTIONS(kAttractTime, {"settings.opt.att3", "3 minutes"}, {"settings.opt.att5", "5 minutes"}, {"settings.opt.att10", "10 minutes"},
+     {"settings.opt.att20", "20 minutes"});
 
 // Classic's cycle code: {0, 30, 300, 600, 1200, 1800, 3600} and dimmed -> boxart -> boxart-collage.
 const int kDelays[] = {0, 30, 300, 600, 1200, 1800, 3600};
-const char *const kStyles[] = {"dimmed", "boxart", "boxart-collage"};
+const char *const kStyles[] = {"dimmed", "boxart", "boxart-collage", "attract"};
+const int kAttractMinutes[] = {3, 5, 10, 20};
 
 // The Classic rows of this category, in Classic's order (src/legacy/SettingsScreen.cpp buildRows()).
 const MenuCategory &table() {
@@ -57,8 +60,25 @@ const MenuCategory &table() {
                   "Choose how long the GUI waits without controller input before the screensaver starts.",
                   kScreensaver, PATSGUI_COUNT(kScreensaver)),
             cycle("system.saverstyle", "Screensaver style",
-                  "Dimmed darkens the screen. Boxart slideshow shows one random cover at a time. Boxart collage keeps adding random covers until the screen fills up. Any controller input wakes the screen.",
+                  "Dimmed darkens the screen. Boxart slideshow shows one random cover at a time. Boxart collage keeps adding random covers until the screen fills up. Any controller input wakes the screen. Attract mode starts real games from your library, one after another: press Start or A to keep playing the game on screen, Select for the next game, or any other button or direction to come back here.",
                   kSaverStyle, PATSGUI_COUNT(kSaverStyle)),
+            [] {
+                MenuRow r = status("system.attractsource", "Attract source",
+                                   "Choose which games the attract mode starts: all games, your favorites, the games you played recently, or the games of one system. With all games, every system is shown equally often.",
+                                   "0.9.8: a list of All games, Favorites, Recently played and the systems");
+                r.show = Cond::AttractOn;
+                return r;
+            }(),
+            [] {
+                MenuRow r = cycle("system.attracttime", "Attract game time",
+                                  "How long each game runs before the next one starts. It is never shorter than three minutes, which keeps the SD card and the screen from being worked too hard.",
+                                  kAttractTime, PATSGUI_COUNT(kAttractTime));
+                r.show = Cond::AttractOn;
+                return r;
+            }(),
+            status("system.kiosk", "Kiosk mode",
+                   "Lock Settings with a 4-digit PIN, for a MiSTer that others use: children, guests, an arcade cabinet. Everything else stays usable. Without the PIN, Settings stay shut. This is a child lock, not security: the PIN is kept in a plain file on the card.",
+                   "0.9.8: turn on with a new PIN (entered twice), turn off with a confirmation"),
             action("system.backup", "Back up GUI settings",
                    "Save your personal GUI settings as a backup on a connected USB drive. Restore a backup from the console.",
                    "Classic: starts the backup (onBackupSettings)"),
@@ -206,7 +226,11 @@ int indexOfDelay(int seconds) {   // Classic: `while (current < 6 && values[curr
     while (i < 6 && kDelays[i] != seconds) ++i;
     return i;
 }
-int indexOfStyle(const std::string &style) { return style == "boxart" ? 1 : style == "boxart-collage" ? 2 : 0; }
+int indexOfStyle(const std::string &style) { return style == "boxart" ? 1 : style == "boxart-collage" ? 2 : style == "attract" ? 3 : 0; }
+int indexOfAttractMinutes(int minutes) {
+    for (int i = 0; i < 4; ++i) if (kAttractMinutes[i] == minutes) return i;
+    return 1;   // five minutes
+}
 
 void strings(ui::Catalog &c) {
     registerTable(c, table());
@@ -292,6 +316,7 @@ int SystemSettings::current(const std::string &rowId) const {
     if (rowId == "system.timeformat") return s->use24HourClock() ? 0 : 1;
     if (rowId == "system.screensaver") return indexOfDelay(s->screensaverDelay());
     if (rowId == "system.saverstyle") return indexOfStyle(s->screensaverStyle());
+    if (rowId == "system.attracttime") return indexOfAttractMinutes(s->attractGameMinutes());
     return kNoValue;
 }
 
@@ -300,7 +325,11 @@ void SystemSettings::changed(const std::string &rowId, int value) {
     if (!s) return;
     if (rowId == "system.timeformat") s->setUse24HourClock(value == 0);   // Classic: setUse24HourClock(!use24HourClock())
     else if (rowId == "system.screensaver") s->setScreensaverDelay(kDelays[std::max(0, std::min(value, 6))]);
-    else if (rowId == "system.saverstyle") s->setScreensaverStyle(kStyles[std::max(0, std::min(value, 2))]);
+    else if (rowId == "system.saverstyle") {
+        s->setScreensaverStyle(kStyles[std::max(0, std::min(value, 3))]);
+        refresh(true);   // the attract rows appear or go with the style
+    }
+    else if (rowId == "system.attracttime") s->setAttractGameMinutes(kAttractMinutes[std::max(0, std::min(value, 3))]);
 }
 
 bool SystemSettings::activate(const std::string &rowId, PageStack &pages) {
@@ -314,6 +343,8 @@ bool SystemSettings::activate(const std::string &rowId, PageStack &pages) {
     }
     if (rowId == "system.info") { openInfoPage(pages); return true; }
     if (rowId == "system.timezone") { openTimeZoneFlow(*s, pages); return true; }
+    if (rowId == "system.attractsource") { openAttractSourceFlow(*s, pages); return true; }
+    if (rowId == "system.kiosk") { openKioskFlow(*s, pages); return true; }
     if (rowId == "system.backup") { openBackupFlow(*s, pages, backupReporting_); return true; }
     if (rowId == "system.icons") { openIconsFlow(*s, pages); return true; }   // App::startAssetDownload()
     if (rowId == "system.wifi") { openWifiFlow(*s, pages); return true; }
@@ -342,6 +373,10 @@ bool SystemSettings::refresh(bool force) {
     const std::string zone = s->timeZone();
     setStatus("system.timezone", zone.empty() ? ui::Catalog::get().tr("settings.value.systemDefault") : zone);
     setStatus("system.icons", iconsText(s->icons().statusText));
+    const bool attract = s->screensaverStyle() == "attract";
+    if (st.attract != attract) { st.attract = attract; changed = true; }
+    setStatus("system.attractsource", attractSourceLabel(s->attractSource()));
+    setStatus("system.kiosk", ui::Catalog::get().tr(s->kioskEnabled() ? "settings.system.kiosk.on" : "settings.system.kiosk.off"));
     if (MainProgramService *m = usable(env().services.mainProgramService)) {
         setStatus("system.main", mainprogram::valueText(m->state()));
     }
@@ -397,7 +432,7 @@ void SystemSettings::openInfoPage(PageStack &pages) {
 std::vector<std::string> SystemSettings::pageIds() const {
     return {"main", "reboot", "reboot.failed", "disc", "discinstall", "discinstall.working", "discinstall.done", "discinstall.failed",
             "discinstall.cancelled", "discinstall.blocked", "info", "timezone", "timezone.city", "timezone.failed", "timezone.nolist",
-            "backup", "backup.done", "backup.failed", "icons", "icons.done", "icons.ready", "icons.failed",
+            "attractsource", "kiosk", "kiosk.repeat", "kiosk.failed", "kiosk.off", "kiosk.offfailed", "backup", "backup.done", "backup.failed", "icons", "icons.done", "icons.ready", "icons.failed",
             "wifi.scanning", "wifi.networks", "wifi.ssid", "wifi.password", "wifi.prompt", "wifi.testing", "wifi.review",
             "wifi.country", "wifi.failed"};
 }

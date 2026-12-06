@@ -43,6 +43,8 @@ bool openSystemFlowStepForTest(SystemService &service, PageStack &pages, const s
     if (flow == "icons") return openIconsStep(service, pages, step);
     if (flow == "discinstall") return openDiscInstallStep(service, pages, step);
     if (flow == "reboot") return openRebootStep(service, pages, step);
+    if (flow == "attractsource") return openAttractSourceStep(service, pages, step);
+    if (flow == "kiosk") return openKioskStep(service, pages, step);
     return false;
 }
 
@@ -54,5 +56,7 @@ void registerSystemFlowStrings(ui::Catalog &c) {
     registerIconsStrings(c);
     registerDiscInstallStrings(c);
     registerRebootStrings(c);
+    registerAttractSourceStrings(c);
+    registerKioskStrings(c);
 }
 }  // namespace patsgui
