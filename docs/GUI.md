@@ -354,6 +354,14 @@ numeric keypad on the right. **B** cancels the draft, **Y** inserts a space, **X
 last character, and **Start** submits. Select **Symbols** with **A** to switch layouts; **Shift**
 toggles letter case. Submitting an empty query restores the complete collection for that area.
 
+A physical keyboard: **S** on any of these tabs puts the cursor on the search field and opens the keyboard in one step
+(`SearchHeader` handles `Event::Search`, the tab only moves its cursor). While a keyboard is open the physical keyboard types into
+it: printable keys become `Event::Text` characters, **Backspace** is the delete key (X), **Enter** is Done (Start), **Esc** cancels
+(B), and the shortcut keys (F, V, Q, comma, dot, Space, Tab) are plain typing keys. The host switches this on by asking the active
+tab (`TabView::wantsText()`) every frame (`Input::setTextMode`). It works in the search, the Settings text pages (Wi-Fi password,
+account names) and the Kiosk PIN pad, which takes digits only. The characters are those of a US keyboard (`KeyText.h`): evdev
+reports key positions, so another layout types the US character of each key.
+
 Search is scoped to the current area: Home and Games use all games; Favorites uses only favorites;
 a system list uses only that system; Arcade searches the Arcade game collection regardless of its
 manufacturer or category grouping. Multiple terms are matched in any order, and every term must

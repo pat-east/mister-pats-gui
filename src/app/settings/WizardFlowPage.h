@@ -74,6 +74,7 @@ public:
 
     // ---- SettingsPage
     PagePresentation presentation() const override { return PagePresentation::Modal; }
+    bool wantsText() const override { return wizard_.wantsText(); }
     bool update(float deltaSeconds, PageStack &stack) override;
     void draw(ui::Painter &p, const ui::Theme &t, const ui::Rect &content) override;
     bool handle(Event event, PageStack &stack) override;

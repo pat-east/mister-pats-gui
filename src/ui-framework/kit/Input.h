@@ -57,6 +57,9 @@ public:
     KeyResult press();               // the focused key (A)
     KeyResult backspace();           // the Delete shortcut (X)
     KeyResult space();               // the Space shortcut (Y)
+    // A character from a physical keyboard: appended like the on-screen key would (the length limit applies; the number pad takes
+    // digits only; anything that is not printable ASCII does nothing).
+    KeyResult type(char c);
 
     // The panel's height, and drawing it into `area` (the panel is as wide as `area` allows, centered).
     int height(const Theme &t) const;

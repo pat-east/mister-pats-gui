@@ -61,6 +61,9 @@ public:
     // resolveCore()/resolveRom() separately. False when the file could not be read at all.
     static bool parse(const std::string &path, ArcadeEntry &entry);
 
+    // The release date in a core's file name: "Arcade-KillerInstinct_20261119.rbf" gives "2026-11-19"; empty when the name has none.
+    static std::string coreDate(const std::string &coreFile);
+
     // "<volume>/_Arcade/cores", matching "Arcade-<rbf>*.rbf" case-insensitively and keeping the
     // lexicographically last match — the exact algorithm `get_rbf` in MiSTer's own
     // support/arcade/mra_loader.cpp uses, which is why a dated release sorts after an undated

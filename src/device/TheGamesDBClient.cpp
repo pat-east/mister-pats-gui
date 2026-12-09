@@ -12,8 +12,10 @@
 #include <unistd.h>
 #include <sstream>
 
+#include "ApiKeyFile.h"
 #include "Downloader.h"
 #include "Paths.h"
+#include "SafeFileWrite.h"
 #include "DebugLog.h"
 
 namespace {
@@ -271,6 +273,28 @@ std::string TheGamesDBClient::readKey() const {
     keyCacheCheckedAt_ = std::chrono::steady_clock::now();
     keyCacheInitialized_ = true;
     return cachedKey_;
+}
+
+bool TheGamesDBClient::saveKey(const std::string &key) {
+    if (!apikeyfile::validKey(key)) return false;
+
+    ensureSettingsFile();
+    std::string contents;
+    {
+        std::ifstream in(settingsPath());
+        std::ostringstream buffer;
+        buffer << in.rdbuf();
+        contents = buffer.str();
+        if (contents.size() > 16384) return false;   // readKey() would not read it either: not a file to rewrite
+    }
+    if (!SafeFileWrite::atomicWrite(settingsPath(), apikeyfile::withKey(contents, key))) return false;
+    chmod(settingsPath(), 0600);   // atomicWrite creates 0644; a key file is for its owner
+    {
+        std::lock_guard<std::mutex> lock(keyMutex_);
+        keyCacheInitialized_ = false;   // the next read sees the new key at once, not after a second
+    }
+    DebugLog::info(key.empty() ? "TheGamesDB: API key removed" : "TheGamesDB: API key saved");
+    return true;
 }
 
 bool TheGamesDBClient::configured() const { return !readKey().empty(); }

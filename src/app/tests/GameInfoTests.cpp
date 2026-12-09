@@ -2,6 +2,7 @@
 
 #include "app/GamesTab.h"
 #include "app/Look.h"
+#include "app/SearchHeader.h"
 #include "ui-framework/render/soft/Canvas.h"
 #include "ui-framework/render/soft/Font.h"
 #include "ui-framework/render/soft/SoftPainter.h"
@@ -212,6 +213,67 @@ TEST(no_video_repaints_over_the_filter_dialog) {
 
 TEST(list_view_video_repaints_only_the_video) { videoRepaintsOnlyItself(2, "list"); }
 TEST(sliding_view_video_repaints_only_the_video) { videoRepaintsOnlyItself(3, "sliding"); }
+
+// A physical keyboard: S puts the cursor on the search field and opens the keyboard in one step, typed characters go in, Backspace
+// deletes (it arrives as X), Enter is Done (it arrives as Start).
+TEST(s_opens_the_search_and_a_physical_keyboard_types_into_it) {
+    GamesScene s;
+    CHECK(!s.tab.locked());
+    CHECK(!s.tab.wantsText());
+    s.key(Event::Search);                                  // from anywhere on the tab
+    CHECK(s.tab.locked());                                 // the keyboard is open ...
+    CHECK(s.tab.wantsText());                              // ... and the host lets the keyboard type
+    s.key(textEvent('c'));
+    s.key(textEvent('a'));
+    s.key(textEvent('p'));
+    s.key(Event::X);                                       // Backspace
+    s.key(Event::Start);                                   // Enter: Done
+    CHECK(!s.tab.locked());
+    CHECK(!s.tab.wantsText());
+    s.key(Event::Search);                                  // again: opens with what was typed
+    CHECK(s.tab.wantsText());
+    s.key(Event::Back);                                    // Escape: cancel
+    CHECK(!s.tab.wantsText());
+}
+
+TEST(search_header_takes_typed_characters_and_reports_the_query_when_done) {
+    Rig r;
+    patsgui::SearchHeader h(r.library);
+    patsgui::SearchHeader::Out out;
+    CHECK(!h.handle(textEvent('a'), false, out));          // no keyboard open: a typed character is nobody's
+    CHECK(!h.typing());
+    CHECK(h.handle(Event::Search, false, out));
+    CHECK(out == patsgui::SearchHeader::Out::FocusField);  // the tab puts its cursor on the field
+    CHECK(h.typing());
+    for (char c : std::string("Mario 64")) h.handle(textEvent(c), false, out);
+    h.handle(Event::X, false, out);                        // Backspace deletes the 4
+    CHECK(h.handle(Event::Start, false, out));
+    CHECK(out == patsgui::SearchHeader::Out::Submitted);
+    CHECK_EQ(h.query(), std::string("Mario 6"));
+    CHECK(!h.typing());
+}
+
+TEST(a_text_entry_takes_physical_characters_within_its_limits) {
+    ui::TextEntrySpec spec;
+    spec.maxLength = 4;
+    spec.live = true;
+    ui::TextEntryDialog d(spec);
+    CHECK(d.type('a') == ui::TextEntryResult::Changed);
+    for (char c : std::string("bcde")) d.type(c);
+    CHECK_EQ(d.value(), std::string("abcd"));              // the length limit applies as on the on-screen keys
+    CHECK(d.type('f') == ui::TextEntryResult::None);
+    d.type('\n');                                          // not printable: nothing
+    CHECK_EQ(d.value(), std::string("abcd"));
+
+    ui::TextEntrySpec pin;
+    pin.numeric = true;
+    pin.maxLength = 4;
+    ui::TextEntryDialog n(pin);
+    n.type('x');                                           // the number pad takes digits only
+    n.type('7');
+    n.type('-');
+    CHECK_EQ(n.value(), std::string("7"));
+}
 
 }  // namespace
 }  // namespace tt

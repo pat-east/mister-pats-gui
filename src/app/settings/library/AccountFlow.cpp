@@ -33,7 +33,53 @@ void openAccountEntry(LibraryService &svc, PageStack &pages, bool user) {
     pages.push(std::unique_ptr<SettingsPage>(new TextInputPage(spec)));
 }
 
+// The TheGamesDB API key (Settings -> Library -> TheGamesDB). A long key is typed on a physical keyboard or pasted letter by letter on the
+// pad; it is masked (with the Show/Hide key) because it is a secret of the user's account, and the page wipes it when it closes. The field
+// starts empty: the stored key is never shown. Empty and Done removes the key. A new key is tested at once.
+void openTheGamesDbKeyEntry(LibraryService &svc, PageStack &pages) {
+    LibraryService *s = &svc;
+    TextInputSpec spec;
+    spec.entry.title = ui::Text::key("settings.library.tgdb.key.title");
+    spec.entry.placeholder = ui::Text::key("settings.library.tgdb.key.placeholder");
+    spec.entry.masked = true;
+    spec.entry.maxLength = 128;     // a TheGamesDB key is 64 characters; the file reader accepts up to 256
+    spec.entry.trim = true;
+    spec.entry.live = false;
+    spec.message = ui::Text::key("settings.library.tgdb.key.message");
+    spec.validate = [](const std::string &value) {
+        for (char c : value)
+            if (c <= ' ' || c >= 127 || c == '"' || c == '\\') return ui::Text::key("settings.library.tgdb.key.invalid");
+        return ui::Text();
+    };
+    spec.invalidTitle = ui::Text::key("settings.library.tgdb.key.invalidTitle");
+    spec.onSubmit = [s](const std::string &value, PageStack &stack) {
+        if (!s->saveTheGamesDbKey(value)) {
+            ResultSpec failed;
+            failed.kind = ResultSpec::Error;
+            failed.title = ui::Text::key("settings.library.tgdb.key.saveFailed.title");
+            failed.body = ui::Text::key("settings.library.tgdb.key.saveFailed.body");
+            stack.push(std::unique_ptr<SettingsPage>(new ResultPage(failed)));
+            return;
+        }
+        if (value.empty()) { stack.toast(ui::Text::key("settings.library.tgdb.key.removed")); return; }
+        // A new key: test it now, so the user learns at once whether it works (the "key works" notice comes from the row's update).
+        if (s->startTheGamesDbCheck()) stack.toast(ui::Text::key("settings.library.tgdb.key.savedChecking"), 4.0f);
+        else stack.toast(ui::Text::key("settings.library.tgdb.key.saved"));
+    };
+    pages.push(std::unique_ptr<SettingsPage>(new TextInputPage(spec)));
+}
+
 void registerAccountStrings(ui::Catalog &c) {
+    c.set("settings.library.tgdb.key.title", "TheGamesDB API key");
+    c.set("settings.library.tgdb.key.placeholder", "Enter API key\xE2\x80\xA6");
+    c.set("settings.library.tgdb.key.message", "Your key from thegamesdb.net. Leave it empty and press Done to remove the key");
+    c.set("settings.library.tgdb.key.invalidTitle", "Check your key");
+    c.set("settings.library.tgdb.key.invalid", "A key has no spaces, quotes or backslashes. Check what you typed.");
+    c.set("settings.library.tgdb.key.saved", "TheGamesDB API key saved");
+    c.set("settings.library.tgdb.key.savedChecking", "API key saved. Checking it\xE2\x80\xA6");
+    c.set("settings.library.tgdb.key.removed", "TheGamesDB API key removed");
+    c.set("settings.library.tgdb.key.saveFailed.title", "Could not save the key");
+    c.set("settings.library.tgdb.key.saveFailed.body", "Nothing was changed. The TheGamesDB settings file could not be written.");
     c.set("settings.library.account.user.title", "ScreenScraper user name");
     c.set("settings.library.account.user.placeholder", "Enter user name\xE2\x80\xA6");
     c.set("settings.library.account.user.message", "The user name of your ScreenScraper account");

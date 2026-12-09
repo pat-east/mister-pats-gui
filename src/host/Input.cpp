@@ -2,6 +2,7 @@
 #include "Input.h"
 
 #include "DebugLog.h"
+#include "KeyText.h"
 
 #include <algorithm>
 #include <cerrno>
@@ -28,6 +29,31 @@ bool isIgnored(const char *name) {
     for (const char *ignored : kIgnoredDevices)
         if (std::strcmp(name, ignored) == 0) return true;
     return false;
+}
+
+// The pad's buttons as runs of consecutive key codes ("0x130-0x139,0x220-0x223"): the gamepad/joystick range 0x120..0x13e and the
+// four D-pad keys, the same set the controller test lists. Which codes a pad reports is what decides whether its buttons arrive
+// where this GUI expects them, so a bug report with the log line already says it.
+std::string keyRanges(const std::bitset<768> &caps) {
+    std::string out;
+    auto add = [&](unsigned first, unsigned last) {
+        char buf[32];
+        if (first == last) std::snprintf(buf, sizeof(buf), "0x%03x", first);
+        else std::snprintf(buf, sizeof(buf), "0x%03x-0x%03x", first, last);
+        if (!out.empty()) out += ",";
+        out += buf;
+    };
+    for (unsigned lo : {unsigned(BTN_TRIGGER), unsigned(BTN_DPAD_UP)}) {
+        const unsigned hi = lo == unsigned(BTN_TRIGGER) ? unsigned(BTN_THUMBR) : unsigned(BTN_DPAD_RIGHT);
+        for (unsigned code = lo; code <= hi;) {
+            if (!caps[code]) { ++code; continue; }
+            unsigned last = code;
+            while (last + 1 <= hi && caps[last + 1]) ++last;
+            add(code, last);
+            code = last + 1;
+        }
+    }
+    return out.empty() ? "none" : out;
 }
 
 } // namespace
@@ -109,6 +135,8 @@ void Input::rescan() {
         probeTrigger(fd, ABS_RZ, device.triggerRightThreshold);
         device.hasHat = probeHat(fd);
         device.genericButtons = probeGenericButtons(fd);
+        probeKeyCaps(fd, device.keyCaps);
+        device.shiftedXbox = isShiftedXbox(device.keyCaps);
         probeAxis(fd, ABS_X, device.axisCenterX, device.axisThresholdX);
         probeAxis(fd, ABS_Y, device.axisCenterY, device.axisThresholdY);
         {
@@ -118,14 +146,14 @@ void Input::rescan() {
             input_absinfo info{};
             if (ioctl(fd, EVIOCGABS(ABS_X), &info) == 0) { loX = info.minimum; hiX = info.maximum; }
             if (ioctl(fd, EVIOCGABS(ABS_Y), &info) == 0) { loY = info.minimum; hiY = info.maximum; }
-            char line[256];
+            char line[512];
             std::snprintf(line, sizeof(line),
                           "input: opened event%d \"%s\" %04x:%04x hat=%d generic-buttons=%d "
-                          "x=%d..%d (centre %d, trigger %d) y=%d..%d (centre %d, trigger %d)",
+                          "x=%d..%d (centre %d, trigger %d) y=%d..%d (centre %d, trigger %d) keys=%s",
                           i, name, unsigned(device.vendor), unsigned(device.product),
                           device.hasHat ? 1 : 0, device.genericButtons ? 1 : 0, int(loX), int(hiX),
                           device.axisCenterX, device.axisThresholdX, int(loY), int(hiY),
-                          device.axisCenterY, device.axisThresholdY);
+                          device.axisCenterY, device.axisThresholdY, keyRanges(device.keyCaps).c_str());
             DebugLog::info(line);
         }
         devices_.push_back(device);
@@ -182,8 +210,40 @@ bool Input::probeGenericButtons(int fd) {
     return has(BTN_TRIGGER) && !has(BTN_SOUTH) && !has(BTN_EAST);
 }
 
+void Input::probeKeyCaps(int fd, std::bitset<768> &caps) {
+    caps.reset();
+    unsigned long bits[(KEY_MAX / (8 * sizeof(unsigned long))) + 1] = {};
+    if (ioctl(fd, EVIOCGBIT(EV_KEY, sizeof(bits)), bits) < 0) return;
+
+    const size_t bitsPerWord = 8 * sizeof(unsigned long);
+    for (size_t code = 0; code < caps.size() && code <= KEY_MAX; ++code)
+        if ((bits[code / bitsPerWord] >> (code % bitsPerWord)) & 1) caps.set(code);
+}
+
 uint16_t Input::gamepadCode(uint16_t code) {
     if (code >= BTN_TRIGGER && code < BTN_TRIGGER + 8) return kGenericButtons[code - BTN_TRIGGER];
+    return code;
+}
+
+namespace {
+// Kernel code (hid-input numbers the usages 1..10 from 0x130 on) -> the code an Xbox pad reports: A B X Y LB RB View Menu LS RS.
+const uint16_t kShiftedXbox[10] = {BTN_SOUTH, BTN_EAST, BTN_NORTH, BTN_WEST, BTN_TL, BTN_TR, BTN_SELECT, BTN_START, BTN_THUMBL, BTN_THUMBR};
+} // namespace
+
+bool Input::isShiftedXbox(const std::bitset<768> &caps) {
+    for (unsigned code = BTN_TRIGGER; code <= BTN_THUMBR; ++code)
+        if (caps[code] != (code >= BTN_SOUTH && code <= BTN_TR2)) return false;
+    return true;
+}
+
+uint16_t Input::shiftedXboxCode(uint16_t code) {
+    if (code >= BTN_SOUTH && code <= BTN_TR2) return kShiftedXbox[code - BTN_SOUTH];
+    return code;
+}
+
+uint16_t Input::shiftedXboxRaw(uint16_t code) {
+    for (uint16_t i = 0; i < 10; ++i)
+        if (kShiftedXbox[i] == code) return uint16_t(BTN_SOUTH + i);
     return code;
 }
 
@@ -208,7 +268,30 @@ void Input::emitDirection(Action action, bool pressed, std::vector<Action> &out)
 
 void Input::handleKey(const Device &device, uint16_t code, int32_t value, std::vector<Action> &out) {
     const bool pressed = value != 0;
+
+    // The physical keyboard. Shift is only tracked for the characters typed below.
+    if (code == KEY_LEFTSHIFT || code == KEY_RIGHTSHIFT) {
+        shiftHeld_ = pressed;
+        return;
+    }
+    if (textMode_) {
+        // An on-screen keyboard is open: the keyboard types. A key that types is taken whole (press, auto-repeat and release), so
+        // F, V, Q, comma, dot, Space and Enter never also act as shortcuts. Escape and the arrows keep their usual jobs (cancel, move).
+        const bool isEnter = code == KEY_ENTER || code == KEY_KPENTER;
+        const char typed = code < 128 ? keytext::keyChar(code, shiftHeld_) : 0;
+        if (isEnter || code == KEY_BACKSPACE || typed != 0) {
+            if (!pressed) return;                                   // a release does nothing
+            if (code == KEY_BACKSPACE) out.push_back(Action::Delete);      // value 2 is the kernel's repeat: a held key keeps deleting
+            else if (isEnter) { if (value == 1) out.push_back(Action::Start); }   // Enter is Done, once
+            else out.push_back(textAction(typed));
+            return;
+        }
+    } else if (code == KEY_S) {
+        if (value == 1) out.push_back(Action::Search);              // S: the search field of the tab, with the keyboard
+        return;
+    }
     if (device.genericButtons) code = gamepadCode(code);
+    else if (device.shiftedXbox) code = shiftedXboxCode(code);
     // "The right button confirms": the two face buttons swap their jobs for the GUI's navigation.
     if (confirmOnRight_) {
         if (code == BTN_SOUTH) code = BTN_EAST;
@@ -553,9 +636,16 @@ bool Input::isGenericPad(int slot) const {
     return slot >= 0 && slot < int(devices_.size()) && devices_[size_t(slot)].genericButtons;
 }
 
+bool Input::keyReported(int slot, uint16_t code) const {
+    if (slot < 0 || slot >= int(devices_.size()) || code >= devices_[size_t(slot)].keyCaps.size()) return false;
+    return devices_[size_t(slot)].keyCaps[code];
+}
+
 bool Input::logicalKeyState(int slot, uint16_t code) const {
     if (slot >= 0 && slot < int(devices_.size()) && devices_[size_t(slot)].genericButtons)
         return keyState(slot, joystickCode(code));
+    if (slot >= 0 && slot < int(devices_.size()) && devices_[size_t(slot)].shiftedXbox)
+        return keyState(slot, shiftedXboxRaw(code));
     return keyState(slot, code);
 }
 

@@ -16,6 +16,7 @@ using ui::Text;
 void GameOptionsView::registerStrings(ui::Catalog &c) {
     c.set("options.title", "Game options");
     c.set("sliding.system", "System");
+    c.set("sliding.core", "Core");
     c.set("sliding.noinfo.title", "No game information yet");
     c.set("sliding.noinfo.why", "Developer, publisher, genre, year and players come from the libretro database. No account is needed.");
     c.set("sliding.noinfo.next", "Open Settings, then Library, and choose Game info.");

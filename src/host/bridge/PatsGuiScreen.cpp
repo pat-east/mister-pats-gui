@@ -486,7 +486,13 @@ void PatsGuiScreen::handle(Action action) {
             break;
         case Action::Start:   event = patsgui::Event::Start; break;
         case Action::Select:  event = patsgui::Event::Select; break;
-        default: return;
+        case Action::Search:  event = patsgui::Event::Search; break;
+        case Action::Delete:  event = patsgui::Event::X; break;   // Backspace in a keyboard: the delete key of the dialog
+        default: {
+            char typed;
+            if (!isTextAction(action, typed)) return;
+            event = patsgui::textEvent(typed);
+        }
     }
     if (patsgui::handle(state_, event)) {
         if (onClose_) onClose_();

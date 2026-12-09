@@ -47,6 +47,10 @@ TextEntryResult TextEntryDialog::handle(TextEntryEvent event) {
     return TextEntryResult::None;
 }
 
+TextEntryResult TextEntryDialog::type(char c) {
+    return keyboard_.type(c) == KeyResult::Changed && spec_.live ? TextEntryResult::Changed : TextEntryResult::None;
+}
+
 std::vector<Hint> TextEntryDialog::hints() const {
     std::vector<Hint> h;
     h.push_back(hint(HintKey::Dpad, "hint.chooseKey", false));

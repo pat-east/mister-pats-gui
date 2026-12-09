@@ -7,6 +7,7 @@
 // primeButtonBaseline, primeAxisBaseline) and src/device/ControllerMap.h (slots, axisSlotValue, setMenuOk/Back).
 
 #include <array>
+#include <bitset>
 #include <cstdint>
 #include <vector>
 
@@ -45,6 +46,14 @@ inline void setMenuBack(Slots &s, uint16_t c) { s[OsdPacked] = (s[OsdPacked] & 0
 // Every key code the wizard answers with: 0x120..0x13e, then the four digital D-pad keys (candidateButtonCodes).
 const std::vector<uint16_t> &candidateButtonCodes();
 
+// The kernel's name of a button code ("BTN_TL"), or the code in hex when it has none we know ("0x12c").
+std::string rawCodeName(uint16_t evdevCode);
+std::string rawCodeHex(uint16_t evdevCode);                  // "0x136"
+
+// The buttons a pad reports at all, as runs of consecutive codes (0x130-0x139, then the D-pad keys 0x220-0x223).
+struct CodeRange { uint16_t first = 0, last = 0; };
+std::vector<CodeRange> reportedRanges(const PadSnapshot &pad);
+
 // A hat axis' digital direction: 0 centred (or not a hat), 1 at its minimum, 2 at its maximum; a hat has the range
 // -1..1 or 0..2 (ControllersScreen::hatEdge, mirroring Main_MiSTer's input.cpp).
 int hatEdge(const AxisReading &hat);
@@ -55,7 +64,8 @@ int hatEdge(const AxisReading &hat);
 class InputTestLogic {
 public:
     enum class Outcome { Running, Exit, Disconnected };
-    static constexpr float kHoldSeconds = 5.0f, kIdleSeconds = 10.0f, kIdleWarningSeconds = 5.0f;
+    // The countdown "No input — leaving in Ns" shows from the first moment nothing is pressed: the user gets feedback at once.
+    static constexpr float kHoldSeconds = 5.0f, kIdleSeconds = 30.0f;
 
     void begin(const PadSnapshot &pad);                       // the rest baselines of the six axes, timers 0
     Outcome update(float dt, const PadSnapshot &pad);         // call once per frame
@@ -66,6 +76,24 @@ private:
     bool anyActive(const PadSnapshot &pad);
     float startHold_ = 0.0f, idle_ = 0.0f;
     float baseline_[6] = {};
+};
+
+// The presses the input test lists on its right side, newest first: the raw code of every button that went down and the
+// seconds since the test opened. Only keys (the codes a report about an odd pad needs); a button held when the test opens
+// is not a press.
+class PressHistory {
+public:
+    static constexpr size_t kMax = 24;
+    struct Entry { float seconds = 0.0f; uint16_t code = 0; };
+
+    void begin(const PadSnapshot &pad);                       // clears the list and the clock; what is held now is not a press
+    bool update(float dt, const PadSnapshot &pad);            // once per frame; true when a press was added
+    const std::vector<Entry> &entries() const { return entries_; }   // newest first
+
+private:
+    float seconds_ = 0.0f;
+    std::bitset<PadSnapshot::kKeyCount> held_;
+    std::vector<Entry> entries_;
 };
 
 // ---------------------------------------------------------------------------------------------------- wizard

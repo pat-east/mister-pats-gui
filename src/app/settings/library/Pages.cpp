@@ -13,7 +13,7 @@ void openCoreAt(LibraryService *svc, PageStack &pages, int which);   // CoreFlow
 std::vector<std::string> pageIds() {
     return {"scan.intro", "scan.working", "scan.done", "scan.stopped", "artwork.offer", "artwork.working", "artwork.done",
             "artwork.stopped", "info.start", "info.working", "info.done", "cores.intro", "cores.intro.offline", "cores.checking", "cores.list", "cores.review",
-            "cores.installing", "cores.result", "cores.failed", "ss.videos", "ss.user", "ss.password", "ss.saveError"};
+            "cores.installing", "cores.result", "cores.failed", "ss.videos", "ss.user", "ss.password", "ss.saveError", "tgdb.key"};
 }
 
 // The pages as the host runner shows them. The sample service decides what they show (`--set library.<key>=...`);
@@ -40,6 +40,7 @@ bool openPage(LibraryService &svc, PageStack &pages, const std::string &id) {
     if (id == "cores.failed") { detail::openCoreAt(s, pages, 6); return true; }   // the result of a failed check
     if (id == "ss.user") { openAccountEntry(svc, pages, true); return true; }
     if (id == "ss.password") { openAccountEntry(svc, pages, false); return true; }
+    if (id == "tgdb.key") { openTheGamesDbKeyEntry(svc, pages); return true; }
     if (id == "ss.saveError") {
         ResultSpec failed;
         failed.kind = ResultSpec::Error;

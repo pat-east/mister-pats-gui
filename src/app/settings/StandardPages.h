@@ -221,6 +221,7 @@ public:
     explicit TextInputPage(const TextInputSpec &spec);
     void draw(ui::Painter &p, const ui::Theme &t, const ui::Rect &content) override;
     bool handle(Event event, PageStack &stack) override;
+    bool wantsText() const override { return notice_.empty(); }   // the keyboard is the page, unless a check message is over it
     std::vector<ui::Hint> hints() const override;
     void onClose() override;     // wipes the typed text
 

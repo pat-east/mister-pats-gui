@@ -392,6 +392,22 @@ TEST(kiosk_turn_on_with_a_new_pin_entered_twice) {
     CHECK_EQ(r.sys().kioskPin, std::string("4821"));
 }
 
+// A physical keyboard on the number pad: digits go in, anything else does nothing, Enter (Start) is Done.
+TEST(kiosk_a_physical_keyboard_types_the_pin) {
+    Rig r;
+    r.open("system", "system.kiosk");
+    CHECK(r.tab.wantsText());                      // the number pad is open
+    for (char c : std::string("48x2-1")) r.press(textEvent(c));
+    r.press(Event::X);                             // Backspace: the 1 goes
+    r.press(textEvent('1'));
+    r.keys("start");                               // Enter
+    CHECK_EQ(r.id(), int(kKioskRepeat));
+    for (char c : std::string("4821")) r.press(textEvent(c));
+    r.keys("start");
+    CHECK(!r.active());
+    CHECK_EQ(r.sys().kioskPin, std::string("4821"));
+}
+
 TEST(kiosk_a_short_pin_is_not_taken) {
     Rig r;
     r.open("system", "system.kiosk");

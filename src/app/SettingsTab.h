@@ -42,6 +42,7 @@ public:
     std::vector<ui::Hint> hints() const override;
     bool locked() const override;
     bool dialogOpen() const override;
+    bool wantsText() const override;
     bool wantsAttention() const override;
     ui::Text footerNote() const override;
 

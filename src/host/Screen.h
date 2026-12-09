@@ -166,6 +166,8 @@ public:
 
     // A screen may reserve Start for a field action or Back for closing an overlay.
     virtual bool usesStartAction() const { return false; }
+    // True while an on-screen keyboard is open: the physical keyboard then types into it (Input::setTextMode).
+    virtual bool wantsText() const { return false; }
     virtual bool hasBackOverlay() const { return false; }
 
     // Button legend for the bottom bar.

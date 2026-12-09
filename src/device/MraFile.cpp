@@ -161,6 +161,15 @@ const ArchiveEntry *findByName(const std::vector<ArchiveEntry> &entries, const s
 
 } // namespace
 
+std::string MraFile::coreDate(const std::string &coreFile) {
+    const size_t dot = coreFile.rfind('.');
+    if (dot == std::string::npos || dot < 9 || coreFile[dot - 9] != '_') return std::string();
+    const std::string digits = coreFile.substr(dot - 8, 8);
+    for (char c : digits)
+        if (c < '0' || c > '9') return std::string();
+    return digits.substr(0, 4) + "-" + digits.substr(4, 2) + "-" + digits.substr(6, 2);
+}
+
 bool MraFile::parse(const std::string &path, ArcadeEntry &entry) {
     std::string xml = readWholeFile(path);
     if (xml.empty()) return false;

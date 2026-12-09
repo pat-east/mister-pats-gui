@@ -225,6 +225,14 @@ KeyResult Keyboard::press() {
     return KeyResult::None;
 }
 
+KeyResult Keyboard::type(char c) {
+    if (c < 32 || c > 126) return KeyResult::None;
+    if (numeric_ && !std::isdigit(static_cast<unsigned char>(c))) return KeyResult::None;
+    if (value_.size() >= maxLength_) return KeyResult::None;
+    value_.push_back(c);
+    return KeyResult::Changed;
+}
+
 void Keyboard::clear() { wipe(value_); }
 
 namespace {

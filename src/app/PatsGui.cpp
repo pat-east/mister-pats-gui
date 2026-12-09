@@ -146,6 +146,12 @@ std::string favoriteKey(const State &state) {
     return view ? view->favoriteKey() : std::string();
 }
 
+bool wantsText(const State &state) {
+    if (state.firstRun.active()) return false;
+    const TabView *view = activeView(state);
+    return view && view->wantsText();
+}
+
 std::string removeKey(const State &state) {
     if (state.firstRun.active()) return std::string();
     const TabView *view = activeView(state);

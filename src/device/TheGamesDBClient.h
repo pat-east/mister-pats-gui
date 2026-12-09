@@ -25,6 +25,10 @@ public:
     CheckState checkState() const;
     std::string checkStatus() const;
     static const char *settingsPath();
+    // Writes the key into the settings file (`apikey="..."`, the other lines of the file stay as they are) atomically and with the
+    // owner-only mode the file is created with. An empty key removes it. False: nothing was changed (the key has a space, a quote, a
+    // backslash or a control character, is longer than 256 bytes, or the file could not be written). The key is never logged.
+    bool saveKey(const std::string &key);
 
 private:
     friend class DiscArtworkService;

@@ -43,6 +43,7 @@ struct PadSnapshot {
     static constexpr int kKeyCount = 768;           // KEY_MAX + 1
     bool connected = false;                         // false: the device is gone
     std::bitset<kKeyCount> keys;                    // raw evdev keys held, indexed by code
+    std::bitset<kKeyCount> reported;                // the gamepad/joystick keys the device says it has (same range as `keys`)
     std::bitset<kKeyCount> logicalKeys;             // gamepad codes; a generic pad's joystick buttons mapped (logicalKeyState)
     AxisReading axes[6];                            // ABS_X, ABS_Y, ABS_Z, ABS_RX, ABS_RY, ABS_RZ
     AxisReading hats[8];                            // ABS_HAT0X .. ABS_HAT3Y

@@ -154,13 +154,13 @@ usual toolkits and calls for careful, measured software rendering — see
   List and Sliding views and the Game options show them, and in the Games tab you can filter by
   genre, players, decade, developer or publisher. The download is only done on request and
   covers cartridge and computer systems the database knows; disc systems have no entries.
-- **Find games quickly:** search within Home, Favorites, a console, Arcade or Games. L2/R2 jump
-  between initial letters in large libraries. In the List and Sliding views the covers of the
+- **Find games quickly:** search within Home, Favorites, a console, Arcade or Games. With a keyboard, press S to
+  search and type; Enter is Done. L2/R2 jump between initial letters in large libraries. In the List and Sliding views the covers of the
   games around the cursor are loaded ahead, so they are there when you get to them.
 - **Keep regional and language versions together:** choose a ROM version when needed; the last
   successfully started version is remembered.
 - **Review a game before starting it:** open a detail panel with large box art, sorted ROM
-  versions and up to four screenshots fetched from TheGamesDB when an API key is configured.
+  versions and up to four screenshots fetched from TheGamesDB when an API key is configured (enter it in Settings → Library → API key).
   Without a key or a match, it shows existing local artwork or fetches one Libretro screenshot.
   The panel starts focused on **Start game**; choose a screenshot to view it larger.
 - **Watch a preview video:** in the List view and the game's detail panel, the box art turns into
@@ -191,6 +191,10 @@ usual toolkits and calls for careful, measured software rendering — see
 - **Attract mode:** after the idle time the MiSTer starts real games from your library one after another (all games, favorites,
   recently played or one system). Press Start or A to keep playing, Select for the next game, any other button to come back to
   the GUI. See [ATTRACT.md](docs/ATTRACT.md).
+- **Extra Cores:** add cores that the official updates do not include, with a guided setup per game: Killer Instinct and Killer Instinct 2 to
+  begin with. The GUI installs the verified core and MRA into `_Extra`, tells you which game files you still have to supply (it never provides
+  any), and lists the game in your library at once. Settings → Library → Extra Cores. The core's release date is shown behind each version in
+  the game options.
 - **Kiosk mode:** lock Settings with a 4-digit PIN, for a MiSTer that others use (children, guests, an arcade cabinet).
   Everything else stays usable. A child lock, not security; see [KIOSK.md](docs/KIOSK.md).
 - **Update safely:** check for releases, verify downloaded files, install a versioned GUI library
@@ -236,6 +240,7 @@ For the toolchain, dependencies, build and deployment steps, see
 | LB / RB, Page up/down, Tab | Switch tab |
 | LT / RT (L2/R2), `,` / `.` | Jump to the previous/next initial letter |
 | Menu button, long press | Leave a running game and return to the GUI |
+| S | Search: the cursor goes to the search field and the keyboard opens (Home, Games, Favorites, a system's game list, Arcade) |
 | Q | Quit |
 
 The face buttons are the GUI's own navigation: Settings → Controllers → **Confirm button** swaps
@@ -249,7 +254,11 @@ the draft, **Y** inserts a space, **X** deletes the last character, and **Start*
 search. In the Games tab, **X** on the search field opens the filter: the filters on the left, the
 values of the selected one on the right with their game counts, and the number of matching games
 below; **A** sets or clears a value, **Y** clears every filter. Select the on-screen Symbols key with **A** to switch layouts; Shift toggles letter case.
-Search terms match the beginnings of words in game titles; Home, Games and Favorites also match
+With a physical keyboard, press **S** on any of those tabs: the cursor goes to the search field and the on-screen keyboard
+opens at once. While any on-screen keyboard is open (the search, a Wi-Fi password, a name, the Kiosk PIN), the keyboard
+types into it: letters, digits and symbols go in, **Backspace** deletes, **Enter** is Done and **Esc** cancels; the shortcuts
+(F, V, Q, comma, dot) are typing keys then. The keys are read as a US keyboard, so another layout types the US character of
+each key. Search terms match the beginnings of words in game titles; Home, Games and Favorites also match
 system names. All terms must match, in any order. Clear the field and submit to restore the full
 current collection.
 
@@ -262,10 +271,16 @@ a core, so core input works normally.
 | Controller | Connection | Notes |
 | --- | --- | --- |
 | Xbox Series X pad | 8BitDo Adapter 2 | The daily driver used for most of this project's own development |
-| Retro-Bit Sega Saturn pad | 2.4 GHz wireless adapter | D-pad only, no analogue stick. Works great once switched to X-Input mode — see the [pad's manual](https://retro-bit.com/sitepad-data/uploads/2025/07/NA-Saturn-Pro-2.4-GHz-Wireless-Controller_11-16-23.pdf) for the mode switch |
+| Retro-bit Saturn Pro 2.4 GHz Wireless Controller | 2.4 GHz wireless adapter | D-pad only, no analogue stick. Works great in **X-Input mode**, where it shows up as an Xbox 360 pad. To change the mode, hold **Start + B** (see the [pad's manual](https://retro-bit.com/sitepad-data/uploads/2025/07/NA-Saturn-Pro-2.4-GHz-Wireless-Controller_11-16-23.pdf)). In **Switch mode** it is `SWITCH CO.,LTD. Retro-bit Controller` (`2563:0575`) and numbers its buttons differently: in this GUI the left face button then confirms and Start jumps to the next letter. Use X-Input mode |
 | Xbox 360 pad ×2 | Xbox 360 Wireless Receiver for Windows | Needs a `deadzone=` set to behave — see [CONTROLLER.md](docs/CONTROLLER.md#3-deadzone) — and [INSTALL.md](docs/INSTALL.md) for the vendor/product gotcha that surfaced along the way |
 | PS4 controller (DualShock 4) | Wired (USB cable), and Bluetooth | Bluetooth pairing survives a reboot — the pad reconnects on its own, no re-pairing needed |
 | 8BitDo Arcade Stick (Xbox version) | 2.4 GHz wireless dongle, and wired (USB cable) | Works flawlessly over both, no extra setup needed |
+
+A controller whose buttons do the wrong thing? First look at its **mode**: many pads have several (X-Input or Xbox, Switch,
+D-Input), and the name in Settings → Controllers tells which one it is in. The Xbox / X-Input mode is the one this GUI expects; the
+Retro-bit pad above is an example. Otherwise open Settings → Controllers, choose the pad and open the **Input test**. It shows the pad's Vendor and Product ID, the button codes it reports and every press with its code;
+a photo of that screen, together with the `input: opened event…` line of `/media/fat/mister-pat/logs/debug.log`, is everything needed to
+add support for it.
 
 Still to try: PS5 (DualSense) and the Saturn pad wired. See [CONTROLLER.md](docs/CONTROLLER.md) for
 the controller-management feature this is building towards.

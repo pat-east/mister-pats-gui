@@ -37,6 +37,8 @@ public:
     std::string installEnds = "complete";   // complete | failed
     std::string accountResult = "ok";    // what a started account check turns into: ok | nouser | rejected | unavailable
     std::string tgdbResult = "success";  // success | invalid | neterror
+    std::string tgdbKey;                 // what saveTheGamesDbKey() was given last
+    int tgdbKeySaves = 0;
     // Counters of what the category called (a test compares them with what Classic would have called).
     int reloads = 0, tasksClosed = 0, accountChecks = 0, tgdbChecks = 0, scanStarts = 0, artworkStarts = 0, coreChecks = 0,
         coreFreshChecks = 0, coreInstalls = 0, loginSaves = 0, jumpStarts = 0, jumpArtworkStarts = 0;
@@ -203,6 +205,15 @@ public:
     void reloadSavedGameList() override { ++reloads; }
 
     TheGamesDbStatus theGamesDb() const override { return tgdb; }
+    bool saveTheGamesDbKey(const std::string &key) override {
+        ++tgdbKeySaves;
+        if (saveFails) return false;
+        tgdbKey = key;
+        tgdb.configured = !key.empty();
+        tgdb.state = TheGamesDbStatus::State::NotChecked;
+        tgdb.text = key.empty() ? "Not configured" : "Configured";
+        return true;
+    }
     bool startTheGamesDbCheck() override {
         if (!tgdb.configured || tgdb.state == TheGamesDbStatus::State::Checking) return false;
         ++tgdbChecks;

@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "ExtraCoreChecks.h"
+#include "ExtraLibrary.h"
 #include "MraFile.h"
 
 using namespace patsgui;
@@ -51,6 +52,13 @@ void AppExtraGamesSettings::update(float) {
     const bool busy = installer_.snapshot().busy();
     if (wasBusy_ && !busy) refresh();
     wasBusy_ = busy;
+    // the saved game list follows the games (see syncLibrary): reload it here, on the thread that owns the library, as "Reload saved game list" does
+    if (libraryChanged_.exchange(false)) {
+        env_.context.library.setScanningAllowed(true);
+        if (env_.context.settingsHost.reloadLibrary) env_.context.settingsHost.reloadLibrary();
+        env_.context.library.setScanningAllowed(false);
+        if (env_.invalidate) env_.invalidate();
+    }
 }
 
 std::vector<ExtraGame> AppExtraGamesSettings::games() const {
@@ -127,8 +135,15 @@ void AppExtraGamesSettings::inspectAll() {
                     if (a.core && b.core && a.name == b.name && a.folder == b.folder && games[i].coreSharedWith.empty())
                         games[i].coreSharedWith = games[j].title;
         }
-    std::lock_guard<std::mutex> lock(mutex_);
-    games_ = std::move(games);
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        games_ = std::move(games);
+    }
+    // A game that can start is in the library, one that cannot is not: no scan, only these games' own lists are amended.
+    std::vector<std::string> mras;
+    for (const extracores::Entry &entry : catalog)
+        for (const extracores::Game &game : entry.games) mras.push_back(root_ + "/" + game.mra);
+    if (!stop_ && extracores::syncLibrary(mras).changed) libraryChanged_ = true;
 }
 
 bool AppExtraGamesSettings::startInstall(const std::string &id, bool replace) {

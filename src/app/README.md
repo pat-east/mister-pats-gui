@@ -109,6 +109,13 @@ use the dialog directly: `SearchHeader` (below) does. The mapping is the
 same everywhere and is Classic's: D-pad moves, A presses, X deletes, Y inserts a space, Start is Done, B cancels;
 every other event is swallowed while the dialog is open. Do not write a copy of the mapping in a tab.
 
+A physical keyboard types into an open dialog: the host turns on text mode (`Input::setTextMode`) while the active tab says
+`wantsText()` (a `TabView`, a `SettingsPage`, a `ui::WizardPage` with a keyboard), and every printable key then arrives as
+`Event::Text` carrying its character (`textEvent()` / `isTextEvent()` in `Tab.h`); Backspace arrives as X (delete) and Enter as
+Start (Done), so the mapping above is unchanged. A dialog takes a character with `ui::TextEntryDialog::type(char)`, which applies the
+length limit and the number pad's digits-only rule. A new keyboard dialog needs: `wantsText()` true while it is open, and one
+`isTextEvent` branch before the mapping. `Event::Search` (the S key) is handled by `SearchHeader` for the search tabs.
+
 ## Select, Game options and the video preview
 
 **Select** (`Event::Select`) opens the Game options of the focused game, as in the Classic GUI. Tabs with a keyboard

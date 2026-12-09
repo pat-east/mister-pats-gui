@@ -106,6 +106,7 @@ private:
     const Game *findGame(const GameSystem &system, const std::string &path) const;
     patsgui::GameInfo info(const GameSystem &system, const Game &game) const;
     bool organize() const;
+    std::string coreFileOf(const std::string &mraPath) const;   // from the .mra itself
     const ArcadeEntry *arcadeFor(const std::string &path) const;
     const ArcadeEntry *arcadeFor(const Game &game) const;
     void fillArcade(patsgui::GameInfo &info, const std::string &path) const;

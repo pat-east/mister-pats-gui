@@ -5,6 +5,52 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.9.10] - 2026-12-09
+
+**Extra Cores, keyboard support, and a closer look at what your controller sends.** Version 0.9.9 was a development build and is included here.
+
+### Added
+
+- **Extra Cores.** Settings → Library → **Extra Cores** lists cores and games that the official updates do not include, with a guided setup
+  for each one. The first two are **Killer Instinct** and **Killer Instinct 2** (they share one core). The GUI installs the core and the game's
+  MRA from the author's repository, in the exact version it was tested with and checked by size and SHA-256 before anything is placed, into a
+  folder of its own, `/media/fat/_Extra` (its own `cores` folder: the official cores are never touched). The page tells you what the game still
+  needs from you (its ROM zip, a matching CRC, the raw disk image) and says when everything is in place; it never provides game files. **Play**
+  starts the game from the list, **Update** and **Remove** change only the files the GUI installed. On the first start of Killer Instinct,
+  select the disk image once in the core's menu (F12). An installed game is in **All games** and the **Arcade** tab at once: the saved game list
+  is updated for these games alone, without building the whole list again. Prepare box art adds the cover.
+- **The core is shown where games have several versions.** In the Sliding view, the details of an Arcade game have a **Core** row with the core
+  file's name. In the game options, **Available ROMs** names the core's release date behind each version (`v1.5d · Core 2026-11-19`), so two
+  copies of the same game with different cores can be told apart.
+
+- **Type with a keyboard.** On Home, Favorites, Games, Arcade and a console's game list, press **S**: the cursor goes to the search field and the
+  on-screen keyboard opens at once. While any on-screen keyboard is open (the search, a Wi-Fi name or password, an account name, the Kiosk PIN) a
+  physical keyboard types into it: letters, digits and symbols go in, **Backspace** deletes, **Enter** is Done and **Esc** cancels. The Kiosk
+  PIN takes digits only. While a keyboard is open the keys F, V, Q, comma and dot type instead of acting as shortcuts. The keys are read as a
+  US keyboard, so another layout types the US character of each key.
+- **The input test shows what your controller sends.** Settings → Controllers → Input test now has two panels beside the pad drawing. On the
+  left: the controller's **Vendor ID** and **Product ID**, and **Buttons it reports**, every run of button codes the controller says it has
+  (`0x130-0x139`) with the names of its first and last button. On the right: a table of every press with the seconds since the test opened,
+  the kernel's name of the button and its code (`3.6 s  BTN_WEST  0x134`), newest first. A photo of this screen is enough for a report about a
+  controller whose buttons do the wrong thing; the pad's buttons are unchanged by it.
+- **Enter your TheGamesDB API key in the GUI.** Settings → Library has a new row, **API key** (the **TheGamesDB** row opens it too while no key is
+  set). It opens the on-screen keyboard, which a physical keyboard types into; the key is masked (the Show key reveals it) and never shown again,
+  only "Not set" or "********". A new key is tested at once, and an empty entry removes the key. It is kept in
+  `/media/fat/mister-pat/thegamesdb-settings.ini` as before; only its `apikey` line is written, atomically and readable by its owner only.
+- **The debug log names the buttons a controller reports.** The `input: opened event…` line in `debug.log` ends with `keys=`, for example
+  `keys=0x130-0x139,0x220-0x223`.
+
+### Fixed
+
+- **Bluetooth pads with ten gapless buttons.** An 8BitDo SN30 Pro in Xbox mode over Bluetooth acted wrongly in the GUI (Y was read as X, X as
+  nothing, L as Y, R as nothing, Select as L, Start as R). Such a pad, recognised by the buttons it reports (`0x130-0x139` and nothing else),
+  is now read like an Xbox pad.
+
+### Changed
+
+- **The input test waits 30 seconds** without any input before it leaves (it was 10), and says so from the first idle moment: "No input —
+  leaving in 30s" counts down in the header and disappears with the next input. Holding **Start** for five seconds still leaves at once.
+
 ## [0.9.8] - 2026-12-06
 
 **Attract mode and Kiosk mode, for the arcade cabinet and the living room.** Version 0.9.7 was a development build and is included here.

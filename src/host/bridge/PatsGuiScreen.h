@@ -54,6 +54,7 @@ public:
     // The new GUI decides what Start means (Done on a keyboard, the search, else the same as A: patsgui::handle), so
     // App must not turn it into Confirm first.
     bool usesStartAction() const override { return true; }
+    bool wantsText() const override { return !splash_ && patsgui::wantsText(state_); }
 
 private:
     void ensureResources(int width, int height);

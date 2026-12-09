@@ -62,6 +62,21 @@ TEST(wifi_success_secured) {
     r.finish();
 }
 
+// The password page is a keyboard: a physical one types into it (letters and symbols), Backspace deletes, Enter is Done.
+TEST(wifi_a_physical_keyboard_types_the_password) {
+    WifiRig r;
+    r.pick(0);
+    CHECK_EQ(r.id(), int(kPassword));
+    CHECK(r.tab.wantsText());
+    for (char c : std::string("Passw0rd!x")) r.press(textEvent(c));
+    r.press(Event::X);                             // Backspace: the x goes
+    r.keys("start");                               // Enter: Done, the connection is tried
+    CHECK(r.id() != int(kPassword));
+    CHECK(!r.tab.wantsText());                     // no keyboard now
+    r.keys("b");
+    r.finish();
+}
+
 TEST(wifi_wrong_password_or_failed_test) {
     WifiRig r;
     r.sys().testMode = SampleSystemService::TestMode::Fail;

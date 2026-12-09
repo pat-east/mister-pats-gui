@@ -120,6 +120,9 @@ bool update(State &state, float deltaSeconds);
 std::string favoriteKey(const State &state);
 std::string removeKey(const State &state);
 
+// True while the active tab has an on-screen keyboard open: a physical keyboard then types into it (Event::Text).
+bool wantsText(const State &state);
+
 // Applies an event; returns true when the application asks to be closed (never from the shell today: Back on Home does nothing).
 bool handle(State &state, Event event);
 

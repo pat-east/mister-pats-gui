@@ -31,6 +31,11 @@ void SearchHeader::open() {
 bool SearchHeader::handle(Event event, bool fieldFocused, Out &out) {
     out = Out::None;
     if (typing_) {
+        char typed;
+        if (isTextEvent(event, typed)) {   // a physical keyboard: the character goes in like the on-screen key's
+            entry_.type(typed);
+            return true;
+        }
         ui::TextEntryEvent te;
         if (!mapTextEntryEvent(event, te)) return true;   // the keyboard locks the screen behind it
         const ui::TextEntryResult r = entry_.handle(te);
@@ -41,6 +46,12 @@ bool SearchHeader::handle(Event event, bool fieldFocused, Out &out) {
         } else if (r == ui::TextEntryResult::Cancelled) {
             typing_ = false;   // nothing changes
         }
+        return true;
+    }
+    // S (a physical keyboard): the cursor goes to the field and the keyboard opens, in one step.
+    if (event == Event::Search) {
+        out = Out::FocusField;
+        open();
         return true;
     }
     // Start brings the cursor to the field from wherever it is (the tab does that); on the field, Start and A open the keyboard.

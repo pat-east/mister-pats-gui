@@ -94,6 +94,15 @@ const ArcadeEntry *AppLibraryAdapter::arcadeFor(const Game &game) const {
     return nullptr;
 }
 
+// The core file an arcade game's .mra resolves to, read from that one file (cheap), so it does not depend on the Arcade check having run.
+std::string AppLibraryAdapter::coreFileOf(const std::string &mraPath) const {
+    if (const ArcadeEntry *entry = arcadeFor(mraPath)) return entry->coreFound ? entry->coreFile : std::string();
+    ArcadeEntry entry;
+    if (!MraFile::parse(mraPath, entry)) return std::string();
+    MraFile::resolveCore(entry);
+    return entry.coreFound ? entry.coreFile : std::string();
+}
+
 void AppLibraryAdapter::fillArcade(GameInfo &info, const std::string &path) const {
     const ArcadeEntry *entry = arcadeFor(path);
     if (!entry) return;
@@ -993,11 +1002,17 @@ GameDetail AppLibraryAdapter::detail(const GameRef &ref) {
             d.players = m.players;
         }
     }
-    if (const ArcadeEntry *entry = arcadeFor(*game)) {
-        d.coreFile = entry->coreFound ? entry->coreFile : std::string();
-        d.romFile = entry->romName;
+    if (const ArcadeEntry *entry = arcadeFor(*game)) d.romFile = entry->romName;
+    if (sys->isArcade) d.coreFile = coreFileOf(game->path);
+    for (const Game::Variant &version : game->versions) {
+        std::string label = version.label;
+        // An arcade game's versions can differ in their core only (the same game in _Arcade and in _Extra): name the core's date
+        if (sys->isArcade) {
+            const std::string date = MraFile::coreDate(coreFileOf(version.path));
+            if (!date.empty()) label += std::string(label.empty() ? "" : " \xC2\xB7 ") + "Core " + date;
+        }
+        d.versions.push_back({version.path, label});
     }
-    for (const Game::Variant &version : game->versions) d.versions.push_back({version.path, version.label});
     return d;
 }
 

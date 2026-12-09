@@ -180,17 +180,23 @@ void SettingsTab::openPinDialog() {
 bool SettingsTab::handleLocked(Event e) {
     if (!pin_) openPinDialog();
     ui::TextEntryEvent te;
-    switch (e) {
-        case Event::Up: te = ui::TextEntryEvent::Up; break;
-        case Event::Down: te = ui::TextEntryEvent::Down; break;
-        case Event::Left: te = ui::TextEntryEvent::Left; break;
-        case Event::Right: te = ui::TextEntryEvent::Right; break;
-        case Event::Confirm: te = ui::TextEntryEvent::Press; break;
-        case Event::X: te = ui::TextEntryEvent::Delete; break;
-        case Event::Start: te = ui::TextEntryEvent::Done; break;
-        default: return false;   // B leaves, LB/RB change the tab: the shell does what it always does
+    char character;
+    ui::TextEntryResult result;
+    if (isTextEvent(e, character)) {   // a physical keyboard: digits only on the number pad
+        result = pin_->type(character);
+    } else {
+        switch (e) {
+            case Event::Up: te = ui::TextEntryEvent::Up; break;
+            case Event::Down: te = ui::TextEntryEvent::Down; break;
+            case Event::Left: te = ui::TextEntryEvent::Left; break;
+            case Event::Right: te = ui::TextEntryEvent::Right; break;
+            case Event::Confirm: te = ui::TextEntryEvent::Press; break;
+            case Event::X: te = ui::TextEntryEvent::Delete; break;
+            case Event::Start: te = ui::TextEntryEvent::Done; break;
+            default: return false;   // B leaves, LB/RB change the tab: the shell does what it always does
+        }
+        result = pin_->handle(te);
     }
-    const ui::TextEntryResult result = pin_->handle(te);
     if (result != ui::TextEntryResult::Changed && result != ui::TextEntryResult::Submitted) return true;
     const std::string typed = pin_->value();
     if (typed.size() < 4) {
@@ -308,6 +314,9 @@ void SettingsTab::onHide() {
 
 bool SettingsTab::locked() const { return pages_.locked(); }
 bool SettingsTab::dialogOpen() const { return pages_.dialogOpen(); }
+
+// The PIN pad of a locked Settings tab, or the page that has a keyboard open.
+bool SettingsTab::wantsText() const { return kioskLocked() || pages_.wantsText(); }
 
 bool SettingsTab::wantsAttention() const {
     for (const auto &cat : cats_)

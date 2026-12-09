@@ -98,6 +98,9 @@ public:
     virtual void cancel(Wizard &w);
     // Capture page that reads the pad itself (the controller mapping): the host stops translating pad input to events.
     virtual bool rawInput() const { return false; }
+    // An on-screen keyboard is open on this page: a physical keyboard then types into it (handleText gets each character).
+    virtual bool wantsText() const { return false; }
+    virtual void handleText(char c, Wizard &w) { (void)c; (void)w; }
 };
 
 class Wizard {
@@ -135,6 +138,9 @@ public:
     // Applies the Back rule of the page kind and routes the event. Returns true while the wizard is open (it takes all
     // input, like any dialog); false once it has ended.
     bool handle(WizardEvent event);
+    // A character from a physical keyboard, for a page that asks for it (WizardPage::wantsText).
+    bool wantsText() const { WizardPage *pg = current(); return pg && pg->wantsText(); }
+    void handleText(char c) { if (WizardPage *pg = current()) if (pg->wantsText()) pg->handleText(c, *this); }
     bool update(float deltaSeconds);        // true = redraw
     // The hint bar: the page's hints, A/Start removed while it cannot continue, B added by kind.
     std::vector<Hint> hints() const;

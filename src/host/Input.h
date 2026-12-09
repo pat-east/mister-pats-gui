@@ -1,5 +1,6 @@
 #pragma once
 
+#include <bitset>
 #include <cstddef>
 #include <cstdint>
 #include <map>
@@ -31,7 +32,22 @@ enum class Action {
     // The Home (Guide) button of a pad, or the Home key: the Profile tab of the new GUI (ignored elsewhere).
     Profile,
     Quit,
+    // The physical keyboard (the Input's own, see Input::setTextMode): S on a tab with a search field opens it; while a text entry is
+    // open Backspace deletes a character, and every printable key arrives as a text action (below).
+    Search,
+    Delete,
 };
+
+// A typed character travels as an Action too, so it keeps its place among the other presses (a letter, Backspace, a letter):
+// Action::Text0 plus the ASCII code. textAction() builds one, isTextAction() reads it.
+constexpr int kTextActionBase = 1000;
+inline Action textAction(char c) { return Action(kTextActionBase + (unsigned char)c); }
+inline bool isTextAction(Action a, char &c) {
+    const int v = int(a) - kTextActionBase;
+    if (v < 32 || v > 126) return false;
+    c = char(v);
+    return true;
+}
 
 // evdev reader. Devices are grabbed exclusively while the GUI owns input, and rescanned
 // periodically because wireless pads reappear as new nodes.
@@ -109,6 +125,12 @@ public:
     int axisDirection(int slot, uint16_t code) const;
     // True for pads with no gamepad buttons (see Device::genericButtons).
     bool isGenericPad(int slot) const;
+    // While an on-screen keyboard is open the host says so every frame: the physical keyboard then types (printable keys become
+    // text actions, Backspace deletes, Enter is Done) instead of acting as shortcuts (F, V, Q, comma and dot, Tab, Space, Enter).
+    void setTextMode(bool on) { textMode_ = on; }
+    // Whether the device says it has this key at all (EVIOCGBIT, read once when it was opened). The controller test shows it so
+    // a report about a pad with odd button codes can come with a photo of what the pad really advertises.
+    bool keyReported(int slot, uint16_t code) const;
     int32_t absValue(int slot, uint16_t code) const;
     bool absInfo(int slot, uint16_t code, int32_t &minimum, int32_t &maximum) const;
 
@@ -143,6 +165,14 @@ private:
         // Those are mapped by physical position to the buttons the rest of the GUI expects.
         bool genericButtons = false;
 
+        // An Xbox-style pad whose ten buttons the kernel numbered without the gaps of the xpad driver: exactly BTN_SOUTH..BTN_TR2
+        // (0x130-0x139), nothing else of the gamepad range. Seen with an 8BitDo SN30 Pro in Xbox mode over Bluetooth. Its codes are
+        // moved to where an Xbox pad reports them (see shiftedXboxCode).
+        bool shiftedXbox = false;
+
+        // The keys the device advertises (EVIOCGBIT(EV_KEY)), probed once when it is opened.
+        std::bitset<768> keyCaps;
+
         // Analogue triggers, when the pad reports them as axes. Zero threshold means the
         // axis is a stick and must not be read as a trigger.
         int triggerLeftThreshold = 0;
@@ -155,9 +185,13 @@ private:
     void handleAbs(Device &device, uint16_t code, int32_t value, std::vector<Action> &out);
     static void probeTrigger(int fd, uint16_t code, int &threshold);
     static bool probeGenericButtons(int fd);
+    static void probeKeyCaps(int fd, std::bitset<768> &caps);
     static void probeAxis(int fd, uint16_t code, int &center, int &threshold);
     // Maps a joystick button of a generic pad to its gamepad equivalent; other codes pass through.
     static uint16_t gamepadCode(uint16_t code);
+    static bool isShiftedXbox(const std::bitset<768> &caps);
+    static uint16_t shiftedXboxCode(uint16_t code);
+    static uint16_t shiftedXboxRaw(uint16_t code);
     static uint16_t joystickCode(uint16_t code);
     static bool probeHat(int fd);
     void emitDirection(Action action, bool pressed, std::vector<Action> &out);
@@ -174,6 +208,8 @@ private:
     bool opened_[64] = {};
     bool exclusive_ = false;
     bool confirmOnRight_ = false;
+    bool textMode_ = false;
+    bool shiftHeld_ = false;
 
     Action heldDirection_ = Action::None;
     int64_t heldSince_ = 0;

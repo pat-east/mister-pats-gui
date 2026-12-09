@@ -516,11 +516,11 @@ bool openPage(ExtraGamesService &svc, PageStack &pages, const std::string &id) {
 }
 
 void registerStrings(ui::Catalog &c) {
-    c.set("settings.extragames.title", "Extra games");
+    c.set("settings.extragames.title", "Extra Cores");
     c.set("settings.extragames.summary", "{1} of {2} ready to play");
     c.set("settings.extragames.checking", "Checking\xE2\x80\xA6");
-    c.set("settings.extragames.empty.title", "No extra games in this version");
-    c.set("settings.extragames.empty.why", "Games that the official updates do not include are added to a version of this GUI after they were tested.");
+    c.set("settings.extragames.empty.title", "No extra cores in this version");
+    c.set("settings.extragames.empty.why", "Cores that the official updates do not include are added to a version of this GUI after they were tested.");
     c.set("settings.extragames.empty.next", "Look for them again after the next update.");
     // columns
     c.set("settings.extragames.col.ready", "Ready?");
@@ -592,7 +592,7 @@ void registerStrings(ui::Catalog &c) {
     c.set("settings.extragames.phase.installing", "Installing");
     c.set("settings.extragames.phase.bytes", "{1} of {2}");
     c.set("settings.extragames.install.ready", "{1} is ready");
-    c.set("settings.extragames.install.readyBody", "All files are in place. Play it from the list. To see it in the Arcade tab with its box art, build the game list again (Settings, Library) and prepare box art.");
+    c.set("settings.extragames.install.readyBody", "All files are in place. Play it from this list, or find it in your library and in the Arcade tab. For its box art, choose Prepare box art in Settings, Library.");
     c.set("settings.extragames.install.done", "{1} is installed");
     c.set("settings.extragames.install.needsFiles", "The game is installed. It still needs files that you provide:");
     c.set("settings.extragames.install.failed", "{1} could not be installed");

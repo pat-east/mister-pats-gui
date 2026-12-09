@@ -231,6 +231,11 @@ bool TextInputPage::handle(Event event, PageStack &stack) {
         if (toModalEvent(event, me, true)) notice_.handle(me);
         return true;
     }
+    char typed;
+    if (isTextEvent(event, typed)) {   // a physical keyboard
+        dialog_.type(typed);
+        return true;
+    }
     ui::TextEntryEvent te;
     if (!mapTextEntryEvent(event, te)) return true;   // the keyboard locks everything behind it
     const ui::TextEntryResult r = dialog_.handle(te);

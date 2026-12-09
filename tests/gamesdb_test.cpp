@@ -357,6 +357,115 @@ int main() {
               "the larger library wins over an earlier, smaller one of the same name");
     }
 
+    // --- amendArcade: the saved Arcade lists follow an Extra Core without a scan --------------
+    {
+        const std::string adir = dir + "-arcade";
+        const std::string acard = dir + "-arcade-card";
+        const std::string adrive = dir + "-arcade-drive";
+        std::system(("rm -rf '" + adir + "' '" + acard + "' '" + adrive + "' && mkdir -p '" + acard + "/_Arcade' '" + acard + "/_Extra' '" + adrive + "/_Arcade'").c_str());
+        const std::vector<std::string> aroots = {acard, adrive};
+        auto lines = [](const std::string &file) {
+            std::vector<std::string> out;
+            std::ifstream in(file);
+            std::string line;
+            while (std::getline(in, line)) out.push_back(line);
+            return out;
+        };
+
+        {   // a library with two official games on the card and one on a drive
+            GameDatabase db(adir);
+            db.setMountPoints(aroots);
+            db.beginWrite(aroots);
+            DatabaseSystem arcade;
+            arcade.key = "Arcade"; arcade.name = "Arcade"; arcade.group = "Arcade"; arcade.dir = acard + "/_Arcade";
+            const std::string a = acard + "/_Arcade/Alpha.mra", c = acard + "/_Arcade/Charlie.mra", z = adrive + "/_Arcade/Zulu.mra";
+            db.writeSystem(arcade, {a, c, z});
+            db.writeGroupList("Arcade-Manufacturer-Capcom", {a, z});
+            db.writeGroupList("Arcade-Manufacturer-Konami", {c});
+            db.writeGroupCatalog(GameDatabase::kArcadeManufacturers, {{"Capcom", 2, "Arcade-Manufacturer-Capcom"}, {"Konami", 1, "Arcade-Manufacturer-Konami"}});
+            db.writeGroupList("Arcade-Category-Fighter", {a, c, z});
+            db.writeGroupCatalog(GameDatabase::kArcadeCategories, {{"Fighter", 3, "Arcade-Category-Fighter"}});
+            db.finishWrite();
+        }
+
+        GameDatabase db(adir);
+        db.setMountPoints(aroots);
+        check(db.load(), "an Arcade database loads");
+        bool changed = false;
+
+        ArcadeChange change;   // Extra Core: two games, a known manufacturer and a new one, one new category
+        change.add = {{acard + "/_Extra/Killer Instinct (v1.5d).mra", "Midway", "Fighter"},
+                      {acard + "/_Extra/Bravo.mra", "Capcom", "Platform"}};
+        check(db.amendArcade(change, &changed) && changed, "adding two games succeeds and changes files");
+        std::vector<std::string> list = db.pathsFor("Arcade");
+        check(list.size() == 5, "Arcade.tsv has the two new games");
+        check(list.size() == 5 && list[0] == acard + "/_Arcade/Alpha.mra" && list[1] == acard + "/_Extra/Bravo.mra" &&
+              list[2] == acard + "/_Arcade/Charlie.mra" && list[3] == acard + "/_Extra/Killer Instinct (v1.5d).mra" && list[4] == adrive + "/_Arcade/Zulu.mra",
+              "the list stays in file-name order across folders and drives");
+        check(db.pathsFor("Arcade-Manufacturer-Capcom").size() == 3, "an existing manufacturer takes the game");
+        std::vector<DatabaseGroup> makers = db.groupsFor(GameDatabase::kArcadeManufacturers);
+        check(makers.size() == 3 && makers[0].name == "Capcom" && makers[0].count == 3 && makers[1].name == "Konami" && makers[2].name == "Midway" && makers[2].count == 1,
+              "a new manufacturer gets its list and a catalogue line in order");
+        check(fileExists(adir + "/Arcade-Manufacturer-Midway.tsv"), "the new manufacturer's list exists");
+        std::vector<DatabaseGroup> cats = db.groupsFor(GameDatabase::kArcadeCategories);
+        check(cats.size() == 2 && cats[0].name == "Fighter" && cats[0].count == 4 && cats[1].name == "Platform" && cats[1].count == 1, "categories likewise");
+        size_t arcadeCount = 0;
+        for (const DatabaseSystem &sys : db.systems()) if (sys.key == "Arcade") arcadeCount = sys.count;
+        check(arcadeCount == 5, "the catalogue's Arcade count follows");
+
+        // the same change again writes nothing
+        changed = true;
+        std::string before = lines(adir + "/Arcade.tsv").size() ? lines(adir + "/Arcade.tsv").front() : "";
+        check(db.amendArcade(change, &changed) && !changed, "adding games that are listed already changes nothing");
+        check((lines(adir + "/Arcade.tsv").size() ? lines(adir + "/Arcade.tsv").front() : "") == before, "and the file is as it was");
+
+        // a drive that is not connected keeps its rows
+        {
+            GameDatabase away(adir);
+            away.setMountPoints({acard});   // the drive is gone this time
+            away.load();
+            ArcadeChange one;
+            one.add = {{acard + "/_Extra/Delta.mra", "Konami", "Fighter"}};
+            check(away.amendArcade(one, &changed), "an amendment works with a drive missing");
+            bool zuluRow = false;
+            for (const std::string &l : lines(adir + "/Arcade.tsv")) if (l.find("Zulu.mra") != std::string::npos) zuluRow = true;
+            check(zuluRow, "the rows of the missing drive are kept");
+        }
+
+        // removing the Extra Core games takes them out of every list; an emptied group goes
+        ArcadeChange removal;
+        removal.remove = {acard + "/_Extra/Killer Instinct (v1.5d).mra", acard + "/_Extra/Bravo.mra", acard + "/_Extra/Delta.mra"};
+        db.load();
+        check(db.amendArcade(removal, &changed) && changed, "removing the games succeeds");
+        list = db.pathsFor("Arcade");
+        check(list.size() == 3, "Arcade.tsv is back to the official games");
+        check(!fileExists(adir + "/Arcade-Manufacturer-Midway.tsv"), "the emptied manufacturer's list is deleted");
+        makers = db.groupsFor(GameDatabase::kArcadeManufacturers);
+        check(makers.size() == 2 && makers[0].count == 2 && makers[1].count == 1, "the catalogue lost it and the counts are back");
+        cats = db.groupsFor(GameDatabase::kArcadeCategories);
+        check(cats.size() == 1 && cats[0].name == "Fighter" && cats[0].count == 3, "the emptied category is gone as well");
+
+        // a library with no Arcade at all gets the system on the first listing
+        {
+            const std::string ndir = dir + "-noarcade";
+            std::system(("rm -rf '" + ndir + "'").c_str());
+            GameDatabase nodb(ndir);
+            nodb.setMountPoints(aroots);
+            nodb.beginWrite(aroots);
+            DatabaseSystem nes = makeSystem(acard, "NES", "NES", false);
+            std::system(("mkdir -p '" + acard + "/games/NES'").c_str());
+            nodb.writeSystem(nes, {acard + "/games/NES/Zelda.nes"});
+            nodb.finishWrite();
+            nodb.load();
+            ArcadeChange first;
+            first.add = {{acard + "/_Extra/Killer Instinct (v1.5d).mra", "Midway", "Fighter"}};
+            check(nodb.amendArcade(first, &changed) && changed, "the first Arcade game of a library is listed");
+            bool hasArcade = false;
+            for (const DatabaseSystem &sys : nodb.systems()) if (sys.key == "Arcade" && sys.count == 1) hasArcade = true;
+            check(hasArcade, "and the library has an Arcade system now");
+        }
+    }
+
     std::printf("\n%s\n", failures ? "FAILURES" : "all checks passed");
     return failures ? 1 : 0;
 }

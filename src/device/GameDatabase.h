@@ -26,6 +26,17 @@ struct DatabaseGroup {
     std::string key;     // file name, without .tsv: "Arcade-Manufacturer-Capcom"
 };
 
+// A change to the saved Arcade lists that does not need a scan (an Extra Core was installed, updated or removed).
+struct ArcadeChange {
+    struct Game {
+        std::string path;           // the absolute path of its .mra
+        std::string manufacturer;   // empty: "(Unknown)"
+        std::string category;       // empty: "(Uncategorized)"
+    };
+    std::vector<Game> add;               // listed under its manufacturer and category (one already listed is replaced)
+    std::vector<std::string> remove;     // absolute .mra paths that must no longer be listed anywhere
+};
+
 // The GUI's own record of what is installed, written by a scan and read back at startup.
 //
 // Deliberately not one big file. The catalogue is a handful of lines and is read every start;
@@ -100,6 +111,13 @@ public:
 
     // Reads one of the group catalogues below; empty when there is none.
     std::vector<DatabaseGroup> groupsFor(const std::string &file) const;
+
+    // Applies a change to the saved Arcade lists in place (Arcade.tsv, the manufacturer and category lists they belong to, the two group
+    // catalogues and the Arcade line of the catalogue), the same files and order a scan writes. Needs a loaded database (load()). Each file is
+    // replaced atomically and only when it changes; the lists go before the catalogues, so one that stops half way never names a list that
+    // is missing, and the next call or scan repairs it. Games on a drive that is not connected keep their rows. `changed` says whether any
+    // file was written. Returns false (lastError()) when a file could not be written or there is no database.
+    bool amendArcade(const ArcadeChange &change, bool *changed = nullptr);
 
     static constexpr const char *kArcadeManufacturers = "arcade-manufacturers.tsv";
     static constexpr const char *kArcadeCategories = "arcade-categories.tsv";

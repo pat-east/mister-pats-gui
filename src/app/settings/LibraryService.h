@@ -135,6 +135,8 @@ public:
     // ---- TheGamesDB
     virtual TheGamesDbStatus theGamesDb() const = 0;
     virtual bool startTheGamesDbCheck() = 0;                               // startApiKeyCheck()
+    // Writes the API key into thegamesdb-settings.ini (TheGamesDBClient::saveKey); empty removes it. False: nothing changed.
+    virtual bool saveTheGamesDbKey(const std::string &key) = 0;
 
     // ---- ScreenScraper account
     virtual ScreenScraperAccount account() const = 0;

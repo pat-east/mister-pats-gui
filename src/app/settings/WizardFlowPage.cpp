@@ -66,7 +66,9 @@ void WizardFlowPage::draw(ui::Painter &p, const ui::Theme &t, const ui::Rect &) 
 bool WizardFlowPage::handle(Event event, PageStack &stack) {
     stack_ = &stack;
     ui::WizardEvent we;
-    if (toWizardEvent(event, we)) wizard_.handle(we);   // a locked page takes the rest silently
+    char typed;
+    if (isTextEvent(event, typed)) wizard_.handleText(typed);   // a physical keyboard, in a page with a keyboard
+    else if (toWizardEvent(event, we)) wizard_.handle(we);      // a locked page takes the rest silently
     syncRawInput();
     finishIfEnded(stack);
     return true;

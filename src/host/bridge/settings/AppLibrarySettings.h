@@ -41,6 +41,7 @@ public:
     void reloadSavedGameList() override;
     patsgui::TheGamesDbStatus theGamesDb() const override;
     bool startTheGamesDbCheck() override;
+    bool saveTheGamesDbKey(const std::string &key) override;
     patsgui::ScreenScraperAccount account() const override;
     void checkAccount() override;
     std::string screenScraperUser() const override;

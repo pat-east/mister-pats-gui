@@ -179,6 +179,7 @@ void ListDetail::drawSliding(ui::Painter &p, const ui::Theme &t, const ui::Rect 
         facts.push_back(e);
     };
     add("sliding.system", g.systemName);
+    add("sliding.core", detail_.coreFile);   // an arcade game: the core file its .mra resolved to (tells _Arcade's from _Extra's core)
     add("options.field.genre", detail_.genre);
     add("options.field.developer", detail_.developer);
     add("options.field.publisher", detail_.publisher);

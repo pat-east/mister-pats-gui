@@ -113,10 +113,14 @@ patsgui::PadSnapshot AppControllersSettings::readPad(int slot) const {
     Input *in = input();
     if (!in || slot < 0) return s;
     s.connected = true;
-    for (unsigned short k = BTN_TRIGGER; k <= BTN_THUMBR; ++k)
+    for (unsigned short k = BTN_TRIGGER; k <= BTN_THUMBR; ++k) {
         if (in->keyState(slot, k)) s.keys.set(k);
-    for (unsigned short k : kDpadKeys)
+        if (in->keyReported(slot, k)) s.reported.set(k);
+    }
+    for (unsigned short k : kDpadKeys) {
         if (in->keyState(slot, k)) s.keys.set(k);
+        if (in->keyReported(slot, k)) s.reported.set(k);
+    }
     for (unsigned short k : kLogicalKeys)
         if (in->logicalKeyState(slot, k)) s.logicalKeys.set(k);
     for (int i = 0; i < 6; ++i) {

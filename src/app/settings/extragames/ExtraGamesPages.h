@@ -18,8 +18,8 @@
 namespace patsgui {
 namespace extragames {
 
-// False: the Settings row is not shown (held back from releases until tested on a device). The pages and `--page` ids stay available.
-constexpr bool kShownInSettings = false;
+// Shown while Extra Cores are being tested on the owner's device. False holds the row back from a release; decide before the release package.
+constexpr bool kShownInSettings = true;
 
 void openExtraGames(ExtraGamesService &svc, PageStack &pages);   // A on "Extra games"
 

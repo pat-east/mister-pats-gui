@@ -309,7 +309,9 @@ confirmed on hardware.
 
 For diagnosing such pads, the GUI writes one line per opened input device to `debug.log`
 (`input: opened eventN ...`) with its vendor/product, whether it has a hat or was treated as a
-generic pad, and the range, centre and trigger distance of `ABS_X`/`ABS_Y`. The controller test
+generic pad, the range, centre and trigger distance of `ABS_X`/`ABS_Y`, and **`keys=`**, the button codes the pad reports as ranges
+(`keys=0x130-0x139,0x220-0x223`; the gamepad and joystick range `0x120`-`0x13e` and the D-pad keys, `none` if there are none). A pad whose
+buttons arrive on other codes than an Xbox pad's (a compact Bluetooth numbering, for one) shows it right there. The controller test
 also shows the raw X/Y reading and range under Stick 1 for generic pads.
 
 ## Non-goals for v1
@@ -383,6 +385,22 @@ those two raw codes in that order. The button-mapping wizard still captures whic
 code the user presses for each physical position; its separate MiSTer `.map` slot order is
 described in [The .map file](#the-map-file) and [Button mapping](#4-button-mapping).
 
+**Raw codes beside the pad drawing.** Two panels flank the drawing, so that a photo of the TV is enough for a report about a pad whose
+buttons do the wrong thing. **Left**, a label/value list: the pad's **Vendor ID** and **Product ID**, and under **Buttons it
+reports** every run of key codes the pad says it has, with the names of its first and last button (`0x130-0x139  SOUTH – TR2`; read
+once with `EVIOCGBIT` when the pad is opened, the same information as the `KEY=` line of `/proc/bus/input/devices`). **Right**, a
+table of the presses: the seconds since the test opened, the kernel's name of the button and its code (`3.6 s  BTN_WEST  0x134`), newest
+first, as many rows as fit (24 are kept). Some Bluetooth pads number their buttons without the gaps a real Xbox pad leaves, so Linux
+reports every button from X on one step off (`BTN_C`, `BTN_NORTH`, `BTN_WEST`, ...) and Select and Start arrive as `BTN_TL` and
+`BTN_TR`; these panels show exactly that. They only read; nothing is written. Only keys are listed: a
+D-pad that is a hat axis or an analogue trigger lights its part of the drawing but has no row.
+
+**Pads with ten gapless buttons.** A pad whose `KEY=` line says exactly `BTN_SOUTH – BTN_TR2` (`0x130-0x139`) and nothing else of the
+gamepad range (`KEY=3ff0000 ...`; an 8BitDo SN30 Pro in Xbox mode over Bluetooth) has its buttons moved to where an Xbox pad reports them:
+`0x132`→X, `0x133`→Y, `0x134`→LB, `0x135`→RB, `0x136`→Select, `0x137`→Start, `0x138`→left stick, `0x139`→right stick (A and B stay). The
+GUI's navigation and the face-button highlights in the test then act on the physical button. The raw-code panels keep showing the codes the
+kernel sent. Not applied to any other pad shape (the Retro-bit pad in Switch mode reports thirteen codes and is untouched).
+
 **A "Sega layout" toggle for six-button pads (X/Y/Z top row, A/B/C bottom) was designed but is
 disabled for now**, on request, rather than left in half-finished — dropped cleanly instead of
 kept as dead, unreachable code. Revisiting it is still on the table; see
@@ -393,7 +411,7 @@ this project applies elsewhere.
 5 seconds leaves, exactly like the button-mapping wizard's own cancel gesture (see
 [Button mapping](#4-button-mapping)) — chosen for the same reason: it cannot be mistaken for
 this screen's own job of showing every other press. On top of that, **this screen also leaves
-on its own after 10 seconds with no input at all**: some pads register extra sub-devices
+on its own after 30 seconds with no input at all** (the header counts it down from the first idle moment, "No input — leaving in 30s", and the next input clears it): some pads register extra sub-devices
 alongside the real controller (a DualShock's own "Motion Sensors" or "Touchpad" nodes), and
 pointing this screen at one of those can mean there is no Start to hold at all — without this,
 that silently strands someone here for good. Getting "no input at all" right took two real

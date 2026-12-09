@@ -65,6 +65,8 @@ public:
     // True: the tabs are locked and TabPrev/TabNext are swallowed. A page that lets the shoulder buttons
     // through returns false (then its hints are shown together with the tab's).
     virtual bool locked() const { return true; }
+    // An on-screen keyboard is open on this page: a physical keyboard then types into it (Event::Text, Backspace as X, Enter as Start).
+    virtual bool wantsText() const { return false; }
 
     // Called once when the page leaves the stack (closed by itself, by Back, or because the GUI closes or the
     // Settings tab is left): stop the work only this page started, wipe a typed secret.
@@ -94,6 +96,7 @@ public:
     bool update(float deltaSeconds);                          // the top page; true = redraw
     // True when the top page is a dialog over the panes (the shell then holds the toast back).
     bool dialogOpen() const;
+    bool wantsText() const { return !pages_.empty() && pages_.back()->wantsText(); }
     // Routes the event to the top page. Returns true when it was consumed (a locked page consumes every
     // event, used or not). Back that the page did not use pops it.
     bool handle(Event event);

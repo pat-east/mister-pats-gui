@@ -46,8 +46,11 @@ const MenuCategory &table() {
             toggle("library.versions", "Organize game-versions",
                    "Group ROMs with region, revision or language suffixes under one title.", true),
             status("library.tgdb", "TheGamesDB",
-                   "Looks up box art, screenshots and release year for PlayStation and Saturn discs, and up to four screenshots for games. Add your API key to /media/fat/mister-pat/thegamesdb-settings.ini as apikey=\"YOUR_KEY\", then select this row to test it. Without a key, game options use local images or one Libretro screenshot.",
-                   "Classic: key check, result as toast; value is the check status"),
+                   "Looks up box art, screenshots and release year for PlayStation and Saturn discs, and up to four screenshots for games. Select this row to test your API key. Without a key, game options use local images or one Libretro screenshot.",
+                   "Classic: key check, result as toast; value is the check status. Without a key: opens the key entry"),
+            status("library.tgdb.key", "API key",
+                   "Your TheGamesDB API key, free from thegamesdb.net. Select to enter it; it is tested at once and kept in /media/fat/mister-pat/thegamesdb-settings.ini. Leave the entry empty to remove it.",
+                   "On-screen keyboard entry; a physical keyboard types into it"),
             heading("library.ss.heading", "ScreenScraper.fr"),
             toggle("library.ss.video", "Video previews",
                    "Play a short video of the selected game in the List view, taken from ScreenScraper.fr. It needs a free ScreenScraper account. Off means nothing is requested from ScreenScraper.",
@@ -76,14 +79,14 @@ const MenuCategory &table() {
                   "The most space downloaded videos may use on the card. The oldest videos are deleted first when the limit is reached. Unlimited still keeps some free space on the card.",
                   kStorage, PATSGUI_COUNT(kStorage)),
         };
-        // Extra games are held back from releases until the owner has tested them on a device (see _vnext/EXTRA-CORES.md); the pages and the
+        // Extra Cores are held back from releases until the owner has tested them on a device (see _vnext/EXTRA-CORES.md); the pages and the
         // service stay built and tested, only the row that opens them is missing.
         if (extragames::kShownInSettings) {
             const auto at = std::find_if(library.rows.begin(), library.rows.end(), [](const auto &r) { return r.id == "library.arcade"; });
             library.rows.insert(at,
-            action("library.extragames", "Extra games",
-                   "Games that the official updates do not include, with a guided setup for each one. The GUI installs the game and tells you which game files you still need. It never provides game files.",
-                   "New: the list of extra games (Library -> Extra games)"));
+            action("library.extragames", "Extra Cores",
+                   "Cores and games that the official updates do not include, with a guided setup for each one. The GUI installs the core and the game's MRA and tells you which game files you still need. It never provides game files.",
+                   "New: the list of extra cores (Library -> Extra Cores)"));
         }
         return library;
     }();
@@ -97,7 +100,6 @@ void strings(ui::Catalog &c) {
     // Notices (Classic: Context::notify in SettingsScreen.cpp, with its seconds)
     c.set("settings.library.reload.working", "Reloading the saved game list\xE2\x80\xA6");
     c.set("settings.library.reload.done", "Saved game list loaded");
-    c.set("settings.library.tgdb.addKey", "Add your key to {1}");
     c.set("settings.library.tgdb.checking", "Checking TheGamesDB API key\xE2\x80\xA6");
     c.set("settings.library.tgdb.works", "TheGamesDB key works: {1}.");
 }
@@ -148,6 +150,7 @@ bool LibrarySettings::update(float deltaSeconds) {
     };
     const TheGamesDbStatus tg = s->theGamesDb();
     setStatus("library.tgdb", tg.text);
+    setStatus("library.tgdb.key", library::keyText(tg.configured));
     // Checking -> Success: "TheGamesDB key works: <status>." for 7 s. Failures have no notice, only the row text.
     if (previousTgdb_ == TheGamesDbStatus::State::Checking && tg.state == TheGamesDbStatus::State::Success)
         env().pages.toast(ui::Text::data(ui::format("settings.library.tgdb.works", {tg.text})), 7.0f);
@@ -184,11 +187,12 @@ bool LibrarySettings::activate(const std::string &rowId, PageStack &pages) {
     }
     if (rowId == "library.tgdb") {   // SettingsScreen.cpp:317-326
         const TheGamesDbStatus t = s->theGamesDb();
-        if (!t.configured) pages.toast(ui::Text::data(ui::format("settings.library.tgdb.addKey", {t.settingsPath})), 8.0f);
+        if (!t.configured) library::openTheGamesDbKeyEntry(*s, pages);   // no key yet: the way to give one is right here
         else if (!s->startTheGamesDbCheck()) pages.toast(ui::Text::data(s->theGamesDb().text), 5.0f);
         else pages.toast(ui::Text::key("settings.library.tgdb.checking"), 4.0f);
         return true;
     }
+    if (rowId == "library.tgdb.key") { library::openTheGamesDbKeyEntry(*s, pages); return true; }
     if (rowId == "library.ss.videos") { library::openScrapedVideos(*s, pages); return true; }
     if (rowId == "library.ss.account") { s->checkAccount(); return true; }   // forgetAccount() + checkAccount()
     if (rowId == "library.ss.user") { library::openAccountEntry(*s, pages, true); return true; }

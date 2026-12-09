@@ -300,6 +300,9 @@ int main() {
 
     removeAll(root);
 
+    check(MraFile::coreDate("Arcade-KillerInstinct_20261119.rbf") == "2026-11-19", "the core's date comes from its file name");
+    check(MraFile::coreDate("Arcade-KillerInstinct.rbf").empty() && MraFile::coreDate("x_2026111.rbf").empty() && MraFile::coreDate("").empty(),
+          "a name without a date has none");
     if (failures) {
         std::printf("\n%d FAILURE(S)\n", failures);
         return 1;

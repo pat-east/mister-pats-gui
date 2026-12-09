@@ -31,14 +31,17 @@ Die GUI legt beim Öffnen der Einstellung die Datei
 apikey=""
 ```
 
-Die Konfiguration bleibt vorerst manuell. Die GUI zeigt den Status **Not configured** oder
+Den Key trägt man in der GUI ein: **Settings → Library → API key** öffnet die Bildschirmtastatur (maskiert, mit
+Show/Hide-Taste; eine physische Tastatur tippt hinein), ein leerer Wert entfernt den Key, ein neuer Key wird sofort
+geprüft. Die GUI schreibt nur die `apikey`-Zeile (`TheGamesDBClient::saveKey`, Text in `ApiKeyFile.h`): atomar, mit
+Modus 0600, Kommentare und andere Zeilen bleiben, und ein Key mit Leerzeichen, Anführungszeichen oder Backslash wird
+nicht angenommen. Von Hand lässt sich die Datei weiterhin bearbeiten. Die GUI zeigt den Status **Not configured** oder
 **Configured** an, ohne den API-Key anzuzeigen oder in Logs auszugeben. Ein leerer oder nicht
 lesbarer Key ist nicht konfiguriert. Die Datei wird tolerant gegen Leerzeilen und Kommentare
 gelesen; Symlinks, Dateien über 16 KiB und Keys über 256 Byte werden ignoriert.
 
 Der Einstellungs-Punkt bleibt auch ohne Key sichtbar, damit der Status auffindbar ist. Beim
-Anwählen ohne Key zeigt eine Meldung den Dateipfad und das benötigte Format, statt einen
-Netzwerkaufruf zu starten.
+Anwählen ohne Key öffnet die Eingabe des Keys, statt einen Netzwerkaufruf zu starten.
 
 Wenn ein Key vorhanden ist, startet die Auswahl von **TheGamesDB** einen API-Key-Check im Worker.
 Der Check sendet einen HTTPS-GET an:

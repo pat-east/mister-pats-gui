@@ -19,6 +19,7 @@ void openGameInfo(LibraryService &svc, PageStack &pages);            // A on "Ga
 void openCoreUpdater(LibraryService &svc, PageStack &pages);          // A on "Core and MRA updates" (openCoreUpdater())
 void openScrapedVideos(LibraryService &svc, PageStack &pages);       // A on "Scraped videos" (ScreenScraper.fr)
 void openAccountEntry(LibraryService &svc, PageStack &pages, bool user);   // A on "User name" / "Password"
+void openTheGamesDbKeyEntry(LibraryService &svc, PageStack &pages);       // A on "API key" (and on "TheGamesDB" while no key is set)
 
 // The pages the host runner can open directly (`--page <id>`), and the code path that opens them.
 std::vector<std::string> pageIds();

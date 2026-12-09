@@ -40,5 +40,6 @@ private:
     std::atomic<bool> checking_{false};
     std::atomic<bool> stop_{false};
     bool wasBusy_ = false;
+    std::atomic<bool> libraryChanged_{false};   // the checker updated the saved game list: the UI thread reloads the library
     std::thread checker_;
 };

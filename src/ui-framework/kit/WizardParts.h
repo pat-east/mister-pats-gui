@@ -273,6 +273,8 @@ public:
     void leave(bool) override { dialog_.clear(); }        // a typed secret does not outlive the page
     void draw(Painter &p, const Theme &t, const Rect &body) override;
     void handle(WizardEvent event, Wizard &w) override;
+    bool wantsText() const override { return true; }
+    void handleText(char c, Wizard &) override { dialog_.type(c); invalid_ = Text(); }
     std::vector<Hint> hints() const override { return dialog_.hints(); }
     PageId back() const override { return backTo; }
 

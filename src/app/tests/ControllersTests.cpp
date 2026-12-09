@@ -85,6 +85,64 @@ TEST(input_test_leaves_on_a_held_start_of_a_generic_pad) {
     CHECK(o == InputTestLogic::Outcome::Running);
 }
 
+// The input test's side panels: what a pad sends (a history of presses) and what it says it has (code ranges).
+TEST(input_test_names_the_raw_codes) {
+    using namespace patsgui::controllers;
+    CHECK_EQ(rawCodeName(0x136), std::string("BTN_TL"));
+    CHECK_EQ(rawCodeName(0x132), std::string("BTN_C"));          // the gap an Xbox pad leaves and a compact numbering fills
+    CHECK_EQ(rawCodeName(code::kBtnDpadUp), std::string("BTN_DPAD_UP"));
+    CHECK_EQ(rawCodeName(0x12c), std::string("0x12c"));          // no kernel name: the number
+    CHECK_EQ(rawCodeHex(0x136), std::string("0x136"));
+}
+
+TEST(input_test_lists_the_buttons_a_pad_reports_as_ranges) {
+    using namespace patsgui::controllers;
+    PadSnapshot s;
+    CHECK(reportedRanges(s).empty());
+    for (int c = 0x130; c <= 0x139; ++c) s.reported.set(size_t(c));   // a compact Bluetooth numbering: no gaps, no Home
+    std::vector<CodeRange> r = reportedRanges(s);
+    CHECK_EQ(int(r.size()), 1);
+    CHECK_EQ(int(r[0].first), 0x130);
+    CHECK_EQ(int(r[0].last), 0x139);
+    s.reported.set(0x13b);                                            // a lone code
+    for (int c = 0x220; c <= 0x223; ++c) s.reported.set(size_t(c));
+    r = reportedRanges(s);
+    CHECK_EQ(int(r.size()), 3);
+    CHECK_EQ(int(r[1].first), 0x13b);
+    CHECK_EQ(int(r[1].last), 0x13b);
+    CHECK_EQ(int(r[2].first), 0x220);
+    CHECK_EQ(int(r[2].last), 0x223);
+}
+
+TEST(input_test_keeps_a_history_of_presses_newest_first) {
+    using namespace patsgui::controllers;
+    PadSnapshot s;
+    s.connected = true;
+    s.keys.set(0x130);                                                // held when the test opens: not a press
+    PressHistory h;
+    h.begin(s);
+    CHECK(!h.update(0.5f, s));
+    CHECK(h.entries().empty());
+    s.keys.set(0x136);                                                // a press at 1.0 s
+    CHECK(h.update(0.5f, s));
+    CHECK(!h.update(0.5f, s));                                        // still held: one entry only
+    s.keys.reset(0x136);
+    CHECK(!h.update(0.5f, s));
+    s.keys.set(0x137);                                                // another one at 2.5 s
+    CHECK(h.update(0.5f, s));
+    CHECK_EQ(int(h.entries().size()), 2);
+    CHECK_EQ(int(h.entries()[0].code), 0x137);                        // newest first
+    CHECK(h.entries()[0].seconds > 2.4f && h.entries()[0].seconds < 2.6f);
+    CHECK_EQ(int(h.entries()[1].code), 0x136);
+    for (int i = 0; i < 40; ++i) {                                    // the list is bounded
+        s.keys.reset(0x137);
+        h.update(0.1f, s);
+        s.keys.set(0x137);
+        h.update(0.1f, s);
+    }
+    CHECK_EQ(int(h.entries().size()), int(PressHistory::kMax));
+}
+
 TEST(wizard_takes_the_directions_of_an_axis_lever) {
     using namespace axisLever;
     PadSnapshot s = lever();

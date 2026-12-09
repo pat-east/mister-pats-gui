@@ -522,6 +522,7 @@ int App::run() {
         // interpret a press while it is doing that; poll() itself still has to run every frame (it notices a disconnect
         // and re-opens a replacement device), only dispatching what it returns is skipped.
         const bool suppressActions = context_->settingsHost.rawInputWanted;
+        input_.setTextMode(!suppressActions && activeScreen()->wantsText());   // a physical keyboard types while a keyboard is open
         std::vector<Action> actions = input_.poll(kTargetFrameMs);
         if (!actions.empty()) {
             idleSeconds_ = 0.0f;

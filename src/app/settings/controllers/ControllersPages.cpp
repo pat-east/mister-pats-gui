@@ -7,6 +7,7 @@
 #include "app/settings/StandardPages.h"
 #include "app/settings/controllers/PadDiagram.h"
 #include "app/settings/controllers/PadLogic.h"
+#include "ui-framework/kit/Data.h"
 #include "ui-framework/kit/List.h"
 #include "ui-framework/kit/EmptyPage.h"
 #include "ui-framework/kit/PageHeader.h"
@@ -188,12 +189,13 @@ private:
 
 // ------------------------------------------------------------------------------------------------ input test
 
-// Classic: Mode::InputTest. Every input only lights up; the way out is Start held 5 s or 10 s without any input.
+// Classic: Mode::InputTest. Every input only lights up; the way out is Start held 5 s or 30 s without any input.
 class InputTestPage : public SettingsPage {
 public:
     InputTestPage(ControllersService &s, std::shared_ptr<ListFlow> flow, const ControllerInfo &d) : svc_(s), flow_(std::move(flow)), dev_(d) {
         pad_ = svc_.pad(dev_.deviceId);
         logic_.begin(pad_);
+        history_.begin(pad_);
     }
 
     PagePresentation presentation() const override { return PagePresentation::Content; }
@@ -208,9 +210,10 @@ public:
             return true;
         }
         if (o == InputTestLogic::Outcome::Exit) { stack.pop(); return true; }
-        const long idleShown = logic_.idle() > InputTestLogic::kIdleWarningSeconds ? std::lround(InputTestLogic::kIdleSeconds - logic_.idle()) : -1;
+        const long idleShown = logic_.idle() > 0.0f ? std::lround(InputTestLogic::kIdleSeconds - logic_.idle()) : -1;
         const bool holdShown = logic_.startHold() > 0.0f;
-        const bool changed = !sameSnapshot(now, pad_) || idleShown != idleShown_ || holdShown != holdShown_ ||
+        const bool pressed = history_.update(dt, now);
+        const bool changed = pressed || !sameSnapshot(now, pad_) || idleShown != idleShown_ || holdShown != holdShown_ ||
                              (holdShown && int(logic_.startHold() * 20) != holdStep_);
         pad_ = now;
         idleShown_ = idleShown;
@@ -220,9 +223,9 @@ public:
     }
 
     void draw(ui::Painter &p, const ui::Theme &t, const Rect &content) override {
-        // Close to firing, the countdown is the header's info (words, not colour): a constant one would be noise.
+        // Whenever nothing is pressed the countdown is the header's info (words, not colour); it disappears with the next input.
         ui::Text info;
-        if (logic_.idle() > InputTestLogic::kIdleWarningSeconds)
+        if (logic_.idle() > 0.0f)
             info = ui::Text::data(ui::format("settings.controllers.test.idle", {whole(InputTestLogic::kIdleSeconds - logic_.idle())}));
         const Rect body = drawHeader(p, t, content, ui::format("settings.controllers.test.title", {dev_.name}), info);
         // The page's one instruction, centred over the pad (the pad is centred too: one axis).
@@ -238,6 +241,8 @@ public:
                                  std::min(1.0f, logic_.startHold() / InputTestLogic::kHoldSeconds));
         }
         drawInputTestPad(p, t, pad, pad_);
+
+        drawCodePanels(p, t, body, pad);
     }
 
     bool handle(Event, PageStack &) override { return true; }   // nothing acts: every press only lights up
@@ -248,10 +253,73 @@ public:
     }
 
 private:
+    // Left of the pad: who the pad says it is and which button codes it reports. Right of it: every press with its code and the
+    // seconds since the test opened, newest first. What a report about a pad whose buttons do the wrong thing needs, in a photo.
+    void drawCodePanels(ui::Painter &p, const ui::Theme &t, const Rect &body, const Rect &pad) const {
+        const int gap = t.px(40);
+        const int groupWidth = t.px(170) * 3 + t.px(34) * 2;           // the width of the pad drawing (PadDiagram)
+        const int side = std::max(0, (body.w - groupWidth) / 2 - gap);
+        const int top = pad.y + t.px(24);
+        const int height = std::max(0, pad.bottom() - top);
+        if (side < t.px(240)) return;                                    // no room (a narrow area): the drawing alone
+
+        // Left: label/value rows, the code ranges with the names of their first and last button.
+        std::vector<ui::KeyValueEntry> rows;
+        auto row = [&](const std::string &label, const std::string &value) {
+            ui::KeyValueEntry e;
+            e.label = ui::Text::data(label);
+            e.value = ui::Text::data(value);
+            rows.push_back(e);
+        };
+        auto heading = [&](const char *key) {
+            ui::KeyValueEntry e;
+            e.kind = ui::KeyValueKind::Heading;
+            e.label = ui::Text::key(key);
+            rows.push_back(e);
+        };
+        heading("settings.controllers.test.padHeading");
+        row(tr("settings.controllers.test.vendor"), hex4(dev_.vendor));
+        row(tr("settings.controllers.test.product"), hex4(dev_.product));
+        ui::KeyValueEntry gapRow;
+        gapRow.kind = ui::KeyValueKind::Spacer;
+        rows.push_back(gapRow);
+        heading("settings.controllers.test.reportedHeading");
+        const std::vector<CodeRange> ranges = reportedRanges(pad_);
+        if (ranges.empty()) row(tr("settings.controllers.test.reportedNone"), "");
+        for (const CodeRange &r : ranges) {
+            const std::string codes = r.first == r.last ? rawCodeHex(r.first) : rawCodeHex(r.first) + "-" + rawCodeHex(r.last);
+            // Without the common "BTN_": the code column says which kind of key it is, and the value column stays short.
+            auto shortName = [](uint16_t c) { std::string n = rawCodeName(c); return n.compare(0, 4, "BTN_") == 0 ? n.substr(4) : n; };
+            const std::string names = r.first == r.last ? shortName(r.first) : shortName(r.first) + " \xE2\x80\x93 " + shortName(r.last);
+            row(codes, names);
+        }
+        ui::drawKeyValueList(p, t, {body.x, top, side, height}, rows);
+
+        // Right: the presses, newest first, as many as fit under the header.
+        const Rect right{body.right() - side, top, side, height};
+        const std::vector<PressHistory::Entry> &entries = history_.entries();
+        if (entries.empty()) {
+            ui::drawTextBlock(p, t, right, tr("settings.controllers.test.noPresses"), ui::TextRole::Body, ui::TextTier::Muted);
+            return;
+        }
+        const std::vector<ui::TableColumn> columns = {{ui::Text::key("settings.controllers.test.colTime"), 24},
+                                                      {ui::Text::key("settings.controllers.test.colButton"), 44},
+                                                      {ui::Text::key("settings.controllers.test.colCode"), 32}};
+        const int fit = std::max(1, (right.h - t.px(36)) / ui::tableRowHeight(t));
+        std::vector<ui::TableRow> table;
+        for (size_t i = 0; i < entries.size() && int(i) < fit; ++i) {
+            char when[24];
+            std::snprintf(when, sizeof(when), "%.1f s", double(entries[i].seconds));
+            table.push_back({{when, false}, {rawCodeName(entries[i].code), false}, {rawCodeHex(entries[i].code), false}});
+        }
+        ui::drawTable(p, t, right, columns, table, -1);
+    }
+
     ControllersService &svc_;
     std::shared_ptr<ListFlow> flow_;
     ControllerInfo dev_;
     InputTestLogic logic_;
+    PressHistory history_;
     PadSnapshot pad_;
     long idleShown_ = -1;
     bool holdShown_ = false;
@@ -383,6 +451,15 @@ void registerPageStrings(ui::Catalog &c) {
     c.set("settings.controllers.test.stick2", "Analog right");
     c.set("settings.controllers.pad.analogLeft", "Analog left");
     c.set("settings.controllers.pad.analogRight", "Analog right");
+    c.set("settings.controllers.test.padHeading", "This controller");
+    c.set("settings.controllers.test.vendor", "Vendor ID");
+    c.set("settings.controllers.test.product", "Product ID");
+    c.set("settings.controllers.test.reportedHeading", "Buttons it reports");
+    c.set("settings.controllers.test.reportedNone", "None");
+    c.set("settings.controllers.test.noPresses", "Every button you press is listed here with its code.");
+    c.set("settings.controllers.test.colTime", "Time");
+    c.set("settings.controllers.test.colButton", "Button");
+    c.set("settings.controllers.test.colCode", "Code");
     c.set("settings.controllers.test.raw", "X {1} ({2} to {3})   Y {4} ({5} to {6})");
     // Pad parts (the wizard diagram and the test)
     c.set("settings.controllers.pad.l", "L");

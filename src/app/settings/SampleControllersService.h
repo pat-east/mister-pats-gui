@@ -102,6 +102,8 @@ public:
         for (const ControllerInfo &d : devices_) {
             if (d.deviceId != deviceId) continue;
             s.connected = true;
+            for (int c = 0x130; c <= 0x13e; ++c) s.reported.set(size_t(c));   // a standard gamepad: 0x130-0x13e
+            for (int c = 0x220; c <= 0x223; ++c) s.reported.set(size_t(c));   // and the four D-pad keys
             const bool stick = d.hasAnalogStick;
             if (!stick) for (int i = 0; i < 6; ++i) s.axes[i] = AxisReading();
             if (!d.hasHat) for (int i = 0; i < 8; ++i) s.hats[i] = AxisReading();

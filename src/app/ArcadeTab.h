@@ -36,6 +36,7 @@ public:
     bool handle(Event event) override;
     std::vector<ui::Hint> hints() const override;
     bool locked() const override;
+    bool wantsText() const override { return !status_ && hasArcade_ && games_.wantsText(); }
     bool redrawPreview(ui::Painter &p, const ui::Theme &t, ui::Rect &damage) override {
         if (status_) return options_.redrawPreview(p, t, damage);   // the Game options' video, over the status table
         return hasArcade_ && games_.redrawPreview(p, t, damage);

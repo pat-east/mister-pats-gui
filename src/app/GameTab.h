@@ -49,6 +49,7 @@ public:
     void onHide() override;
     // True while an overlay is open: the shell then shows only the overlay's hints and locks the tabs.
     bool locked() const override { return overlayOpen(); }
+    bool wantsText() const override { return search_.typing(); }
     bool redrawPreview(ui::Painter &p, const ui::Theme &t, ui::Rect &damage) override;
     std::string favoriteKey() const override;
 

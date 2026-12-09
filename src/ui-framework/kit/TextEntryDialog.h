@@ -39,6 +39,8 @@ public:
     // Routes one event. The caller closes the dialog on Submitted or Cancelled; it reads value() then.
     // Changed is reported only with `live`; without it typing returns None.
     TextEntryResult handle(TextEntryEvent event);
+    // One character from a physical keyboard (see Keyboard::type). Reports like a key press: Changed only with `live`.
+    TextEntryResult type(char c);
 
     // Choose key, A Type, X Delete, Y Space, Start Done, B Back (the words can be replaced in the spec).
     std::vector<Hint> hints() const;

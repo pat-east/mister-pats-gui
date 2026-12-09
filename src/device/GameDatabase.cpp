@@ -1,14 +1,18 @@
 #include "GameDatabase.h"
 
+#include <cerrno>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <dirent.h>
 #include <fstream>
+#include <set>
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include "ArcadeGroups.h"
 #include "DebugLog.h"
+#include "SafeFileWrite.h"
 #include "Version.h"
 
 namespace {
@@ -452,6 +456,252 @@ bool GameDatabase::writeSystem(const DatabaseSystem &system,
     DatabaseSystem recorded = system;
     recorded.count = written;
     pending_.push_back(recorded);
+    return true;
+}
+
+// ---- amendArcade: the saved Arcade lists follow a change without a scan.
+
+namespace {
+
+// One row of a game list as it is on disk: "<root id>\t<path relative to that root>", and the path it stands for when the root is
+// connected now (empty when not: such a row is kept untouched).
+struct ListRow {
+    std::string raw;
+    std::string key;   // absolute path, or the relative one for a row on a drive that is not here: only its file name orders it
+    std::string absolute;
+};
+
+}  // namespace
+
+bool GameDatabase::amendArcade(const ArcadeChange &change, bool *changedOut) {
+    using arcadegroups::bucketKey;
+    using arcadegroups::groupKey;
+    using arcadegroups::nameLess;
+
+    error_.clear();
+    if (changedOut) *changedOut = false;
+    if (roots_.empty()) {
+        error_ = "no database is loaded";
+        return false;
+    }
+    bool changed = false;
+
+    auto resolvedRoot = [this](const std::string &absolute) {
+        int best = -1;
+        size_t bestLength = 0;
+        for (size_t i = 0; i < roots_.size(); ++i) {
+            const std::string &root = roots_[i];
+            if (root.empty() || absolute.size() <= root.size() || absolute.compare(0, root.size(), root) != 0 || absolute[root.size()] != '/') continue;
+            if (root.size() > bestLength) { best = int(i); bestLength = root.size(); }
+        }
+        return best;
+    };
+    auto makeRow = [&](const std::string &absolute, ListRow &row) {
+        const int id = resolvedRoot(absolute);
+        if (id < 0 || !storable(absolute)) return false;
+        row.raw = std::to_string(id) + "\t" + absolute.substr(roots_[size_t(id)].size() + 1);
+        row.key = absolute;
+        row.absolute = absolute;
+        return true;
+    };
+    auto readRows = [&](const std::string &key) {
+        std::vector<ListRow> rows;
+        std::ifstream in(pathOf(key + ".tsv"));
+        std::string line;
+        while (std::getline(in, line)) {
+            if (line.empty() || line[0] == '#') continue;
+            const std::vector<std::string> field = splitTabs(line);
+            if (field.size() < 2) continue;
+            ListRow row;
+            row.raw = field[0] + "\t" + field[1];
+            const size_t id = size_t(std::atoi(field[0].c_str()));
+            if (id < roots_.size() && !roots_[id].empty()) {
+                row.absolute = roots_[id] + "/" + field[1];
+                row.key = row.absolute;
+            } else {
+                row.key = field[1];
+            }
+            rows.push_back(std::move(row));
+        }
+        return rows;
+    };
+    // After the first row that sorts after it, so a list stays in the order a scan writes it.
+    auto insertRow = [](std::vector<ListRow> &rows, ListRow row) {
+        size_t at = 0;
+        while (at < rows.size() && !nameLess(row.key, rows[at].key)) ++at;
+        rows.insert(rows.begin() + long(at), std::move(row));
+    };
+    auto rowsText = [](const std::vector<ListRow> &rows) {
+        std::string out;
+        for (const ListRow &r : rows) out += r.raw + "\n";
+        return out;
+    };
+    auto sameRows = [](const std::vector<ListRow> &a, const std::vector<ListRow> &b) {
+        if (a.size() != b.size()) return false;
+        for (size_t i = 0; i < a.size(); ++i)
+            if (a[i].raw != b[i].raw) return false;
+        return true;
+    };
+    auto fail = [&](const std::string &file) {
+        error_ = "cannot write " + pathOf(file);
+        return false;
+    };
+
+    std::set<std::string> drop(change.remove.begin(), change.remove.end());
+    for (const ArcadeChange::Game &g : change.add) drop.insert(g.path);
+
+    // Arcade.tsv itself.
+    const std::vector<ListRow> before = readRows("Arcade");
+    std::vector<ListRow> rows;
+    std::set<std::string> listedBefore;
+    for (const ListRow &r : before) {
+        if (!r.absolute.empty() && drop.count(r.absolute)) { listedBefore.insert(r.absolute); continue; }
+        rows.push_back(r);
+    }
+    std::vector<ArcadeChange::Game> adds;
+    for (const ArcadeChange::Game &g : change.add) {
+        ListRow row;
+        if (!makeRow(g.path, row)) continue;   // on a drive this database does not know: a scan will find it
+        insertRow(rows, std::move(row));
+        adds.push_back(g);
+    }
+
+    // The group lists. A game that was not listed before cannot be in one, so a first listing reads none of them.
+    struct Group {
+        DatabaseGroup info;
+        std::vector<ListRow> rows, original;   // `original`: as read, so an unchanged list is not written again
+        bool loaded = false, dirty = false, isNew = false;
+    };
+    struct Kind {
+        const char *prefix;
+        const char *file;
+        bool byManufacturer;
+        std::vector<Group> groups;
+        bool catalogDirty = false;
+    };
+    Kind kinds[2] = {{"Arcade-Manufacturer-", kArcadeManufacturers, true, {}, false},
+                     {"Arcade-Category-", kArcadeCategories, false, {}, false}};
+    for (Kind &kind : kinds)
+        for (const DatabaseGroup &g : groupsFor(kind.file)) {
+            Group group;
+            group.info = g;
+            kind.groups.push_back(std::move(group));
+        }
+
+    for (Kind &kind : kinds) {
+        if (!listedBefore.empty()) {
+            for (Group &group : kind.groups) {
+                group.rows = readRows(group.info.key);
+                group.original = group.rows;
+                group.loaded = true;
+                std::vector<ListRow> kept;
+                for (const ListRow &r : group.rows) {
+                    if (!r.absolute.empty() && drop.count(r.absolute)) continue;
+                    kept.push_back(r);
+                }
+                if (kept.size() != group.rows.size()) { group.rows = std::move(kept); group.dirty = true; }
+            }
+        }
+        for (const ArcadeChange::Game &g : adds) {
+            const std::string name = kind.byManufacturer ? (g.manufacturer.empty() ? "(Unknown)" : g.manufacturer)
+                                                          : (g.category.empty() ? "(Uncategorized)" : g.category);
+            Group *target = nullptr;
+            for (Group &group : kind.groups)
+                if (bucketKey(group.info.name) == bucketKey(name)) { target = &group; break; }
+            if (!target) {
+                std::set<std::string> used;
+                for (const Group &group : kind.groups) {
+                    std::string lower = group.info.key;
+                    for (char &c : lower)
+                        if (c >= 'A' && c <= 'Z') c = char(c + 32);
+                    used.insert(lower);
+                }
+                Group group;
+                group.info.name = name;
+                group.info.key = groupKey(kind.prefix, name, used);
+                group.loaded = true;
+                group.isNew = true;
+                // the catalogue is ordered the way a scan writes it: by the group's normalised name
+                size_t at = 0;
+                while (at < kind.groups.size() && bucketKey(kind.groups[at].info.name) < bucketKey(name)) ++at;
+                kind.groups.insert(kind.groups.begin() + long(at), std::move(group));
+                target = &kind.groups[at];
+                kind.catalogDirty = true;
+            }
+            if (!target->loaded) { target->rows = readRows(target->info.key); target->original = target->rows; target->loaded = true; }
+            ListRow row;
+            if (!makeRow(g.path, row)) continue;
+            insertRow(target->rows, std::move(row));
+            target->dirty = true;
+        }
+    }
+
+    // Lists first, then the catalogues that name them.
+    for (Kind &kind : kinds) {
+        std::vector<Group> kept;
+        for (Group &group : kind.groups) {
+            if (group.dirty && !group.isNew && sameRows(group.original, group.rows)) group.dirty = false;   // changed and changed back
+            if (group.dirty) {
+                const std::string file = group.info.key + ".tsv";
+                if (group.rows.empty()) {
+                    if (unlink(pathOf(file).c_str()) != 0 && errno != ENOENT) return fail(file);
+                    kind.catalogDirty = true;
+                    changed = true;
+                    continue;   // an empty group disappears, as a scan would not write it
+                }
+                if (!SafeFileWrite::atomicWrite(pathOf(file), rowsText(group.rows))) return fail(file);
+                changed = true;
+                if (group.info.count != group.rows.size()) { group.info.count = group.rows.size(); kind.catalogDirty = true; }
+            }
+            kept.push_back(std::move(group));
+        }
+        kind.groups = std::move(kept);
+    }
+    if (!sameRows(before, rows)) {
+        if (!SafeFileWrite::atomicWrite(pathOf("Arcade.tsv"), rowsText(rows))) return fail("Arcade.tsv");
+        changed = true;
+    }
+    for (Kind &kind : kinds) {
+        if (!kind.catalogDirty) continue;
+        std::string text;
+        for (const Group &group : kind.groups) text += group.info.name + "\t" + std::to_string(group.info.count) + "\t" + group.info.key + "\n";
+        if (!SafeFileWrite::atomicWrite(pathOf(kind.file), text)) return fail(kind.file);
+        changed = true;
+    }
+
+    // The Arcade line of the catalogue: its count, or a new line when the library had no Arcade yet.
+    if (!sameRows(before, rows)) {
+        std::vector<std::string> lines;
+        {
+            std::ifstream in(pathOf(kCatalogFile));
+            std::string line;
+            while (std::getline(in, line)) lines.push_back(line);
+        }
+        bool found = false;
+        for (std::string &line : lines) {
+            std::vector<std::string> field = splitTabs(line);
+            if (field.size() < 8 || field[0] != "Arcade") continue;
+            field[5] = std::to_string(rows.size());
+            line.clear();
+            for (size_t i = 0; i < field.size(); ++i) line += (i ? "\t" : "") + field[i];
+            found = true;
+        }
+        if (!found && !rows.empty()) {
+            const std::string &first = rows.front().absolute.empty() ? rows.front().key : rows.front().absolute;
+            const int id = resolvedRoot(first);
+            if (id >= 0) {
+                const bool extra = first.find("/_Arcade/") == std::string::npos;
+                lines.push_back("Arcade\tArcade\tArcade\t\t0\t" + std::to_string(rows.size()) + "\t" + std::to_string(id) + "\t" + (extra ? "_Extra" : "_Arcade"));
+            }
+        }
+        std::string text;
+        for (const std::string &line : lines) text += line + "\n";
+        if (!SafeFileWrite::atomicWrite(pathOf(kCatalogFile), text)) return fail(kCatalogFile);
+        changed = true;
+    }
+
+    if (changedOut) *changedOut = changed;
+    if (changed) load();   // the in-memory catalogue now matches the files
     return true;
 }
 

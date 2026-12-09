@@ -266,6 +266,12 @@ void AppLibrarySettings::reloadSavedGameList() {
 // ---- TheGamesDB
 patsgui::TheGamesDbStatus AppLibrarySettings::theGamesDb() const { return tgdbCache_; }
 
+bool AppLibrarySettings::saveTheGamesDbKey(const std::string &key) {
+    if (!env_.context.theGamesDB.saveKey(key)) return false;
+    refreshTheGamesDb();   // the rows show "Configured" / "Not configured" at once
+    return true;
+}
+
 bool AppLibrarySettings::startTheGamesDbCheck() {
     const bool started = env_.context.theGamesDB.startApiKeyCheck();
     refreshTheGamesDb();   // the row shows "Checking API key…" at once

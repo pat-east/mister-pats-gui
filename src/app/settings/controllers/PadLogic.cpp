@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 
 namespace patsgui {
 namespace controllers {
@@ -19,6 +20,43 @@ const std::vector<uint16_t> &candidateButtonCodes() {
     return codes;
 }
 
+std::string rawCodeHex(uint16_t v) {
+    char buf[16];
+    std::snprintf(buf, sizeof(buf), "0x%03x", unsigned(v));
+    return buf;
+}
+
+std::string rawCodeName(uint16_t c) {
+    // linux/input-event-codes.h: the joystick range 0x120.., the gamepad range 0x130..0x13e and the D-pad keys.
+    static const char *const joystick[] = {"BTN_TRIGGER", "BTN_THUMB", "BTN_THUMB2", "BTN_TOP", "BTN_TOP2", "BTN_PINKIE",
+                                           "BTN_BASE", "BTN_BASE2", "BTN_BASE3", "BTN_BASE4", "BTN_BASE5", "BTN_BASE6"};
+    static const char *const gamepad[] = {"BTN_SOUTH", "BTN_EAST", "BTN_C", "BTN_NORTH", "BTN_WEST", "BTN_Z", "BTN_TL", "BTN_TR",
+                                          "BTN_TL2", "BTN_TR2", "BTN_SELECT", "BTN_START", "BTN_MODE", "BTN_THUMBL", "BTN_THUMBR"};
+    if (c >= 0x120 && c < 0x120 + 12) return joystick[c - 0x120];
+    if (c >= 0x130 && c < 0x130 + 15) return gamepad[c - 0x130];
+    switch (c) {
+        case code::kBtnDpadUp: return "BTN_DPAD_UP";
+        case code::kBtnDpadDown: return "BTN_DPAD_DOWN";
+        case code::kBtnDpadLeft: return "BTN_DPAD_LEFT";
+        case code::kBtnDpadRight: return "BTN_DPAD_RIGHT";
+        default: return rawCodeHex(c);
+    }
+}
+
+std::vector<CodeRange> reportedRanges(const PadSnapshot &pad) {
+    // candidateButtonCodes() is 0x120..0x13e, then the four D-pad keys: runs of consecutive codes become one range.
+    std::vector<CodeRange> out;
+    const std::vector<uint16_t> &codes = candidateButtonCodes();
+    for (size_t i = 0; i < codes.size();) {
+        if (!pad.reported[codes[i]]) { ++i; continue; }
+        size_t j = i;
+        while (j + 1 < codes.size() && codes[j + 1] == codes[j] + 1 && pad.reported[codes[j + 1]]) ++j;
+        out.push_back({codes[i], codes[j]});
+        i = j + 1;
+    }
+    return out;
+}
+
 int hatEdge(const AxisReading &hat) {
     if (!hat.present) return 0;
     if (!((hat.maximum == 1 && hat.minimum == -1) || (hat.maximum == 2 && hat.minimum == 0))) return 0;
@@ -28,6 +66,26 @@ int hatEdge(const AxisReading &hat) {
 }
 
 // ---------------------------------------------------------------------------------------------------- input test
+
+void PressHistory::begin(const PadSnapshot &pad) {
+    seconds_ = 0.0f;
+    held_ = pad.keys;
+    entries_.clear();
+}
+
+bool PressHistory::update(float dt, const PadSnapshot &pad) {
+    seconds_ += dt;
+    bool added = false;
+    for (uint16_t c : candidateButtonCodes()) {
+        if (pad.keys[c] && !held_[c]) {
+            entries_.insert(entries_.begin(), Entry{seconds_, c});
+            if (entries_.size() > kMax) entries_.pop_back();
+            added = true;
+        }
+    }
+    held_ = pad.keys;
+    return added;
+}
 
 void InputTestLogic::begin(const PadSnapshot &pad) {
     startHold_ = 0.0f;
@@ -72,7 +130,7 @@ InputTestLogic::Outcome InputTestLogic::update(float dt, const PadSnapshot &pad)
         startHold_ = 0.0f;
     }
 
-    // 10 s with nothing at all happening also leaves (a sub-device of a pad may have no Start).
+    // 30 s with nothing at all happening also leaves (a sub-device of a pad may have no Start).
     if (anyActive(pad)) {
         idle_ = 0.0f;
     } else {

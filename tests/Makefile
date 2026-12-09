@@ -35,6 +35,8 @@ EXTRACORE := $(BUILDDIR)/extra_core_test
 EXTRACHECKS := $(BUILDDIR)/extra_core_checks_test
 DIRLOCK := $(BUILDDIR)/direction_lock_test
 TRIGGERPROBE := $(BUILDDIR)/trigger_probe_test
+KEYTEXT := $(BUILDDIR)/key_text_test
+APIKEYFILE := $(BUILDDIR)/api_key_file_test
 ATTRACT := $(BUILDDIR)/attract_test
 KIOSKLOCK := $(BUILDDIR)/kiosk_lock_test
 IMAGE_LIBS := $(shell pkg-config --libs libpng libjpeg)
@@ -57,10 +59,11 @@ $(ALPHABET): alphabet_test.cpp ../src/device/Alphabet.cpp ../src/device/Alphabet
 
 $(GAMESDB): gamesdb_test.cpp ../src/device/GameDatabase.cpp ../src/device/SystemCatalog.cpp ../src/device/CoreIndex.cpp \
             ../src/device/Library.cpp ../src/device/DebugLog.cpp ../src/device/MraFile.cpp ../src/device/Archive.cpp \
-            ../src/device/GameDatabase.h ../src/device/SystemCatalog.h ../src/device/CoreIndex.h ../src/device/Library.h ../src/device/Paths.h
+            ../src/device/SafeFileWrite.cpp ../src/device/ArcadeGroups.h ../src/device/GameDatabase.h ../src/device/SystemCatalog.h ../src/device/CoreIndex.h ../src/device/Library.h ../src/device/Paths.h
 	@mkdir -p $(BUILDDIR)
 	$(CXX) $(CXXFLAGS) gamesdb_test.cpp ../src/device/GameDatabase.cpp ../src/device/SystemCatalog.cpp \
-	    ../src/device/CoreIndex.cpp ../src/device/Library.cpp ../src/device/DebugLog.cpp ../src/device/MraFile.cpp ../src/device/Archive.cpp -o $@
+	    ../src/device/CoreIndex.cpp ../src/device/Library.cpp ../src/device/DebugLog.cpp ../src/device/MraFile.cpp ../src/device/Archive.cpp \
+	    ../src/device/SafeFileWrite.cpp -o $@
 
 $(MISTERINI): mister_ini_test.cpp ../src/device/MisterIni.cpp ../src/device/SafeFileWrite.cpp \
               ../src/device/MisterIni.h ../src/device/SafeFileWrite.h ../src/device/Paths.h
@@ -81,12 +84,12 @@ $(MRAFILE): mra_file_test.cpp ../src/device/MraFile.cpp ../src/device/Archive.cp
 	$(CXX) $(CXXFLAGS) mra_file_test.cpp ../src/device/MraFile.cpp ../src/device/Archive.cpp -o $@
 
 $(ARCADESCAN): arcade_scan_test.cpp ../src/device/LibraryScan.cpp ../src/device/ArcadeScan.cpp ../src/device/MraFile.cpp \
-               ../src/device/Archive.cpp ../src/device/GameDatabase.cpp \
-               ../src/device/SystemCatalog.cpp ../src/device/CoreIndex.cpp ../src/device/DebugLog.cpp \
+               ../src/device/Archive.cpp ../src/device/GameDatabase.cpp ../src/device/SafeFileWrite.cpp \
+               ../src/device/SystemCatalog.cpp ../src/device/CoreIndex.cpp ../src/device/DebugLog.cpp ../src/device/ArcadeGroups.h \
                ../src/device/LibraryScan.h ../src/device/GameDatabase.h ../src/device/SystemCatalog.h
 	@mkdir -p $(BUILDDIR)
 	$(CXX) $(CXXFLAGS) arcade_scan_test.cpp ../src/device/LibraryScan.cpp ../src/device/ArcadeScan.cpp \
-	    ../src/device/MraFile.cpp ../src/device/Archive.cpp ../src/device/GameDatabase.cpp \
+	    ../src/device/MraFile.cpp ../src/device/Archive.cpp ../src/device/GameDatabase.cpp ../src/device/SafeFileWrite.cpp \
 	    ../src/device/SystemCatalog.cpp ../src/device/CoreIndex.cpp ../src/device/DebugLog.cpp -o $@
 
 $(LIBRETRO): libretro_index_test.cpp ../src/device/LibretroIndex.cpp ../src/device/Downloader.cpp \
@@ -155,6 +158,14 @@ $(TRIGGERPROBE): trigger_probe_test.cpp ../src/host/TriggerProbe.h
 	@mkdir -p $(BUILDDIR)
 	$(CXX) $(CXXFLAGS) trigger_probe_test.cpp -o $@
 
+$(APIKEYFILE): api_key_file_test.cpp ../src/device/ApiKeyFile.h
+	@mkdir -p $(BUILDDIR)
+	$(CXX) $(CXXFLAGS) api_key_file_test.cpp -o $@
+
+$(KEYTEXT): key_text_test.cpp ../src/host/KeyText.h
+	@mkdir -p $(BUILDDIR)
+	$(CXX) $(CXXFLAGS) key_text_test.cpp -o $@
+
 ATTRACT_SOURCES := ../src/host/attract/AttractInput.cpp ../src/host/attract/AttractQueue.cpp ../src/host/attract/AttractRunner.cpp
 
 $(ATTRACT): attract_test.cpp $(ATTRACT_SOURCES) $(wildcard ../src/host/attract/*.h)
@@ -165,12 +176,14 @@ $(KIOSKLOCK): kiosk_lock_test.cpp ../src/device/KioskLock.cpp ../src/device/Kios
 	@mkdir -p $(BUILDDIR)
 	$(CXX) $(CXXFLAGS) kiosk_lock_test.cpp ../src/device/KioskLock.cpp -o $@
 
-run: $(KIOSKLOCK) $(ATTRACT) $(TRIGGERPROBE) $(DIRLOCK) $(EXTRACHECKS) $(EXTRACORE) $(MAINBIN) $(RAFILES) $(UISOUNDS) $(DAMAGE) $(ALPHABET) $(GAMESDB) $(MISTERINI) $(CONTROLLERMAP) $(ARCHIVE) $(MRAFILE) $(ARCADESCAN) $(LIBRETRO) $(LRMETA) $(RELEASEINFO) $(IMAGECACHE) $(SSNAMES) $(SSSTORE)
+run: $(KIOSKLOCK) $(ATTRACT) $(TRIGGERPROBE) $(KEYTEXT) $(APIKEYFILE) $(DIRLOCK) $(EXTRACHECKS) $(EXTRACORE) $(MAINBIN) $(RAFILES) $(UISOUNDS) $(DAMAGE) $(ALPHABET) $(GAMESDB) $(MISTERINI) $(CONTROLLERMAP) $(ARCHIVE) $(MRAFILE) $(ARCADESCAN) $(LIBRETRO) $(LRMETA) $(RELEASEINFO) $(IMAGECACHE) $(SSNAMES) $(SSSTORE)
 	@$(KIOSKLOCK)
 	@echo
 	@$(ATTRACT)
 	@echo
 	@$(TRIGGERPROBE)
+	@$(KEYTEXT)
+	@$(APIKEYFILE)
 	@echo
 	@$(DIRLOCK)
 	@echo

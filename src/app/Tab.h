@@ -24,8 +24,21 @@ enum class Tab { Disc, Home, Favorites, Systems, Arcade, Games, Settings, Profil
 //   Select         the Select button: opens the Game options of the focused game (Classic does the same).
 //                  A tab with a keyboard open ignores it; Start is its own event.
 //   Profile        the controller's Home (Guide) button: jumps to the Profile tab while it is shown
+//   Search         the S key of a physical keyboard: the tab puts its cursor on its search field and opens the keyboard (a tab
+//                  without a search field ignores it)
+//   Text           a character typed on a physical keyboard, only while a keyboard is open (TabView::wantsText()). It carries its
+//                  character: textEvent() builds one, isTextEvent() reads it. Backspace arrives as X (delete), Enter as Start (Done).
 enum class Event { TabPrev, TabNext, Up, Down, Left, Right, Confirm, Back, X, Y, Start,
-                   XHold, BHold, LetterPrev, LetterNext, Select, Profile };
+                   XHold, BHold, LetterPrev, LetterNext, Select, Profile, Search };
+
+constexpr int kTextEventBase = 1000;
+inline Event textEvent(char c) { return Event(kTextEventBase + (unsigned char)c); }
+inline bool isTextEvent(Event e, char &c) {
+    const int v = int(e) - kTextEventBase;
+    if (v < 32 || v > 126) return false;
+    c = char(v);
+    return true;
+}
 
 // What a tab gets to work with. Lives as long as the GUI; tabs keep the reference.
 struct SettingsServices;   // src/app/settings/SettingsServices.h
@@ -79,6 +92,9 @@ public:
     // True while a dialog covers the page: the shell then neither draws nor counts down the toast. Defaults to
     // locked(); the Settings tab says no for a Content page (a progress view is not a dialog, toasts show over it).
     virtual bool dialogOpen() const { return locked(); }
+    // True while an on-screen keyboard is open on this tab: the host then lets a physical keyboard type into it (Event::Text,
+    // Backspace as X, Enter as Start) instead of acting as shortcuts.
+    virtual bool wantsText() const { return false; }
     // The tab needs the user now and asks the shell to show it (Classic: the update restart prompt switches to Settings
     // wherever the user is). Checked every frame for every tab, shown or not.
     virtual bool wantsAttention() const { return false; }
