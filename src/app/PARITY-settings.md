@@ -24,7 +24,8 @@ sample texts held in `MenuState::status` until the host supplies them.
 | Core and MRA updates | library.coreupdates | Action | A | menu | modal flow: Intro, Checking, List (type/status filters, select all, Start = review), Review, Installing, Result |
 | Arcade game status | library.arcade | Action | A | menu | Arcade status screen |
 | Organize game-versions | library.versions | Switch | On/Off (default On) | menu | none |
-| TheGamesDB | library.tgdb | Value (status) | check status ("Not configured", "Configured", "API key works", ...) | menu | key check (toast); no key: toast with the ini path |
+| heading TheGamesDB | library.tgdb.heading | Heading | | menu | none |
+| Status (was "TheGamesDB", now under its heading) | library.tgdb | Value (status) | check status ("Not configured", "Configured", "API key works", ...) | menu | key check (toast); no key: toast with the ini path |
 | heading ScreenScraper.fr | library.ss.heading | Heading | | menu | none |
 | Video previews | library.ss.video | Switch | Off by default | menu | enabling re-checks the account |
 | Account | library.ss.account | Value (status) | Not checked / Checking... / detail | menu | checks the login again |

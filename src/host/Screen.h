@@ -42,6 +42,9 @@ struct SettingsHost {
     // translate the pad into Actions (the same switch as ControllersScreen::wantsRawInput()).
     bool rawInputWanted = false;
     std::function<void()> reloadLibrary;                 // App::reloadLibrary()
+    // The same reload, a few frames later, after a message ("Loading your library...") was drawn: it stands the screen still for seconds, and
+    // the user has to see why. For the end of a job; a caller that needs the new library at once uses reloadLibrary.
+    std::function<void()> reloadLibraryLater;
     std::function<void()> startMisterCore;               // App::startMisterCore(): leave for the MiSTer menu
     std::function<void()> startUpdateCheck;              // autoCheckDecisionMade_ = true; updateService_.startCheck(false)
     std::function<void()> startAssetDownload;            // App::startAssetDownload()

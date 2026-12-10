@@ -454,6 +454,31 @@ Disc-Metadaten und -Bilder; die vorhandene Libretro.com-Suche dient als Fallback
 später als Quelle für einen allgemeinen Bibliotheks-Scraper erweitert werden. Bulk-Scraping der
 ROM-Bibliothek gehört nicht zum Disc-Drive-Umfang von 0.8.0.
 
+## Backup disc (0.9.12)
+
+Select on the Disc tab copies the PlayStation or Sega Saturn disc in the drive to a USB drive as cue/bin. Code: `src/device/DiscBackup.*` (drive,
+cue, checks, naming), `DiscBackupJob.*` (worker thread), the adapter in `AppLibraryAdapter`, the screens in `src/app/DiscTab.cpp`.
+
+- **Reading:** raw 2352-byte sectors with `READ CD` through `SG_IO`, 16 sectors per command (the drive takes 32 at most); the table of contents
+  (`READ TOC`, format 0) gives the tracks and the size, the Q subchannel gives each audio track's pregap (`INDEX 00`). A read is tried three times,
+  then sector by sector. The drive has no C2 error pointers, so the data track is checked by its own EDC (Mode 1, Mode 2 Form 1); audio cannot be
+  checked and the dialog says so. An unreadable sector in the transition before an audio track is written as zeros; anywhere else it stops the
+  copy (the sector is named) and the unfinished files are removed.
+- **Target:** `/media/usbN/games/Saturn` or `/media/usbN/games/PSX` on a mounted, writable USB drive the user picks; never the SD card. The folder
+  `<Name>` holds `<Name>.bin` and `<Name>.cue` (one file, all tracks, CRLF). It is written as `<Name>.part` and renamed when complete. Free space is
+  checked before the first sector. Nothing that exists is overwritten or deleted.
+- **Name:** the offline index title (Saturn: the index title, else the header title and region; PlayStation: the index title, else the serial). A set
+  gets `(Disc N of M)` when the title has no disc number (Saturn: IP.BIN device information `CD-N/M`).
+- **Already backed up:** a folder or `.cue` with the same name (case ignored) on any USB drive; the copy is refused and the path is shown. A copy
+  under another name (a region or language tag) is not found.
+- **While it runs:** `DiscDriveService` stops polling (`setPaused`), Start is locked (`DiscStatus::backupBusy`), the attract mode does not start
+  (busy probe), tabs can be changed; the dialog is rebuilt from the library's state when the Disc tab is shown again.
+- **After it:** the folder is added to the saved list of its system (`GameDatabase::amendSystem`, no scan). When the dialog is closed, the library
+  reloads (a few seconds, "Adding to your library" is shown) and the cover is fetched for that game only (`MediaScraper::startGame`).
+- **Log:** `debug.log` has `disc backup: started`, `done` / `cancelled` / `read-error` / ... with the sector, EDC, zeroed and retried counts.
+- **Tested:** host tests with a fake drive (`tests/disc_backup_test.cpp`, `gamesdb_test.cpp`); on a device a Saturn disc (Discworld, 490 MB, about
+  7.5 minutes) and a PlayStation disc (Alien Resurrection, 543 MB, about 4 minutes). Not yet tried: a multi-disc set, cancelling, a full drive.
+
 ## Noch offene Abnahme
 
 Die Hardware-Abnahme ist am 12. Oktober 2026 offen. Bisher bestätigt sind das Laufwerk und das

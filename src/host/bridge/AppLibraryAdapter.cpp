@@ -11,6 +11,9 @@
 #include "Alphabet.h"
 #include "Archive.h"
 #include "DebugLog.h"
+#include "DiscBackup.h"
+#include "GameDatabase.h"
+#include "MediaScraper.h"
 #include "MraFile.h"
 #include "GameSearch.h"
 #include "GameView.h"
@@ -43,6 +46,8 @@ AppLibraryAdapter::AppLibraryAdapter(Context &context) : context_(context) {
     libraryRevision_ = context.libraryRevision;
     imageGeneration_ = context.images.generation();
     discTabAvailable_ = computeDiscTabAvailable();
+    // A running backup must not be cut off by the attract mode starting a game.
+    context.busyProbes.push_back([this] { return backupJob_.active(); });
 }
 
 // Classic's rule for the Disc tab (App::visibleTabs(), App::render()): a drive is present and the Disc package is
@@ -358,6 +363,7 @@ void AppLibraryAdapter::update(float deltaSeconds) {
         discWanted_ = false;
     }
     stepDiscLaunch();
+    stepBackup();
 }
 
 void AppLibraryAdapter::pollDisc() {
@@ -1005,13 +1011,13 @@ GameDetail AppLibraryAdapter::detail(const GameRef &ref) {
     if (const ArcadeEntry *entry = arcadeFor(*game)) d.romFile = entry->romName;
     if (sys->isArcade) d.coreFile = coreFileOf(game->path);
     for (const Game::Variant &version : game->versions) {
-        std::string label = version.label;
+        std::string label = version.label, date;
         // An arcade game's versions can differ in their core only (the same game in _Arcade and in _Extra): name the core's date
         if (sys->isArcade) {
-            const std::string date = MraFile::coreDate(coreFileOf(version.path));
+            date = MraFile::coreDate(coreFileOf(version.path));
             if (!date.empty()) label += std::string(label.empty() ? "" : " \xC2\xB7 ") + "Core " + date;
         }
-        d.versions.push_back({version.path, label});
+        d.versions.push_back({version.path, label, version.label, date});
     }
     return d;
 }
@@ -1108,6 +1114,7 @@ DiscStatus AppLibraryAdapter::disc() {
         s.blocker = rbfMissing ? DiscStatus::Blocker::CoreMissing : DiscStatus::Blocker::PackageMissing;
     }
     s.launching = launching_;
+    s.backupBusy = backupJob_.active();
     if (s.coreReady) {   // Classic: ready, but the MGL path is empty -> A says "The Physical Disc MGL is unavailable."
         const std::string &mgl = discSnap_.system == DiscDriveService::System::PlayStation ? coreSnap_.psxMgl : coreSnap_.saturnMgl;
         s.mglMissing = mgl.empty();
@@ -1147,6 +1154,7 @@ Art AppLibraryAdapter::discScreenshot(int index, ArtSize size) {
 }
 
 void AppLibraryAdapter::startDisc() {
+    if (backupJob_.active()) return;   // the drive is busy with the backup
     const DiscDriveService::Snapshot drive = context_.discDrive.snapshot();
     if (launching_ || drive.state != DiscDriveService::MediaState::Readable) return;
     const DiscCoreManager::Status cores = context_.discCores.snapshot();
@@ -1202,6 +1210,7 @@ void AppLibraryAdapter::cancelDiscLaunch() {
 }
 
 void AppLibraryAdapter::rescanDisc() {
+    if (backupJob_.active()) return;
     context_.discDrive.requestProbe();
     ++revision_;
 }
@@ -1218,5 +1227,177 @@ void AppLibraryAdapter::reloadDiscArt() {
     }
     converted_.clear();
     context_.discArtwork.reload(drive);
+    ++revision_;
+}
+
+// ---- Backup disc
+
+namespace {
+
+const char *backupSystemFolder(DiscDriveService::System system) {
+    return system == DiscDriveService::System::Saturn ? "Saturn" : system == DiscDriveService::System::PlayStation ? "PSX" : "";
+}
+
+}  // namespace
+
+DiscBackupPlan AppLibraryAdapter::backupPlan() {
+    DiscBackupPlan plan;
+    if (!discPolled_) pollDisc();
+    const DiscDriveService::Snapshot &d = discSnap_;
+    if (backupJob_.active() || d.state != DiscDriveService::MediaState::Readable || !*backupSystemFolder(d.system)) return plan;
+    std::string title = d.title;
+    std::string region = d.region;
+    if (d.system == DiscDriveService::System::Saturn && !d.indexTitle.empty()) title = d.indexTitle;
+    if (d.system == DiscDriveService::System::PlayStation && (title.empty() || title == "PlayStation disc")) title = d.identifier;
+    plan.name = discbackup::backupName(title, region, d.discNumber, d.discCount);
+    const std::vector<discbackup::Volume> volumes = discbackup::usbVolumes();
+    plan.existing = discbackup::findExisting(volumes, backupSystemFolder(d.system), plan.name);
+    for (const discbackup::Volume &v : volumes) {
+        BackupTarget t;
+        t.id = v.path;
+        t.name = v.name;
+        t.freeBytes = v.freeBytes;
+        t.totalBytes = v.totalBytes;
+        plan.targets.push_back(t);
+    }
+    plan.available = true;
+    return plan;
+}
+
+bool AppLibraryAdapter::startBackup(const std::string &targetId) {
+    const DiscBackupPlan plan = backupPlan();
+    if (!plan.available || !plan.existing.empty()) return false;
+    discbackup::Request request;
+    bool found = false;
+    for (const discbackup::Volume &v : discbackup::usbVolumes())
+        if (v.path == targetId) { request.volume = v; found = true; }
+    if (!found) return false;
+    request.system = backupSystemFolder(discSnap_.system);
+    request.name = plan.name;
+    backupJob_.reset();
+    backupListed_ = false;
+    if (!backupJob_.start(discSnap_.device, request)) return false;
+    context_.discDrive.setPaused(true);   // the polling leaves the drive alone while it is read
+    backupHoldsDrive_ = true;
+    backupDrawn_ = std::chrono::steady_clock::time_point();
+    ++revision_;
+    return true;
+}
+
+void AppLibraryAdapter::stepBackup() {
+    if (backupFinishing_ > 0) {
+        ++revision_;
+        if (--backupFinishing_ == 0) {
+            const DiscBackupJob::Status done = backupJob_.status();
+            if (context_.settingsHost.reloadLibrary) context_.settingsHost.reloadLibrary();
+            // Box art for the new game, the way "Prepare box art" gets it (one game, the same lookup).
+            MediaScraper *scraper = context_.settingsHost.scraper;
+            if (scraper && !scraper->running()) {
+                scraper->startGame(context_.library.database(), MediaScraper::Options(), done.system, done.outcome.path);
+                backupArtPending_ = true;
+            }
+            backupJob_.reset();
+        }
+        return;
+    }
+    if (backupArtPending_) {   // the box art arrived on disk: the library takes it up
+        MediaScraper *scraper = context_.settingsHost.scraper;
+        if (!scraper || !scraper->running()) {
+            backupArtPending_ = false;
+            if (scraper && (scraper->fetched() || scraper->prepared()) && context_.settingsHost.reloadLibrary) context_.settingsHost.reloadLibrary();
+        }
+    }
+    const DiscBackupJob::Status st = backupJob_.status();
+    const auto now = std::chrono::steady_clock::now();
+    if (st.running) {
+        if (now - backupDrawn_ >= std::chrono::milliseconds(500)) {   // the bar moves a couple of times a second, not at every read
+            backupDrawn_ = now;
+            ++revision_;
+        }
+        return;
+    }
+    if (backupHoldsDrive_) {   // it just ended
+        backupHoldsDrive_ = false;
+        context_.discDrive.setPaused(false);   // one fresh look at the disc
+        ++revision_;
+        if (st.finished) {
+            using discbackup::Result;
+            switch (st.outcome.result) {
+                case Result::Done: {
+                    // The backup goes into the saved list of its system at once, so it can be started without a scan.
+                    GameDatabase db;
+                    bool listed = false;
+                    if (db.exists() && db.load() && db.amendSystem(st.system, st.outcome.path, &listed) && listed) {
+                        backupListed_ = true;
+                        backupReloadPending_ = true;   // the reload (a few seconds, the screen stands still) waits until the dialog is closed
+                    } else {
+                        DebugLog::warn("disc backup: not added to the game list: " + db.lastError());
+                    }
+                    context_.notify("Backup finished: " + st.name, 6.0f);
+                    break;
+                }
+                case Result::Cancelled: break;
+                default: context_.notify("The disc backup did not finish.", 6.0f); break;
+            }
+        }
+    }
+}
+
+DiscBackupState AppLibraryAdapter::backupState() {
+    DiscBackupState s;
+    const DiscBackupJob::Status st = backupJob_.status();
+    if (!st.running && !st.finished) return s;
+    if (backupFinishing_ > 0) { s.phase = DiscBackupState::Phase::Finishing; s.name = st.name; return s; }
+    s.name = st.name;
+    s.target = st.volumeName;
+    s.totalBytes = uint64_t(st.progress.total ? st.progress.total : st.outcome.sectors) * discbackup::kSectorSize;
+    s.doneBytes = uint64_t(st.progress.done) * discbackup::kSectorSize;
+    if (st.running) {
+        s.phase = DiscBackupState::Phase::Running;
+        if (st.elapsedSeconds >= 5.0 && st.progress.done > 0) {   // a figure only once it means something
+            s.bytesPerSecond = double(s.doneBytes) / st.elapsedSeconds;
+            const double left = double(s.totalBytes - s.doneBytes) / s.bytesPerSecond;
+            s.secondsLeft = int(left + 0.5);
+        }
+        return s;
+    }
+    using discbackup::Result;
+    const discbackup::Outcome &o = st.outcome;
+    s.path = o.path;
+    s.detail = o.detail;
+    s.verified = o.dataChecked;
+    s.badSector = o.badLba;
+    s.neededBytes = o.bytesNeeded;
+    s.freeBytes = o.bytesFree;
+    s.doneBytes = s.totalBytes = uint64_t(o.sectors) * discbackup::kSectorSize;
+    switch (o.result) {
+        case Result::Done: s.phase = DiscBackupState::Phase::Done; s.listed = backupListed_; break;
+        case Result::Cancelled: s.phase = DiscBackupState::Phase::Cancelled; break;
+        default:
+            s.phase = DiscBackupState::Phase::Failed;
+            s.failure = o.result == Result::Exists ? DiscBackupState::Failure::Exists
+                      : o.result == Result::NoSpace ? DiscBackupState::Failure::NoSpace
+                      : o.result == Result::ReadError ? DiscBackupState::Failure::Unreadable
+                      : o.result == Result::WriteError ? DiscBackupState::Failure::Write : DiscBackupState::Failure::Drive;
+            break;
+    }
+    return s;
+}
+
+void AppLibraryAdapter::cancelBackup() {
+    backupJob_.cancel();
+    ++revision_;
+}
+
+void AppLibraryAdapter::clearBackup() {
+    const DiscBackupJob::Status st = backupJob_.status();
+    if (backupReloadPending_ && st.finished) {
+        // The reload stands the screen still for a few seconds: say so first. The message is drawn for a couple of frames, then stepBackup() reloads.
+        backupReloadPending_ = false;
+        backupFinishing_ = 2;
+        ++revision_;
+        return;
+    }
+    backupJob_.reset();
     ++revision_;
 }

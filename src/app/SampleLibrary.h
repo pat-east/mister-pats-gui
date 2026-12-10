@@ -93,6 +93,12 @@ public:
     void startDisc() override { standDown_ = true; }
     void rescanDisc() override {}
     void reloadDiscArt() override {}
+    // Backup disc: a simulated copy of ten seconds, so the screens can be seen on the host.
+    DiscBackupPlan backupPlan() override;
+    bool startBackup(const std::string &targetId) override;
+    DiscBackupState backupState() override;
+    void cancelBackup() override { if (backup_.phase == DiscBackupState::Phase::Running) { backup_ = DiscBackupState(); backup_.phase = DiscBackupState::Phase::Cancelled; ++revision_; } }
+    void clearBackup() override { backup_ = DiscBackupState(); ++revision_; }
 
 private:
     bool discTab_ = true;
@@ -115,6 +121,8 @@ private:
     std::map<std::string, ui::ImagePtr> artCache_;
     std::map<int, SearchState> searches_;   // one per caller (owner)
     DiscStatus disc_;
+    DiscBackupState backup_;
+    float backupSeconds_ = 0.0f;
     uint64_t revision_ = 1;
     uint64_t previewSerial_ = 0;
     bool previewTouched_ = false, previewActive_ = false;

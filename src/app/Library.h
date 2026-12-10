@@ -84,7 +84,9 @@ enum class Works { All, Working, Broken };
 
 struct GameVersion {
     std::string id;
-    std::string label;       // e.g. "Europe"; may be empty
+    std::string label;       // e.g. "Europe"; may be empty (for an arcade game with a core date: "<group> · Core <date>")
+    std::string group;       // the label without the core date: versions of one group differ in their core only
+    std::string coreDate;    // an arcade version's core date ("2026-11-19"); empty = none or not arcade
 };
 
 struct GameDetail {
@@ -183,7 +185,7 @@ struct DiscStatus {
     ArtState artState = ArtState::Idle;
     std::string year, players, rating, coop, overview;
     int screenshotCount = 0;
-    bool canStart() const { return media == Media::Readable && coreReady && !packageBusy && !launching; }
+    bool canStart() const { return media == Media::Readable && coreReady && !packageBusy && !launching && !backupBusy; }
     uint64_t generation = 0;                 // changes when another disc is seen
     // ---- Disc tab additions (defaults keep other code compiling)
     // What is missing when coreReady is false: the FPGA core file for this console, or the scoped
@@ -193,6 +195,38 @@ struct DiscStatus {
     // The core and package are ready but no MGL path is known for this console: Classic's Start button looks ready and A says
     // "The Physical Disc MGL is unavailable." The tab answers A with that text in a dialog.
     bool mglMissing = false;
+    // A disc backup is running: the drive is in use, so Start and a fresh check wait.
+    bool backupBusy = false;
+};
+
+// ---- Backup disc (Disc tab): copies the user's own PlayStation or Saturn disc to a USB device as cue/bin.
+struct BackupTarget {
+    std::string id;           // what startBackup() takes ("/media/usb0")
+    std::string name;         // "usb0"
+    uint64_t freeBytes = 0, totalBytes = 0;
+};
+
+struct DiscBackupPlan {
+    bool available = false;           // a readable PlayStation or Saturn disc, and no backup running
+    std::string name;                 // the folder (and file) name the backup will have
+    std::string existing;             // a backup of this disc is already here (its path); empty = none
+    std::vector<BackupTarget> targets;   // mounted, writable USB devices; empty = none connected
+};
+
+struct DiscBackupState {
+    enum class Phase { Idle, Running, Done, Cancelled, Failed, Finishing };   // Finishing: the finished backup is being added to the library
+    enum class Failure { None, Exists, NoSpace, Unreadable, Write, Drive };
+    Phase phase = Phase::Idle;
+    Failure failure = Failure::None;
+    std::string name, target, path;   // the backup's name, the USB device, the finished folder
+    std::string detail;               // the technical sentence for the Details line
+    uint64_t doneBytes = 0, totalBytes = 0;
+    int secondsLeft = -1;             // -1 = not known yet
+    double bytesPerSecond = 0.0;
+    bool listed = false;              // Done: the game is in the library's list of its system already
+    uint32_t verified = 0;            // data sectors checked against their EDC
+    int64_t badSector = -1;
+    uint64_t neededBytes = 0, freeBytes = 0;   // Failure::NoSpace
 };
 
 class Library {
@@ -360,6 +394,14 @@ public:
     // ---- Disc tab addition: abandons a start that is still re-checking (the Classic screen does this
     // when the user leaves the tab). Default: nothing to cancel.
     virtual void cancelDiscLaunch() {}
+    // ---- Backup disc (defaults: not available)
+    virtual DiscBackupPlan backupPlan() { return DiscBackupPlan(); }
+    // Starts the copy to the USB device `targetId` (one of the plan's targets). False when it cannot start.
+    virtual bool startBackup(const std::string &targetId) { (void)targetId; return false; }
+    virtual DiscBackupState backupState() { return DiscBackupState(); }
+    virtual void cancelBackup() {}
+    // The user has seen the outcome (Done, Cancelled, Failed): back to Idle.
+    virtual void clearBackup() {}
 };
 
 }  // namespace patsgui

@@ -119,6 +119,12 @@ public:
     // file was written. Returns false (lastError()) when a file could not be written or there is no database.
     bool amendArcade(const ArcadeChange &change, bool *changed = nullptr);
 
+    // Lists a game (a folder or file of the console system `systemKey`, compared without regard to case) in the saved list of that system, in
+    // the place a scan would put it, and raises the system's count in the catalogue. For a game that was just put in place (a disc backup).
+    // Needs a loaded database. False (lastError()) when a file could not be written. `listed` says whether the game is in the list now: false
+    // when the system or the drive is not in the database (a scan will find it). Already listed: true, nothing written.
+    bool amendSystem(const std::string &systemKey, const std::string &gamePath, bool *listed = nullptr);
+
     static constexpr const char *kArcadeManufacturers = "arcade-manufacturers.tsv";
     static constexpr const char *kArcadeCategories = "arcade-categories.tsv";
 

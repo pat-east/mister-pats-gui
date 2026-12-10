@@ -32,6 +32,12 @@ couch a few metres away.
 | --- |
 | ![Disc tab](screenshots/disc.png) |
 
+Backup disc: back up the PlayStation and Sega Saturn discs you own once, and play them from your USB drive from then on. No more swapping discs, no wear on the disc or the drive, and a scratched disc is no longer the end of a game. Select on the Disc tab backs the disc up as cue/bin and adds it to your library. Unfortunately, RetroAchievements does not support the disc cores that play from the drive. But now you can simply back up your discs and load the games with the RetroAchievements-enabled cores to collect your achievements.
+
+| Backing up a disc |
+| --- |
+| ![The Disc tab while a Sega Saturn disc is backed up: the title, a progress bar, the size done, the speed and the time left](screenshots/disc-backup.png) |
+
 Every system's games in the presentation you prefer — Y cycles through them. Here, SNES in Grid, Boxart small, List and the Sliding view:
 
 | Grid | Boxart small |
@@ -171,6 +177,11 @@ usual toolkits and calls for careful, measured software rendering — see
   match artwork to the exact ROM revision and explain missing games in a diagnostic view.
 - **Use physical discs:** the Disc tab identifies PlayStation and Saturn discs offline, shows
   cached or fetched artwork, and launches through the matching Physical-Disc MGL.
+- **Back up your own discs:** Select on the Disc tab backs up a PlayStation or Saturn disc to a USB
+  drive as cue/bin, checks the data track, puts the game into your library and fetches its cover.
+  Nothing is ever deleted, and a disc that is already backed up is not backed up twice. RetroAchievements
+  does not support the disc cores that play from the drive, but a backed-up game loads with the
+  RetroAchievements-enabled cores, so you can collect achievements.
 - **Prepare box art from Settings:** convert existing covers to view-sized images and fetch
   missing artwork from the libretro thumbnail server. Artwork loads in the background so menus
   remain responsive.
@@ -194,7 +205,8 @@ usual toolkits and calls for careful, measured software rendering — see
 - **Extra Cores:** add cores that the official updates do not include, with a guided setup per game: Killer Instinct and Killer Instinct 2 to
   begin with. The GUI installs the verified core and MRA into `_Extra`, tells you which game files you still have to supply (it never provides
   any), and lists the game in your library at once. Settings → Library → Extra Cores. The core's release date is shown behind each version in
-  the game options.
+  the game options. **Note:** the Killer Instinct core is now part of the official Arcade cores, so the official updates bring it too. Extra
+  Cores stays as it is, for cores the official updates do not (yet) include. Where both versions are installed, the newest core is offered first.
 - **Kiosk mode:** lock Settings with a 4-digit PIN, for a MiSTer that others use (children, guests, an arcade cabinet).
   Everything else stays usable. A child lock, not security; see [KIOSK.md](docs/KIOSK.md).
 - **Update safely:** check for releases, verify downloaded files, install a versioned GUI library
@@ -350,7 +362,7 @@ third_party/      dependency sources; main/ holds the pinned MiSTer program that
 | [GAME-VERSIONS.md](docs/GAME-VERSIONS.md) | Game version grouping behavior and safeguards for future parser changes |
 | [KIOSK.md](docs/KIOSK.md) | Kiosk mode: what it locks, how to turn it on and off, and what to do when the PIN is forgotten |
 | [ATTRACT.md](docs/ATTRACT.md) | The attract mode: what it does, the controls, how the helper process works and what keeps it safe |
-| [DISCDRIVE.md](docs/DISCDRIVE.md) | Physical PlayStation and Saturn disc detection, artwork lookup, safe MGL launch and remaining hardware acceptance |
+| [DISCDRIVE.md](docs/DISCDRIVE.md) | Physical PlayStation and Saturn disc detection, artwork lookup, safe MGL launch, backing up discs to USB, and remaining hardware acceptance |
 | [THEGAMEDB.md](docs/THEGAMEDB.md) | TheGamesDB API experiments, region/platform matches, screenshot coverage and scraper behavior |
 | [SCREENSCRAPER.md](docs/SCREENSCRAPER.md) | ScreenScraper.fr video previews: behavior, settings, cache, request rules and the open developer-login question |
 | [UPDATER.md](docs/UPDATER.md) | Core and MRA updates: scope, checking, verified installation, safety rules and what was verified on hardware |
@@ -366,6 +378,11 @@ dated. Finished work is recorded in [CHANGELOG.md](CHANGELOG.md), not here.
 ### Backlog
 
 - [ ] **Choose the order of consoles** in the Consoles tab. Hiding unused consoles already works.
+- [ ] **Your own game playlists.** Collect games from any console into named lists of your own,
+      next to the favourites, and launch them from there.
+- [ ] **Disc drive support for more consoles.** Detect, launch and back up discs of the Sega Mega CD,
+      NeoGeo CD, PC Engine CD / TurboGrafx-16 CD, Philips CD-i and 3DO, as is already done for
+      PlayStation and Sega Saturn.
 - [ ] **Boxart scraping using TheGamesDB**, with a list of titles that have no match and the
       option to retry artwork lookup for one title or all unmatched titles.
 - [ ] **System updates from the GUI.** Investigate using the official MiSTer updater or Update All;
@@ -424,9 +441,10 @@ Care has been taken to make that reversible — see [INSTALL.md](docs/INSTALL.md
 change to a device's boot path, something going wrong is always possible.
 
 This project does not provide, host, link to, or in any way distribute copyrighted game ROMs,
-BIOS files, or other game data. It only launches files already present on your own storage,
-exactly as the MiSTer's own menu does. You are solely responsible for ensuring you are legally
-entitled to any game files you use with it.
+BIOS files, or other game data. It launches files already present on your own storage, exactly as
+the MiSTer's own menu does, and it can make a backup of a disc you own onto your own storage
+(Disc tab, **Backup disc**). It never downloads game data. You are solely responsible for ensuring
+you are legally entitled to any game files you use with it and to any disc you back up.
 
 This project is not affiliated with, endorsed by, or sponsored by the MiSTer FPGA project,
 Terasic, Retro Remake, or any console manufacturer. "MiSTer" and any console, system or

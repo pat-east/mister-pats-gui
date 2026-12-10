@@ -39,12 +39,22 @@ void GameOptionsView::open(const GameRef &game) {
     if (game.empty()) return;
     game_ = game;
     detail_ = library_.detail(game);
-    // Classic lists the versions by label; the game's own path is the one preselected.
-    std::stable_sort(detail_.versions.begin(), detail_.versions.end(),
-                     [](const GameVersion &a, const GameVersion &b) { return a.label < b.label; });
+    // Classic lists the versions by label; the game's own path is the one preselected. Versions that differ in their core only (an
+    // arcade game in _Arcade and in _Extra) list the newest core first, and the newest core is the one preselected.
+    std::stable_sort(detail_.versions.begin(), detail_.versions.end(), [](const GameVersion &a, const GameVersion &b) {
+        if (a.group != b.group) return a.group < b.group;
+        return a.coreDate > b.coreDate;
+    });
     view_.reset();
+    int selected = -1;
+    std::string group;
     for (size_t i = 0; i < detail_.versions.size(); ++i)
-        if (detail_.versions[i].id == game.id) view_.setSelectedVersion(int(i));
+        if (detail_.versions[i].id == game.id) { selected = int(i); group = detail_.versions[i].group; }
+    if (selected >= 0) {
+        for (size_t i = 0; i < detail_.versions.size(); ++i)   // sorted: the first of the group is its newest core
+            if (detail_.versions[i].group == group) { selected = int(i); break; }
+        view_.setSelectedVersion(selected);
+    }
     achievements_.setImages([this](const std::string &path) { return library_.achievementImage(path); });
     library_.gameScreenshots(game_);   // starts the online lookup for this game only
     open_ = true;

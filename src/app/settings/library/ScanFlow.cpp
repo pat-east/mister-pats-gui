@@ -107,7 +107,7 @@ void addDrivesPage(WizardFlowPage &flow, LibraryService *svc, VisitPtr visit) {
     };
     page->onHints = [data] {
         if (data->roots.empty()) return std::vector<ui::Hint>{ui::hint(ui::HintKey::A, "hint.tryAgain", true)};
-        return std::vector<ui::Hint>{ui::hint(ui::HintKey::UpDown, "hint.move"), ui::hint(ui::HintKey::A, "hint.select", false),
+        return std::vector<ui::Hint>{ui::hint(ui::HintKey::UpDown, "hint.move"), ui::hint(ui::HintKey::A, "settings.library.scan.drives.toggle", false),
                                      ui::hint(ui::HintKey::Start, "settings.library.scan.drives.go", true)};
     };
     page->onEvent = [svc, visit, data, reread](ui::WizardEvent e, ui::Wizard &w) {
@@ -381,7 +381,8 @@ void registerScanStrings(ui::Catalog &c) {
     c.set("settings.library.scan.start.p1", "Searches your drives and saves a new game list.");
     c.set("settings.library.scan.start.p2", "It only reads, nothing on your drives is changed. This can take a few minutes.");
     c.set("settings.library.scan.drives.headline", "Which drives should be searched?");
-    c.set("settings.library.scan.drives.p1", "Checked drives are searched for games.");
+    c.set("settings.library.scan.drives.p1", "Checked drives are searched for games. Leave the SD card checked if games or Arcade MRAs are on it.");
+    c.set("settings.library.scan.drives.toggle", "Check or uncheck");
     c.set("settings.library.scan.drives.go", "Search");
     c.set("settings.library.scan.drives.used", "{1} used of {2}");
     c.set("settings.library.scan.drives.none", "Check at least one drive to search.");

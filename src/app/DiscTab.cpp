@@ -8,6 +8,7 @@
 // Everything comes through Library::disc() / discArt() / discScreenshot(); nothing blocks in draw.
 
 #include <algorithm>
+#include <cstdio>
 #include <string>
 #include <vector>
 
@@ -52,11 +53,16 @@ public:
         modals_ = ui::ModalStack();
         viewerOpen_ = false;
         infoOpen_ = false;
+        backupStep_ = BackupStep::None;
+        stopAsk_ = false;
         sync(library_.disc());
     }
 
     bool handle(Event e) override {
         const DiscStatus disc = sync(library_.disc());
+        const DiscBackupState backup = library_.backupState();
+        if (backup.phase != DiscBackupState::Phase::Idle) return handleBackupState(e, backup);
+        if (backupStep_ != BackupStep::None) return handleBackupStep(e);
         if (viewerOpen_ || infoOpen_) return handleViewer(e);
         // Leaving the tab (or the GUI) abandons a start that is still re-checking, as the Classic screen does.
         if (disc.launching && (e == Event::TabPrev || e == Event::TabNext || e == Event::Back))
@@ -76,6 +82,10 @@ public:
             return false;
         }
         switch (e) {
+            case Event::Select:     // Backup disc
+                if (!canBackup(disc)) return false;
+                openBackup();
+                return true;
             case Event::X:
                 if (disc.launching) return false;
                 library_.rescanDisc();
@@ -88,9 +98,18 @@ public:
         }
     }
 
-    bool locked() const override { return !modals_.empty(); }
+    bool locked() const override {
+        const DiscBackupState::Phase phase = library_.backupState().phase;
+        // A running backup lets the user change tabs (it goes on in the background); its outcome waits to be read.
+        return !modals_.empty() || (phase != DiscBackupState::Phase::Idle && phase != DiscBackupState::Phase::Running);
+    }
     std::vector<ui::Hint> hints() const override {
-        if (viewerOpen_ || infoOpen_) return modals_.hints();
+        const DiscBackupState backup = library_.backupState();
+        if (backup.phase != DiscBackupState::Phase::Idle) {
+            if (backup.phase == DiscBackupState::Phase::Finishing) return {};
+            return stateStack(backup, stopAsk_).hints();
+        }
+        if (viewerOpen_ || infoOpen_ || backupStep_ != BackupStep::None) return modals_.hints();
         const DiscStatus disc = library_.disc();
         std::vector<ui::Hint> h;
         const int shots = shotCount(disc);
@@ -100,6 +119,7 @@ public:
         if (!disc.launching) h.push_back(ui::hint(ui::HintKey::X, "disc.hint.check"));
         if (disc.media == Media::Readable && disc.console != Console::Unknown)
             h.push_back(ui::hint(ui::HintKey::Y, "disc.hint.reloadArt"));
+        if (canBackup(disc)) h.push_back(ui::hint(ui::HintKey::Select, "disc.hint.backup"));
         if (disc.media == Media::Readable && view_.onShot())
             h.push_back(ui::hint(ui::HintKey::A, "hint.viewShot", true));
         else if (disc.canStart() && !disc.mglMissing)
@@ -167,7 +187,10 @@ public:
                 drawDisc(p, t, content, disc);
                 break;
         }
-        if (viewerOpen_ || infoOpen_) {
+        const DiscBackupState backup = library_.backupState();
+        if (backup.phase != DiscBackupState::Phase::Idle) {
+            stateStack(backup, stopAsk_).draw(p, t, p.bounds());
+        } else if (viewerOpen_ || infoOpen_ || backupStep_ != BackupStep::None) {
             if (viewerOpen_) refreshViewer(disc);
             modals_.draw(p, t, p.bounds());
         }
@@ -185,6 +208,8 @@ private:
             modals_ = ui::ModalStack();
             viewerOpen_ = false;
             infoOpen_ = false;
+            backupStep_ = BackupStep::None;
+            stopAsk_ = false;
         }
         if (disc.media != Media::Readable) view_.reset();
         return disc;
@@ -193,6 +218,174 @@ private:
     void drawCard(ui::Painter &p, const ui::Theme &t, const ui::Rect &content, ui::EmptyPageSpec n) {
         if (!driveModel_.empty()) n.extra = ui::Text::key("disc.field.drive").str() + ": " + driveModel_;
         ui::drawEmptyPage(p, t, content, n);
+    }
+
+    // ---- Backup disc
+    enum class BackupStep { None, Choose, Confirm };
+
+    // A PlayStation or Saturn disc that was read, with the drive free.
+    static bool canBackup(const DiscStatus &d) {
+        return d.media == Media::Readable && d.console != Console::Unknown && !d.launching && !d.backupBusy;
+    }
+
+    static std::string sizeText(uint64_t bytes) {
+        char text[32];
+        if (bytes >= (1ull << 30)) std::snprintf(text, sizeof text, "%.1f GB", double(bytes) / double(1ull << 30));
+        else std::snprintf(text, sizeof text, "%.0f MB", double(bytes) / double(1ull << 20));
+        return text;
+    }
+
+    void showInfo(const char *titleKey, const std::string &body) {
+        modals_ = ui::ModalStack();
+        modals_.push(ui::Modal::info(ui::Text::key(titleKey), ui::Text::data(body)));
+        infoOpen_ = true;
+    }
+
+    // Start: what can be done with this disc right now: already backed up, no USB drive, or choose where to put it.
+    void openBackup() {
+        const DiscBackupPlan plan = library_.backupPlan();
+        if (!plan.available) {
+            showInfo("disc.backup.title.unavailable", ui::Text::key("disc.backup.unavailable").str());
+            return;
+        }
+        if (!plan.existing.empty()) {
+            showInfo("disc.backup.title.exists", ui::format("disc.backup.exists", {plan.existing}));
+            return;
+        }
+        if (plan.targets.empty()) {
+            showInfo("disc.backup.title.nousb", ui::Text::key("disc.backup.nousb").str());
+            return;
+        }
+        targets_ = plan.targets;
+        backupName_ = plan.name;
+        std::vector<ui::ModalChoice> choices;
+        for (const BackupTarget &t : targets_) {
+            ui::ModalChoice c;
+            c.title = ui::Text::data(t.name);
+            c.detail = ui::Text::data(ui::format("disc.backup.free", {sizeText(t.freeBytes), sizeText(t.totalBytes)}));
+            choices.push_back(c);
+        }
+        modals_ = ui::ModalStack();
+        modals_.push(ui::Modal::choose(ui::Text::key("disc.backup.title.choose"), choices));
+        backupStep_ = BackupStep::Choose;
+    }
+
+    void closeBackupStep() {
+        backupStep_ = BackupStep::None;
+        modals_ = ui::ModalStack();
+    }
+
+    bool handleBackupStep(Event e) {
+        ui::ModalEvent me;
+        if (!toModalEvent(e, me)) return true;   // tab switches wait while a question is open
+        const int selected = modals_.topSelected();
+        const ui::ModalResult r = modals_.handle(me);
+        const bool left = r == ui::ModalResult::Closed || r == ui::ModalResult::Cancelled;
+        if (backupStep_ == BackupStep::Choose) {
+            if (r == ui::ModalResult::Confirmed && selected >= 0 && selected < int(targets_.size())) {
+                chosen_ = targets_[size_t(selected)];
+                modals_ = ui::ModalStack();
+                modals_.push(ui::Modal::confirm(
+                    ui::Text::key("disc.backup.title.confirm"),
+                    ui::Text::data(ui::format("disc.backup.confirm", {backupName_, chosen_.name}))));
+                backupStep_ = BackupStep::Confirm;
+            } else if (left) {
+                closeBackupStep();
+            }
+        } else if (backupStep_ == BackupStep::Confirm) {
+            if (r == ui::ModalResult::Confirmed) {
+                closeBackupStep();
+                if (!library_.startBackup(chosen_.id)) showInfo("disc.backup.title.notstarted", ui::Text::key("disc.backup.notstarted").str());
+            } else if (left) {
+                closeBackupStep();
+            }
+        }
+        return true;
+    }
+
+    // While a backup runs or its outcome is waiting. The running one lets the tab switches through: it goes on in the background.
+    bool handleBackupState(Event e, const DiscBackupState &backup) {
+        const bool running = backup.phase == DiscBackupState::Phase::Running;
+        if (running && (e == Event::TabPrev || e == Event::TabNext)) return false;
+        ui::ModalEvent me;
+        if (backup.phase == DiscBackupState::Phase::Finishing) return true;   // a moment: the library is being updated
+        if (!toModalEvent(e, me)) return true;
+        if (running) {
+            if (stopAsk_) {
+                if (me == ui::ModalEvent::Confirm) library_.cancelBackup();
+                if (me == ui::ModalEvent::Confirm || me == ui::ModalEvent::Back) stopAsk_ = false;
+            } else if (me == ui::ModalEvent::Back) {
+                stopAsk_ = true;
+            }
+            return true;
+        }
+        if (me == ui::ModalEvent::Confirm || me == ui::ModalEvent::Back) library_.clearBackup();
+        return true;
+    }
+
+    std::string progressLine(const DiscBackupState &b) const {
+        std::string line = ui::format("disc.backup.progress", {sizeText(b.doneBytes), sizeText(b.totalBytes)});
+        if (b.secondsLeft < 0) return line + " \xC2\xB7 " + ui::Text::key("disc.backup.measuring").str();
+        char speed[32];
+        std::snprintf(speed, sizeof speed, "%.1f MB/s", b.bytesPerSecond / 1e6);
+        line += std::string(" \xC2\xB7 ") + speed + " \xC2\xB7 ";
+        if (b.secondsLeft < 60) return line + ui::Text::key("disc.backup.leftSoon").str();
+        return line + ui::format("disc.backup.left", {std::to_string((b.secondsLeft + 30) / 60)});
+    }
+
+    // The dialog for a running backup or its outcome; rebuilt from the library's state each time, so it is right after a tab change too.
+    ui::ModalStack stateStack(const DiscBackupState &b, bool askStop) const {
+        using Phase = DiscBackupState::Phase;
+        using Failure = DiscBackupState::Failure;
+        ui::ModalStack stack;
+        switch (b.phase) {
+            case Phase::Running: {
+                const float fraction = b.totalBytes ? float(double(b.doneBytes) / double(b.totalBytes)) : 0.0f;
+                stack.push(ui::Modal::progress(ui::Text::key("disc.backup.title.running"),
+                                               ui::Text::data(progressLine(b)), fraction));
+                if (askStop)
+                    stack.push(ui::Modal::confirm(ui::Text::key("disc.backup.title.stop"), ui::Text::key("disc.backup.stop")));
+                break;
+            }
+            case Phase::Done:
+                stack.push(ui::Modal::result(ui::Tone::Done, ui::Text::key("disc.backup.title.done"), ui::Text::key("disc.backup.status.done"),
+                                             ui::Text::data(ui::format(b.listed ? "disc.backup.done" : "disc.backup.doneUnlisted", {b.name, b.target, sizeText(b.totalBytes)}))));
+                break;
+            case Phase::Finishing:
+                stack.push(ui::Modal::result(ui::Tone::Neutral, ui::Text::key("disc.backup.title.adding"), ui::Text::key("disc.backup.status.adding"),
+                                             ui::Text::key("disc.backup.adding")));
+                break;
+            case Phase::Cancelled:
+                stack.push(ui::Modal::info(ui::Text::key("disc.backup.title.stopped"), ui::Text::key("disc.backup.stopped")));
+                break;
+            case Phase::Failed: {
+                const char *title = "disc.backup.title.failed.drive", *happened = "disc.backup.failed.drive", *todo = "disc.backup.todo.drive";
+                std::string happenedText;
+                switch (b.failure) {
+                    case Failure::NoSpace:
+                        title = "disc.backup.title.failed.space"; todo = "disc.backup.todo.space";
+                        happenedText = ui::format("disc.backup.failed.space", {b.target, sizeText(b.freeBytes), sizeText(b.neededBytes)});
+                        break;
+                    case Failure::Unreadable:
+                        title = "disc.backup.title.failed.read"; todo = "disc.backup.todo.read";
+                        happenedText = ui::format("disc.backup.failed.read", {std::to_string(b.badSector)});
+                        break;
+                    case Failure::Write:
+                        title = "disc.backup.title.failed.write"; happened = "disc.backup.failed.write"; todo = "disc.backup.todo.write";
+                        break;
+                    case Failure::Exists:
+                        title = "disc.backup.title.exists"; todo = "disc.backup.todo.exists";
+                        happenedText = ui::format("disc.backup.exists", {b.path});
+                        break;
+                    default: break;
+                }
+                if (happenedText.empty()) happenedText = ui::Text::key(happened).str();
+                stack.push(ui::Modal::error(ui::Text::key(title), ui::Text::data(happenedText), ui::Text::key(todo), ui::Text::data(b.detail), false));
+                break;
+            }
+            case Phase::Idle: break;
+        }
+        return stack;
     }
 
     // ---- the viewer
@@ -343,6 +536,11 @@ private:
     bool haveGeneration_ = false;
     uint64_t generation_ = 0;
     ui::ModalStack modals_;
+    BackupStep backupStep_ = BackupStep::None;   // the questions before a backup (which USB drive, sure?)
+    bool stopAsk_ = false;                       // "Stop the backup?" is open over the progress
+    std::vector<BackupTarget> targets_;
+    BackupTarget chosen_;
+    std::string backupName_;
     bool viewerOpen_ = false;
     bool viewerComplete_ = true;
     int viewerCount_ = 0;
@@ -353,6 +551,7 @@ void strings(ui::Catalog &c) {
     c.set("disc.hint.check", "Check again");
     c.set("disc.hint.reloadArt", "Reload artwork");
     c.set("disc.hint.why", "Why not?");
+    c.set("disc.hint.backup", "Backup disc");
     c.set("disc.why.title", "Cannot start yet");
     // The texts of Classic's toasts for a Start that cannot go ahead (DiscScreen::handle), word for word.
     c.set("disc.why.busy", "Wait for the Physical Disc package update to finish.");
@@ -362,6 +561,49 @@ void strings(ui::Catalog &c) {
     c.set("disc.why.mgl", "The Physical Disc MGL is unavailable.");
     c.set("disc.field.drive", "Drive");
     c.set("disc.field.overview", "Overview");
+
+    // Backup disc
+    c.set("disc.backup.title.choose", "Back up to which USB drive?");
+    c.set("disc.backup.free", "{1} free of {2}");
+    c.set("disc.backup.title.confirm", "Back up this disc?");
+    c.set("disc.backup.confirm", "{1} will be copied to {2}. It takes about 5 to 10 minutes. The disc drive is in use meanwhile, so the disc cannot be started. You can stop at any time; nothing is kept then.");
+    c.set("disc.backup.title.running", "Backing up the disc");
+    c.set("disc.backup.progress", "{1} of {2}");
+    c.set("disc.backup.measuring", "Measuring the speed\xE2\x80\xA6");
+    c.set("disc.backup.left", "about {1} min left");
+    c.set("disc.backup.leftSoon", "less than a minute left");
+    c.set("disc.backup.title.adding", "Adding to your library");
+    c.set("disc.backup.status.adding", "One moment");
+    c.set("disc.backup.adding", "The game is being added. The screen stands still for a few seconds.");
+    c.set("disc.backup.title.stop", "Stop the backup?");
+    c.set("disc.backup.stop", "The unfinished copy is removed. Nothing is left on the USB drive.");
+    c.set("disc.backup.title.stopped", "Backup stopped");
+    c.set("disc.backup.stopped", "Nothing was kept on the USB drive.");
+    c.set("disc.backup.title.done", "Backup finished");
+    c.set("disc.backup.status.done", "Done");
+    c.set("disc.backup.done", "{1} is on {2}. {3} copied; the data track was checked sector by sector. Audio tracks cannot be checked. It is in your library, ready to play.");
+    c.set("disc.backup.doneUnlisted", "{1} is on {2}. {3} copied; the data track was checked sector by sector. Audio tracks cannot be checked. To see it in the library, build the game list.");
+    c.set("disc.backup.title.unavailable", "No backup possible");
+    c.set("disc.backup.unavailable", "A backup needs a PlayStation or Sega Saturn disc that was read, and a free drive.");
+    c.set("disc.backup.title.exists", "Already backed up");
+    c.set("disc.backup.exists", "This disc is already on a USB drive: {1}. Nothing was copied.");
+    c.set("disc.backup.todo.exists", "Nothing to do. Delete the old copy yourself if you want to copy again.");
+    c.set("disc.backup.title.nousb", "No USB drive found");
+    c.set("disc.backup.nousb", "Connect a USB drive with enough free space, then try again.");
+    c.set("disc.backup.title.notstarted", "The backup did not start");
+    c.set("disc.backup.notstarted", "Nothing was copied. Check the disc and the USB drive, then try again.");
+    c.set("disc.backup.title.failed.space", "Not enough space");
+    c.set("disc.backup.failed.space", "{1} has {2} free; this disc needs about {3}. Nothing was copied.");
+    c.set("disc.backup.todo.space", "Free some space or use another USB drive.");
+    c.set("disc.backup.title.failed.read", "The disc could not be copied completely");
+    c.set("disc.backup.failed.read", "Sector {1} could not be read correctly. The disc may be dirty or scratched. Nothing was kept on the USB drive.");
+    c.set("disc.backup.todo.read", "Clean the disc and try again.");
+    c.set("disc.backup.title.failed.write", "Could not write to the USB drive");
+    c.set("disc.backup.failed.write", "Writing to the USB drive failed. The unfinished copy was removed.");
+    c.set("disc.backup.todo.write", "Check that the drive is connected and not write-protected, then try again.");
+    c.set("disc.backup.title.failed.drive", "The disc drive did not answer");
+    c.set("disc.backup.failed.drive", "The disc could not be read. Nothing was copied.");
+    c.set("disc.backup.todo.drive", "Check the drive and the disc, then try again.");
     // Notices
     c.set("disc.nodrive.title", "No disc drive found");
     c.set("disc.nodrive.why", "A USB disc drive lets you play PlayStation and Sega Saturn discs.");

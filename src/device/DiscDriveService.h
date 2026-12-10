@@ -26,6 +26,7 @@ public:
         std::string identifier;
         std::string region;
         std::string error;
+        int discNumber = 0, discCount = 0;   // Saturn IP.BIN "CD-2/4"; 0 = unknown
         uint64_t mediaFingerprint = 0;
         uint64_t generation = 0;
     };
@@ -38,6 +39,9 @@ public:
 
     void start();
     void requestProbe();
+    // While paused the drive is left alone (no probe): a backup reads the whole disc and must not share the drive with the polling.
+    // Resuming makes one fresh probe.
+    void setPaused(bool paused);
     Snapshot snapshot() const;
 
     static const char *stateName(MediaState state);
@@ -56,6 +60,7 @@ private:
     bool probeActive_ = false;
     bool probeRequested_ = false;
     bool forceMetadataRead_ = false;
+    bool paused_ = false;
     std::chrono::steady_clock::time_point probeStarted_{};
     int outstandingProbePid_ = -1;
     bool probeCrashLogged_ = false;

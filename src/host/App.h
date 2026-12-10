@@ -85,6 +85,8 @@ private:
     Screen *activeScreen();
     void dispatch(Action action);
     void reloadLibrary();
+    void reloadLibraryLater();
+    int reloadFrames_ = 0;   // frames until a requested reload runs (the message is drawn meanwhile)
     void startAssetDownload();
     std::string assetDownloadStatus() const;
     void openWireframes();

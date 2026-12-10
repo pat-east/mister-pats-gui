@@ -138,7 +138,7 @@ void AppLibrarySettings::update(float deltaSeconds) {
     if (scanWatched_ && h.scan && h.scan->finished()) {
         scanWatched_ = false;
         // onFinished_ = App::reloadLibrary(), only for a scan that ended well (a cancelled one keeps the old list).
-        if (h.scan->state() == LibraryScan::State::Done && h.reloadLibrary) h.reloadLibrary();
+        if (h.scan->state() == LibraryScan::State::Done && h.reloadLibrary) (h.reloadLibraryLater ? h.reloadLibraryLater : h.reloadLibrary)();
     }
     if (gameInfoRan_ && h.gameInfo && h.gameInfo->state() != GameInfoJob::State::Working) {
         gameInfoRan_ = false;
@@ -371,7 +371,7 @@ void AppLibrarySettings::libraryTaskClosed() {
     const SettingsHost &h = env_.context.settingsHost;
     const bool ran = artworkRan_;
     artworkRan_ = false;
-    if (ran && h.scraper && (h.scraper->fetched() || h.scraper->prepared()) && h.reloadLibrary) h.reloadLibrary();
+    if (ran && h.scraper && (h.scraper->fetched() || h.scraper->prepared()) && h.reloadLibrary) (h.reloadLibraryLater ? h.reloadLibraryLater : h.reloadLibrary)();
 }
 
 void AppLibrarySettings::startArtwork(const std::vector<std::string> &systemKeys) {

@@ -465,7 +465,44 @@ void SampleLibrary::focusPreview(const GameRef &game, int slotWidth, int slotHei
     if (key != previewKey_) { previewKey_ = key; previewTime_ = 0.0f; previewImage_.reset(); ++revision_; }
 }
 
+DiscBackupPlan SampleLibrary::backupPlan() {
+    DiscBackupPlan plan;
+    if (disc_.media != DiscStatus::Media::Readable || disc_.console == DiscStatus::Console::Unknown) return plan;
+    plan.available = true;
+    plan.name = "Sample Disc (Europe)";
+    plan.targets.push_back({"/media/usb0", "usb0", 27ull << 30, 477ull << 30});
+    return plan;
+}
+
+bool SampleLibrary::startBackup(const std::string &targetId) {
+    const DiscBackupPlan plan = backupPlan();
+    if (!plan.available || backup_.phase == DiscBackupState::Phase::Running) return false;
+    backup_ = DiscBackupState();
+    backup_.phase = DiscBackupState::Phase::Running;
+    backup_.name = plan.name;
+    backup_.target = targetId.empty() ? "usb0" : targetId.substr(targetId.find_last_of('/') + 1);
+    backup_.totalBytes = 514ull << 20;
+    backupSeconds_ = 0.0f;
+    ++revision_;
+    return true;
+}
+
+DiscBackupState SampleLibrary::backupState() { return backup_; }
+
 void SampleLibrary::update(float dt) {
+    if (backup_.phase == DiscBackupState::Phase::Running) {
+        backupSeconds_ += dt;
+        const float done = std::min(1.0f, backupSeconds_ / 10.0f);
+        backup_.doneBytes = uint64_t(double(backup_.totalBytes) * done);
+        backup_.bytesPerSecond = double(backup_.totalBytes) / 10.0;
+        backup_.secondsLeft = backupSeconds_ > 2.0f ? int((1.0f - done) * 10.0f + 0.5f) : -1;
+        if (done >= 1.0f) {
+            backup_.phase = DiscBackupState::Phase::Done;
+            backup_.path = "/media/usb0/games/Saturn/" + backup_.name;
+            backup_.verified = 215410;
+        }
+        ++revision_;
+    }
     const bool was = previewActive_;
     previewActive_ = previewTouched_;
     previewTouched_ = false;

@@ -23,6 +23,7 @@ std::string keyToken(ButtonLayout layout, HintKey key) {
         case HintKey::A:         return name(PadButton::A);
         case HintKey::AB:        return name(PadButton::A) + "/" + name(PadButton::B);
         case HintKey::Start:     return "Start";
+        case HintKey::Select:    return "Select";
         case HintKey::B:         return name(PadButton::B);
     }
     return "";

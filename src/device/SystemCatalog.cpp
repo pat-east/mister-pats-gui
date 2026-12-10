@@ -152,7 +152,7 @@ const SystemFile kSystemFiles[] = {
     // isSupportFilePattern() below do not cover (BIOS dumps, system ROMs, database and driver files).
     {"3DO", "kanji"}, {"ARCHIE", "riscos"}, {"Apple-IIgs", "Apple-IIgs"}, {"Amiga", "WheelDriverAkiko"},
     {"Amstrad", "cpc464nd"}, {"Jaguar", "eeprom"}, {"Jaguar", "memorytrack"}, {"PSX", "sbi"},
-    {"MACPLUS", "Disk605"}, {"NEOGEO", "uni-bios"}, {"NeoGeo-CD", "neocd"}, {"NeoGeo-CD", "top-sp1"},
+    {"MACPLUS", "Disk605"}, {"MACLC", "Disk605"}, {"MACLC", "341-0740_AppleLCTwistedPair"}, {"MACLC", "BlueSCSI Toolkit for MiSTer"}, {"NEOGEO", "uni-bios"}, {"NeoGeo-CD", "neocd"}, {"NeoGeo-CD", "top-sp1"},
     {"NeoGeo-CD", "uni-bioscd"}, {"N64", "N64-database"}, {"SNES", "bsx_bios"}, {"QL", "minerva+qlsd_ql"},
     {"SGB", "Super Game Boy"}, {"SGB", "Super Game Boy 2"}, {"TGFX16-CD", "cd_bios"}, {"TSConf", "SDCard"},
     {"TSConf", "alt_roms"}, {"Spectrum", "dsdd720k.dsk"}, {"TI-99_4A", "NVRAM"},

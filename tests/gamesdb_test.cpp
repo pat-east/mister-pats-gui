@@ -141,6 +141,12 @@ int main() {
     // --- catalogue rules ---------------------------------------------------------------
     check(SystemCatalog::displayName("TGFX16") == "TurboGrafx-16", "a cryptic name is mapped");
     check(SystemCatalog::displayName("Amiga") == "Amiga", "a clear name is left alone");
+    check(SystemCatalog::isSystemFile("MACLC", "/media/usb0/games/MACLC/341-0740_AppleLCTwistedPair.BIN"),
+          "the Macintosh LC boot ROM is a support file, not a game");
+    check(SystemCatalog::isSystemFile("MACLC", "BlueSCSI Toolkit for MiSTer.dsk") && SystemCatalog::isSystemFile("MACLC", "empty_hdd.zip"),
+          "the Macintosh LC toolkit disk and the empty hard disk are support files");
+    check(SystemCatalog::isSystemFile("Macintosh LC", "Disk605.dsk") && !SystemCatalog::isSystemFile("MACLC", "Shufflepuck.dsk"),
+          "the Macintosh LC system disk is a support file; a game next to it is not");
 
     const std::vector<std::string> nesExt = SystemCatalog::extensionsFor("NES");
     check(!nesExt.empty(), "a known system has extensions");
@@ -355,6 +361,33 @@ int main() {
         check(psx != nullptr, "PSX is found at all");
         check(psx && psx->dir == large + "/games/PSX",
               "the larger library wins over an earlier, smaller one of the same name");
+    }
+
+    // --- amendSystem: a disc backup is listed without a scan ------------------------------
+    {
+        const std::string sdir = dir + "-sys", sdrive = dir + "-sys-drive";
+        std::system(("rm -rf '" + sdir + "' '" + sdrive + "' && mkdir -p '" + sdrive + "/games/Saturn/Alpha' '" + sdrive + "/games/Saturn/Zulu'").c_str());
+        const std::vector<std::string> sroots = {sdrive};
+        {
+            GameDatabase db(sdir);
+            db.setMountPoints(sroots);
+            db.beginWrite(sroots);
+            DatabaseSystem saturn;
+            saturn.key = "Saturn"; saturn.name = "Saturn"; saturn.group = "Consoles"; saturn.dir = sdrive + "/games/Saturn";
+            db.writeSystem(saturn, {sdrive + "/games/Saturn/Alpha", sdrive + "/games/Saturn/Zulu"});
+            db.finishWrite();
+        }
+        GameDatabase db(sdir);
+        db.setMountPoints(sroots);
+        db.load();
+        bool listed = false;
+        check(db.amendSystem("saturn", sdrive + "/games/Saturn/Mike (Europe)", &listed) && listed, "a backup is listed in its system");
+        const std::vector<std::string> paths = db.pathsFor("Saturn");
+        check(paths.size() == 3 && paths[1] == sdrive + "/games/Saturn/Mike (Europe)", "it sits in alphabetical order");
+        check(db.amendSystem("Saturn", sdrive + "/games/Saturn/Mike (Europe)", &listed) && listed && db.pathsFor("Saturn").size() == 3, "listing it twice changes nothing");
+        check(db.totalGames() == 3, "the catalogue counts it");
+        check(db.amendSystem("Saturn", "/media/elsewhere/games/Saturn/X", &listed) && !listed, "a drive the database does not know is left to a scan");
+        check(db.amendSystem("PSX", sdrive + "/games/PSX/Y", &listed) && !listed, "a system the database does not know is left to a scan");
     }
 
     // --- amendArcade: the saved Arcade lists follow an Extra Core without a scan --------------

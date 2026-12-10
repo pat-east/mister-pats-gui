@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "ArcadeScan.h"
+#include "DiscBackupJob.h"
 #include "GameScreenshotService.h"
 #include "LibretroMetadata.h"
 #include "Screen.h"
@@ -96,6 +97,11 @@ public:
     void rescanDisc() override;
     void reloadDiscArt() override;
     void cancelDiscLaunch() override;
+    patsgui::DiscBackupPlan backupPlan() override;
+    bool startBackup(const std::string &targetId) override;
+    patsgui::DiscBackupState backupState() override;
+    void cancelBackup() override;
+    void clearBackup() override;
     bool standingDown() const override { return context_.standDown; }
     bool discTabAvailable() override { return discTabAvailable_; }
 
@@ -207,6 +213,15 @@ private:
     DiscCoreManager::Status coreSnap_;
     DiscArtworkService::Snapshot artSnap_;
     bool launching_ = false;
+    // Backup disc: the job, whether it holds the drive's polling, and when the frame loop last heard of its progress.
+    DiscBackupJob backupJob_;
+    bool backupHoldsDrive_ = false;
+    bool backupArtPending_ = false;   // the box art of the finished backup is being fetched
+    bool backupReloadPending_ = false;   // listed in the game list; the library reloads when the dialog is closed
+    int backupFinishing_ = 0;   // frames left to show the message before the reload
+    bool backupListed_ = false;   // the finished backup was put into the game list
+    std::chrono::steady_clock::time_point backupDrawn_{};
+    void stepBackup();
     uint64_t launchGeneration_ = 0, launchRevision_ = 0;
     std::chrono::steady_clock::time_point launchStarted_{};
 

@@ -5,6 +5,41 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.9.12] - 2026-12-10
+
+**Back up your own discs.** Version 0.9.11 was a development build and is included here.
+
+### Added
+
+- **Backup disc.** On the Disc tab, **Select** backs up the PlayStation or Sega Saturn disc in the drive to a USB drive of your choice as cue/bin,
+  into `/media/usbN/games/Saturn` or `/media/usbN/games/PSX`, one folder per disc with one `.bin` and one `.cue` (audio tracks and their pregaps
+  included). The folder is named after the disc's title and region; a disc of a set gets `(Disc N of M)` when the title does not say it already.
+  You see which USB drive it goes to, how long it takes (about 5 to 10 minutes) and a progress bar with the speed and the time left; **B** stops it
+  and removes the unfinished copy. A disc that is already on a USB drive under the same name is not backed up again, and nothing of yours is ever
+  deleted. The data track is checked sector by sector; a sector that cannot be read stops the copy and tells you which one, instead of leaving a
+  flawed backup behind. RetroAchievements does not support the disc cores that play from the drive, but a backed-up game loads with the RetroAchievements-enabled cores, so you can collect achievements. When it is done the game is in your library at once (Prepare box art's lookup fetches its cover) and can be started
+  without building the game list. While it runs the Disc tab's Start is locked, other tabs stay usable and the attract mode does not start a game.
+- **A hint for Select.** The bottom-left hints can show the **Select** button.
+- **Settings → Library groups the TheGamesDB rows under a heading**, like ScreenScraper.fr: **Status** and **API key**. The description says that
+  the Game options and the Disc tab use TheGamesDB when the key works.
+
+### Changed
+
+- **Killer Instinct is official now.** The Killer Instinct core has joined the official Arcade cores, so the official updates bring it too.
+  **Extra Cores** stays as it is, for cores the official updates do not include (yet).
+- **The newest Arcade core comes first.** Where a game has versions that differ only in their core (Killer Instinct in `_Arcade` and in `_Extra`),
+  the list in the game options puts the newest core first and preselects it.
+- **Build game list says what A does.** On the drives page the hint reads "Check or uncheck", and the text reminds you to leave the SD card checked
+  if games or Arcade MRAs are on it.
+
+- **Build game list and Prepare box art say what they are doing at the end.** The GUI stands still for a few seconds while it loads the new
+  library; a message ("Loading your library…") is shown first, and "Your library is up to date." afterwards.
+
+### Fixed
+
+- **Core files of the Macintosh LC are no longer listed as games:** its boot ROM (`341-0740_AppleLCTwistedPair.BIN`), the system disk (`Disk605`)
+  and the BlueSCSI toolkit disk. They disappear after the next Build game list.
+
 ## [0.9.10] - 2026-12-09
 
 **Extra Cores, keyboard support, and a closer look at what your controller sends.** Version 0.9.9 was a development build and is included here.

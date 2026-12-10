@@ -1,4 +1,5 @@
 #include "GameDatabase.h"
+#include <strings.h>
 
 #include <cerrno>
 #include <cstdio>
@@ -472,6 +473,73 @@ struct ListRow {
 };
 
 }  // namespace
+
+bool GameDatabase::amendSystem(const std::string &systemKey, const std::string &gamePath, bool *listedOut) {
+    using arcadegroups::nameLess;
+    error_.clear();
+    if (listedOut) *listedOut = false;
+    if (roots_.empty()) { error_ = "no database is loaded"; return false; }
+
+    const DatabaseSystem *system = nullptr;
+    for (const DatabaseSystem &candidate : systems_)
+        if (strcasecmp(candidate.key.c_str(), systemKey.c_str()) == 0) { system = &candidate; break; }
+    if (!system || !storable(gamePath)) return true;
+
+    int id = -1;
+    size_t bestLength = 0;
+    for (size_t i = 0; i < roots_.size(); ++i) {
+        const std::string &root = roots_[i];
+        if (root.empty() || gamePath.size() <= root.size() || gamePath.compare(0, root.size(), root) != 0 || gamePath[root.size()] != '/') continue;
+        if (root.size() > bestLength) { id = int(i); bestLength = root.size(); }
+    }
+    if (id < 0) return true;
+    const std::string row = std::to_string(id) + "\t" + gamePath.substr(roots_[size_t(id)].size() + 1);
+
+    // The list: rows as they are, the new one after the last that sorts before it.
+    std::vector<std::string> rows;
+    std::vector<std::string> keys;   // absolute path or the relative one, for the order
+    {
+        std::ifstream in(pathOf(system->key + ".tsv"));
+        std::string line;
+        while (std::getline(in, line)) {
+            if (line.empty() || line[0] == '#') continue;
+            const std::vector<std::string> field = splitTabs(line);
+            if (field.size() < 2) continue;
+            rows.push_back(field[0] + "\t" + field[1]);
+            keys.push_back(field[1]);
+        }
+    }
+    for (const std::string &r : rows)
+        if (strcasecmp(r.c_str(), row.c_str()) == 0) { if (listedOut) *listedOut = true; return true; }
+    size_t at = 0;
+    const std::string newKey = row.substr(row.find('\t') + 1);
+    while (at < rows.size() && !nameLess(newKey, keys[at])) ++at;
+    rows.insert(rows.begin() + long(at), row);
+    std::string text;
+    for (const std::string &r : rows) text += r + "\n";
+    if (!SafeFileWrite::atomicWrite(pathOf(system->key + ".tsv"), text)) { error_ = "cannot write " + pathOf(system->key + ".tsv"); return false; }
+
+    // The count in the catalogue (written after the list, so a stop half way never names a missing row).
+    std::vector<std::string> lines;
+    {
+        std::ifstream in(pathOf(kCatalogFile));
+        std::string line;
+        while (std::getline(in, line)) lines.push_back(line);
+    }
+    for (std::string &line : lines) {
+        std::vector<std::string> field = splitTabs(line);
+        if (field.size() < 8 || strcasecmp(field[0].c_str(), system->key.c_str()) != 0) continue;
+        field[5] = std::to_string(rows.size());
+        line.clear();
+        for (size_t i = 0; i < field.size(); ++i) line += (i ? "\t" : "") + field[i];
+    }
+    std::string catalogue;
+    for (const std::string &line : lines) catalogue += line + "\n";
+    if (!SafeFileWrite::atomicWrite(pathOf(kCatalogFile), catalogue)) { error_ = "cannot write " + pathOf(kCatalogFile); return false; }
+    if (listedOut) *listedOut = true;
+    load();
+    return true;
+}
 
 bool GameDatabase::amendArcade(const ArcadeChange &change, bool *changedOut) {
     using arcadegroups::bucketKey;

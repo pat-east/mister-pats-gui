@@ -1,4 +1,5 @@
 #include "DiscDriveService.h"
+#include "DiscBackup.h"
 
 #include <algorithm>
 #include <chrono>
@@ -47,6 +48,8 @@ struct ProbeWire {
     uint32_t state = 0;
     uint32_t system = 0;
     uint32_t reserved = 0;
+    uint32_t discNumber = 0;
+    uint32_t discCount = 0;
     uint64_t generation = 0;
     uint64_t mediaFingerprint = 0;
     char device[64] = {};
@@ -70,6 +73,8 @@ ProbeWire toWire(const DiscDriveService::Snapshot &snapshot) {
     wire.state = static_cast<uint32_t>(snapshot.state);
     wire.system = static_cast<uint32_t>(snapshot.system);
     wire.generation = snapshot.generation;
+    wire.discNumber = uint32_t(snapshot.discNumber);
+    wire.discCount = uint32_t(snapshot.discCount);
     wire.mediaFingerprint = snapshot.mediaFingerprint;
     copyWireText(wire.device, snapshot.device);
     copyWireText(wire.model, snapshot.model);
@@ -85,7 +90,7 @@ bool fromWire(const ProbeWire &wire, DiscDriveService::Snapshot &snapshot) {
     if (wire.magic != kProbeWireMagic ||
         wire.state > static_cast<uint32_t>(DiscDriveService::MediaState::Unreadable) ||
         wire.system > static_cast<uint32_t>(DiscDriveService::System::Saturn) ||
-        wire.reserved > 1 ||
+        wire.reserved > 1 || wire.discNumber > 99 || wire.discCount > 99 ||
         wire.device[sizeof(wire.device) - 1] != '\0' ||
         wire.model[sizeof(wire.model) - 1] != '\0' ||
         wire.title[sizeof(wire.title) - 1] != '\0' ||
@@ -96,6 +101,8 @@ bool fromWire(const ProbeWire &wire, DiscDriveService::Snapshot &snapshot) {
     snapshot.state = static_cast<DiscDriveService::MediaState>(wire.state);
     snapshot.system = static_cast<DiscDriveService::System>(wire.system);
     snapshot.generation = wire.generation;
+    snapshot.discNumber = int(wire.discNumber);
+    snapshot.discCount = int(wire.discCount);
     snapshot.mediaFingerprint = wire.mediaFingerprint;
     snapshot.device = wire.device;
     snapshot.model = wire.model;
@@ -721,6 +728,7 @@ void readMetadata(int fd, DiscDriveService::Snapshot &out) {
         out.system = DiscDriveService::System::Saturn;
         out.identifier = headerText(first + 0x20, 16);
         out.region = saturnRegion(first);
+        if (!discbackup::parseSaturnDiscNumber(first, out.discNumber, out.discCount)) out.discNumber = out.discCount = 0;
         const std::string headerTitle = collapseSpaces(headerText(first + 0x60, 0x70));
         out.title = headerTitle;
         const std::string indexed = indexedTitle("SATURN", out.identifier);
@@ -803,6 +811,7 @@ bool sameMedia(const DiscDriveService::Snapshot &a, const DiscDriveService::Snap
            a.model == b.model && a.title == b.title && a.indexTitle == b.indexTitle &&
            a.identifier == b.identifier &&
            a.region == b.region && a.error == b.error &&
+           a.discNumber == b.discNumber && a.discCount == b.discCount &&
            a.mediaFingerprint == b.mediaFingerprint;
 }
 
@@ -815,6 +824,16 @@ void DiscDriveService::start() {
     if (worker_.joinable()) return;
     stopping_ = false;
     worker_ = std::thread(&DiscDriveService::workerLoop, this);
+}
+
+void DiscDriveService::setPaused(bool paused) {
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (paused_ == paused) return;
+        paused_ = paused;
+        if (!paused && !stopping_) { probeRequested_ = true; forceMetadataRead_ = true; }
+    }
+    wake_.notify_one();
 }
 
 void DiscDriveService::requestProbe() {
@@ -891,6 +910,7 @@ void DiscDriveService::workerLoop() {
         bool forceMetadataRead = false;
         {
             std::unique_lock<std::mutex> lock(mutex_);
+            wake_.wait(lock, [this] { return stopping_ || !paused_; });
             if (stopping_) return;
             previous = snapshot_;
             probeRequested_ = false;

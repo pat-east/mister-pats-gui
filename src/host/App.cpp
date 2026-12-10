@@ -138,6 +138,7 @@ bool App::initialize(const Options &options) {
     context_->settingsHost.backup = &backupTask_;
     context_->settingsHost.input = &input_;
     context_->settingsHost.reloadLibrary = [this] { reloadLibrary(); };
+    context_->settingsHost.reloadLibraryLater = [this] { reloadLibraryLater(); };
     context_->settingsHost.startMisterCore = [this] { startMisterCore(); };
     context_->settingsHost.startUpdateCheck = [this] { autoCheckDecisionMade_ = true; updateService_.startCheck(false); };
     context_->settingsHost.startAssetDownload = [this] { startAssetDownload(); };
@@ -252,6 +253,12 @@ void App::reloadLibrary() {
     if (preferences_.organizeGameVersions()) library_.prepareGameCache();
     favorites_.load();
     history_.load();
+}
+
+void App::reloadLibraryLater() {
+    if (reloadFrames_ > 0) return;
+    context_->notify("Loading your library\xE2\x80\xA6 The screen stands still for a few seconds.", 30.0f);
+    reloadFrames_ = 3;
 }
 
 void App::startAssetDownload() {
@@ -689,6 +696,11 @@ int App::run() {
             const int scaled = int(long(design) * screenHeight / 1080);
             return (design > 0 && scaled < 1) ? 1 : scaled;
         };
+        if (reloadFrames_ > 0 && --reloadFrames_ == 0) {   // the message has been drawn: now the reload
+            reloadLibrary();
+            context_->messageTimer = 0.0f;
+            context_->notify("Your library is up to date.", 3.0f);
+        }
         if (attractNextTry_ > 0.0f) attractNextTry_ -= dt;
         if (!screensaverActive_ && preferences_.screensaverDelay() > 0 &&
             idleSeconds_ >= preferences_.screensaverDelay() && preferences_.screensaverStyle() == "attract") {

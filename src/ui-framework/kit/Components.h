@@ -36,7 +36,7 @@ void drawListItem(Painter &p, const Theme &t, const Rect &frame, const ListItemS
                   const ListItemState &state);
 
 // ---- Hints: the bottom-left legend, ordered by key rank (docs/components/Hints.md)
-enum class HintKey { Dpad, UpDown, LeftRight, Shoulders, Triggers, X, Y, A, AB, Start, B };
+enum class HintKey { Dpad, UpDown, LeftRight, Shoulders, Triggers, X, Y, A, AB, Start, Select, B };
 struct Hint {
     HintKey key;
     Text action;
