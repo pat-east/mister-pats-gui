@@ -98,7 +98,7 @@ Assets makeAssets(const ui::Theme &t, ui::ImagePtr logo);
 
 // The tab Classic opens on at start for a Start tab value (App::init): "favorites" and "systems" always, "games" only
 // while the Games tab is shown, "arcade" only while the Arcade tab is shown, anything else (and a hidden tab): Home.
-Tab resolveStartTab(const std::string &startTab, bool gamesVisible, bool arcadeVisible);
+Tab resolveStartTab(const std::string &startTab, bool gamesVisible, bool arcadeVisible, bool favoritesVisible = true);
 // The tabs of the tab row now, in order (Classic: App::visibleTabs()), and the one the row highlights: the active tab,
 // or, when the active tab is not in the row (the Games list opened from Consoles, the Arcade game status opened from
 // Settings), the tab it was opened from.

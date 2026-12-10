@@ -15,6 +15,20 @@
 
 namespace {
 
+// The stored attract sources: "all", "favorites", "recent", "system:<NAME>" and "playlist:<id>" (8 lowercase hex characters).
+bool validAttractSource(const std::string &source) {
+    if (source == "all" || source == "favorites" || source == "recent") return true;
+    if (source.find('\n') != std::string::npos) return false;
+    if (source.compare(0, 7, "system:") == 0) return source.size() > 7;
+    if (source.compare(0, 9, "playlist:") == 0) {
+        if (source.size() != 17) return false;
+        for (size_t i = 9; i < 17; ++i)
+            if (!((source[i] >= '0' && source[i] <= '9') || (source[i] >= 'a' && source[i] <= 'f'))) return false;
+        return true;
+    }
+    return false;
+}
+
 bool validGameView(const std::string &view) {
     return view == "grid" || view == "list" || view == "small" || view == "sliding";
 }
@@ -81,6 +95,8 @@ bool Preferences::load(const std::string &file) {
     file_ = file;
     showGamesTab_ = true;
     showArcadeTab_ = true;
+    showFavoritesTab_ = true;
+    showPlaylistsTab_ = true;
     showArcadeInConsoles_ = false;
     organizeGameVersions_ = true;
     tabDisplay_ = TabDisplay::Names;
@@ -133,6 +149,8 @@ bool Preferences::load(const std::string &file) {
         while (!line.empty() && (line.back() == '\r' || line.back() == '\n')) line.pop_back();
         if (line == "showGamesTab=0") showGamesTab_ = false;
         else if (line == "showArcadeTab=0") showArcadeTab_ = false;
+        else if (line == "showFavoritesTab=0") showFavoritesTab_ = false;
+        else if (line == "showPlaylistsTab=0") showPlaylistsTab_ = false;
         else if (line == "showArcadeInConsoles=1") showArcadeInConsoles_ = true;
         else if (line == "organizeGameVersions=0") organizeGameVersions_ = false;
         else if (line == "startTab=favorites" || line == "startTab=systems" ||
@@ -194,8 +212,7 @@ bool Preferences::load(const std::string &file) {
         else if (line == "screensaverStyle=attract") screensaverStyle_ = "attract";
         else if (line.compare(0, 14, "attractSource=") == 0) {
             const std::string value = line.substr(14);
-            if (value == "all" || value == "favorites" || value == "recent" || (value.compare(0, 7, "system:") == 0 && value.size() > 7))
-                attractSource_ = value;
+            if (validAttractSource(value)) attractSource_ = value;
         }
         else if (line.compare(0, 19, "attractGameMinutes=") == 0) {
             const int value = std::atoi(line.c_str() + 19);
@@ -261,6 +278,16 @@ bool Preferences::load(const std::string &file) {
 
 void Preferences::setShowGamesTab(bool show) {
     showGamesTab_ = show;
+    save();
+}
+
+void Preferences::setShowFavoritesTab(bool show) {
+    showFavoritesTab_ = show;
+    save();
+}
+
+void Preferences::setShowPlaylistsTab(bool show) {
+    showPlaylistsTab_ = show;
     save();
 }
 
@@ -393,8 +420,7 @@ void Preferences::setScreensaverStyle(const std::string &style) {
 }
 
 void Preferences::setAttractSource(const std::string &source) {
-    if (!(source == "all" || source == "favorites" || source == "recent" ||
-          (source.compare(0, 7, "system:") == 0 && source.size() > 7 && source.find('\n') == std::string::npos))) return;
+    if (!validAttractSource(source)) return;
     attractSource_ = source;
     save();
 }
@@ -516,6 +542,8 @@ bool Preferences::save() const {
 
     if (!showGamesTab_) out << "showGamesTab=0\n";
     if (!showArcadeTab_) out << "showArcadeTab=0\n";
+    if (!showFavoritesTab_) out << "showFavoritesTab=0\n";
+    if (!showPlaylistsTab_) out << "showPlaylistsTab=0\n";
     if (showArcadeInConsoles_) out << "showArcadeInConsoles=1\n";
     if (!organizeGameVersions_) out << "organizeGameVersions=0\n";
     if (startTab_ != "home") out << "startTab=" << startTab_ << "\n";

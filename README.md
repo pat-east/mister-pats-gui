@@ -24,6 +24,12 @@ couch a few metres away.
 | --- | --- |
 | ![Home](screenshots/home.png) | ![Favorites](screenshots/favorites.png) |
 
+Your own game playlists: hold X on any game and choose Favorites, one of your playlists or a new one, with a name and an icon. The Playlists tab shows them as tiles, Favorites and Recently played first.
+
+| Playlists | Hold X on a game: Add to... |
+| --- | --- |
+| ![Playlists tab: the built-in lists Favorites and Recently played and your own playlists as tiles with an icon and the number of games](screenshots/playlists.png) | ![Hold X on a game: the Add to list with Favorites, your playlists and Create new playlist](screenshots/playlist-add-to.png) |
+
 | Systems | Arcade |
 | --- | --- |
 | ![Systems](screenshots/systems.png) | ![Arcade](screenshots/arcade.png) |
@@ -76,13 +82,17 @@ Settings, including Interface, Accessibility, System, the Changelog, the update 
 | --- | --- |
 | ![Settings](screenshots/settings.png) | ![Interface settings](screenshots/settings-interface.png) |
 
-| Accessibility settings | System settings |
+| Game playlists | Accessibility settings |
 | --- | --- |
-| ![Accessibility settings](screenshots/settings-accessibility.png) | ![System settings](screenshots/settings-system.png) |
+| ![Settings, Library, Game playlists: New playlist, the built-in lists and your playlists with the number of games](screenshots/settings-playlists.png) | ![Accessibility settings](screenshots/settings-accessibility.png) |
 
-| Updates | Controller input test |
+| System settings | Updates |
 | --- | --- |
-| ![Updates](screenshots/settings-updates.png) | ![Controller input test](screenshots/controller-test.png) |
+| ![System settings](screenshots/settings-system.png) | ![Updates](screenshots/settings-updates.png) |
+
+| Controller input test |
+| --- |
+| ![Controller input test](screenshots/controller-test.png) |
 
 <!-- screenshots:end -->
 
@@ -160,6 +170,10 @@ usual toolkits and calls for careful, measured software rendering — see
   List and Sliding views and the Game options show them, and in the Games tab you can filter by
   genre, players, decade, developer or publisher. The download is only done on request and
   covers cartridge and computer systems the database knows; disc systems have no entries.
+- **Your own game playlists:** collect games from any console into named lists of your own, next to the favorites, and launch them
+  from there. Hold X on a game and choose Favorites or one of your lists (or make a new list, with a name and an icon); Settings → Library → Game
+  playlists renames, re-icons and deletes them. The Playlists tab shows them as tiles, with Favorites and Recently played first. The
+  attract mode can play one of them. See [PLAYLISTS.md](docs/PLAYLISTS.md).
 - **Find games quickly:** search within Home, Favorites, a console, Arcade or Games. With a keyboard, press S to
   search and type; Enter is Done. L2/R2 jump between initial letters in large libraries. In the List and Sliding views the covers of the
   games around the cursor are loaded ahead, so they are there when you get to them.
@@ -200,7 +214,7 @@ usual toolkits and calls for careful, measured software rendering — see
   achievements; Game options show the achievements of a game. Hardcore is a setting. The GUI ships with odelot's
   RetroAchievements MiSTer program; see [RETROACHIEVEMENTS.md](docs/RETROACHIEVEMENTS.md).
 - **Attract mode:** after the idle time the MiSTer starts real games from your library one after another (all games, favorites,
-  recently played or one system). Press Start or A to keep playing, Select for the next game, any other button to come back to
+  recently played, one of your playlists or one system). Press Start or A to keep playing, Select for the next game, any other button to come back to
   the GUI. See [ATTRACT.md](docs/ATTRACT.md).
 - **Extra Cores:** add cores that the official updates do not include, with a guided setup per game: Killer Instinct and Killer Instinct 2 to
   begin with. The GUI installs the verified core and MRA into `_Extra`, tells you which game files you still have to supply (it never provides
@@ -246,7 +260,7 @@ For the toolchain, dependencies, build and deployment steps, see
 | B / Escape | Back |
 | Start | Move the cursor to the search field (on the field: open the keyboard) |
 | Select | Open game actions: Start Game or Load box art for the selected game |
-| Hold X / F | Toggle favourite |
+| Hold X / F | Add to…: Favorites, one of your playlists or a new playlist (in a playlist: remove the game from it) |
 | X on the search field | Filter games (Games tab, once Game info is downloaded) |
 | Y / V | Cycle view (Grid, Boxart small, List, Sliding view) |
 | LB / RB, Page up/down, Tab | Switch tab |
@@ -302,6 +316,7 @@ the controller-management feature this is building towards.
 | File | Purpose |
 | --- | --- |
 | `/media/fat/mister-pat/favorites.txt` | Favourites, one per line |
+| `/media/fat/mister-pat/playlists/` | Your game playlists: per playlist `<id>.title.txt` (name, icon) and `<id>.games.txt` (one game per line) |
 | `/media/fat/mister-pat/history.txt` | Recently played |
 | `/media/fat/mister-pat/hidden-systems.txt` | Consoles hidden from the Consoles tab, one per line — see *Manage systems* in Settings |
 | `/media/fat/mister-pat/preferences.txt` | Interface options, including sound, tab visibility, time settings and saved game views |

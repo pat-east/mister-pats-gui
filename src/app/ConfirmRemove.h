@@ -24,14 +24,17 @@ namespace patsgui {
 
 class ConfirmRemove {
 public:
-    enum class What { Favorite, Recent };
+    enum class What { Favorite, Recent, Playlist };
     struct Result {
         What what = What::Favorite;
         GameRef game;
         std::string title;     // for the confirmation notice
+        std::string list, listName;   // Playlist: the user's list the game leaves (id and name)
     };
 
     void ask(What what, const GameInfo &game);
+    // Removing a game from a user playlist: "Remove from <name>?", the same question and the same keys.
+    void askPlaylist(const GameInfo &game, const std::string &listId, const std::string &listName);
     bool open() const { return !modals_.empty(); }
     void close() { modals_ = ui::ModalStack(); }
 

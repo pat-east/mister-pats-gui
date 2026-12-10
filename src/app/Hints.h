@@ -24,6 +24,8 @@ namespace hints {
 struct Browse {
     bool list = false;            // List with details: Up/Down move, Left/Right turn a page; else the D-pad moves
     bool favorite = false;        // the focused game is a favorite: the hold says "Remove favorite"
+    bool addTo = true;            // the hold opens "Add to..." (a playlist view says "Remove from list" with removeFromList, Favorites "Remove favorite")
+    bool removeFromList = false;  // inside a user playlist: the hold removes the game from it
     bool holdFavorite = true;     // Hold X adds or removes a favorite (off for Systems-like lists)
     bool removeRecent = false;    // Hold B removes it from Recently played
     bool jump = true;             // the triggers jump to a letter

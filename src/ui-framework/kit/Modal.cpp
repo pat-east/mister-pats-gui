@@ -219,8 +219,9 @@ void Modal::draw(Painter &p, const Theme &t, const Rect &canvas) const {
             ListItemSpec spec;
             spec.kind = ListItemKind::Choice;
             spec.title = choices_[size_t(i)].title;
-            spec.detail = choices_[size_t(i)].detail;
+            spec.detail = choices_[size_t(i)].detail.empty() ? Text::data("") : choices_[size_t(i)].detail;   // an unset Text would draw its missing-key mark
             spec.checked = choices_[size_t(i)].checked;
+            spec.icon = choices_[size_t(i)].icon;
             spec.status = Text::data("");
             ListItemState st;
             st.cursor = i == cursor_;

@@ -51,7 +51,12 @@ lookargs() {
 
 cases="$work/cases.txt"; : > "$cases"
 fname() { echo "$1" | tr '/' '_'; }
-for t in disc home favorites systems arcade games settings; do echo "tab-$t|--tab $t" >> "$cases"; done
+for t in disc home favorites playlists systems arcade games settings; do echo "tab-$t|--tab $t" >> "$cases"; done
+# Game playlists: a playlist opened from the tiles, the Add-to list, the editor and the Settings page
+echo "playlists-view|--tab playlists --keys a" >> "$cases"
+echo "playlists-add-to|--tab home --keys xhold" >> "$cases"
+echo "playlists-editor|--tab home --keys xhold,down,down,down,a" >> "$cases"
+echo "playlists-settings|--tab settings --category library --keys down,down,down,down,down,down,down,down,a" >> "$cases"
 for c in library controllers interface updates system accessibility developer; do echo "menu-$c|--tab settings --category $c" >> "$cases"; done
 # System with the attract mode chosen: the attract source and game time rows appear
 echo "menu-system-attract|--tab settings --category system --set system.saverstyle=attract" >> "$cases"

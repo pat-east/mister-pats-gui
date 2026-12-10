@@ -35,6 +35,7 @@
 #include "app/GameOptionsView.h"
 #include "app/ListDetail.h"
 #include "app/Notice.h"
+#include "app/PlaylistEditor.h"
 #include "app/SearchHeader.h"
 #include "app/Tab.h"
 
@@ -49,7 +50,7 @@ public:
     void onHide() override;
     // True while an overlay is open: the shell then shows only the overlay's hints and locks the tabs.
     bool locked() const override { return overlayOpen(); }
-    bool wantsText() const override { return search_.typing(); }
+    bool wantsText() const override { return search_.typing() || editor_.wantsText(); }
     bool redrawPreview(ui::Painter &p, const ui::Theme &t, ui::Rect &damage) override;
     std::string favoriteKey() const override;
 
@@ -65,7 +66,7 @@ protected:
     virtual bool listShowing() const { return false; }
 
     // ---- Overlays.
-    bool overlayOpen() const { return options_.isOpen() || search_.typing() || confirm_.open(); }
+    bool overlayOpen() const { return options_.isOpen() || search_.typing() || confirm_.open() || picker_open() || editor_.isOpen(); }
     enum class Overlay { None, Used, SearchSubmitted, RemovalConfirmed };
     // Routes the event to the open overlay. None: nothing is open, the tab goes on. Used: the overlay took it.
     // SearchSubmitted: the keyboard's Done, the tab runs search_.query(). RemovalConfirmed: the user said yes, `removal`
@@ -83,14 +84,30 @@ protected:
     // ---- Actions.
     void play(const GameRef &game);                          // a version choice opens the Game options
     void openOptions(const GameRef &game);                   // Select: the Game options (not over another overlay)
-    void requestToggleFavorite(const GameInfo &game);        // adds at once (notice), removing asks first
+    // Hold X on a game: opens the "Add to..." list for it (Favorites, the user's playlists, Create new playlist...), also with no playlist yet.
+    void requestToggleFavorite(const GameInfo &game);
+    // Inside a playlist view: Hold X takes the game out of that list, after the one removal question.
+    void requestRemoveFromList(const GameInfo &game, const std::string &listId, const std::string &listName);
+    // The hold hint of a game says "Add to..." everywhere (hints::Browse::addTo).
+    bool addToMode() const { return true; }
     void askRemoveRecent(const GameInfo &game);
     void applyRemoval(const ConfirmRemove::Result &removal); // after the question was answered yes
+
+    bool picker_open() const { return !picker_.empty(); }
+    void openAddTo(const GameInfo &game);
+    bool inFavorites(const GameRef &ref);
+    void pickerChosen(int index);
+    void editorDone();
 
     Library &library_;
     Notice *notice_;
     GameOptionsView options_;
     ConfirmRemove confirm_;
+    ui::ModalStack picker_;     // the "Add to..." list
+    std::vector<std::string> pickerIds_;   // the list id of each row (the last row, Create new playlist, has none)
+    std::vector<bool> pickerHas_;          // the game is already in that list
+    GameInfo pickerGame_;
+    PlaylistEditor editor_;     // Create new playlist...
     SearchHeader search_;      // the field, the keyboard, the query and the Library search (one flow)
     ListDetail list_;          // List with details: the rows, the detail panel and the preview slot
 };

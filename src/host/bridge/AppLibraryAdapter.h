@@ -49,6 +49,18 @@ public:
     std::vector<patsgui::GameInfo> recents() override;
     bool toggleFavorite(const patsgui::GameRef &game) override;
     void removeRecent(const patsgui::GameRef &game) override;
+    // Game playlists (Playlists in the Context; the built-in lists are favorites and the history).
+    std::vector<patsgui::PlaylistInfo> playlists() override;
+    bool hasUserPlaylists() override { return !context_.playlists.lists().empty(); }
+    std::vector<patsgui::GameInfo> playlistGames(const std::string &list) override;
+    std::vector<std::string> playlistsWithGame(const patsgui::GameRef &game) override;
+    patsgui::PlaylistResult addToPlaylist(const patsgui::GameRef &game, const std::string &list) override;
+    patsgui::PlaylistResult removeFromPlaylist(const patsgui::GameRef &game, const std::string &list) override;
+    patsgui::PlaylistResult checkPlaylistName(const std::string &name, std::string &clean, const std::string &ignoreList = std::string()) override;
+    patsgui::PlaylistResult createPlaylist(const std::string &name, const std::string &icon, std::string &idOut) override;
+    patsgui::PlaylistResult renamePlaylist(const std::string &list, const std::string &name) override;
+    patsgui::PlaylistResult setPlaylistIcon(const std::string &list, const std::string &icon) override;
+    patsgui::PlaylistResult deletePlaylist(const std::string &list) override;
     int favoritesView() override;                       // Favorites tab
     void setFavoritesView(int view) override;
 
@@ -129,6 +141,9 @@ private:
     bool matches(const GameSystem &system, const Game &game, const patsgui::FilterField *skip) const;
     // Classic Home's group lookup and tiles (see the favorites and recents section of the .cpp).
     const Game *groupFor(const GameSystem &system, const std::string &path);
+    std::vector<patsgui::GameInfo> resolveStored(const std::vector<FavoriteEntry> &entries);
+    std::vector<std::string> pathsOfGame(const patsgui::GameRef &ref);
+    const std::vector<patsgui::GameInfo> &userListGames(const Playlists::List &list);
     patsgui::GameInfo homeInfo(const GameSystem &system, const std::string &path, const Game *group);
 
     // Pictures: a converted copy per request, bounded; Classic's ImageCache does the decoding.
@@ -145,6 +160,8 @@ private:
     void pollDisc();
 
     Context &context_;
+    // A user list's resolved games, built once per change (cleared with the other caches and when the list or the library changes).
+    std::map<std::string, std::pair<unsigned, std::vector<patsgui::GameInfo>>> listGames_;
     uint64_t revision_ = 1;
     uint64_t previewSerial_ = 0;
     uint64_t libraryRevision_ = 0;

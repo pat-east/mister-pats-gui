@@ -18,6 +18,7 @@
 
 #include "DebugLog.h"
 #include "Favorites.h"
+#include "Playlists.h"
 #include "History.h"
 #include "Launcher.h"
 #include "Library.h"
@@ -102,6 +103,10 @@ bool AttractStarter::start(const Settings &settings) {
     const std::string &source = settings.source;
     if (source == "favorites") {
         for (const FavoriteEntry &entry : favorites_.entries()) addStored(entry.system, entry.path, entry.name);
+    } else if (source.compare(0, 9, "playlist:") == 0) {
+        // A user playlist (a deleted one has no entries: the empty pool falls back to all games below).
+        if (const Playlists::List *list = playlists_.find(source.substr(9)))
+            for (const FavoriteEntry &entry : list->entries) addStored(entry.system, entry.path, entry.name);
     } else if (source == "recent") {
         for (const HistoryEntry &entry : history_.entries()) addStored(entry.system, entry.path, entry.name);
     }

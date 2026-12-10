@@ -27,6 +27,9 @@ END = "<!-- screenshots:end -->"
 # ("text", "...") a paragraph.
 GALLERY = [
     ("pair", [("home", "Home"), ("favorites", "Favorites")]),
+    ("text", "Your own game playlists: hold X on any game and choose Favorites, one of your playlists or a new one, with a name and an icon. "
+             "The Playlists tab shows them as tiles, Favorites and Recently played first."),
+    ("pair", [("playlists", "Playlists"), ("playlist-add-to", "Hold X on a game: Add to...")]),
     ("pair", [("systems", "Systems"), ("arcade", "Arcade")]),
     ("single", ("disc", "Disc")),
     ("text", "Backup disc: back up the PlayStation and Sega Saturn discs you own once, and play them from your USB drive from then on. No more swapping discs, no wear on the disc or the drive, and a scratched disc is no longer the end of a game. Select on the Disc tab backs the disc up as cue/bin and adds it to your library. Unfortunately, RetroAchievements does not support the disc cores that play from the drive. But now you can simply back up your discs and load the games with the RetroAchievements-enabled cores to collect your achievements."),
@@ -47,13 +50,16 @@ GALLERY = [
     ("single", ("settings-retroachievements", "RetroAchievements settings")),
     ("text", "Settings, including Interface, Accessibility, System, the Changelog, the update page and controller input test:"),
     ("pair", [("settings", "Settings"), ("settings-interface", "Interface settings")]),
-    ("pair", [("settings-accessibility", "Accessibility settings"),
-               ("settings-system", "System settings")]),
-    ("pair", [("settings-updates", "Updates"), ("controller-test", "Controller input test")]),
+    ("pair", [("settings-playlists", "Game playlists"), ("settings-accessibility", "Accessibility settings")]),
+    ("pair", [("settings-system", "System settings"), ("settings-updates", "Updates")]),
+    ("single", ("controller-test", "Controller input test")),
 ]
 
 ALT = {
     "video-preview": "List view of Nintendo 64: the box art of Super Mario 64 is replaced by its preview video",
+    "playlists": "Playlists tab: the built-in lists Favorites and Recently played and your own playlists as tiles with an icon and the number of games",
+    "playlist-add-to": "Hold X on a game: the Add to list with Favorites, your playlists and Create new playlist",
+    "settings-playlists": "Settings, Library, Game playlists: New playlist, the built-in lists and your playlists with the number of games",
     "disc": "Disc tab",
     "disc-backup": "The Disc tab while a Sega Saturn disc is backed up: the title, a progress bar, the size done, the speed and the time left",
     "snes-grid": "SNES, grid view",

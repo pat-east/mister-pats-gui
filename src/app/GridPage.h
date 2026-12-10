@@ -49,6 +49,7 @@ std::string gridInfoSearching(ViewMode m, int found, bool capped = false);
 struct GridTile {
     std::string label, sublabel;
     Art art;
+    ui::IconPtr icon;         // a vector icon instead of a picture (a playlist's tile); wins over `art`
     bool favorite = false;
 };
 

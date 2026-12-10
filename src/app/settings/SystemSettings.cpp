@@ -375,7 +375,7 @@ bool SystemSettings::refresh(bool force) {
     setStatus("system.icons", iconsText(s->icons().statusText));
     const bool attract = s->screensaverStyle() == "attract";
     if (st.attract != attract) { st.attract = attract; changed = true; }
-    setStatus("system.attractsource", attractSourceLabel(s->attractSource()));
+    setStatus("system.attractsource", attractSourceLabel(s->attractSource(), s));
     setStatus("system.kiosk", ui::Catalog::get().tr(s->kioskEnabled() ? "settings.system.kiosk.on" : "settings.system.kiosk.off"));
     if (MainProgramService *m = usable(env().services.mainProgramService)) {
         setStatus("system.main", mainprogram::valueText(m->state()));

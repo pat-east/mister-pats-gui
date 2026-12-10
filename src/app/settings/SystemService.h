@@ -101,10 +101,13 @@ public:
     virtual std::string screensaverStyle() const = 0;         // "dimmed" "boxart" "boxart-collage" "attract"
     virtual void setScreensaverStyle(const std::string &style) = 0;
     // The attract mode (style "attract"): where the games come from and how long each one runs.
-    virtual std::string attractSource() const = 0;            // "all" "favorites" "recent" "system:<NAME>"
+    virtual std::string attractSource() const = 0;            // "all" "favorites" "recent" "playlist:<id>" "system:<NAME>"
     virtual void setAttractSource(const std::string &source) = 0;
     virtual int attractGameMinutes() const = 0;               // 3 5 10 20
     virtual void setAttractGameMinutes(int minutes) = 0;
+    // The user's playlists the attract mode can play ("playlist:<id>" is the stored source); the name is what the page shows.
+    struct AttractPlaylist { std::string id, name; };
+    virtual std::vector<AttractPlaylist> attractPlaylists() const { return {}; }
     virtual std::vector<std::string> attractSystems() const = 0;   // the systems that have games it can play, in list order
 
     // ---- Kiosk mode (docs/KIOSK.md): Settings ask for a 4-digit PIN. The shell's gate reads these too (SettingsTab).

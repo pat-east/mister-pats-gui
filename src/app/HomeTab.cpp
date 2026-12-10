@@ -124,6 +124,7 @@ public:
         hints::Browse b;
         b.list = focus_ == Focus::Results && listLike(view_);
         b.favorite = g->favorite;
+        b.addTo = addToMode();
         b.removeRecent = focus_ == Focus::Recent;
         b.changeView = focus_ == Focus::Results && library_.viewsIndividual();   // Classic names it only for the Individual default view
         return hints::browseGames(b);

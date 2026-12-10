@@ -22,6 +22,9 @@ struct ListItemSpec {
     bool checked = false;        // Switch and Choice
     bool favorite = false;       // Entry: the mark on the right
     bool disabled = false;       // muted, stays focusable
+    // Choice: a Bootstrap icon name drawn left of the title instead of the checkbox; `checked` is then a check mark on the right
+    // (a list of things that have their own picture, such as playlists). Empty = the checkbox as always.
+    std::string icon;
 };
 struct ListItemState {
     bool cursor = false;         // this row has the cursor

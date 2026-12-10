@@ -302,6 +302,7 @@ std::vector<ui::Hint> GamesTab::hints() const {
         hints::Browse b;
         b.list = listLike(view_);
         b.favorite = infoAt(cursor_, g) && g.favorite;
+        b.addTo = addToMode();
         b.jump = count() > 1;
         return hints::browseGames(b);
     }

@@ -198,6 +198,11 @@ bool AppSystemSettings::kioskDisable() {
     DebugLog::info(ok ? "kiosk: mode switched off" : "kiosk: the PIN file could not be removed");
     return ok;
 }
+std::vector<patsgui::SystemService::AttractPlaylist> AppSystemSettings::attractPlaylists() const {
+    std::vector<AttractPlaylist> out;
+    for (const Playlists::List &list : env_.context.playlists.lists()) out.push_back({list.id, list.name});
+    return out;
+}
 std::vector<std::string> AppSystemSettings::attractSystems() const {
     std::vector<std::string> names;
     for (const GameSystem &system : env_.context.library.systems())

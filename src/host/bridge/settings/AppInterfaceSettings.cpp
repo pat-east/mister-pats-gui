@@ -13,6 +13,12 @@ void AppInterfaceSettings::update(float) {}   // nothing in this category is pol
 // leaves a vanished tab (App's selectTab(Home) when the current tab goes away).
 bool AppInterfaceSettings::showGamesTab() const { return env_.context.preferences.showGamesTab(); }
 void AppInterfaceSettings::setShowGamesTab(bool on) { env_.context.preferences.setShowGamesTab(on); }
+bool AppInterfaceSettings::showFavoritesTab() const { return env_.context.preferences.showFavoritesTab(); }
+void AppInterfaceSettings::setShowFavoritesTab(bool on) { env_.context.preferences.setShowFavoritesTab(on); }
+bool AppInterfaceSettings::showPlaylistsTab() const { return env_.context.preferences.showPlaylistsTab(); }
+void AppInterfaceSettings::setShowPlaylistsTab(bool on) { env_.context.preferences.setShowPlaylistsTab(on); }
+bool AppInterfaceSettings::favoritesTabVisible() const { return env_.context.preferences.showFavoritesTab(); }
+bool AppInterfaceSettings::playlistsTabVisible() const { return env_.context.preferences.showPlaylistsTab(); }
 bool AppInterfaceSettings::showArcadeTab() const { return env_.context.preferences.showArcadeTab(); }
 void AppInterfaceSettings::setShowArcadeTab(bool on) { env_.context.preferences.setShowArcadeTab(on); }
 

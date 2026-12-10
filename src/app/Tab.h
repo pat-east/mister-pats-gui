@@ -13,7 +13,7 @@ namespace patsgui {
 
 // Profile (0.9.1) is the RetroAchievements profile: shown only while RetroAchievements is on and signed in. It is drawn apart from the row,
 // far left in the top bar, and comes first in the tab order (visibleTabs()).
-enum class Tab { Disc, Home, Favorites, Systems, Arcade, Games, Settings, Profile, Count };
+enum class Tab { Disc, Home, Favorites, Playlists, Systems, Arcade, Games, Settings, Profile, Count };
 
 // What the host maps its controller input onto. X, Y and Start are the face buttons by position
 // (hints use ui::HintKey::X / Y / Start and follow the user's layout).

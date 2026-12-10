@@ -22,6 +22,11 @@ public:
     // want the tab.
     bool showArcadeTab() const { return showArcadeTab_; }
     void setShowArcadeTab(bool show);
+    // The Favorites and Playlists tabs (Settings -> Interface -> Tabs). The Playlists tab is also only there while a playlist exists.
+    bool showFavoritesTab() const { return showFavoritesTab_; }
+    void setShowFavoritesTab(bool show);
+    bool showPlaylistsTab() const { return showPlaylistsTab_; }
+    void setShowPlaylistsTab(bool show);
 
     bool showArcadeInConsoles() const { return showArcadeInConsoles_; }
     void setShowArcadeInConsoles(bool show);
@@ -146,6 +151,8 @@ private:
 
     bool showGamesTab_ = true;
     bool showArcadeTab_ = true;
+    bool showFavoritesTab_ = true;
+    bool showPlaylistsTab_ = true;
     bool showArcadeInConsoles_ = false;
     bool organizeGameVersions_ = true;
     TabDisplay tabDisplay_ = TabDisplay::Names;

@@ -34,5 +34,9 @@ inline void notice(Notice *sink, const ui::Text &text, ui::Tone tone = ui::Tone:
 // The shared messages: one wording on every tab (the keys are in src/app/Strings.cpp).
 void noteFavorite(Notice *sink, const std::string &title, bool nowFavorite);   // "{1} added to favorites" / "... removed from favorites"
 void noteRemovedRecent(Notice *sink, const std::string &title);                // "{1} removed from Recently played"
+void notePlaylistAdded(Notice *sink, const std::string &title, const std::string &list);     // "{1} added to {2}"
+void notePlaylistRemoved(Notice *sink, const std::string &title, const std::string &list);   // "{1} removed from {2}"
+void notePlaylistAlready(Notice *sink, const std::string &title, const std::string &list);   // "{1} is already in {2}"
+void notePlaylistFailed(Notice *sink, const std::string &list);                              // "Nothing was changed: {2} could not be saved"
 
 }  // namespace patsgui

@@ -19,17 +19,18 @@ using FlowPtr = std::shared_ptr<Flow>;
 
 ui::Text key(const char *k) { return ui::Text::key(k); }
 
-std::string labelOf(const std::string &source) { return attractSourceLabel(source); }
+std::string labelOf(const Flow &f, const std::string &source) { return attractSourceLabel(source, f.svc); }
 
 void fill(Flow &f) {
     f.sources = {"all", "favorites", "recent"};
+    for (const SystemService::AttractPlaylist &p : f.svc->attractPlaylists()) f.sources.push_back("playlist:" + p.id);
     for (const std::string &name : f.svc->attractSystems()) f.sources.push_back("system:" + name);
     const std::string now = f.svc->attractSource();
     std::vector<ui::ChooseItem> items;
     int current = 0;
     for (size_t i = 0; i < f.sources.size(); ++i) {
         ui::ChooseItem item;
-        item.title = ui::Text::data(labelOf(f.sources[i]));
+        item.title = ui::Text::data(labelOf(f, f.sources[i]));
         items.push_back(item);
         if (f.sources[i] == now) current = int(i);
     }
@@ -45,7 +46,10 @@ std::unique_ptr<WizardFlowPage> makeFlow(const FlowPtr &f) {
     f->list.setJumpByLetter(true);
     page->onEnter = [f](ui::Wizard &) { fill(*f); };
     page->onDraw = [f](ui::Painter &p, const ui::Theme &t, const ui::Rect &body) {
-        sysflow::drawHeadlineChoose(p, t, body, key("settings.system.attract.headline"), f->list, Line());
+        Line note;   // one line, only while the cursor is on a playlist
+        const int at = f->list.cursor();
+        if (at >= 0 && at < int(f->sources.size()) && f->sources[size_t(at)].compare(0, 9, "playlist:") == 0) note.text = key("settings.system.attract.note");
+        sysflow::drawHeadlineChoose(p, t, body, key("settings.system.attract.headline"), f->list, note);
     };
     page->onHints = [f] {
         std::vector<ui::Hint> h{ui::hint(ui::HintKey::UpDown, "hint.move")};
@@ -58,7 +62,7 @@ std::unique_ptr<WizardFlowPage> makeFlow(const FlowPtr &f) {
         const int at = f->list.cursor();
         if (at < 0 || at >= int(f->sources.size())) return;
         f->svc->setAttractSource(f->sources[size_t(at)]);
-        self->toast(ui::Text::data(ui::format("settings.system.attract.set", {labelOf(f->sources[size_t(at)])})));
+        self->toast(ui::Text::data(ui::format("settings.system.attract.set", {labelOf(*f, f->sources[size_t(at)])})));
         w.close();
     };
     flow->add(0, std::move(page));
@@ -67,8 +71,15 @@ std::unique_ptr<WizardFlowPage> makeFlow(const FlowPtr &f) {
 
 }  // namespace
 
-std::string attractSourceLabel(const std::string &source) {
+std::string attractSourceLabel(const std::string &source, const SystemService *service) {
     ui::Catalog &c = ui::Catalog::get();
+    if (source.compare(0, 9, "playlist:") == 0) {
+        // A deleted playlist plays All games (the empty-source rule); the setting itself is not rewritten.
+        if (service)
+            for (const SystemService::AttractPlaylist &p : service->attractPlaylists())
+                if ("playlist:" + p.id == source) return ui::format("settings.system.attract.src.playlist", {p.name});
+        return c.tr("settings.system.attract.src.all");
+    }
     if (source == "favorites") return c.tr("settings.system.attract.src.favorites");
     if (source == "recent") return c.tr("settings.system.attract.src.recent");
     if (source.compare(0, 7, "system:") == 0 && source.size() > 7) return source.substr(7);
@@ -93,6 +104,8 @@ void registerAttractSourceStrings(ui::Catalog &c) {
     c.set("settings.system.attract.src.all", "All games");
     c.set("settings.system.attract.src.favorites", "Favorites");
     c.set("settings.system.attract.src.recent", "Recently played");
+    c.set("settings.system.attract.src.playlist", "Playlist: {1}");
+    c.set("settings.system.attract.note", "Games of systems the attract mode cannot play (computers, discs) are skipped.");
     c.set("settings.system.attract.set", "Attract mode will use: {1}");
 }
 

@@ -1,5 +1,6 @@
 // Time zone, Backup, Icons, Disc install, Reboot (page ids: src/app/settings/system/*Flow.cpp).
 
+#include "app/settings/system/SystemFlows.h"
 #include "app/tests/Generic.h"
 #include "app/tests/Test.h"
 
@@ -335,9 +336,19 @@ TEST(attract_source_choose_favorites_recent_and_a_system) {
     r.keys("down,a");                              // the cursor starts on Favorites: the next row is Recently played
     CHECK_EQ(r.sys().attractSrc, std::string("recent"));
     r.open("system", "system.attractsource");
-    r.keys("down,a");                              // the first system
+    r.keys("down,a");                              // the user's first playlist (after Recently played, before the systems)
+    CHECK_EQ(r.sys().attractSrc, std::string("playlist:0a1b2c3d"));
+    r.open("system", "system.attractsource");
+    r.keys("down,down,a");                         // the second playlist, then the first system
     CHECK_EQ(r.sys().attractSrc, std::string("system:Arcade"));
-    CHECK_EQ(r.calls("attract.source"), 3);
+    CHECK_EQ(r.calls("attract.source"), 4);
+}
+
+TEST(attract_source_label_names_the_playlist_and_a_deleted_one_reads_as_all_games) {
+    Rig r;
+    CHECK_EQ(attractSourceLabel("playlist:0a1b2c3d", &r.sys()), std::string("Playlist: Road trip"));
+    CHECK_EQ(attractSourceLabel("playlist:ffffffff", &r.sys()), std::string("All games"));   // the playlist is gone: All games plays
+    CHECK_EQ(attractSourceLabel("playlist:0a1b2c3d"), std::string("All games"));              // no service to name it
 }
 
 TEST(attract_source_back_changes_nothing) {

@@ -7,6 +7,7 @@
 #include "app/EmptyPages.h"
 #include "app/GameOptionsView.h"
 #include "app/GamesTab.h"
+#include "app/PlaylistEditor.h"
 #include "app/PreviewSlot.h"
 #include "app/Strings.h"
 #include "app/SystemsTab.h"
@@ -19,9 +20,9 @@ namespace patsgui {
 
 namespace {
 
-const char *kTabKeys[int(Tab::Count)] = {"tab.disc", "tab.home", "tab.favorites", "tab.systems",
+const char *kTabKeys[int(Tab::Count)] = {"tab.disc", "tab.home", "tab.favorites", "tab.playlists", "tab.systems",
                                          "tab.arcade", "tab.games", "tab.settings", "tab.profile"};
-const char *kTabIcons[int(Tab::Count)] = {"disc", "house", "star", "controller", "joystick", "grid-3x3-gap", "gear", "person-circle"};
+const char *kTabIcons[int(Tab::Count)] = {"disc", "house", "star", "bookmarks", "controller", "joystick", "grid-3x3-gap", "gear", "person-circle"};
 
 }  // namespace
 
@@ -40,6 +41,7 @@ void registerStrings() {
     c.set("shell.noTab.why", "This tab has no content in this build.");
     registerFirstRunStrings(c);
     DetailView::registerStrings(c);
+    registerPlaylistEditorStrings(c);
     GameOptionsView::registerStrings(c);
     registerTabStrings();
 }
@@ -62,8 +64,8 @@ void sound(const State &state, UiSound which) {
 }
 }
 
-Tab resolveStartTab(const std::string &startTab, bool gamesVisible, bool arcadeVisible) {
-    if (startTab == "favorites") return Tab::Favorites;
+Tab resolveStartTab(const std::string &startTab, bool gamesVisible, bool arcadeVisible, bool favoritesVisible) {
+    if (startTab == "favorites" && favoritesVisible) return Tab::Favorites;
     if (startTab == "systems") return Tab::Systems;
     if (startTab == "games" && gamesVisible) return Tab::Games;
     if (startTab == "arcade" && arcadeVisible) return Tab::Arcade;
@@ -78,7 +80,8 @@ void attach(State &state, Services &services) {
     refreshTabRow(state);
     if (state.useStartTab)
         if (InterfaceService *i = interfaceOf(state))
-            state.tab = resolveStartTab(i->startTab(), !state.hidden[int(Tab::Games)], !state.hidden[int(Tab::Arcade)]);
+            state.tab = resolveStartTab(i->startTab(), !state.hidden[int(Tab::Games)], !state.hidden[int(Tab::Arcade)],
+                                        !state.hidden[int(Tab::Favorites)]);
     services.notice = &state.notice;
     services.openArcadeStatus = [&state] { openArcadeStatusOf(state); };
     for (int i = 0; i < int(Tab::Count); ++i) {
@@ -192,14 +195,17 @@ bool refreshTabRow(State &state) {
     InterfaceService *i = interfaceOf(state);
     // The Profile tab (0.9.1): only while RetroAchievements is on and an account is signed in.
     RetroAchievementsService *ra = state.services && state.services->settings ? usable(state.services->settings->retroAchievementsService) : nullptr;
-    const Tab tabs[4] = {Tab::Games, Tab::Arcade, Tab::Disc, Tab::Profile};
-    bool nowHidden[4];
+    // Favorites: the setting. Playlists (owner 2026-12-10): the setting AND at least one playlist of the user.
+    const Tab tabs[6] = {Tab::Games, Tab::Arcade, Tab::Disc, Tab::Profile, Tab::Favorites, Tab::Playlists};
+    bool nowHidden[6];
     nowHidden[0] = i && !i->gamesTabVisible();
     nowHidden[1] = i && !i->arcadeTabVisible();
     nowHidden[2] = state.library && !state.library->discTabAvailable();
     nowHidden[3] = !(ra && ra->enabled() && ra->account().signedIn);
+    nowHidden[4] = i && !i->favoritesTabVisible();
+    nowHidden[5] = !(i ? i->playlistsTabVisible() : true) || !(state.library && state.library->hasUserPlaylists());
     bool changed = false;
-    for (int k = 0; k < 4; ++k) {
+    for (int k = 0; k < 6; ++k) {
         const bool wasHidden = state.hidden[int(tabs[k])];
         state.hidden[int(tabs[k])] = nowHidden[k];
         if (wasHidden == nowHidden[k]) continue;

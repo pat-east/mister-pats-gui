@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "Favorites.h"
+#include "Playlists.h"
 #include "DiscDriveService.h"
 #include "GamePreview.h"
 #include "GameScreenshotService.h"
@@ -90,6 +91,7 @@ struct Context {
 
     Library &library;
     Favorites &favorites;
+    Playlists playlists;      // the user's game playlists (loaded by App next to favorites)
     Launcher &launcher;
     ImageCache &images;
     Icons &icons;

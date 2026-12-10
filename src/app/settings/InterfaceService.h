@@ -23,6 +23,14 @@ public:
 
     virtual bool showGamesTab() const = 0;
     virtual void setShowGamesTab(bool on) = 0;           // App::toggleGamesTab(): Preferences::setShowGamesTab (the shell leaves a vanished tab)
+    // The Favorites and Playlists tabs (Settings -> Interface -> Tabs). The Playlists tab is only in the row while the setting is on
+    // AND at least one playlist of the user exists (the shell asks the Library); playlistsTabVisible() is the setting alone.
+    virtual bool showFavoritesTab() const = 0;
+    virtual void setShowFavoritesTab(bool on) = 0;
+    virtual bool showPlaylistsTab() const = 0;
+    virtual void setShowPlaylistsTab(bool on) = 0;
+    virtual bool favoritesTabVisible() const = 0;
+    virtual bool playlistsTabVisible() const = 0;
     virtual bool showArcadeTab() const = 0;
     virtual void setShowArcadeTab(bool on) = 0;          // App::toggleArcadeTab()
     // What the shell reads every frame to decide which tabs the tab row has (Classic App::visibleTabs()):

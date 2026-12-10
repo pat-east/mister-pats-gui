@@ -38,6 +38,7 @@ TRIGGERPROBE := $(BUILDDIR)/trigger_probe_test
 KEYTEXT := $(BUILDDIR)/key_text_test
 APIKEYFILE := $(BUILDDIR)/api_key_file_test
 ATTRACT := $(BUILDDIR)/attract_test
+PLAYLISTS := $(BUILDDIR)/playlists_test
 KIOSKLOCK := $(BUILDDIR)/kiosk_lock_test
 DISCBACKUP := $(BUILDDIR)/disc_backup_test
 IMAGE_LIBS := $(shell pkg-config --libs libpng libjpeg)
@@ -177,11 +178,17 @@ $(KIOSKLOCK): kiosk_lock_test.cpp ../src/device/KioskLock.cpp ../src/device/Kios
 	@mkdir -p $(BUILDDIR)
 	$(CXX) $(CXXFLAGS) kiosk_lock_test.cpp ../src/device/KioskLock.cpp -o $@
 
+$(PLAYLISTS): playlists_test.cpp ../src/device/Playlists.cpp ../src/device/Playlists.h
+	@mkdir -p $(BUILDDIR)
+	$(CXX) $(CXXFLAGS) playlists_test.cpp ../src/device/Playlists.cpp -o $@
+
 $(DISCBACKUP): disc_backup_test.cpp ../src/device/DiscBackup.cpp ../src/device/DiscBackup.h
 	@mkdir -p $(BUILDDIR)
 	$(CXX) $(CXXFLAGS) disc_backup_test.cpp ../src/device/DiscBackup.cpp -o $@
 
-run: $(DISCBACKUP) $(KIOSKLOCK) $(ATTRACT) $(TRIGGERPROBE) $(KEYTEXT) $(APIKEYFILE) $(DIRLOCK) $(EXTRACHECKS) $(EXTRACORE) $(MAINBIN) $(RAFILES) $(UISOUNDS) $(DAMAGE) $(ALPHABET) $(GAMESDB) $(MISTERINI) $(CONTROLLERMAP) $(ARCHIVE) $(MRAFILE) $(ARCADESCAN) $(LIBRETRO) $(LRMETA) $(RELEASEINFO) $(IMAGECACHE) $(SSNAMES) $(SSSTORE)
+run: $(PLAYLISTS) $(DISCBACKUP) $(KIOSKLOCK) $(ATTRACT) $(TRIGGERPROBE) $(KEYTEXT) $(APIKEYFILE) $(DIRLOCK) $(EXTRACHECKS) $(EXTRACORE) $(MAINBIN) $(RAFILES) $(UISOUNDS) $(DAMAGE) $(ALPHABET) $(GAMESDB) $(MISTERINI) $(CONTROLLERMAP) $(ARCHIVE) $(MRAFILE) $(ARCADESCAN) $(LIBRETRO) $(LRMETA) $(RELEASEINFO) $(IMAGECACHE) $(SSNAMES) $(SSSTORE)
+	@$(PLAYLISTS)
+	@echo
 	@$(DISCBACKUP)
 	@echo
 	@$(KIOSKLOCK)

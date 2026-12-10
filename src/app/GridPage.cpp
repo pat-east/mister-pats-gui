@@ -35,7 +35,10 @@ ui::GridItemSpec itemFor(const GridTile &tile, const GridPage::Options &o) {
     item.label = ui::Text::data(tile.label);
     if (o.secondLine) item.sublabel = ui::Text::data(tile.sublabel);
     item.favorite = tile.favorite && o.favoriteMark;
-    if (tile.art.image && tile.art.image->valid()) {
+    if (tile.icon) {
+        item.kind = ui::GridItemKind::Icon;
+        item.icon = tile.icon;
+    } else if (tile.art.image && tile.art.image->valid()) {
         item.kind = ui::GridItemKind::Cover;
         item.art = tile.art.image;
     } else {

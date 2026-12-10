@@ -17,6 +17,12 @@ public:
     void update(float deltaSeconds) override;
     bool showGamesTab() const override;
     void setShowGamesTab(bool on) override;
+    bool showFavoritesTab() const override;
+    void setShowFavoritesTab(bool on) override;
+    bool showPlaylistsTab() const override;
+    void setShowPlaylistsTab(bool on) override;
+    bool favoritesTabVisible() const override;
+    bool playlistsTabVisible() const override;
     bool showArcadeTab() const override;
     void setShowArcadeTab(bool on) override;
     bool gamesTabVisible() const override;

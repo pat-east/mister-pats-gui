@@ -33,8 +33,7 @@ layout: lo-pseudo-library_ss.user: elided: "[!! šýmßöļš ~~..." at 405,696 
 layout: lo-pseudo-library_tgdb.key: elided: "[!! šĥí..." at 404,646 62x20
 layout: lo-pseudo-library_tgdb.key: elided: "[!! šýmßöļš ~~..." at 405,696 130x20
 layout: lo-pseudo-menu-controllers: elided: "[!! çöñƒíŕm ßúţţöñ ~~..." at 700,378 217x24
-layout: lo-pseudo-menu-interface: elided: "[!! ļöáð šmáļļ ßöxáŕţš íñ ĝŕíð-víé..." at 700,826 321x24
-layout: lo-pseudo-menu-interface: elided: "[!! šĥöŵ áŕçáðé íñ çöñšöļéš ~~~ ..." at 700,442 328x24
+layout: lo-pseudo-menu-interface: elided: "[!! šĥöŵ áŕçáðé íñ çöñšöļéš ~~~ ..." at 700,314 328x24
 layout: lo-pseudo-menu-library: elided: "[!! öŕĝáñížé ĝámé-véŕšíöñš ~~~ ..." at 700,698 323x24
 layout: lo-pseudo-menu-system: elided: "[!! ðöŵñļöáð m..." at 700,890 158x24
 layout: lo-pseudo-menu-system: elided: "[!! íñšţáļļ/úþðáţé ðíšç ç..." at 700,314 234x24

@@ -259,6 +259,7 @@ void AppLibraryAdapter::dropCaches() {
     meta_.clear();
     gameInfoPresent_ = -1;
     groupIndex_.clear();
+    listGames_.clear();
     converted_.clear();
     systemIcons_.clear();
     searches_.clear();
@@ -659,11 +660,12 @@ GameInfo AppLibraryAdapter::homeInfo(const GameSystem &sys, const std::string &p
     return g;
 }
 
-std::vector<GameInfo> AppLibraryAdapter::favorites() {
+// The Favorites tab's rule for any stored list (favorites.txt or a user playlist): see the comment above.
+std::vector<GameInfo> AppLibraryAdapter::resolveStored(const std::vector<FavoriteEntry> &entries) {
     std::vector<GameInfo> out;
     // Classic: the stored paths by their system field (an empty or unknown one is skipped), then per system.
     std::map<std::string, std::set<std::string>> byProfile;
-    for (const FavoriteEntry &entry : context_.favorites.entries()) byProfile[entry.system].insert(entry.path);
+    for (const FavoriteEntry &entry : entries) byProfile[entry.system].insert(entry.path);
     for (const auto &bucket : byProfile) {
         const GameSystem *sys = context_.library.findSystem(bucket.first);
         if (!sys) continue;
@@ -684,6 +686,8 @@ std::vector<GameInfo> AppLibraryAdapter::favorites() {
     });
     return out;
 }
+
+std::vector<GameInfo> AppLibraryAdapter::favorites() { return resolveStored(context_.favorites.entries()); }
 
 std::vector<GameInfo> AppLibraryAdapter::homeFavorites() {
     std::vector<GameInfo> out;
@@ -730,8 +734,149 @@ bool AppLibraryAdapter::toggleFavorite(const GameRef &ref) {
     } else {
         context_.favorites.toggle(sys->name, ref.id, name);
     }
+    listGames_.clear();   // the star of a tile in a user list's cached games
     ++revision_;
     return !was;
+}
+
+// ---- Game playlists
+//
+// Favorites (favorites.txt) and Recently played (the history) are the built-in lists; the user's lists are `Playlists` in the
+// Context. A user list's games are resolved by the Favorites tab's rule, once per change, and kept in listGames_ (dropped with
+// the other caches and when the list changes): the tab, the tiles' counts and the search work on that vector.
+
+namespace {
+constexpr const char *kBuiltinIcon[2] = {"star", "clock-history"};
+
+patsgui::PlaylistResult playlistResult(Playlists::Result r) {
+    using P = patsgui::PlaylistResult;
+    switch (r) {
+        case Playlists::Result::Ok: return P::Ok;
+        case Playlists::Result::Empty: return P::Empty;
+        case Playlists::Result::TooLong: return P::TooLong;
+        case Playlists::Result::Exists: return P::Exists;
+        case Playlists::Result::Reserved: return P::Reserved;
+        case Playlists::Result::BadIcon: return P::BadIcon;
+        case Playlists::Result::NotFound: return P::NotFound;
+        case Playlists::Result::Duplicate: return P::Duplicate;
+        case Playlists::Result::WriteFailed: return P::WriteFailed;
+    }
+    return P::NotFound;
+}
+}  // namespace
+
+// The stored paths of a game: the file of the ref and every version of its title.
+std::vector<std::string> AppLibraryAdapter::pathsOfGame(const GameRef &ref) {
+    std::vector<std::string> paths{ref.id};
+    if (const GameSystem *sys = system(ref.system))
+        if (const Game *game = findGame(*sys, ref.id)) {
+            paths.push_back(game->path);
+            for (const Game::Variant &version : game->versions) paths.push_back(version.path);
+        }
+    return paths;
+}
+
+const std::vector<GameInfo> &AppLibraryAdapter::userListGames(const Playlists::List &list) {
+    auto have = listGames_.find(list.id);
+    if (have == listGames_.end() || have->second.first != context_.playlists.generation()) {
+        // Another list changed: only this one is rebuilt when it is asked for again (the generation is per store, so all rebuild once).
+        auto &slot = listGames_[list.id];
+        slot.first = context_.playlists.generation();
+        slot.second = resolveStored(list.entries);
+        have = listGames_.find(list.id);
+    }
+    return have->second.second;
+}
+
+std::vector<PlaylistInfo> AppLibraryAdapter::playlists() {
+    std::vector<PlaylistInfo> out;
+    out.push_back({kFavoritesList, "Favorites", kBuiltinIcon[0], true, int(favorites().size())});
+    out.push_back({kRecentList, "Recently played", kBuiltinIcon[1], true, int(recents().size())});
+    for (const Playlists::List &list : context_.playlists.lists())
+        out.push_back({list.id, list.name, list.icon, false, int(userListGames(list).size())});
+    return out;
+}
+
+std::vector<GameInfo> AppLibraryAdapter::playlistGames(const std::string &list) {
+    if (list == kFavoritesList) return favorites();
+    if (list == kRecentList) return recents();
+    if (const Playlists::List *l = context_.playlists.find(list)) return userListGames(*l);
+    return {};
+}
+
+std::vector<std::string> AppLibraryAdapter::playlistsWithGame(const GameRef &ref) {
+    std::vector<std::string> out;
+    const GameSystem *sys = system(ref.system);
+    const Game *game = sys ? findGame(*sys, ref.id) : nullptr;
+    if (game ? isFavoriteGame(context_.favorites, *game) : context_.favorites.contains(ref.id)) out.push_back(kFavoritesList);
+    const std::vector<std::string> paths = pathsOfGame(ref);
+    for (const Playlists::List &list : context_.playlists.lists())
+        for (const std::string &path : paths)
+            if (list.paths.count(path)) { out.push_back(list.id); break; }
+    return out;
+}
+
+PlaylistResult AppLibraryAdapter::addToPlaylist(const GameRef &ref, const std::string &list) {
+    if (list == kRecentList) return PlaylistResult::Reserved;
+    if (list == kFavoritesList) {
+        const GameSystem *sys = system(ref.system);
+        if (!sys) return PlaylistResult::NotFound;
+        const Game *game = findGame(*sys, ref.id);
+        if (game ? isFavoriteGame(context_.favorites, *game) : context_.favorites.contains(ref.id)) return PlaylistResult::Duplicate;
+        toggleFavorite(ref);
+        return PlaylistResult::Ok;
+    }
+    const GameSystem *sys = system(ref.system);
+    if (!sys) return PlaylistResult::NotFound;
+    if (!context_.playlists.find(list)) return PlaylistResult::NotFound;
+    const std::vector<std::string> paths = pathsOfGame(ref);
+    for (const std::string &path : paths)
+        if (context_.playlists.contains(list, path)) return PlaylistResult::Duplicate;
+    const Game *game = findGame(*sys, ref.id);
+    const Playlists::Result r = context_.playlists.add(list, sys->name, ref.id, game ? game->name : ::Library::nameFor(*sys, ref.id));
+    if (r == Playlists::Result::Ok) ++revision_;
+    return playlistResult(r);
+}
+
+PlaylistResult AppLibraryAdapter::removeFromPlaylist(const GameRef &ref, const std::string &list) {
+    if (list == kRecentList) { removeRecent(ref); return PlaylistResult::Ok; }
+    if (list == kFavoritesList) {
+        const GameSystem *sys = system(ref.system);
+        const Game *game = sys ? findGame(*sys, ref.id) : nullptr;
+        if (game ? isFavoriteGame(context_.favorites, *game) : context_.favorites.contains(ref.id)) toggleFavorite(ref);
+        return PlaylistResult::Ok;
+    }
+    const Playlists::Result r = context_.playlists.removePaths(list, pathsOfGame(ref));
+    if (r == Playlists::Result::Ok) ++revision_;
+    return playlistResult(r);
+}
+
+PlaylistResult AppLibraryAdapter::checkPlaylistName(const std::string &name, std::string &clean, const std::string &ignoreList) {
+    return playlistResult(context_.playlists.checkName(name, clean, ignoreList));
+}
+
+PlaylistResult AppLibraryAdapter::createPlaylist(const std::string &name, const std::string &icon, std::string &idOut) {
+    const Playlists::Result r = context_.playlists.create(name, icon, idOut);
+    if (r == Playlists::Result::Ok) ++revision_;
+    return playlistResult(r);
+}
+
+PlaylistResult AppLibraryAdapter::renamePlaylist(const std::string &list, const std::string &name) {
+    const Playlists::Result r = context_.playlists.rename(list, name);
+    if (r == Playlists::Result::Ok) ++revision_;
+    return playlistResult(r);
+}
+
+PlaylistResult AppLibraryAdapter::setPlaylistIcon(const std::string &list, const std::string &icon) {
+    const Playlists::Result r = context_.playlists.setIcon(list, icon);
+    if (r == Playlists::Result::Ok) ++revision_;
+    return playlistResult(r);
+}
+
+PlaylistResult AppLibraryAdapter::deletePlaylist(const std::string &list) {
+    const Playlists::Result r = context_.playlists.remove(list);
+    if (r == Playlists::Result::Ok) { listGames_.erase(list); ++revision_; }
+    return playlistResult(r);
 }
 
 // The views as the new GUI numbers them: 0 Grid, 1 Small grid, 2 List, 3 Sliding.

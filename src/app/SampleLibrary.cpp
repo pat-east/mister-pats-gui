@@ -46,6 +46,14 @@ SampleLibrary::SampleLibrary() {
     }
     for (int i : {3, 0, 7, 12}) recents_.push_back({systems_[size_t(i % 8)].id, number(i + 1, 5)});
     for (int i : {1, 4, 9, 2}) favorites_.insert(systems_[size_t(i % 8)].id + "/" + number(i + 1, 5));
+    for (const char *name : {"Road trip", "Co-op night"}) {
+        UserList l;
+        l.id = "sample" + std::to_string(nextListId_++);
+        l.name = name;
+        l.icon = l.name == "Road trip" ? "images" : "people";
+        for (int i : {5, 6, 10}) l.keys.insert(systems_[size_t(i % 8)].id + "/" + number(i + 1, 5));
+        userLists_.push_back(std::move(l));
+    }
     disc_.media = DiscStatus::Media::Readable;
     disc_.console = DiscStatus::Console::PlayStation;
     disc_.device = "/dev/sr0";
@@ -556,6 +564,147 @@ void SampleLibrary::paintPreviewFrame() {
             row[x] = c;
         }
     }
+}
+
+}  // namespace patsgui
+
+// ---- Game playlists (the sample keeps them in memory)
+
+namespace patsgui {
+
+SampleLibrary::UserList *SampleLibrary::userList(const std::string &id) {
+    for (UserList &l : userLists_)
+        if (l.id == id) return &l;
+    return nullptr;
+}
+
+std::vector<PlaylistInfo> SampleLibrary::playlists() {
+    std::vector<PlaylistInfo> out;
+    out.push_back({kFavoritesList, "Favorites", "star", true, int(favorites().size())});
+    out.push_back({kRecentList, "Recently played", "clock-history", true, int(recents().size())});
+    for (const UserList &l : userLists_) out.push_back({l.id, l.name, l.icon, false, int(l.keys.size())});
+    return out;
+}
+
+std::vector<GameInfo> SampleLibrary::playlistGames(const std::string &list) {
+    if (list == kFavoritesList) return favorites();
+    if (list == kRecentList) return recents();
+    std::vector<GameInfo> out;
+    if (const UserList *l = userList(list)) {
+        for (const std::string &k : l->keys) {
+            const size_t slash = k.find('/');
+            if (const Sys *s = find(k.substr(0, slash))) out.push_back(make(*s, std::atoi(k.c_str() + slash + 1) - 1));
+        }
+        std::sort(out.begin(), out.end(), [](const GameInfo &a, const GameInfo &b) { return a.title < b.title; });
+    }
+    return out;
+}
+
+std::vector<std::string> SampleLibrary::playlistsWithGame(const GameRef &game) {
+    std::vector<std::string> out;
+    if (favorites_.count(key(game))) out.push_back(kFavoritesList);
+    for (const UserList &l : userLists_)
+        if (l.keys.count(key(game))) out.push_back(l.id);
+    return out;
+}
+
+PlaylistResult SampleLibrary::addToPlaylist(const GameRef &game, const std::string &list) {
+    if (list == kRecentList) return PlaylistResult::Reserved;
+    if (list == kFavoritesList) {
+        if (favorites_.count(key(game))) return PlaylistResult::Duplicate;
+        toggleFavorite(game);
+        return PlaylistResult::Ok;
+    }
+    UserList *l = userList(list);
+    if (!l) return PlaylistResult::NotFound;
+    if (!l->keys.insert(key(game)).second) return PlaylistResult::Duplicate;
+    ++revision_;
+    return PlaylistResult::Ok;
+}
+
+PlaylistResult SampleLibrary::removeFromPlaylist(const GameRef &game, const std::string &list) {
+    if (list == kRecentList) { removeRecent(game); return PlaylistResult::Ok; }
+    if (list == kFavoritesList) {
+        if (favorites_.count(key(game))) toggleFavorite(game);
+        return PlaylistResult::Ok;
+    }
+    UserList *l = userList(list);
+    if (!l) return PlaylistResult::NotFound;
+    l->keys.erase(key(game));
+    ++revision_;
+    return PlaylistResult::Ok;
+}
+
+PlaylistResult SampleLibrary::checkPlaylistName(const std::string &name, std::string &clean, const std::string &ignoreList) {
+    size_t a = 0, b = name.size();
+    while (a < b && name[a] == ' ') ++a;
+    while (b > a && name[b - 1] == ' ') --b;
+    clean = name.substr(a, b - a);
+    if (clean.empty()) return PlaylistResult::Empty;
+    size_t chars = 0;
+    for (unsigned char c : clean) if ((c & 0xC0) != 0x80) ++chars;
+    if (chars > 32) return PlaylistResult::TooLong;
+    auto low = [](std::string t) { for (char &c : t) c = char(std::tolower((unsigned char)c)); return t; };
+    const std::string k = low(clean);
+    if (k == "favorites" || k == "recently played") return PlaylistResult::Reserved;
+    for (const UserList &l : userLists_)
+        if (l.id != ignoreList && low(l.name) == k) return PlaylistResult::Exists;
+    return PlaylistResult::Ok;
+}
+
+PlaylistResult SampleLibrary::createPlaylist(const std::string &name, const std::string &icon, std::string &idOut) {
+    std::string clean;
+    const PlaylistResult r = checkPlaylistName(name, clean);
+    if (r != PlaylistResult::Ok) return r;
+    UserList l;
+    l.id = "sample" + std::to_string(nextListId_++);
+    l.name = clean;
+    l.icon = icon.empty() ? "images" : icon;
+    idOut = l.id;
+    userLists_.push_back(std::move(l));
+    std::sort(userLists_.begin(), userLists_.end(), [](const UserList &a, const UserList &b) {
+        std::string x = a.name, y = b.name;
+        for (char &c : x) c = char(std::tolower((unsigned char)c));
+        for (char &c : y) c = char(std::tolower((unsigned char)c));
+        return x < y;
+    });
+    ++revision_;
+    return PlaylistResult::Ok;
+}
+
+PlaylistResult SampleLibrary::renamePlaylist(const std::string &list, const std::string &name) {
+    UserList *l = userList(list);
+    if (!l) return PlaylistResult::NotFound;
+    std::string clean;
+    const PlaylistResult r = checkPlaylistName(name, clean, list);
+    if (r != PlaylistResult::Ok) return r;
+    l->name = clean;
+    std::sort(userLists_.begin(), userLists_.end(), [](const UserList &a, const UserList &b) {
+        std::string x = a.name, y = b.name;
+        for (char &c : x) c = char(std::tolower((unsigned char)c));
+        for (char &c : y) c = char(std::tolower((unsigned char)c));
+        return x < y;
+    });
+    ++revision_;
+    return PlaylistResult::Ok;
+}
+
+PlaylistResult SampleLibrary::setPlaylistIcon(const std::string &list, const std::string &icon) {
+    UserList *l = userList(list);
+    if (!l) return PlaylistResult::NotFound;
+    l->icon = icon;
+    ++revision_;
+    return PlaylistResult::Ok;
+}
+
+PlaylistResult SampleLibrary::deletePlaylist(const std::string &list) {
+    for (size_t i = 0; i < userLists_.size(); ++i)
+        if (userLists_[i].id == list) {
+            userLists_.erase(userLists_.begin() + long(i));
+            ++revision_;
+            return PlaylistResult::Ok;
+        }
+    return PlaylistResult::NotFound;
 }
 
 }  // namespace patsgui

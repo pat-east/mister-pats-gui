@@ -56,6 +56,18 @@ public:
     std::vector<GameInfo> recents() override;
     bool toggleFavorite(const GameRef &game) override;
     void removeRecent(const GameRef &game) override;
+    // Game playlists (in memory; the host demo seeds two).
+    std::vector<PlaylistInfo> playlists() override;
+    bool hasUserPlaylists() override { return !userLists_.empty(); }
+    std::vector<GameInfo> playlistGames(const std::string &list) override;
+    std::vector<std::string> playlistsWithGame(const GameRef &game) override;
+    PlaylistResult addToPlaylist(const GameRef &game, const std::string &list) override;
+    PlaylistResult removeFromPlaylist(const GameRef &game, const std::string &list) override;
+    PlaylistResult checkPlaylistName(const std::string &name, std::string &clean, const std::string &ignoreList = std::string()) override;
+    PlaylistResult createPlaylist(const std::string &name, const std::string &icon, std::string &idOut) override;
+    PlaylistResult renamePlaylist(const std::string &list, const std::string &name) override;
+    PlaylistResult setPlaylistIcon(const std::string &list, const std::string &icon) override;
+    PlaylistResult deletePlaylist(const std::string &list) override;
 
     void setSearch(const std::string &query, const SystemId &scope) override { setSearch(query, scope, 0); }
     SearchState searchState() override { return searchState(0); }
@@ -118,6 +130,10 @@ private:
     std::vector<Sys> systems_;
     std::set<std::string> favorites_;
     std::vector<GameRef> recents_;
+    struct UserList { std::string id, name, icon; std::set<std::string> keys; };
+    std::vector<UserList> userLists_;   // sorted by name
+    int nextListId_ = 1;
+    UserList *userList(const std::string &id);
     std::map<std::string, ui::ImagePtr> artCache_;
     std::map<int, SearchState> searches_;   // one per caller (owner)
     DiscStatus disc_;

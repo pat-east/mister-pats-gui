@@ -245,6 +245,15 @@ it as it is (see [BOXART.md](BOXART.md) and `Artwork.h`).
 | Scroll bar | 4 wide, `focus` color thumb on a `surfaceHi` track, 8 from the right edge |
 | Tab row (filters) | Labels 36 apart, underline as in the top bar, 16 below before the list |
 
+### Playlist dialogs and the icon grid
+
+- **Add to...** is the standard choose dialog (medium width, two-line rows, 62 high): one row per list, a 28 icon on the left, a check mark on the right when the
+  game is already in it; Favorites first, then your playlists by name, **Create new playlist...** last with a plus icon.
+- **Playlist editor** (create, rename, change icon): a panel 8 icon cells wide (up to 100 per cell with 56 icons, 5 inset; smaller only when the screen is short), the name field (64 high) with one plain line under it that says why
+  the button is not ready, the icon grid (the curated set of 192: 8 columns, six rows visible, it scrolls), and one action button (64 high). Focus order: name, icons, button. The chosen icon is
+  marked with a ring and a check, never by color alone. The on-screen keyboard opens over it; a physical keyboard types too.
+- **Playlist tiles** (the Playlists tab): the standard tile with a 120 icon centered in the box instead of a picture, the name under it and "n games" below.
+
 ### Rules
 
 - Use only these values, always through `px()` and the `Theme` font functions. A new value needs a
@@ -325,6 +334,9 @@ This is a deliberate simplification for consistency and may be revisited later; 
 back, define one size, one enabled and one disabled style here first, and use them everywhere.
 
 ## Tabs
+
+The main tab row is Disc, Home, Favorites, Playlists, Systems, Arcade, Games, Settings (and Profile far left). Favorites, Playlists, Games and Arcade can be switched
+off in Settings → Interface → Tabs; Playlists is also only there once the user has made a playlist; Disc and Profile appear with their hardware or account.
 
 Anything that switches between a few views or filters of the same content is a **tab row**, drawn
 like the main navigation in the top bar. Do not use pills, filled chips, a background bar, a

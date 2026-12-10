@@ -14,7 +14,8 @@ std::vector<ui::Hint> browseGames(const Browse &b) {
     }
     h.push_back(ui::hint(HintKey::A, "hint.play", true));
     if (b.holdFavorite) {
-        ui::Hint fav = holdFavoriteHint(b.favorite);
+        ui::Hint fav = b.removeFromList ? ui::hint(ui::HintKey::X, "hint.removeFromList", false, true)
+                       : b.addTo ? ui::hint(ui::HintKey::X, "hint.addTo", false, true) : holdFavoriteHint(b.favorite);
         fav.essential = true;
         h.push_back(fav);
     }

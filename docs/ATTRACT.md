@@ -11,7 +11,7 @@ Settings → System:
 | --- | --- | --- |
 | Screensaver | Disabled, 30 seconds, 5, 10, 20, 30, 60 minutes | Disabled |
 | Screensaver style | Dimmed, Boxart slideshow, Boxart collage, **Attract mode** | Dimmed |
-| Attract source (only with the style Attract mode) | All games, Favorites, Recently played, or one system | All games |
+| Attract source (only with the style Attract mode) | All games, Favorites, Recently played, one of your game playlists, or one system | All games |
 | Attract game time (only with the style Attract mode) | 3, 5, 10, 20 minutes | 5 minutes |
 
 The idle time of **Screensaver** is the time before the first game starts. The first game starts like any other launch; after that the

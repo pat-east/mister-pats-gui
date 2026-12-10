@@ -48,6 +48,16 @@ struct Art {
     bool loading = false;
 };
 
+// ---- Game playlists
+constexpr const char *kFavoritesList = "favorites";   // the built-in lists' ids (Favorites: favorites.txt, Recently played: the history)
+constexpr const char *kRecentList = "recent";
+struct PlaylistInfo {
+    std::string id, name, icon;   // icon: a Bootstrap icon name
+    bool builtIn = false;         // Favorites and Recently played: cannot be renamed, deleted or given another icon
+    int count = 0;                // the games the list shows now
+};
+enum class PlaylistResult { Ok, Empty, TooLong, Exists, Reserved, BadIcon, NotFound, Duplicate, WriteFailed };
+
 struct SystemInfo {
     SystemId id;
     std::string name;        // display name
@@ -285,6 +295,30 @@ public:
     // Returns the new state.
     virtual bool toggleFavorite(const GameRef &game) = 0;
     virtual void removeRecent(const GameRef &game) = 0;
+
+    // ---- Game playlists (docs: _vnext/vnext.md, "Game playlists"; additive, the defaults mean "no playlists")
+    // Two built-in lists, Favorites (id kFavoritesList) and Recently played (kRecentList), come first; then the user's lists by name.
+    // Ids are opaque except for those two. All calls are cheap (lists are in memory); a list's games are built once per change.
+    virtual std::vector<PlaylistInfo> playlists() { return {}; }
+    virtual bool hasUserPlaylists() { return false; }
+    // The games of a list as the Favorites tab shows them (Favorites and user lists: by title; Recently played: newest first).
+    virtual std::vector<GameInfo> playlistGames(const std::string &list) { (void)list; return {}; }
+    // The ids of the lists (Favorites and user lists, never Recently played) that hold this game, any of its versions counted.
+    virtual std::vector<std::string> playlistsWithGame(const GameRef &game) { (void)game; return {}; }
+    // Adding stores the game's file; removing drops every version. Favorites and Recently played answer like their own calls
+    // (toggleFavorite, removeRecent); a built-in list refuses add for Recently played with Reserved.
+    virtual PlaylistResult addToPlaylist(const GameRef &game, const std::string &list) { (void)game; (void)list; return PlaylistResult::NotFound; }
+    virtual PlaylistResult removeFromPlaylist(const GameRef &game, const std::string &list) { (void)game; (void)list; return PlaylistResult::NotFound; }
+    // Name rules (trimmed, 1-32 characters, unique, not a built-in name). ignoreList: the list being renamed. `clean` gets the trimmed name.
+    virtual PlaylistResult checkPlaylistName(const std::string &name, std::string &clean, const std::string &ignoreList = std::string()) {
+        (void)name; (void)ignoreList; clean.clear(); return PlaylistResult::NotFound;
+    }
+    virtual PlaylistResult createPlaylist(const std::string &name, const std::string &icon, std::string &idOut) {
+        (void)name; (void)icon; idOut.clear(); return PlaylistResult::NotFound;
+    }
+    virtual PlaylistResult renamePlaylist(const std::string &list, const std::string &name) { (void)list; (void)name; return PlaylistResult::NotFound; }
+    virtual PlaylistResult setPlaylistIcon(const std::string &list, const std::string &icon) { (void)list; (void)icon; return PlaylistResult::NotFound; }
+    virtual PlaylistResult deletePlaylist(const std::string &list) { (void)list; return PlaylistResult::NotFound; }
 
     // ---- Favorites tab (additive; defaults keep other implementations compiling)
     // The view the Favorites tab shows when it opens (0 Grid, 1 Grid-Small, 2 Grid-List) and the call that

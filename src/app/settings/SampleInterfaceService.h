@@ -17,7 +17,7 @@ namespace patsgui {
 
 class SampleInterfaceService : public InterfaceService, public SampleControl {
 public:
-    bool gamesTab = true, arcadeTab = true, arcadeInConsoles = false, dark = true, boxArt = true, smallGrid = false,
+    bool gamesTab = true, favoritesTab = true, playlistsTab = true, arcadeTab = true, arcadeInConsoles = false, dark = true, boxArt = true, smallGrid = false,
          startSnd = true, menuSnd = true;
     bool hasArcade = true;            // the library has an Arcade system (Classic: Library::arcadeSystem() != nullptr)
     bool printSounds = false;         // --set interface.soundlog=1: every played sound goes to stdout
@@ -32,6 +32,12 @@ public:
     void update(float) override {}
     bool showGamesTab() const override { return gamesTab; }
     void setShowGamesTab(bool on) override { gamesTab = on; }
+    bool showFavoritesTab() const override { return favoritesTab; }
+    void setShowFavoritesTab(bool on) override { favoritesTab = on; }
+    bool showPlaylistsTab() const override { return playlistsTab; }
+    void setShowPlaylistsTab(bool on) override { playlistsTab = on; }
+    bool favoritesTabVisible() const override { return favoritesTab; }
+    bool playlistsTabVisible() const override { return playlistsTab; }
     bool showArcadeTab() const override { return arcadeTab; }
     void setShowArcadeTab(bool on) override { arcadeTab = on; }
     bool gamesTabVisible() const override { return gamesTab; }

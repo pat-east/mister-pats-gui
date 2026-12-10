@@ -7,6 +7,7 @@ void registerSharedStrings(ui::Catalog &c) {
     c.set("tab.disc", "Disc");
     c.set("tab.home", "Home");
     c.set("tab.favorites", "Favorites");
+    c.set("tab.playlists", "Playlists");
     c.set("tab.systems", "Systems");
     c.set("tab.arcade", "Arcade");
     c.set("tab.games", "Games");
@@ -19,6 +20,8 @@ void registerSharedStrings(ui::Catalog &c) {
     c.set("hint.viewShot", "View screenshot");
     c.set("hint.favorite", "Favorite");               // Hold X on a game that is not a favorite
     c.set("hint.unfavorite", "Remove favorite");      // Hold X on a favorite
+    c.set("hint.addTo", "Add to...");                 // Hold X on a game: opens the list to add it to (Favorites, playlists, a new playlist)
+    c.set("hint.removeFromList", "Remove from list"); // Hold X on a game inside a playlist
     c.set("hint.removeRecent", "Remove");             // Hold B on a recently played game
     c.set("hint.jump", "Jump to letter");
     c.set("hint.page", "Page");                       // Left/Right in a list: one page
@@ -60,9 +63,22 @@ void registerSharedStrings(ui::Catalog &c) {
     c.set("confirm.recent.title", "Remove from Recently played?");
     c.set("confirm.recent.body", "{1} stays in your library. It only disappears from this list.");
 
+    c.set("confirm.playlist.title", "Remove from {1}?");
+    c.set("confirm.playlist.body", "{1} stays in your library and in your other lists. It is only taken out of {2}.");
+
     // ---- Notices (toasts): what happened, in a few words. {1} is the game's title.
     c.set("note.favorite.added", "{1} added to favorites");
     c.set("note.favorite.removed", "{1} removed from favorites");
+    c.set("playlist.add.title", "Add \xE2\x80\x9C{1}\xE2\x80\x9D to\xE2\x80\xA6");
+    c.set("playlist.add.create", "Create new playlist\xE2\x80\xA6");
+    c.set("playlist.new.title", "New playlist");
+    c.set("playlist.new.createAndAdd", "Create and add this game");
+    c.set("playlist.new.create", "Create");
+    c.set("note.playlist.created", "Playlist {1} created");
+    c.set("note.playlist.added", "{1} added to {2}");
+    c.set("note.playlist.removed", "{1} removed from {2}");
+    c.set("note.playlist.already", "{1} is already in {2}");
+    c.set("note.playlist.failed", "Nothing was changed: {2} could not be saved");
     c.set("note.recent.removed", "{1} removed from Recently played");
     c.set("note.letter", "Games starting with {1}");
 

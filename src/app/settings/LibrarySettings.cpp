@@ -45,6 +45,9 @@ const MenuCategory &table() {
                    "Classic: opens the Arcade status screen (onManageArcade)"),
             toggle("library.versions", "Organize game-versions",
                    "Group ROMs with region, revision or language suffixes under one title.", true),
+            action("library.playlists", "Game playlists",
+                   "Make your own lists of games, next to Favorites. Add a game to a list by holding X on it.",
+                   "New: playlists of games from any system"),
             heading("library.tgdb.heading", "TheGamesDB"),
             status("library.tgdb", "Status",
                    "With a working API key, the Game options and the Disc tab use TheGamesDB: box art, screenshots and release year for PlayStation and Saturn discs, and up to four screenshots for games. Select this row to test your API key. Without a key, game options use local images or one Libretro screenshot.",
@@ -97,6 +100,7 @@ const MenuCategory &table() {
 void strings(ui::Catalog &c) {
     registerTable(c, table());
     library::registerPageStrings(c);
+    library::registerPlaylistsStrings(c);
     extragames::registerStrings(c);
     // Notices (Classic: Context::notify in SettingsScreen.cpp, with its seconds)
     c.set("settings.library.reload.working", "Reloading the saved game list\xE2\x80\xA6");
@@ -163,6 +167,7 @@ bool LibrarySettings::update(float deltaSeconds) {
 }
 
 bool LibrarySettings::activate(const std::string &rowId, PageStack &pages) {
+    if (rowId == "library.playlists") { library::openPlaylists(env().library, pages); return true; }   // works on the Library, no service needed
     LibraryService *s = service();
     if (!s) return false;   // no service: the plain first level
     if (rowId == "library.build") { library::openScanIntro(*s, pages); return true; }

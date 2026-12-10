@@ -17,6 +17,7 @@ enum class ModalEvent { Confirm, Back, Up, Down, Left, Right };
 struct ModalChoice {
     Text title, detail;
     bool checked = false;
+    std::string icon;        // a Bootstrap icon name: drawn left of the title, the check mark moves to the right (ListItemSpec::icon)
 };
 
 class Modal {

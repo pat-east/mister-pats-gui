@@ -8,8 +8,10 @@ record earlier design choices; current release changes are summarized in
 **Implementation status.** The basic framework is built and running; screenshots taken on the
 device are in `build/shots/`. Deviations from this design that came out of the implementation:
 
-- **Tabs:** Home · Favorites · Consoles · Arcade · Games · Settings (the Arcade tab appears
-  only when the library has Arcade games — see [ARCADE.md](ARCADE.md#implemented-the-arcade-tab)).
+- **Tabs:** Home · Favorites · Playlists · Consoles · Arcade · Games · Settings (the Arcade tab appears
+  only when the library has Arcade games — see [ARCADE.md](ARCADE.md#implemented-the-arcade-tab); the Playlists tab only once you have made a
+  playlist; the Favorites, Playlists, Games and Arcade tabs can be switched off in Settings → Interface → Tabs).
+  See [PLAYLISTS.md](PLAYLISTS.md).
 - **Home** contains Recently played and Favorites rows. **Games** is a flat, alphabetized list
   across all systems. A single system's game list opens from Consoles.
 - **System logos** are solved: the set from
@@ -377,9 +379,10 @@ Settings uses three columns: categories on the left, the selected category's act
 options in the middle, and a larger explanation of the selected option on the right. Use
 up/down to move within the focused column and left/right to switch between categories and
 options. Choose **Settings → System → Info** to open system facts in a modal. The categories are
-Library, Controllers, Interface, Accessibility, Updates, and System. Library also holds **Core and
+Library, Controllers, Interface, Accessibility, Updates, and System. Library holds **Game playlists** (make, rename, change the icon of and delete your own playlists; see [PLAYLISTS.md](PLAYLISTS.md)) and also **Core and
 MRA updates**, which compares the official distribution's cores and MRAs with what is installed
 (see [UPDATER.md](UPDATER.md)). Interface settings include
+**Tabs** (switch the Favorites, Playlists, Games and Arcade tabs on or off, choose the Start tab and show names, icons or both),
 **Game view**—Grid, Boxart small, List or Individual—**Start tab** (Home, Favorites, Consoles,
 Games or Arcade; a tab that is off or empty falls back to Home), tab display as names, icons or
 both, and interface sound controls.
@@ -487,7 +490,7 @@ interpolated together.
 | X on the search field | Filter games (Games tab, with game information on the card) |
 | (swap) | Settings → Controllers → Confirm button: the right button confirms and the bottom one goes back; see [CONTROLLER.md](CONTROLLER.md) |
 | Select | Open the selected game's actions: play it or find/prepare its cover art |
-| Hold X for 2 seconds | Add or remove the selected game from favorites; a progress bar fills while held |
+| Hold X for 2 seconds | Opens **Add to…** for the selected game (Favorites, your playlists, a new playlist); inside a playlist it removes the game from that list; a progress bar fills while held |
 | Y | Change view (List, Grid, Boxart small, Sliding view) |
 | L1 / R1 | Switch tabs when the underline is blue |
 | L2 / R2 | Jump to the previous/next initial letter |

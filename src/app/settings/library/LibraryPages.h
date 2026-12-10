@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 
+#include "app/Library.h"
 #include "app/settings/LibraryService.h"
 #include "app/settings/SettingsPage.h"
 
@@ -17,6 +18,7 @@ void openScanIntro(LibraryService &svc, PageStack &pages);            // A on "B
 void openArtworkOffer(LibraryService &svc, PageStack &pages);         // A on "Prepare box art"   (App::openArtwork())
 void openGameInfo(LibraryService &svc, PageStack &pages);            // A on "Game info"
 void openCoreUpdater(LibraryService &svc, PageStack &pages);          // A on "Core and MRA updates" (openCoreUpdater())
+void openPlaylists(Library &library, PageStack &pages);               // A on "Game playlists" (works on the Library, not on LibraryService)
 void openScrapedVideos(LibraryService &svc, PageStack &pages);       // A on "Scraped videos" (ScreenScraper.fr)
 void openAccountEntry(LibraryService &svc, PageStack &pages, bool user);   // A on "User name" / "Password"
 void openTheGamesDbKeyEntry(LibraryService &svc, PageStack &pages);       // A on "API key" (and on "TheGamesDB" while no key is set)
@@ -33,6 +35,7 @@ void registerGameInfoStrings(ui::Catalog &c);
 void registerCoreStrings(ui::Catalog &c);
 void registerAccountStrings(ui::Catalog &c);
 void registerVideoStrings(ui::Catalog &c);
+void registerPlaylistsStrings(ui::Catalog &c);
 
 }  // namespace library
 }  // namespace patsgui

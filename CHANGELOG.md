@@ -5,6 +5,46 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.9.14] - 2026-12-10
+
+**Your own game playlists.** Collect games from any console into named lists of your own, next to the favorites, and launch them from there.
+Version 0.9.13 was a development build and is included here.
+
+### Added
+
+- **Game playlists.** A playlist is a named list of games from any system, with an icon. **Hold X** on a game (on Home, Games, Arcade or a console's
+  list) and choose **Add to…**: Favorites, one of your playlists, or **Create new playlist…**. A check mark shows the lists that already hold the
+  game; choosing one takes the game out again, after asking. A new playlist has a name (typed on the on-screen keyboard or a physical one) and an
+  icon from a set of 192, shown in a grid that scrolls; **Create and add this game** finishes, and **Start** takes the icon under the cursor and
+  finishes at once. A game can be in any number of lists; a game with several versions is in a list as one title.
+- **The Playlists tab.** Once you have made a playlist, a new tab after Favorites shows **Favorites**, **Recently played** and your playlists as
+  tiles with their icon and the number of games, built-in lists first, then yours by name. A opens a list with the views, search, letter jump and
+  Select of the Favorites tab; B returns to the tiles. **Recently played** is now a full list too (the 40 games you started last, newest first).
+- **Settings → Library → Game playlists** makes, renames, changes the icon of and deletes your playlists. The list on the left comes with a detail
+  panel on the right: the focused playlist's icon, name, number of games and its first titles. Favorites and Recently played are built in and cannot
+  be renamed or deleted. Deleting a playlist leaves the games alone.
+- **A playlist as the attract mode's source.** Settings → System → Attract source lists your playlists after Recently played. Games of systems the
+  attract mode cannot play (computers, discs) are skipped; a playlist with nothing playable, or a deleted one, plays all games.
+- **An own icon for fighting games:** a boxing glove next to the Bootstrap icons.
+- Documented in [docs/PLAYLISTS.md](docs/PLAYLISTS.md); the new screenshots show the Playlists tab, the Add to list and the settings page.
+
+### Changed
+
+- **Hold X on a game always opens Add to…** instead of toggling the favorite, so the playlists are found even before you make one (the list then
+  holds Favorites and Create new playlist…). A favorite is now Hold X, then A. Inside Favorites, Recently played and your playlists the hold still
+  says what it does: remove the game from that list, after asking.
+- **Settings → Interface groups the tab switches under "Tabs":** Show Favorites tab, Show Playlists tab, Show Games tab, Show Arcade tab, then Start
+  tab and Tab display. The Favorites tab can be switched off now; Favorites stay available on Home, in the Playlists tab and with Hold X. A Start tab
+  that is switched off falls back to Home. "Show Arcade in Consoles" stays next to Manage Consoles, and the remaining rows are under "Look and feel".
+- The README's screenshots of the Profile page and the controller input test are new.
+
+### Storage
+
+- `/media/fat/mister-pat/playlists/` holds your playlists: per playlist an id (never shown) and two files, `<id>.title.txt` (name and icon) and
+  `<id>.games.txt` (one game per line). Adding a game appends one line; removing one rewrites that playlist's file through a temporary file; renaming
+  and changing the icon rewrite only the small title file. Nothing is written unless something changed. `favorites.txt` is unchanged.
+  The new setting lines `showFavoritesTab` and `showPlaylistsTab` are written to `preferences.txt` only when a tab is switched off.
+
 ## [0.9.12] - 2026-12-10
 
 **Back up your own discs.** Version 0.9.11 was a development build and is included here.

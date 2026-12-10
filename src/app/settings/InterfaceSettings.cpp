@@ -36,17 +36,24 @@ const MenuCategory &table() {
             action("interface.consoles", "Manage Consoles",
                    "Choose which consoles appear in the Consoles and Games views.",
                    "Classic: Manage consoles screen (onManageSystems)"),
+            toggle("interface.arcadeconsoles", "Show Arcade in Consoles",
+                   "Add Arcade to the Consoles grid. The Arcade tab has its own list either way.", false),
+            // The tab switches live together (owner 2026-12-10), in the order of the tab row, with the two choices that are about the same row.
+            heading("interface.tabs.heading", "Tabs"),
+            toggle("interface.favoritestab", "Show Favorites tab",
+                   "Show or hide the tab with your favorite games. Your favorites stay, and Home and the Playlists tab still show them.", true),
+            toggle("interface.playliststab", "Show Playlists tab",
+                   "Show or hide the tab with your own game playlists. It appears once you have made a playlist.", true),
             toggle("interface.gamestab", "Show Games tab",
                    "Show or hide the tab that lists games from every system.", true),
             toggle("interface.arcadetab", "Show Arcade tab",
                    "Show or hide the tab that lists playable Arcade games.", true),
-            toggle("interface.arcadeconsoles", "Show Arcade in Consoles",
-                   "Add Arcade to the Consoles grid. The Arcade tab has its own list either way.", false),
             cycle("interface.starttab", "Start tab",
                   "Choose the tab the GUI opens on when it starts. A tab that is turned off or has no games falls back to Home.",
                   kStartTab, PATSGUI_COUNT(kStartTab)),
             cycle("interface.tabdisplay", "Tab display",
                   "Choose whether the top navigation shows tab names, icons, or both.", kTabDisplay, PATSGUI_COUNT(kTabDisplay)),
+            heading("interface.look.heading", "Look and feel"),
             [] {
                 MenuRow r = cycle("interface.theme", "Color theme",
                                   "Choose the colors for the normal interface background, surfaces and highlights. High contrast keeps its separate highlight color.",
@@ -92,6 +99,8 @@ InterfaceService *InterfaceSettings::service() const { return attached() ? usabl
 int InterfaceSettings::current(const std::string &id) const {
     InterfaceService *s = service();
     if (!s) return kNoValue;
+    if (id == "interface.favoritestab") return s->showFavoritesTab() ? 1 : 0;
+    if (id == "interface.playliststab") return s->showPlaylistsTab() ? 1 : 0;
     if (id == "interface.gamestab") return s->showGamesTab() ? 1 : 0;
     if (id == "interface.arcadetab") return s->showArcadeTab() ? 1 : 0;
     if (id == "interface.arcadeconsoles") return s->showArcadeInConsoles() ? 1 : 0;
@@ -112,7 +121,9 @@ void InterfaceSettings::changed(const std::string &id, int value) {
     InterfaceService *s = service();
     if (!s) return;
     const bool on = value != 0;
-    if (id == "interface.gamestab") s->setShowGamesTab(on);                  // App::toggleGamesTab
+    if (id == "interface.favoritestab") s->setShowFavoritesTab(on);
+    else if (id == "interface.playliststab") s->setShowPlaylistsTab(on);
+    else if (id == "interface.gamestab") s->setShowGamesTab(on);                  // App::toggleGamesTab
     else if (id == "interface.arcadetab") s->setShowArcadeTab(on);           // App::toggleArcadeTab
     else if (id == "interface.arcadeconsoles") s->setShowArcadeInConsoles(on);
     else if (id == "interface.starttab") s->setStartTab(kStartTabValues[std::max(0, std::min(value, 4))]);

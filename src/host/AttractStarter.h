@@ -8,6 +8,7 @@
 #include <string>
 
 class Favorites;
+class Playlists;
 class History;
 class Launcher;
 class Library;
@@ -15,15 +16,15 @@ class Library;
 class AttractStarter {
 public:
     struct Settings {
-        std::string source = "all";   // "all", "favorites", "recent" or "system:<NAME>"
+        std::string source = "all";   // "all", "favorites", "recent", "playlist:<id>" or "system:<NAME>"
         int gameMinutes = 5;
         bool confirmOnRight = false;
     };
 
     static constexpr size_t kQueueSize = 120;   // about ten hours at five minutes a game; the helper reshuffles when it runs out
 
-    AttractStarter(const Library &library, const Favorites &favorites, const History &history, Launcher &launcher)
-        : library_(library), favorites_(favorites), history_(history), launcher_(launcher) {}
+    AttractStarter(const Library &library, const Favorites &favorites, const Playlists &playlists, const History &history, Launcher &launcher)
+        : library_(library), favorites_(favorites), playlists_(playlists), history_(history), launcher_(launcher) {}
 
     // Builds the queue and starts the helper. False (with error()) when there is nothing to play or the helper cannot be started.
     bool start(const Settings &settings);
@@ -42,6 +43,7 @@ private:
 
     const Library &library_;
     const Favorites &favorites_;
+    const Playlists &playlists_;
     const History &history_;
     Launcher &launcher_;
     std::string error_;

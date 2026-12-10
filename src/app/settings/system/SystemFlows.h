@@ -32,7 +32,7 @@ void openRebootFlow(SystemService &service, PageStack &pages);
 void openAttractSourceFlow(SystemService &service, PageStack &pages);
 // Kiosk mode (KioskFlow.cpp): off -> new PIN, the PIN again, on; on -> turn off? (A). Shell gate: SettingsTab.
 void openKioskFlow(SystemService &service, PageStack &pages);
-std::string attractSourceLabel(const std::string &source);
+std::string attractSourceLabel(const std::string &source, const SystemService *service = nullptr);   // service: names the playlists
 
 // The host runner opens one step (`--page system/<id>`): timezone, timezone.city, timezone.failed, backup, backup.failed,
 // backup.done, icons, icons.failed, icons.done, discinstall, discinstall.working, discinstall.failed, discinstall.cancelled,

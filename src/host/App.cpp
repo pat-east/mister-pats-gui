@@ -128,6 +128,7 @@ bool App::initialize(const Options &options) {
                                         icons_, history_, hiddenSystems_, preferences_, discDrive_,
                                         discCores_, discArtwork_, theGamesDB_, discCoreInstaller_,
                                         gamePreview_);
+    context_->playlists.load();
     context_->input = &input_;
     context_->gameScreenshots = &gameScreenshots_;
     // What the new GUI's Settings adapters (src/host/bridge/settings/) use of App (Context::settingsHost).
@@ -230,7 +231,7 @@ bool App::attractBlocked() const {
 }
 
 bool App::startAttract() {
-    AttractStarter starter(library_, favorites_, history_, launcher_);
+    AttractStarter starter(library_, favorites_, context_->playlists, history_, launcher_);
     AttractStarter::Settings settings;
     settings.source = preferences_.attractSource();
     settings.gameMinutes = preferences_.attractGameMinutes();
@@ -252,6 +253,7 @@ void App::reloadLibrary() {
     ArtworkIndex::instance().buildAsync(artworkDirectories(library_.systems()));
     if (preferences_.organizeGameVersions()) library_.prepareGameCache();
     favorites_.load();
+    context_->playlists.load();
     history_.load();
 }
 

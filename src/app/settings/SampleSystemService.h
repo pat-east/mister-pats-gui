@@ -168,6 +168,7 @@ public:
         kioskPin.clear();
         return true;
     }
+    std::vector<AttractPlaylist> attractPlaylists() const override { return {{"0a1b2c3d", "Road trip"}, {"0a1b2c3e", "Co-op night"}}; }
     std::vector<std::string> attractSystems() const override {
         return {"Arcade", "Game Boy", "Genesis", "NES", "Neo Geo", "SNES", "TurboGrafx-16"};
     }

@@ -104,8 +104,20 @@ void drawListItem(Painter &p, const Theme &t, const Rect &frame, const ListItemS
             drawLabelColor(p, t, {right - slotWidth, frame.y, slotWidth, frame.h}, s, TextRole::Body,
                            t.tone(spec.statusTone), Align::Right, true);
             const int box = checkboxSize(t, true);
-            drawCheckbox(p, t, {frame.x + inset, frame.y + (frame.h - box) / 2, box, box}, spec.checked);
-            textLeft = frame.x + inset + box + inset;
+            if (spec.icon.empty()) {
+                drawCheckbox(p, t, {frame.x + inset, frame.y + (frame.h - box) / 2, box, box}, spec.checked);
+                textLeft = frame.x + inset + box + inset;
+            } else {
+                const int side = t.px(28);
+                BootstrapIcon icon(spec.icon, side, side);
+                icon.drawIn(p, {frame.x + inset, frame.y + (frame.h - side) / 2, side, side}, state.cursor ? t.palette.focus : t.palette.textMuted);
+                textLeft = frame.x + inset + side + inset;
+                if (spec.checked) {   // the mark on the right: this one is already chosen
+                    BootstrapIcon check("check-lg", side, side);
+                    check.drawIn(p, {right - side, frame.y + (frame.h - side) / 2, side, side}, t.palette.accentText);
+                    slotWidth = side;
+                }
+            }
             break;
         }
         case ListItemKind::Entry: {

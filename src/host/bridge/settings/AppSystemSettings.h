@@ -39,6 +39,7 @@ public:
     void setAttractSource(const std::string &source) override;
     int attractGameMinutes() const override;
     void setAttractGameMinutes(int minutes) override;
+    std::vector<AttractPlaylist> attractPlaylists() const override;
     std::vector<std::string> attractSystems() const override;
     bool kioskEnabled() const override;
     bool kioskCheckPin(const std::string &pin) const override;

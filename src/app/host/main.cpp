@@ -248,7 +248,7 @@ int main(int argc, char **argv) {
     patsgui::SystemValues values;
     values.clock = "10:42"; values.date = "Monday, 30. November"; values.disks = {{"fat", 7, "128GB", false}, {"usb0", 80, "512GB", false}, {"usb1", 97, "64GB", true}}; values.address = "192.168.1.20"; values.link = patsgui::NetworkLink::Wifi; values.version = "0.9.1";
 
-    static const char *names[int(patsgui::Tab::Count)] = {"disc", "home", "favorites", "systems", "arcade", "games", "settings", "profile"};
+    static const char *names[int(patsgui::Tab::Count)] = {"disc", "home", "favorites", "playlists", "systems", "arcade", "games", "settings", "profile"};
     for (int i = 0; i < int(patsgui::Tab::Count); ++i) {
         if (!only.empty() && only != names[i]) continue;
         if (useStart && i != 0) continue;   // --start renders the one tab the Start tab names
