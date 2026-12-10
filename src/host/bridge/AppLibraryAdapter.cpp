@@ -16,6 +16,7 @@
 #include "GameDatabase.h"
 #include "MediaScraper.h"
 #include "MraFile.h"
+#include "MsuCheats.h"
 #include "GameSearch.h"
 #include "GameView.h"
 #include "bridge/ImageConvert.h"
@@ -1238,6 +1239,11 @@ LaunchResult AppLibraryAdapter::launch(const GameRef &ref, const std::string &ve
         return g;
     }();
     context_.preview.stop();
+    if (sys->name == "SNES" && patsgui::isMsuVersion(selected.path)) {   // Main finds cheats by the ROM's name: give the MSU-1 version the original's
+        std::string inner;
+        if (selected.isArchive()) inner = Archive::findRom(selected.path, sys->romExts);
+        MsuCheats::link("/media/fat/cheats/SNES", selected.path, inner);
+    }
     if (context_.launcher.launchGame(*sys, selected)) {
         context_.history.remember(sys->name, selected.path, selected.name);
         context_.standDown = true;

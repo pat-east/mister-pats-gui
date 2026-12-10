@@ -20,6 +20,7 @@ GAMESDB  := $(BUILDDIR)/gamesdb_test
 MISTERINI := $(BUILDDIR)/mister_ini_test
 CONTROLLERMAP := $(BUILDDIR)/controller_map_test
 ARCHIVE  := $(BUILDDIR)/archive_test
+MSUCHEATS := $(BUILDDIR)/msu_cheats_test
 MRAFILE  := $(BUILDDIR)/mra_file_test
 ARCADESCAN := $(BUILDDIR)/arcade_scan_test
 LIBRETRO := $(BUILDDIR)/libretro_index_test
@@ -48,7 +49,7 @@ IMAGE_CFLAGS := $(shell pkg-config --cflags libpng libjpeg)
 .DEFAULT_GOAL := all
 .PHONY: all run clean
 
-$(DAMAGE) $(ALPHABET) $(GAMESDB) $(MISTERINI) $(CONTROLLERMAP) $(ARCHIVE) $(MRAFILE) $(ARCADESCAN) $(LIBRETRO) $(LRMETA) $(RELEASEINFO) $(IMAGECACHE): | $(CONFIG_HEADER)
+$(DAMAGE) $(ALPHABET) $(GAMESDB) $(MISTERINI) $(CONTROLLERMAP) $(ARCHIVE) $(MSUCHEATS) $(MRAFILE) $(ARCADESCAN) $(LIBRETRO) $(LRMETA) $(RELEASEINFO) $(IMAGECACHE): | $(CONFIG_HEADER)
 
 all: run
 
@@ -81,6 +82,10 @@ $(CONTROLLERMAP): controller_map_test.cpp ../src/device/ControllerMap.cpp ../src
 $(ARCHIVE): archive_test.cpp ../src/device/Archive.cpp ../src/device/Archive.h
 	@mkdir -p $(BUILDDIR)
 	$(CXX) $(CXXFLAGS) archive_test.cpp ../src/device/Archive.cpp -o $@
+
+$(MSUCHEATS): msu_cheats_test.cpp ../src/device/MsuCheats.cpp ../src/device/MsuCheats.h
+	@mkdir -p $(BUILDDIR)
+	$(CXX) $(CXXFLAGS) msu_cheats_test.cpp ../src/device/MsuCheats.cpp -o $@
 
 $(MRAFILE): mra_file_test.cpp ../src/device/MraFile.cpp ../src/device/Archive.cpp ../src/device/MraFile.h ../src/device/Archive.h
 	@mkdir -p $(BUILDDIR)
@@ -194,7 +199,7 @@ $(DISCBACKUP): disc_backup_test.cpp ../src/device/DiscBackup.cpp ../src/device/D
 	@mkdir -p $(BUILDDIR)
 	$(CXX) $(CXXFLAGS) disc_backup_test.cpp ../src/device/DiscBackup.cpp -o $@
 
-run: $(PLAYLISTS) $(DISCBACKUP) $(KIOSKLOCK) $(ATTRACT) $(TRIGGERPROBE) $(KEYTEXT) $(APIKEYFILE) $(DIRLOCK) $(EXTRACHECKS) $(EXTRACORE) $(MAINBIN) $(RAFILES) $(BOXARTFB) $(UISOUNDS) $(DAMAGE) $(ALPHABET) $(GAMESDB) $(MISTERINI) $(CONTROLLERMAP) $(ARCHIVE) $(MRAFILE) $(ARCADESCAN) $(LIBRETRO) $(LRMETA) $(RELEASEINFO) $(IMAGECACHE) $(SSNAMES) $(SSSTORE)
+run: $(PLAYLISTS) $(DISCBACKUP) $(KIOSKLOCK) $(ATTRACT) $(TRIGGERPROBE) $(KEYTEXT) $(APIKEYFILE) $(DIRLOCK) $(EXTRACHECKS) $(EXTRACORE) $(MAINBIN) $(RAFILES) $(BOXARTFB) $(UISOUNDS) $(DAMAGE) $(ALPHABET) $(GAMESDB) $(MISTERINI) $(CONTROLLERMAP) $(ARCHIVE) $(MSUCHEATS) $(MRAFILE) $(ARCADESCAN) $(LIBRETRO) $(LRMETA) $(RELEASEINFO) $(IMAGECACHE) $(SSNAMES) $(SSSTORE)
 	@$(PLAYLISTS)
 	@echo
 	@$(DISCBACKUP)
@@ -225,6 +230,7 @@ run: $(PLAYLISTS) $(DISCBACKUP) $(KIOSKLOCK) $(ATTRACT) $(TRIGGERPROBE) $(KEYTEX
 	@$(CONTROLLERMAP)
 	@echo
 	@$(ARCHIVE)
+	@$(MSUCHEATS)
 	@echo
 	@$(MRAFILE)
 	@echo
