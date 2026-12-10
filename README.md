@@ -36,15 +36,7 @@ Your own game playlists: hold X on any game and choose Favorites, one of your pl
 | --- | --- |
 | ![Systems](screenshots/systems.png) | ![Arcade](screenshots/arcade.png) |
 
-| Disc |
-| --- |
-| ![Disc tab](screenshots/disc.png) |
-
 Backup disc: back up the PlayStation and Sega Saturn discs you own once, and play them from your USB drive from then on. No more swapping discs, no wear on the disc or the drive, and a scratched disc is no longer the end of a game. Select on the Disc tab backs the disc up as cue/bin and adds it to your library. Unfortunately, RetroAchievements does not support the disc cores that play from the drive. But now you can simply back up your discs and load the games with the RetroAchievements-enabled cores to collect your achievements.
-
-| Backing up a disc |
-| --- |
-| ![The Disc tab while a Sega Saturn disc is backed up: the title, a progress bar, the size done, the speed and the time left](screenshots/disc-backup.png) |
 
 Every system's games in the presentation you prefer — Y cycles through them. Here, SNES in Grid, Boxart small, List and the Sliding view:
 

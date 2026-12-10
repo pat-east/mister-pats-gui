@@ -31,9 +31,10 @@ GALLERY = [
              "The Playlists tab shows them as tiles, Favorites and Recently played first."),
     ("pair", [("playlists", "Playlists"), ("playlist-add-to", "Hold X on a game: Add to...")]),
     ("pair", [("systems", "Systems"), ("arcade", "Arcade")]),
-    ("single", ("disc", "Disc")),
+    # Disc and Disc-backup pictures are left out on purpose (owner rule 2026-12-10).
+    # ("single", ("disc", "Disc")),
     ("text", "Backup disc: back up the PlayStation and Sega Saturn discs you own once, and play them from your USB drive from then on. No more swapping discs, no wear on the disc or the drive, and a scratched disc is no longer the end of a game. Select on the Disc tab backs the disc up as cue/bin and adds it to your library. Unfortunately, RetroAchievements does not support the disc cores that play from the drive. But now you can simply back up your discs and load the games with the RetroAchievements-enabled cores to collect your achievements."),
-    ("single", ("disc-backup", "Backing up a disc")),
+    # ("single", ("disc-backup", "Backing up a disc")),
     ("text", "Every system's games in the presentation you prefer — Y cycles through them. "
              "Here, SNES in Grid, Boxart small, List and the Sliding view:"),
     ("pair", [("snes-grid", "Grid"), ("snes-small", "Boxart small")]),
@@ -44,8 +45,8 @@ GALLERY = [
              "is the real video placed into a screenshot of the List view:"),
     ("animation", ("video-preview", "List view with a video preview")),
     ("single", ("games", "Games")),
-    ("text", "RetroAchievements: your profile with recent games and achievements, the achievements of a game (Select on a game, then Achievements) "
-             "and the settings, from the account to the cores:"),
+    ("text", "RetroAchievements: your profile with your recent games as tiles and the full achievements of the focused game (kept on the card, so they show at once), "
+             "the achievements of a game (Select on a game, then Achievements) and the settings, from the account to the cores:"),
     ("pair", [("profile", "Profile"), ("game-achievements", "Achievements of a game")]),
     ("single", ("settings-retroachievements", "RetroAchievements settings")),
     ("text", "Settings, including Interface, Accessibility, System, the Changelog, the update page and controller input test:"),

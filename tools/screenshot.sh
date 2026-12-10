@@ -147,15 +147,41 @@ navigate() {
 # ---------------------------------------------------------------------------------------
 # arcade-games is not in the standard set: it takes several minutes on the device and the
 # README does not show it. Ask for it by name.
-STANDARD="home favorites playlists playlist-add-to systems disc arcade games snes-grid snes-small snes-list snes-sliding snes-filter select-version profile game-achievements settings settings-retroachievements
+# disc is left out on purpose (owner rule 2026-12-10): no Disc and no Disc-backup screenshots. The recipe below stays for a manual "set disc".
+STANDARD="home favorites playlists playlist-add-to systems arcade games snes-grid snes-small snes-list snes-sliding snes-filter select-version profile game-achievements settings settings-retroachievements
 settings-interface settings-playlists settings-accessibility settings-system settings-updates controller-test"
 
 # The Playlists tab (after Favorites) is only in the row while the device has a playlist of the user's (Settings -> Library -> Game playlists); the
 # recipes below count it, so make a playlist first. The rows of tabs below read: Profile, Disc, Home, Favorites, Playlists, Systems, Arcade, Games, Settings.
 # The only GUI there is starts on the Start tab (Home unless changed). The tabs are reached with LB/RB ("prev", "next"): Profile, Disc,
 # Home, Favorites, Systems, Arcade, Games, Settings.
+# The device's own state files that a picture's key presses could change (all inside REMOTE).
+STATE_FILES="preferences.txt favorites.txt history.txt playlists"
+
+state_save() {
+    $SSH "rm -rf /tmp/shot-state; mkdir -p /tmp/shot-state; cd $REMOTE && for f in $STATE_FILES; do [ -e \$f ] && cp -a \$f /tmp/shot-state/; done; true"
+}
+
+state_restore() {
+    trap - EXIT INT TERM
+    $SSH "cd $REMOTE; for f in $STATE_FILES; do
+              [ -e /tmp/shot-state/\$f ] || continue
+              if ! diff -rq /tmp/shot-state/\$f \$f > /dev/null 2>&1; then
+                  echo \"  restored \$f (a picture had changed it)\"
+                  rm -rf \$f.shot-tmp; cp -a /tmp/shot-state/\$f \$f.shot-tmp && rm -rf \$f && mv \$f.shot-tmp \$f
+              fi
+          done; rm -rf /tmp/shot-state"
+}
+
 shot_set() {
     wanted=${*:-$STANDARD}
+
+    # The copies of the GUI that draw the pictures are real GUIs: a key press that lands on a toggle, a view change or a Hold X
+    # changes the device's own files (preferences.txt, favorites, history, playlists). A recipe that missed a row once switched
+    # "Organize game-versions" off, and every picture after it showed each ROM as its own game. So the files are saved first and put
+    # back afterwards, whatever the pictures did.
+    state_save
+    trap state_restore EXIT INT TERM
 
     for name in $wanted; do
         case $name in
@@ -189,13 +215,14 @@ shot_set() {
             # "confirm" opens a system and only that; no confirm follows on a game. The long wait lets the video check settle.
             (SHOT_ALLOW_LAUNCH=1; render $name 900 "$SET_DIR" --no-grab \
                 --press "next,next,next,right,right,right,confirm,wait:150,right,right,select,wait:700") ;;
-        profile)     render $name 500 "$SET_DIR" --no-grab --press "prev,prev,wait:400" ;;
+        profile)     render $name 600 "$SET_DIR" --no-grab --press "prev,prev,wait:400,down,down,wait:150" ;;
         settings)    render $name 100 "$SET_DIR" --no-grab --press "next,next,next,next,next,next,right,wait:5" ;;
         settings-retroachievements)
             render $name 100 "$SET_DIR" --no-grab --press "next,next,next,next,next,next,down,right,wait:20" ;;
         settings-playlists)
-            # Library is the first category; "Game playlists" is its ninth row (look at the picture before trusting the count: a miscount would toggle a setting).
-            render $name 100 "$SET_DIR" --no-grab --press "next,next,next,next,next,next,right,down,down,down,down,down,down,down,down,confirm,wait:20,down,down,down,down,down,wait:20" ;;
+            # Library is the first category; "Game playlists" is its tenth row (Build game list, Prepare box art, Missing box art, Game info, Reload, Core and MRA updates,
+            # Extra Cores, Arcade game status, Organize game-versions, Game playlists). A miscount toggles a setting (the files are put back after the run, but look at the picture).
+            render $name 100 "$SET_DIR" --no-grab --press "next,next,next,next,next,next,right,down,down,down,down,down,down,down,down,down,confirm,wait:20,down,down,down,down,down,wait:20" ;;
         settings-interface)
             render $name 100 "$SET_DIR" --no-grab --press "next,next,next,next,next,next,down,down,down,right,wait:5" ;;
         settings-accessibility)
