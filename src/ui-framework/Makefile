@@ -1,7 +1,8 @@
 # Pat's UI Framework: host build of the library and the UI Wireframes demo.
 #
-#   make -C src/ui-framework            builds build/ui-demo
+#   make -C src/ui-framework            builds build/ui-demo and build/ui-bench
 #   make -C src/ui-framework run        renders the splash and every tab to build/out/*.png
+#   make -C src/ui-framework bench      runs the rendering benchmark (docs/GPU.md) into build/bench-out/
 #   make -C src/ui-framework clean
 #
 # The framework includes nothing from ../app or ../legacy; the include root is src/ (..) so that
@@ -17,11 +18,21 @@ OBJS := $(SRCS:%.cpp=$(BUILD)/%.o) $(BUILD)/gen/IconData.o
 DEPS := $(OBJS:.o=.d)
 DEMO := $(BUILD)/ui-demo
 
-.PHONY: all run clean
-all: $(DEMO)
+# The rendering benchmark (the Fancy Screensaver scene and its frame-time measurement): the library without the demo.
+BENCH_OBJS := $(wildcard bench/*.cpp)
+BENCH_OBJS := $(BENCH_OBJS:%.cpp=$(BUILD)/%.o)
+LIB_OBJS := $(filter-out $(BUILD)/demo/%,$(OBJS))
+DEPS += $(BENCH_OBJS:.o=.d)
+BENCH := $(BUILD)/ui-bench
+
+.PHONY: all run bench clean
+all: $(DEMO) $(BENCH)
 
 $(DEMO): $(OBJS)
 	$(CXX) $(OBJS) $(LIBS) -o $@
+
+$(BENCH): $(LIB_OBJS) $(BENCH_OBJS)
+	$(CXX) $(LIB_OBJS) $(BENCH_OBJS) $(LIBS) -o $@
 
 # The embedded icon set (Bootstrap Icons) is generated from the SVG files at build time.
 $(BUILD)/gen/IconData.cpp: $(wildcard assets/bootstrap-icons/*.svg) tools/embed-icons.py
@@ -37,6 +48,9 @@ $(BUILD)/%.o: %.cpp
 
 run: $(DEMO)
 	$(DEMO) --out $(BUILD)/out
+
+bench: $(BENCH)
+	$(BENCH) --out $(BUILD)/bench-out $(BENCH_ARGS)
 
 clean:
 	rm -rf $(BUILD)

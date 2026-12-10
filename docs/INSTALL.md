@@ -152,7 +152,10 @@ progress can be scrolled with Up and Down. **B** cancels the current scan or cov
 Afterward, the overview confirms what is ready, suggests reading the full library and preparing
 its box art later, and points to controller setup. **A** starts using the GUI. Choose
 **Settings → Library → Build game list** to replace the sample with the complete library. The
-scan reads one system per frame to keep storage access paced. Arcade is checked in small batches
+scan reads one system per frame to keep storage access paced. After the drives, **Which systems
+should be searched?** offers **All systems** (the default) or only some: add a few games and choose
+just that system, and only its folder is read while the rest of the saved list stays as it is (this
+needs the saved list and all of its drives connected). Arcade is checked in small batches
 and only working games are listed; if a game is missing, **Settings → Manage Arcade → Arcade
 Games** explains why.
 
@@ -260,7 +263,7 @@ The device then boots exactly as it did before. Nothing else was modified.
 | Controller moves two positions per press | A mirror input device is being read as well. It should be filtered by name; check with `grep input:` in the GUI's output. |
 | Menu button does not open the OSD | The GUI owns controller input while it runs, so its exclusive grab blocks the MiSTer OSD. The grab is released on exit and before a core starts. |
 | No games listed | The game list has not been built. Open Settings → Library → Build game list. |
-| No box art | Covers have not been prepared yet, or the game has no match online. Open Settings → Library → Prepare box art. Existing JPEG/PNG covers remain usable without BMP variants. |
+| No box art | Covers have not been prepared yet, or the game has no match online. Open Settings → Library → Prepare box art; games none of the sources had are listed under Settings → Library → Missing box art, where you can try them again (TheGamesDB with your API key and ScreenScraper.fr with your account are asked after libretro). Existing JPEG/PNG covers remain usable without BMP variants. |
 | No Arcade tab, or an Arcade tab with few games | The tab only appears when at least one Arcade game passes the check, and only games that pass are listed: core installed, ROM zip found, every CRC right. Settings → Manage Arcade → Arcade Games shows why each one fails. Then rebuild the database. |
 | Systems show plain tiles or tab icons are missing | Choose Settings → System → Download Assets or rerun the setup script in step 2. Existing PNG console icons work as a fallback. |
 | Text looks like a blocky, all-caps placeholder font | Space Grotesk could not be loaded, so the built-in fallback typeface is drawing. Choose Settings → Accessibility → Space Grotesk to download the font files, or rerun the setup script with network access. |

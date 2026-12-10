@@ -111,6 +111,12 @@ public:
     std::map<std::string, ui::ImagePtr> images_;
 
     RaGameProgress gameProgress(const std::string &, const std::string &) override { return game_; }
+    RaGameProgress gameProgressById(long long gameId) override {
+        RaGameProgress g = game_;
+        for (const RaRecentGame &r : profile_.games)
+            if (r.gameId == gameId) g.title = r.title;
+        return g;
+    }
 
     RaProgram program() const override { return program_; }
     void refreshProgram() override {}
@@ -173,11 +179,11 @@ private:
         profile_.points = 12345;
         profile_.softcore = 678;
         profile_.fetchedAt = "29 Nov 22:41";
-        profile_.games = {{"Street Fighter II Turbo: Hyper Fighting", "SNES/Super Famicom", "Images/000648.png", "29 Nov 2026", 1, 32},
-                          {"Super Mario World", "SNES/Super Famicom", "Images/00228.png", "28 Nov 2026", 12, 89},
-                          {"Sonic the Hedgehog", "Mega Drive/Genesis", "Images/00229.png", "21 Nov 2026", 4, 50},
-                          {"Pokemon Red Version", "Game Boy", "Images/00230.png", "14 Nov 2026", 0, 75},
-                          {"Final Fantasy VII", "PlayStation", "Images/00231.png", "2 Nov 2026", 3, 69}};
+        profile_.games = {{"Street Fighter II Turbo: Hyper Fighting", "SNES/Super Famicom", "Images/000648.png", "29 Nov 2026", 1, 32, 648},
+                          {"Super Mario World", "SNES/Super Famicom", "Images/00228.png", "28 Nov 2026", 12, 89, 228},
+                          {"Sonic the Hedgehog", "Mega Drive/Genesis", "Images/00229.png", "21 Nov 2026", 4, 50, 229},
+                          {"Pokemon Red Version", "Game Boy", "Images/00230.png", "14 Nov 2026", 0, 75, 230},
+                          {"Final Fantasy VII", "PlayStation", "Images/00231.png", "2 Nov 2026", 3, 69, 231}};
         profile_.achievements = {
             {"Protagonist's Pride", "Win a round with Ryu on any difficulty", "Street Fighter II Turbo: Hyper Fighting", "1001", 2, "29 Nov 2026", false},
             {"To the Stars!", "Reach the Star Road", "Super Mario World", "1002", 5, "28 Nov 2026", false},

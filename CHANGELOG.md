@@ -5,6 +5,77 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+## [0.9.16] - 2026-12-10
+
+**A clearer Profile page, RetroAchievements kept on the card, box art from more places, MSU-1 patched SNES ROMs, and a game list you can update for just some systems.**
+Version 0.9.15 was a development build and is included here.
+
+### Added
+
+- **A new Profile page.** Your recently played games are tiles now, each with its cover, how many achievements you have ("2 / 30") and a progress bar; the first
+  tile, **Latest**, is the achievements you earned last across games. On the right is the **full set of achievements of the focused game**, with badges, points
+  and dates, achieved first and the open ones below. It works for every system you played with RetroAchievements on, Saturn and PlayStation discs included,
+  and the page lists 15 games instead of 8. The D-pad moves over the tiles, **A** goes into the set to scroll it, **B** goes back. A set is asked for only once
+  the focus has rested on a game for a moment.
+- **RetroAchievements are cached on the card.** The full set of each game is kept (per account, at most 120 games), so it shows at once, also after a restart and
+  without the network. It is asked for again only when it is older than ten minutes, and a refresh that fails keeps what is shown instead of turning it into an
+  error. The saved sets of the listed games are read into memory when the page opens, so moving the focus from game to game shows the set at once.
+- **Box art from more places.** When libretro has no cover, **Prepare box art** (and the cover that comes with a disc backup) asks **TheGamesDB** (with your API
+  key) and then **ScreenScraper.fr** (with your account and its switch on, Arcade by the ROM's name). A source that had nothing for a game is not asked again for
+  30 days, so a second run costs no allowance; TheGamesDB's monthly allowance is watched and the run stops before it is used up. Described in
+  [docs/BOXART.md](docs/BOXART.md).
+- **Build game list can read just some systems.** After the drives, a new page asks **Which systems should be searched?** (**All systems** is the default). Choose
+  only SNES after adding a few SNES games and only the SNES folder is read; the lists of all other systems, Arcade included, are carried over from the saved game list
+  unchanged, and the Arcade check (every .mra, core and ROM zip) is skipped unless you choose Arcade. It needs the saved game list and all of its drives connected,
+  and says so otherwise. Without a saved list the drives page starts the scan as before.
+- **Added support for MSU-1 patched SNES ROMs.** A ROM version whose file name carries `MSU1`, `MSU-1` or `MSU 1` (the SNES MSU-1 patches, which add CD-quality audio)
+  is always preferred over the plain ROM: it is preselected in the Game options and it is the one that starts when a game is started without a choice (from a list or
+  a grid), before any remembered version and without asking which one. You can still step to the plain ROM on the Start button. The ROMs of a game are listed with their
+  file size, so the small plain ROM and the 400 MB MSU-1 set are easy to tell apart, and opening the Game options of such a game no longer runs the device out of memory
+  (see Fixed).
+- **Settings → Library → Missing box art** lists the games none of the sources had a cover for. **A** tries one game again, **Start** tries all of them again
+  (the same progress and result pages as Prepare box art). A game that got its cover leaves the list.
+
+### Changed
+
+- **Loading the library after a scan no longer groups every system again.** The saved version groups of a system were deleted at every reload, so all 23 systems were
+  grouped anew (the long "screen stands still" moment). They carry a fingerprint of their system's list, so they are kept now and only a system whose list changed is
+  rebuilt. **Settings → Library → Reload saved game list** still starts over.
+- **The debug log tells what takes the time:** a scan logs the drive search, each system with its game count and time, the Arcade check and the saving, and a reload logs the
+  library load and the version groups (`scan: SNES: 640 games in 412 ms`, `reload: library 640 ms, version groups 120 ms`).
+- **ROM versions in the Game options.** The game's ROMs are listed top right, next to the facts, with a round mark on the one that starts and its file size
+  (a game with one ROM shows that one row). With several versions, **Start game** names the chosen one on a second line and wears chevrons: **Left / Right** step
+  through the versions while the button has the cursor, **A** starts. The hint line says **Change version**. The Start button has the same height for every game now
+  (also on the Disc tab).
+- **Refresh on the Profile page is Y** (it was A, which now opens the set). Y also asks for the set of the focused game again.
+- **No "Loading" flashes.** The quiet refresh when the Profile tab opens is not announced; "Loading from RetroAchievements…" shows after you press Refresh, or on the
+  right when a first fetch takes more than a moment. Loading, warnings and errors are large and have an icon, as on the other pages.
+- The hint on the drive list of Build game list says **Select** instead of "Check or uncheck", the word the other pages use.
+- **The result of Build game list and Prepare box art is structured instead of a paragraph of numbers.** Rows: *Systems*, *Games found*, *Covers downloaded* (with how many of
+  them came from TheGamesDB or ScreenScraper), *Backgrounds downloaded*, *Already there* and *Not found* (with a warning mark when there are some). A scan of some systems names
+  them in the headline (*SNES updated*). When games had no cover, **Y** opens Missing box art right from the result. Covers and backgrounds are counted apart now, so the
+  number no longer looks twice as big as the games that got one.
+
+### Fixed
+
+- **Covers that libretro keeps as an alias were never downloaded.** Some of libretro's pictures are links to another one (*Axelay (USA) (Sample)* to *Axelay (USA)*); GitHub's
+  raw server answers such a link with the target's name, a few bytes, which is no picture, so the download failed without a trace and the game got no cover. The box art run
+  now asks for the target. Games that were counted as "not found" for this reason get their cover on the next run.
+- **A game with several versions showed no cover when its first version had none.** A group is shown by its first version; adding an MSU-1 patched ROM (which sorts before the
+  plain one) made *Axelay* lose its cover in Home and Favorites although the plain ROM has one. The cover search now also tries the covers of the group's other versions.
+- **The GUI was killed for lack of memory when the Game options of a game with a huge zip were opened.** To find the game on RetroAchievements the GUI hashes the ROM,
+  and for a ROM inside a zip it read the whole archive into memory first; an SNES set with an MSU-1 soundtrack is a zip of 400 MB, and a MiSTer has about 490 MB. It
+  now reads only the zip's directory and the one ROM, and no longer copies the ROM again for the hash.
+- **Achievement badges were missing until you left the game and came back.** The screen was not redrawn when a picture arrived while it was being painted; the
+  request is no longer lost, and the Profile page also redraws while a badge or cover on screen is missing.
+
+### Storage
+
+- `/media/fat/mister-pat/retroachievements/games/<user>-<id>.json`: the achievement set of a game, one small write per fetch, at most 120 files.
+- `/media/fat/mister-pat/boxart-misses.tsv`: the games without a cover and which source was asked when (`scrape-misses.txt` is still written).
+
 ## [0.9.14] - 2026-12-10
 
 **Your own game playlists.** Collect games from any console into named lists of your own, next to the favorites, and launch them from there.

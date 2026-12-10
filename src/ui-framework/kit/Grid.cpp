@@ -111,6 +111,8 @@ void drawGridItem(Painter &p, const Theme &t, const GridLayout &layout, const Re
             break;
     }
     if (item.favorite) drawFavoriteBadge(p, t, body);
+    if (item.progress >= 0.0f)
+        drawProgressBar(p, t, {body.x + t.px(12), body.bottom() - t.px(16), body.w - t.px(24), t.px(8)}, std::min(1.0f, item.progress), false);
 
     // Focus: a border only; the tile does not grow, does not move, has no shadow.
     if (focused)

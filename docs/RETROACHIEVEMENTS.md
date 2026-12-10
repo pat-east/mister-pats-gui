@@ -39,10 +39,20 @@ The key is kept in `mister-pat/retroachievements/api-key.txt` (plain text, never
 
 ## Profile tab
 
-The far-left tab (also the controller's Home button) while RetroAchievements is on and you are signed in. It shows your name, your
-points (hardcore and softcore), your recent games with how many achievements you have, and your recent achievements with badge,
-description and points. A refreshes. The answer is kept on the card and asked for again only after ten minutes or on A. When the
-network comes up after the GUI (it can take half a minute after power-on), a profile that could not load is asked for once by itself.
+The far-left tab (also the controller's Home button) while RetroAchievements is on and you are signed in. It shows your name and
+your points (hardcore and softcore), and one list with its detail:
+
+- **Left:** your recently played games as tiles, each with its cover, how many achievements you have ("2 / 30") and a progress bar.
+  The first tile (a trophy) is **Latest**.
+- **Right:** the full set of the focused game, as in Game options: **Achieved** on top, **Not achieved** below, with badges,
+  points and dates. For *Latest achievements* it shows the ones you earned last, across games.
+
+The D-pad moves over the tiles; the set of a game is asked for once the focus has rested on it for a moment. A goes into the
+set to scroll it, B (or Left) goes back. Y refreshes. The set comes by the game's RetroAchievements id, so it works for every system
+you have played with RetroAchievements on, disc systems included. The set of each game is kept on the card (see the files below), so it shows at once, also
+after a restart and without the network, and the page says nothing about loading unless you press Refresh. The profile answer is kept on the card and asked for again only after ten
+minutes or on Y. When the network comes up after the GUI (it can take half a minute after power-on), a profile that could not load
+is asked for once by itself.
 
 ## Achievements of a game
 
@@ -84,6 +94,7 @@ Main_MiSTer fork and the cores. Both programs are GPL-3.0; the sources are the p
 | `mister-pat/retroachievements/account.txt` | The account the GUI remembers (name, points). |
 | `mister-pat/retroachievements/api-key.txt` | The Web API key. |
 | `mister-pat/retroachievements/profile.json` | The last profile answer. |
+| `mister-pat/retroachievements/games/<user>-<id>.json` | The full achievement set of a game (Profile page, Game options), per account. Shown at once, also after a restart and without the network; asked for again only when older than ten minutes, and a refresh that fails keeps what is shown. At most 120 files, the oldest go. |
 | `mister-pat/retroachievements/cores/`, `cores.tsv` | Installed cores and their versions. |
 | `mister-pat/retroachievements/images/` | Badges, icons and the profile picture. |
 | `retroAchievements=1` in the GUI settings | The switch. |

@@ -51,6 +51,10 @@ public:
     patsgui::RaProfile profile() const override;
     void refreshProfile(bool force) override;
     patsgui::RaGameProgress gameProgress(const std::string &romPath, const std::string &core) override;
+    patsgui::RaGameProgress gameProgressById(long long gameId) override;
+    void refreshGameById(long long gameId) override;
+    patsgui::RaGameProgress peekGameById(long long gameId) override;
+    void preloadGameSets(const std::vector<long long> &gameIds) override;
     ui::ImagePtr image(const std::string &path) override;
     patsgui::RaProgram program() const override;
     void refreshProgram() override;
@@ -73,6 +77,8 @@ private:
     void programWorker();
     void profileWorker(std::string user, std::string key);
     void gameWorker(std::string user, std::string key);
+    // The shared part of gameProgress / gameProgressById: finds or queues the entry `key` and starts the worker. The caller holds the lock.
+    patsgui::RaGameProgress askGame(const std::string &key, int console, long long gameId);
     void imageWorker();
     // The hash -> game id table of one console (from memory, the card or the network; the list is kept for a week).
     bool gameIdFor(int console, const std::string &hash, const std::string &key, long long &gameId, std::string &message, std::string &detail);
@@ -98,6 +104,8 @@ private:
         int console = 0;
         long long gameId = 0;
         bool queued = false;
+        bool cacheOnly = false;     // a warm-up from the card (preloadGameSets): no network; the entry is dropped when there is no saved set
+        bool forceFetch = false;    // asked for by the user (Refresh): the network is asked even when the saved set is fresh
         long long retryAfter = 0;   // Failed: not asked again before this time
     };
     std::map<std::string, GameEntry> games_;                                              // by ROM path
@@ -110,6 +118,7 @@ private:
     std::set<std::string> imageQueued_;
     std::map<std::string, ImageFail> imageFailed_;   // a picture that did not arrive: asked again later (the network may not be up yet), never for good unless RA has none
     std::deque<std::string> imageQueue_;
+    std::map<std::string, long long> imageWantedAt_;   // path -> the last time a screen asked for it (ms, steady clock): what is on screen is fetched first
     bool hardcore_ = false;
     patsgui::RaProfile profile_;
     std::string apiKey_;

@@ -70,6 +70,12 @@ public:
     // wins when several titles normalise to the same key.
     static int regionRank(const std::string &filename);
 
+    // libretro's mirror keeps an alias as a symlink ("Axelay (USA) (Sample).png" -> "Axelay (USA).png"). GitHub's raw server serves such a file as the
+    // text of its target, a few bytes, which is no picture. aliasTarget() reads that text: the target's file name when `content` is exactly one plain
+    // "<name>.png" line (no folder, no "..", at most 200 bytes), else empty. aliasUrl() is the address of the target: `url` with its last component replaced.
+    static std::string aliasTarget(const std::string &content);
+    static std::string aliasUrl(const std::string &url, const std::string &target);
+
     static constexpr const char *kHost = "https://thumbnails.libretro.com";
     // libretro also keeps every thumbnail set as a repository, one per platform. Used only when
     // the thumbnail server cannot list or serve its files (it returned nothing on 2026-11-22).

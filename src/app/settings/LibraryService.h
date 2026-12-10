@@ -37,6 +37,7 @@ struct ScanProgress {
     State state = State::Idle;
     std::string statusLine;       // LibraryScan::statusLine()
     uint64_t systemsFound = 0, gamesFound = 0;
+    std::vector<std::string> rebuilt;   // a scan of some systems only: their names (LibraryScan::rebuiltSystems()); empty: everything
     float progress = 0.0f;        // LibraryScan::progress(), 0..1
     std::vector<Item> items;      // LibraryScan::progressItems() (only the first-run wizard shows them; Settings does not)
     std::string error;            // also the text of a cancelled scan: "Scan cancelled. The game list was not replaced."
@@ -53,6 +54,8 @@ struct ArtworkProgress {
     State state = State::Idle;
     std::string statusLine;       // MediaScraper::statusLine()
     uint64_t fetched = 0, prepared = 0, skipped = 0, missing = 0;
+    uint64_t fromOthers = 0;      // covers (part of `fetched`) that came from TheGamesDB or ScreenScraper, not libretro
+    uint64_t covers = 0, backgrounds = 0;   // `fetched` told apart: box art covers (the other sources' included) and backgrounds
     float progress = 0.0f;        // MediaScraper::progress(), 0..1
     int64_t etaSeconds = -1;      // MediaScraper::estimatedRemainingSeconds(); -1 before the first game is done
     uint64_t totalGames = 0;      // Library::database().totalGames()
@@ -69,6 +72,14 @@ struct GameInfoProgress {
     uint64_t updated = 0;         // systems that got their facts
     uint64_t withoutData = 0;     // systems with no facts online (disc systems) or that failed
     std::string error;            // also the text of a stopped job
+};
+
+// A game no cover could be found for (Settings -> Library -> Missing box art): what the box art run keeps in BoxartMisses.
+struct MissingCover {
+    std::string path;       // the game (the key to retry it by)
+    std::string system;     // the system's name, for the list
+    std::string title;
+    std::string sources;    // the sources that were asked, in plain words ("libretro, TheGamesDB")
 };
 
 // A system the cover search can be limited to (Classic: ScanScreen::refreshArtworkSystems()).
@@ -151,6 +162,11 @@ public:
     virtual std::vector<std::string> scanRoots() const = 0;                // LibraryScan::detectRoots()
     virtual DriveSpace driveSpace(const std::string &root) const = 0;      // statvfs(root); {0, 0} when it cannot be read
     virtual void startScan(const std::vector<std::string> &roots) = 0;
+    // The same scan limited to some systems (their database keys, "Arcade" is one): only their folders are read and only their lists rebuilt, the
+    // rest of the saved game list is kept (LibraryScan::start). Default: a scan of everything.
+    virtual void startScanSystems(const std::vector<std::string> &roots, const std::vector<std::string> &systemKeys) { (void)systemKeys; startScan(roots); }
+    // The systems of the saved game list, by name, with their number of games: what "Which systems?" offers. Empty: there is no saved list yet.
+    virtual std::vector<ArtworkSystem> scanSystems() const { return {}; }
     virtual void cancelScan() = 0;
     virtual ScanProgress scan() const = 0;
     // The systems with games and a cover set online, sorted by name (case-insensitive); and the game count of the
@@ -164,6 +180,11 @@ public:
     virtual void startArtwork(const std::vector<std::string> &systemKeys) = 0;
     virtual void cancelArtwork() = 0;
     virtual ArtworkProgress artwork() const = 0;
+    // The games no cover was found for in the last runs (libretro, then TheGamesDB and ScreenScraper when they are set up), and the way to ask again:
+    // for the given games, or for all of them when the list is empty. The run is the box art job (artwork() reports it); the other sources are asked
+    // again even for games they had nothing for less than 30 days ago.
+    virtual std::vector<MissingCover> missingCovers() const { return {}; }
+    virtual void retryCovers(const std::vector<std::string> &paths) { (void)paths; }
 
     // ---- Game info: developer, publisher, genre, year and players from the libretro database, for every system that has them.
     // Starts the download (one field of one system per frame in the host's loop); the Library's detail views read the files.

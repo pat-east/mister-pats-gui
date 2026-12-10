@@ -51,6 +51,7 @@ struct GridTile {
     Art art;
     ui::IconPtr icon;         // a vector icon instead of a picture (a playlist's tile); wins over `art`
     bool favorite = false;
+    float progress = -1.0f;   // 0..1: a progress bar along the bottom of the art; < 0 = none
 };
 
 class GridPage {

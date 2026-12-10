@@ -299,6 +299,8 @@ bool TheGamesDBClient::saveKey(const std::string &key) {
 
 bool TheGamesDBClient::configured() const { return !readKey().empty(); }
 
+std::string TheGamesDBClient::apiKey() const { return readKey(); }
+
 bool TheGamesDBClient::startApiKeyCheck() {
     const std::string key = readKey();
     if (key.empty()) {

@@ -21,6 +21,10 @@ std::string titleKey(const std::string &name);
 // titles), and anything not in the table.
 int systemId(const std::string &systemKey);
 
+// The system id to ask for a game's box art: systemId(), and for Arcade ScreenScraper's "Arcade" system (75), which the box art lookup
+// reaches by the ROM's zip name. 0 when ScreenScraper cannot be asked about the system.
+int boxartSystemId(const std::string &systemKey);
+
 // A short key for the stored results of a system: the database key with characters that are not
 // safe in a file name replaced.
 std::string fileSafe(const std::string &text);

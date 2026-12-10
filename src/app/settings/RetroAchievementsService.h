@@ -98,6 +98,7 @@ struct RaRecentGame {
     std::string icon;                // image path for image(): "Images/001234.png" (empty = none)
     std::string lastPlayed;          // "29 Nov 2026" (the date part of what RA says; empty = not known)
     int earned = 0, total = 0;       // achievements earned / in the set
+    long long gameId = 0;            // the RetroAchievements game id (0 = not known): the Profile tab asks the full set with it, whatever the system
 };
 struct RaRecentAchievement {
     std::string title, description, game;
@@ -214,6 +215,17 @@ public:
     // ---- One game. `romPath` is the file the way MiSTer names it (a zip as "<zip>/<inner>"), `core` the system's core path ("_Console/SNES").
     // Cheap to call every frame: the answer is kept in memory; the first call starts hashing and asking in the background (one request at a time).
     virtual RaGameProgress gameProgress(const std::string &romPath, const std::string &core) = 0;
+    // The same for a RetroAchievements game id (a game of the Profile tab's list): no ROM, no hash rule, so every system works. Same rules: cheap to
+    // call every frame, the first call asks in the background, the answer is kept in memory and asked again after ten minutes.
+    virtual RaGameProgress gameProgressById(long long gameId) = 0;
+    // Asks the network for the set of this game again even when the saved one is fresh (Refresh on the Profile page). What is shown stays until the
+    // new answer is there. Does nothing for a game that was not asked for before, or while a request for it is out.
+    virtual void refreshGameById(long long gameId) { (void)gameId; }
+    // What is in memory for this game, Ready or nothing (a default RaGameProgress): no network, no disk, cheap to call every frame.
+    virtual RaGameProgress peekGameById(long long gameId) { (void)gameId; return RaGameProgress(); }
+    // Reads the saved sets of these games from the card into memory in the background (no network, nothing for a game without a saved set), so that
+    // moving the focus over them shows the set at once. Cheap to call again with the same ids.
+    virtual void preloadGameSets(const std::vector<long long> &gameIds) { (void)gameIds; }
 
     // ---- The MiSTer Main
     virtual RaProgram program() const = 0;

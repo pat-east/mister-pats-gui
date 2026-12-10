@@ -4,6 +4,7 @@
 #include <algorithm>
 
 #include "ui-framework/kit/Data.h"
+#include "ui-framework/kit/Icon.h"
 #include "ui-framework/kit/Input.h"
 #include "ui-framework/kit/Text.h"
 
@@ -18,14 +19,13 @@ using ui::Text;
 void DetailView::registerStrings(ui::Catalog &c) {
     c.set("detail.shots.loading", "Loading screenshots\xE2\x80\xA6");
     c.set("detail.shots.none", "No screenshots available");
-    c.set("detail.hint.pickVersion", "Select version");
+    c.set("detail.hint.changeVersion", "Change version");
     c.set("detail.hint.achievements", "Show achievements");
 }
 
 void DetailView::reset() {
     cursor_ = 0;
     selected_ = 0;
-    list_ = ui::ListLayout();
 }
 
 int DetailView::shownShots(const DetailSubject &s) const {
@@ -34,42 +34,47 @@ int DetailView::shownShots(const DetailSubject &s) const {
 
 DetailView::Result DetailView::handle(Event event, const DetailSubject &s) {
     Result r;
-    const int rows = int(s.versions.size());
+    const int versions = int(s.versions.size());
+    versionCount_ = versions;
+    selected_ = versions > 0 ? std::max(0, std::min(selected_, versions - 1)) : 0;
     const int shots = shownShots(s);
+    const bool achievements = s.achievementsShown && s.achievementsFocusable;
+    // The focus stops are the Start button (0), the Achievements row and the screenshots; the ROM version is chosen on the Start button itself.
     if (cursor_ >= kShotBase && (!shotsFocusable(s) || cursor_ - kShotBase >= shots)) cursor_ = 0;
-    if (cursor_ == kAchievements && !(s.achievementsShown && s.achievementsFocusable)) cursor_ = 0;
-    if (cursor_ >= 1 && cursor_ < kShotBase && cursor_ != kAchievements && cursor_ > rows) cursor_ = 0;
+    if (cursor_ == kAchievements && !achievements) cursor_ = 0;
+    if (cursor_ != 0 && cursor_ != kAchievements && cursor_ < kShotBase) cursor_ = 0;
     switch (event) {
         case Event::Up:
-            if (cursor_ == 0) {
-                if (s.achievementsShown && s.achievementsFocusable) { cursor_ = kAchievements; r.used = true; }
-                else if (rows > 0) { cursor_ = rows; r.used = true; }
-            }
-            else if (cursor_ == kAchievements) { if (rows > 0) { cursor_ = rows; r.used = true; } }
+            if (cursor_ == 0) { if (achievements) { cursor_ = kAchievements; r.used = true; } }
             else if (cursor_ >= kShotBase) { cursor_ = 0; r.used = true; }
-            else { cursor_ = std::max(1, cursor_ - 1); r.used = true; }
             return r;
         case Event::Down:
             if (cursor_ == 0) { if (shotsFocusable(s)) { cursor_ = kShotBase; r.used = true; } }
             else if (cursor_ == kAchievements) { cursor_ = 0; r.used = true; }
-            else if (cursor_ < kShotBase) {
-                if (cursor_ < rows) cursor_ = cursor_ + 1;
-                else cursor_ = (s.achievementsShown && s.achievementsFocusable) ? kAchievements : 0;
-                r.used = true;
-            }
             return r;
         case Event::Left:
             if (cursor_ > kShotBase) { --cursor_; r.used = true; }
+            else if (cursor_ == 0 && versions > 1) {   // on the Start button: the ROM version it starts, stepped round
+                selected_ = (selected_ + versions - 1) % versions;
+                r.used = true;
+                r.action = Action::VersionChosen;
+                r.index = selected_;
+            }
             return r;
         case Event::Right:
             if (cursor_ >= kShotBase && cursor_ - kShotBase + 1 < shots) { ++cursor_; r.used = true; }
+            else if (cursor_ == 0 && versions > 1) {
+                selected_ = (selected_ + 1) % versions;
+                r.used = true;
+                r.action = Action::VersionChosen;
+                r.index = selected_;
+            }
             return r;
         case Event::Confirm:
             r.used = true;
             if (cursor_ >= kShotBase) { r.action = Action::ShowShot; r.index = cursor_ - kShotBase; }
             else if (cursor_ == kAchievements) { r.action = Action::Achievements; }
-            else if (cursor_ == 0) { r.action = Action::Start; }
-            else { selected_ = cursor_ - 1; r.action = Action::VersionChosen; r.index = selected_; cursor_ = 0; }
+            else { r.action = Action::Start; }
             return r;
         default:
             return r;
@@ -83,11 +88,10 @@ std::vector<ui::Hint> DetailView::hints(const DetailSubject &s) const {
         o.push_back(ui::hint(ui::HintKey::LeftRight, "hint.browse"));
         o.push_back(ui::hint(ui::HintKey::A, "hint.viewShot", true));
     } else if (onButton()) {
+        if (versionCount_ > 1) o.push_back(ui::hint(ui::HintKey::LeftRight, "detail.hint.changeVersion"));
         o.push_back(ui::hint(ui::HintKey::A, "hint.startGame", true));
     } else if (cursor_ == kAchievements) {
         o.push_back(ui::hint(ui::HintKey::A, "detail.hint.achievements", true));
-    } else {
-        o.push_back(ui::hint(ui::HintKey::A, "detail.hint.pickVersion", true));
     }
     (void)s;
     return o;
@@ -161,10 +165,19 @@ void DetailView::draw(ui::Painter &p, const ui::Theme &t, const ui::Rect &area, 
             bottom -= t.px(4);
         }
     }
-    const int btnH = std::max(t.px(62), p.lineHeight(FontRole::Bold, t.size(TextRole::Body)) + t.px(24));
+    // The Start button: with several ROM versions it names the one it starts (second line, with its size) and wears chevrons: Left / Right step the
+    // version where the cursor is. One height for every game, so the layout does not jump between games with and without versions.
+    const int btnH = std::max(t.px(62), p.lineHeight(FontRole::Bold, t.size(TextRole::Body)) + p.lineHeight(FontRole::Regular, t.size(TextRole::Small)) + t.px(28));
     const Rect button{col.x, bottom - btnH, col.w, btnH};
-    drawActionButton(p, t, button, s.startLabel.str(), s.startReady ? ButtonState::Ready : ButtonState::Unavailable,
-                     cursor_ == 0);
+    ActionButtonExtra extra;
+    versionCount_ = int(s.versions.size());
+    if (s.versions.size() > 1) {
+        const size_t shown = size_t(std::max(0, std::min(selected_, int(s.versions.size()) - 1)));
+        extra.sublabel = s.versions[shown];
+        if (shown < s.versionSizes.size() && !s.versionSizes[shown].empty()) extra.sublabel += "  \xC2\xB7  " + s.versionSizes[shown];
+        extra.chevrons = true;
+    }
+    drawActionButton(p, t, button, s.startLabel.str(), s.startReady ? ButtonState::Ready : ButtonState::Unavailable, cursor_ == 0, extra);
     int limit = button.y - gap;
     if (s.achievementsShown) {   // the RetroAchievements row, just above the Start button
         const Density density = Density::Dense;
@@ -194,7 +207,40 @@ void DetailView::draw(ui::Painter &p, const ui::Theme &t, const ui::Rect &area, 
         e.value = f.valueText.empty() ? Text::data(f.value) : f.valueText;
         facts.push_back(e);
     }
-    if (!facts.empty()) y += drawKeyValueList(p, t, {col.x, y, col.w, std::max(0, limit - y)}, facts) + gap;
+    const int topOfFacts = y;
+    const bool listRoms = !s.versions.empty();
+    const int factsW = listRoms ? col.w * 54 / 100 : col.w;   // the facts keep the left part; the ROMs are listed in the free space to their right
+    if (!facts.empty()) y += drawKeyValueList(p, t, {col.x, y, factsW, std::max(0, limit - y)}, facts) + gap;
+    if (listRoms) {
+        const int listX = col.x + factsW + t.px(36);
+        const Rect area{listX, topOfFacts, std::max(0, col.right() - listX), std::max(0, limit - topOfFacts)};
+        int ry = area.y;
+        if (!s.versionsLabel.empty()) {   // the caption is a fact label ("Genre", "Developer"): the same size, tone and row, so it lines up with the first fact
+            const int factRow = std::max(t.px(40), p.lineHeight(FontRole::Regular, t.size(TextRole::Body)) + t.px(12));
+            drawLabel(p, t, {area.x, ry, area.w, factRow}, s.versionsLabel.str(), TextRole::Body, TextTier::Muted);
+            ry += factRow;
+        }
+        const Density density = Density::Dense;
+        const int rowH = listItemFrameHeight(t, false, density), pitch = listItemPitch(t, false, density);
+        const int fit = std::max(1, (area.bottom() - ry + (pitch - rowH)) / pitch);
+        const int count = int(s.versions.size());
+        const int shown = std::max(0, std::min(selected_, count - 1));
+        const int first = std::max(0, std::min(shown - fit / 2, count - fit));   // the chosen one stays in view
+        p.pushClip(area.inset(-t.px(4)));
+        for (int i = first; i < std::min(count, first + fit); ++i) {
+            ListItemSpec item;
+            item.kind = ListItemKind::Choice;   // a round mark for the one that starts, its size on the right
+            item.title = Text::data(s.versions[size_t(i)]);
+            item.detail = Text::data(std::string());   // an unset Text would draw the missing-key box
+            item.checked = i == shown;
+            item.status = Text::data(size_t(i) < s.versionSizes.size() ? s.versionSizes[size_t(i)] : std::string());
+            ListItemState st;   // read-only: no cursor; Left / Right on the Start button move the mark
+            // The round marks stand where the caption starts: the rows begin one row inset to the left of it, the sizes still end at the column's edge.
+            const int inset = t.px(Space::inset);
+            drawListItem(p, t, {area.x - inset, ry + (i - first) * pitch, area.w + inset, rowH}, item, st);
+        }
+        p.popClip();
+    }
 
     int textLimit = limit;
     if (!s.warning.empty()) {   // the technical reason
@@ -203,29 +249,7 @@ void DetailView::draw(ui::Painter &p, const ui::Theme &t, const ui::Rect &area, 
         textLimit = limit - line - gap;
     }
 
-    if (!s.versions.empty()) {
-        drawLabel(p, t, {col.x, y, col.w, smallH}, s.versionsLabel.str(), TextRole::Small, TextTier::Muted, Align::Left, true);
-        y += smallH + t.px(8);
-        const Density density = Density::Dense;
-        const Rect rows{col.x, y, col.w, std::max(0, textLimit - y)};
-        list_.configure({rows.x, rows.y, rows.w - scrollbarGutter(t), rows.h}, listItemFrameHeight(t, false, density),
-                        listItemPitch(t, false, density));
-        if (cursor_ >= 1 && cursor_ < kShotBase && cursor_ != kAchievements) list_.ensureVisible(cursor_ - 1);
-        p.pushClip(rows.inset(-t.px(4)));
-        const int first = list_.scroll();
-        const int last = std::min(int(s.versions.size()), first + list_.visibleRows());
-        for (int i = first; i < last; ++i) {
-            ListItemSpec item;
-            item.kind = ListItemKind::Value;   // the chosen version says "Selected"; the others say nothing
-            item.title = Text::data(s.versions[size_t(i)]);
-            item.value = i == selected_ ? s.selectedWord : Text::data(std::string());
-            ListItemState st;
-            st.cursor = cursor_ == i + 1 && cursor_ != kAchievements;
-            drawListItem(p, t, list_.row(i), item, st);
-        }
-        drawScrollbar(p, t, rows, int(s.versions.size()), list_.visibleRows(), list_.scroll());
-        p.popClip();
-    } else if (!s.overview.empty() && textLimit - y >= 2 * bodyH) {
+    if (!s.overview.empty() && textLimit - y >= 2 * bodyH) {
         const int labelH = smallH + t.px(Space::lineExtra);
         if (!s.overviewLabel.empty()) {
             drawLabel(p, t, {col.x, y, col.w, labelH}, s.overviewLabel.str(), TextRole::Small, TextTier::Muted, Align::Left, true);

@@ -50,6 +50,8 @@ public:
     std::vector<std::string> scanRoots() const override;
     patsgui::DriveSpace driveSpace(const std::string &root) const override;
     void startScan(const std::vector<std::string> &roots) override;
+    void startScanSystems(const std::vector<std::string> &roots, const std::vector<std::string> &systemKeys) override;
+    std::vector<patsgui::ArtworkSystem> scanSystems() const override;
     void cancelScan() override;
     patsgui::ScanProgress scan() const override;
     std::vector<patsgui::ArtworkSystem> artworkSystems() const override;
@@ -57,6 +59,8 @@ public:
     void libraryTaskClosed() override;
     void startArtwork(const std::vector<std::string> &systemKeys) override;
     void cancelArtwork() override;
+    std::vector<patsgui::MissingCover> missingCovers() const override;
+    void retryCovers(const std::vector<std::string> &paths) override;
     patsgui::ArtworkProgress artwork() const override;
     void startGameInfo() override;
     void cancelGameInfo() override;

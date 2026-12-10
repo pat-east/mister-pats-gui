@@ -429,6 +429,9 @@ PatsGuiScreen::Presentation PatsGuiScreen::renderFull(int width, int height, boo
         }
     }
     // Everything else: the display list is rebuilt and only the tiles whose draw calls changed are repainted and copied.
+    // The flag is cleared BEFORE painting: a worker thread (a picture or an answer arrived: AdapterEnv::invalidate) that sets it while the frame
+    // is painted asks for the next frame. Cleared after painting, that request was lost, and a picture that had just arrived stayed unseen.
+    dirty_ = false;
     std::vector<ui::Rect> changed = paintFrame(fullRedraw);
     // The video picture is drawn outside the display list (it changes without the page changing): when a new frame is
     // waiting, paint it on top of the repainted tiles; if that is not possible (a toast over it), repaint everything.
@@ -441,7 +444,6 @@ PatsGuiScreen::Presentation PatsGuiScreen::renderFull(int width, int height, boo
     if (!fullRedraw) regions = changed;
     if (input_.start != 0) inFlight_.insert(inFlight_.end(), keyStamps_.begin(), keyStamps_.end());
     keyStamps_.clear();
-    dirty_ = false;
     if (library_) {
         drawnSerial_ = library_->previewFrameSerial();
         if (previewDirty_ && library_->preview().playing) {   // a frame shown for a video frame

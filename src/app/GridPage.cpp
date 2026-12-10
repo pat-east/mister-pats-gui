@@ -35,6 +35,7 @@ ui::GridItemSpec itemFor(const GridTile &tile, const GridPage::Options &o) {
     item.label = ui::Text::data(tile.label);
     if (o.secondLine) item.sublabel = ui::Text::data(tile.sublabel);
     item.favorite = tile.favorite && o.favoriteMark;
+    item.progress = tile.progress;
     if (tile.icon) {
         item.kind = ui::GridItemKind::Icon;
         item.icon = tile.icon;

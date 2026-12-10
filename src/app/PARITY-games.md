@@ -29,7 +29,7 @@ Legacy sources read: `GamesScreen`, `GamePreview`, `PreviewDisplay`, `GameSearch
 | Favorite: hold X 2 s, toast, removes every version | hold X (`favoriteKey`, hold hint "Favorite" / "Remove favorite"); adding shows the notice "X added to favorites", removal asks first (`ConfirmRemove`) and then says "X removed from favorites" | intentional (owner: confirm when removing; no short X) |
 | Select opens Game options for the focused game (any view) | `Event::Select` -> `GamesTab::openGameOptions()` | done |
 | Game options: art or video, title, "AVAILABLE ROMS" list with Selected, Start game, 4 screenshots, viewer, hints | same layout from framework parts (ListItem, ActionButton, Modal viewer); the heading says "Available ROMs" (sentence case is the framework rule; it said "Available versions" until this was fixed) | done |
-| Game options selected version = the game's own path; versions sorted by label; "Standard" when single | same | done |
+| Game options selected version = the game's own path (an MSU-1 patched version first); versions sorted by label; "Standard" when single | same, listed top right; Left / Right on Start game step the version | done |
 | Screenshots from TheGamesDB, fallback to the game's background picture | `gameScreenshots/gameScreenshot` (adapter wraps `GameScreenshotService`) | done |
 | Hints text per state | per state, one word per action | done (wording differs, same meaning) |
 | Empty states: nothing indexed, no games for the system, no search results | the same three, with why and next step | done |

@@ -16,11 +16,16 @@ namespace patsgui {
 
 class AchievementsList {
 public:
-    void open(const RaGameProgress &progress);
+    // `feed`: a plain list of achievements (the Profile tab's "Latest achievements"): no "not achieved" part, no summary line (progress.total is 0).
+    void open(const RaGameProgress &progress, bool feed = false);
     void close() { open_ = false; }
     // Where the badge pictures come from (Library::achievementImage): path -> picture, null while it is on its way.
     void setImages(std::function<ui::ImagePtr(const std::string &)> source) { images_ = std::move(source); }
     bool isOpen() const { return open_; }
+    // True when the last draw had a row whose badge picture had not arrived yet (the owner redraws until it has).
+    bool imagesPending() const { return pending_; }
+    // Embedded beside another list (the Profile tab): the cursor row is drawn only while this list has the focus.
+    void setFocused(bool focused) { focused_ = focused; }
 
     // True when the event was used (everything is, while open).
     bool handle(Event event);
@@ -41,6 +46,9 @@ private:
 
     std::function<ui::ImagePtr(const std::string &)> images_;
     bool open_ = false;
+    bool feed_ = false;
+    bool pending_ = false;
+    bool focused_ = true;
     RaGameProgress progress_;
     std::vector<Row> rows_;
     int cursor_ = 0;        // index into rows_ (always an Item row when there is one)

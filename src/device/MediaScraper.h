@@ -1,13 +1,18 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
+#include <set>
 #include <string>
 #include <vector>
 
+#include "BoxartMisses.h"
 #include "Downloader.h"
 #include "GameDatabase.h"
 #include "Image.h"
 #include "LibretroIndex.h"
+#include "ScreenScraperService.h"
+#include "TheGamesDBClient.h"
 
 // Fetches box art and background images for everything in the game database.
 //
@@ -28,6 +33,8 @@ public:
         bool boxart = true;
         bool backgrounds = true;
         bool overwrite = false;   // off means "fill the gaps", which is also how it resumes
+        // A retry from Settings -> Library -> Missing box art: ask the other sources again even when they were asked less than 30 days ago.
+        bool retry = false;
         int maxEdge = 512;        // long side after shrinking
         // A smaller JPEG fallback for installations where the view-specific BMP has not been
         // generated yet. The normal GUI path prefers the native-size BMP variant.
@@ -39,6 +46,20 @@ public:
         std::string indexCacheDir = kIndexCache;
         std::string missesFile = kMissesFile;
     };
+
+    // Where a cover is looked for when libretro's has none, in this order: TheGamesDB (needs the user's API key), then ScreenScraper.fr (needs the
+    // user's account and the switch in Settings). Both are optional; with neither, only libretro is asked, as before. The pointers must outlive the run.
+    struct Fallbacks {
+        TheGamesDBClient *theGamesDb = nullptr;
+        ScreenScraperService *screenScraper = nullptr;
+        std::function<bool()> screenScraperEnabled;           // Settings -> Library -> ScreenScraper.fr switch
+        std::function<std::string()> screenScraperRegion;     // "eu" "us" "jp"
+    };
+    void setFallbacks(const Fallbacks &fallbacks) { fallbacks_ = fallbacks; }
+
+    // One game the user asks for again (Missing box art): its system's database key and its path.
+    struct RetryGame { std::string systemKey, path; };
+    void startGames(const GameDatabase &database, const Options &options, const std::vector<RetryGame> &games);
 
     // `systemKeys` empty means every system in the database.
     void start(const GameDatabase &database, const Options &options,
@@ -64,6 +85,11 @@ public:
     size_t prepared() const { return prepared_; }
     size_t skipped() const { return skipped_; }
     size_t missing() const { return missing_; }
+    // Covers that came from TheGamesDB or ScreenScraper (a part of fetched()).
+    size_t fromOtherSources() const { return fromOthers_; }
+    // What was downloaded, told apart: box art covers (also those from the other sources) and backgrounds. fetched() is the sum, plus covers made from files already there.
+    size_t coversFetched() const { return coversFetched_; }
+    size_t backgroundsFetched() const { return backgroundsFetched_; }
     const std::string &error() const { return error_; }
 
     // Where the list of titles nothing could be found for is written.
@@ -88,12 +114,22 @@ private:
     // `base` is the destination without an extension. A box-art download also creates the
     // view-specific BMPs from the decoded source image.
     bool fetchOne(const std::string &url, const std::string &base, bool makeViewVariants);
+    // The shared end of every way a cover arrives: JPEG fallbacks and view-sized BMPs from the decoded picture.
+    bool storeImage(ImagePtr image, const std::string &base, bool makeViewVariants);
     // For a game scraped before `-sm.jpg` existed: makes the small copy from the full-size
     // file already on disk, no network access at all.
     bool refreshSmall(const std::string &base);
     bool prepareViewVariants(const std::string &base, ImagePtr source = nullptr,
                              bool overwrite = false);
     void noteMiss(const std::string &system, const std::string &title);
+
+    // ---- the fallback sources (libretro had no cover for the job)
+    enum class FallbackStart { NotTried, Found, Pending, NotFound };
+    FallbackStart startFallback(const Job &job, const std::string &base);
+    void pollScreenScraper();
+    void concludeJob(const Job &job, bool matched, bool anyWanted, bool boxartMissing);
+    void finishRun();   // saves the list of titles without a cover
+    bool fallbackPossible(const std::string &systemKey) const;
 
     State state_ = State::Idle;
     Options options_;
@@ -119,7 +155,22 @@ private:
     size_t missing_ = 0;
     size_t indexFailed_ = 0;   // systems whose cover list could not be had from any source
     bool missesOpened_ = false;
+    Fallbacks fallbacks_;
+    BoxartMisses misses_;
+    bool theGamesDbOn_ = false, screenScraperOn_ = false;        // usable in this run (configured, and for ScreenScraper switched on)
+    bool theGamesDbStopped_ = false, screenScraperStopped_ = false;   // a limit or an error ended it for this run
+    std::string theGamesDbKey_;
+    bool noLibretro_ = false;       // the system being worked on has no cover set at libretro
+    std::string currentKey_;        // its database key
+    size_t fromOthers_ = 0;
+    size_t coversFetched_ = 0, backgroundsFetched_ = 0;
+    // A ScreenScraper request in flight (the job is finished when it answers; the run goes on polling meanwhile).
+    bool ssPending_ = false;
+    unsigned ssId_ = 0;
+    Job ssJob_;
+    std::string ssBase_;
+    bool ssMatchedBefore_ = false, ssAnyWanted_ = false;
     bool arcade_ = false;   // the system being worked on is Arcade — see prepareNextSystem()
     std::string error_;
-    std::string targetPath_;
+    std::set<std::string> targetPaths_;   // a retry: only these games
 };

@@ -56,7 +56,7 @@ LOADER_LDFLAGS := -Wl,--build-id=sha1 -ldl
 DEVICE ?= root@192.168.64.163
 REMOTE ?= /media/fat/mister-pat
 
-.PHONY: all clean deps deploy run poc-video package-release FORCE
+.PHONY: all clean deps deploy run poc-video poc-saverbench package-release FORCE
 
 all: $(LOADER) $(LIBRARY)
 
@@ -152,6 +152,20 @@ build/poc/%: poc/%.cpp poc/videodec.h Makefile
 	$(STRIP) --strip-debug $@
 
 poc-video: $(VIDEO_POC)
+
+# The rendering benchmark's device runner (docs/GPU.md): the framework's Fancy Screensaver scene, the CPU renderer and
+# the host's framebuffer present, in one static ARM binary. A development tool, not part of the GUI or a release.
+SAVERBENCH_SRC := poc/saverbench.cpp $(wildcard src/ui-framework/bench/*.cpp) $(wildcard src/ui-framework/render/soft/*.cpp) \
+                  src/host/Framebuffer.cpp
+SAVERBENCH_SRC := $(filter-out src/ui-framework/bench/main.cpp,$(SAVERBENCH_SRC))
+
+build/poc/saverbench: $(SAVERBENCH_SRC) $(wildcard src/ui-framework/bench/*.h) Makefile
+	@mkdir -p $(dir $@)
+	$(CXX) -std=gnu++14 $(COMMON_FLAGS) -pthread -Isrc -Isrc/host -I$(SYSROOT)/include -I$(SYSROOT)/include/freetype2 \
+		$(SAVERBENCH_SRC) -static -L$(SYSROOT)/lib -lfreetype -lpng16 -lz -lm -pthread -o $@
+	$(STRIP) --strip-debug $@
+
+poc-saverbench: build/poc/saverbench
 
 clean:
 	rm -rf build

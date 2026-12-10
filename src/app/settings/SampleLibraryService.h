@@ -108,6 +108,7 @@ public:
             artState.state = A::Done;
             artState.progress = 1.0f;
             artState.fetched = 40; artState.prepared = 36; artState.skipped = 6; artState.missing = 4;
+            artState.covers = 20; artState.backgrounds = 20; artState.fromOthers = 3;
             artState.etaSeconds = 0;
             artState.statusLine = "Covers downloaded 40  ·  Prepared 36  ·  Already ready 6  ·  Not found 4";
         }
@@ -252,10 +253,22 @@ public:
         ++scanStarts;
         jumpScan = false;
         lastScanRoots = r;
+        lastScanSystems.clear();
         scanState = ScanProgress();
         scanState.state = ScanProgress::State::Discovering;
         scanState.statusLine = "Looking for game folders on " + std::to_string(r.size()) + " drives…";
     }
+    std::vector<std::string> lastScanSystems;   // the keys of the last partial scan (empty: everything)
+    std::vector<std::string> sampleRebuilt;
+    void startScanSystems(const std::vector<std::string> &r, const std::vector<std::string> &keys) override {
+        startScan(r);
+        lastScanSystems = keys;
+        sampleRebuilt.clear();   // what the Done page names
+        for (const std::string &key : keys)
+            for (const ArtworkSystem &s : systems)
+                if (s.key == key) sampleRebuilt.push_back(s.name);
+    }
+    std::vector<ArtworkSystem> scanSystems() const override { return systems; }
     // The first-run Jump Start (a scan with limits on every detected drive); it ends like a scan (scanEnds).
     void startJumpStart() override {
         ++jumpStarts;
@@ -294,7 +307,11 @@ public:
             scanState.state = S::Failed;
         }
     }
-    ScanProgress scan() const override { return scanState; }
+    ScanProgress scan() const override {
+        ScanProgress out = scanState;
+        out.rebuilt = sampleRebuilt;
+        return out;
+    }
     std::vector<ArtworkSystem> artworkSystems() const override { return systems; }
     uint64_t libraryGameCount() const override {
         uint64_t total = 0;
@@ -327,6 +344,12 @@ public:
         }
     }
     ArtworkProgress artwork() const override { return artState; }
+    std::vector<MissingCover> missingCovers() const override {
+        return {{"/g/Einhander (USA).cue", "Sony PlayStation", "Einhander", "libretro, TheGamesDB"},
+                {"/g/Parodius - Non-Sense Fantasy.sfc", "Super Nintendo", "Parodius - Non-Sense Fantasy", "libretro"},
+                {"/a/Ghouls'n Ghosts (World 910214).mra", "Arcade", "Ghouls'n Ghosts (World 910214)", "libretro, TheGamesDB, ScreenScraper"}};
+    }
+    void retryCovers(const std::vector<std::string> &paths) override { (void)paths; startArtwork({}); }
 
     bool internetRouteAvailable() const override { return online; }
     bool startCoreCheck(bool fresh) override {
@@ -409,6 +432,7 @@ public:
             artState.statusLine = v == "preparing" ? "Loading the cover list for Super Nintendo…"
                                 : v == "working" ? "Game 15 of 50  ·  Super Nintendo  ·  Super Mario World" : "";
             artState.fetched = 120; artState.prepared = 100; artState.skipped = 8; artState.missing = v == "done" ? 5 : 2;
+            artState.covers = 60; artState.backgrounds = 60; artState.fromOthers = 0;
             artState.progress = v == "done" ? 1.0f : 0.3f;
             artState.etaSeconds = v == "working" ? 95 : v == "done" ? 0 : -1;
             artState.totalGames = libraryGameCount();

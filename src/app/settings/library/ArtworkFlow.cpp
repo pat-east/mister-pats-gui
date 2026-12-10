@@ -177,6 +177,18 @@ void openArtworkOffer(LibraryService &svc, PageStack &pages) {
     pages.push(std::unique_ptr<SettingsPage>(flow.release()));
 }
 
+// A run that is already started (Missing box art: ask again for some games): the progress page, then the result page, as in "Prepare box art".
+void openArtworkRun(LibraryService &svc, PageStack &pages) {
+    enum { kWorking = 0, kDone = 1 };
+    VisitPtr visit(new Visit);
+    visit->artworkRan = true;
+    std::unique_ptr<WizardFlowPage> flow(new WizardFlowPage(kLibraryFlowFrame));
+    addArtworkWorking(*flow, &svc, visit, kWorking, kDone, ui::Text::key("settings.library.missing.title"));
+    addDonePage(*flow, &svc, visit, kDone, ui::kNoPage, ui::kNoPage);
+    flow->wizard().open(kWorking);
+    pages.push(std::unique_ptr<SettingsPage>(flow.release()));
+}
+
 void registerArtworkStrings(ui::Catalog &c) {
     // Prepare box art (Scan:382-444)
     c.set("settings.library.artwork.offer.title", "Prepare box art");

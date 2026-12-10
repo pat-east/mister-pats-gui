@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdlib>
+#include <dirent.h>
 #include <fstream>
 #include <sstream>
 #include <strings.h>
@@ -218,6 +219,30 @@ bool loadStamped(const std::string &path, long long &fetchedAt, std::string &tex
 bool saveStamped(const std::string &path, long long fetchedAt, const std::string &text, std::string &error) {
     if (!SafeFileWrite::atomicWrite(path, "fetched=" + std::to_string(fetchedAt) + "\n" + text)) { error = "the saved answer could not be written"; return false; }
     return true;
+}
+
+std::string gameCachePath(const Paths &paths, const std::string &user, long long gameId) {
+    std::string safe;
+    for (char ch : user) safe += (std::isalnum(static_cast<unsigned char>(ch)) || ch == '_' || ch == '-') ? ch : '_';
+    if (safe.empty()) safe = "user";
+    return paths.directory + "/games/" + safe + "-" + std::to_string(gameId) + ".json";
+}
+
+void pruneGameCache(const Paths &paths, size_t keep) {
+    const std::string dir = paths.directory + "/games";
+    DIR *d = opendir(dir.c_str());
+    if (!d) return;
+    std::vector<std::pair<long long, std::string>> files;   // modification time, path
+    while (dirent *entry = readdir(d)) {
+        const std::string name = entry->d_name;
+        if (name.size() < 6 || name.compare(name.size() - 5, 5, ".json") != 0) continue;
+        struct stat info {};
+        if (stat((dir + "/" + name).c_str(), &info) == 0 && S_ISREG(info.st_mode)) files.push_back({static_cast<long long>(info.st_mtime), dir + "/" + name});
+    }
+    closedir(d);
+    if (files.size() <= keep) return;
+    std::sort(files.begin(), files.end());   // oldest first
+    for (size_t i = 0; i + keep < files.size(); ++i) unlink(files[i].second.c_str());
 }
 
 bool loadProfileCache(const Paths &paths, long long &fetchedAt, std::string &json) {

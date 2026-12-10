@@ -20,6 +20,7 @@ sample texts held in `MenuState::status` until the host supplies them.
 | --- | --- | --- | --- | --- | --- |
 | Build game list | library.build | Action | A | menu | starts the scan |
 | Prepare box art | library.boxart | Action | A | menu | starts the artwork job |
+| Missing box art | library.missing | Action | A | menu | new (0.9.15): the games no cover was found for; A / Start try again |
 | Reload saved game list | library.reload | Action | A | menu | reloads, toast |
 | Core and MRA updates | library.coreupdates | Action | A | menu | modal flow: Intro, Checking, List (type/status filters, select all, Start = review), Review, Installing, Result |
 | Arcade game status | library.arcade | Action | A | menu | Arcade status screen |

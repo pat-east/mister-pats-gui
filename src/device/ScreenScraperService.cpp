@@ -434,6 +434,7 @@ void ScreenScraperService::runAccountCheck() {
 }
 
 void ScreenScraperService::runRequest(const Request &request, unsigned id) {
+    if (request.kind == Request::Kind::Boxart) { runBoxart(request, id); return; }
     credentials_ = ScreenScraperSettings::load();
     Snapshot done;
     const std::string &key = request.titleKey;
@@ -641,5 +642,99 @@ void ScreenScraperService::runRequest(const Request &request, unsigned id) {
     }
     done.phase = Phase::Ready;
     done.videoPath = path;
+    finish(id, done);
+}
+
+// The front cover of one game: ask for the game (by title and system, or by ROM name for Arcade), pick the "box-2D" picture whose region fits
+// best, download it. The same rules as for a video (one request at a time, 1.3 s apart, pauses after 429 / 430 / 431 / 401 / 423, no retries).
+void ScreenScraperService::runBoxart(const Request &request, unsigned id) {
+    credentials_ = ScreenScraperSettings::load();
+    Snapshot done;
+    auto fail = [&](const std::string &message) {
+        done = Snapshot();
+        done.phase = Phase::Failed;
+        done.message = message;
+        if (!cancelled(id)) finish(id, done);
+    };
+    const bool byRom = !request.romName.empty();
+    if (!credentials_.hasDeveloper() || !credentials_.hasUser() || request.systemId <= 0 || request.outPath.empty() ||
+        (byRom ? false : request.titleKey.empty())) {
+        fail("ScreenScraper is not set up");
+        return;
+    }
+
+    // 1. The game.
+    std::string message;
+    if (!gate(id, message)) { fail(message); return; }
+    const std::string answerPath = cache_.directory() + "/boxart-answer.tmp";
+    mkdir(cache_.directory().c_str(), 0755);
+    const Params search = byRom ? Params{{"romnom", request.romName}, {"systemeid", std::to_string(request.systemId)}, {"romtype", "rom"}}
+                                : Params{{"recherche", request.searchTitle}, {"systemeid", std::to_string(request.systemId)}};
+    const int status = get(byRom ? "jeuInfos.php" : "jeuRecherche.php", withLogin(search), answerPath, kMaxAnswerBytes, 60, id);
+    lastRequest_ = Clock::now();
+    if (cancelled(id)) { unlink(answerPath.c_str()); return; }
+    std::string body;
+    readFile(answerPath, body, size_t(kMaxAnswerBytes));
+    unlink(answerPath.c_str());
+    noteStatus(status);
+    if (status == 403) {
+        blockedForSession_ = true;
+        loginBlocked_ = true;
+        blockReason_ = loginProblem(body) == LoginProblem::Developer ? "ScreenScraper did not accept the developer login" : "ScreenScraper did not accept your login";
+        fail(blockReason_);
+        return;
+    }
+    if (status == 404) { done.phase = Phase::NotAvailable; finish(id, done); return; }   // no such game
+    if (status != 200) {
+        fail(status == 0 ? "Could not reach ScreenScraper" : (blockReason_.empty() ? "ScreenScraper is not available right now" : blockReason_));
+        return;
+    }
+    JsonValue json;
+    std::string error;
+    if (!parseJson(body, json, error) || !json["response"].isObject()) { fail("ScreenScraper gave an answer this software cannot read"); return; }
+    const JsonValue *match = nullptr;
+    if (byRom) {
+        const JsonValue &game = json["response"]["jeu"];
+        if (game.isObject() && game["id"].asInteger() > 0) match = &game;
+    } else {
+        for (const JsonValue &game : json["response"]["jeux"].items)
+            if (game.isObject() && game["id"].asInteger() > 0 && gameHasName(game, request.titleKey)) { match = &game; break; }
+    }
+    if (!match) { done.phase = Phase::NotAvailable; finish(id, done); return; }
+    done.title = pickName(*match, request.region);
+
+    // 2. The picture: type "box-2D", the region that fits best (the chosen one, then world, then any).
+    const JsonValue *chosen = nullptr;
+    int chosenRank = 99;
+    for (const JsonValue &media : (*match)["medias"].items) {
+        if (media["type"].asString() != "box-2D") continue;
+        const std::string format = media["format"].asString();
+        if (format != "png" && format != "jpg" && format != "jpeg") continue;
+        const int rank = regionRank(media["region"].asString(), request.region);
+        if (rank < chosenRank) { chosen = &media; chosenRank = rank; }
+    }
+    if (!chosen) { done.phase = Phase::NotAvailable; finish(id, done); return; }   // the game is known, it has no front cover
+    const std::string region = (*chosen)["region"].asString();
+    const std::string mediaName = "box-2D" + (region.empty() ? std::string() : "(" + region + ")");
+
+    // 3. Download it next to its destination, then move it into place.
+    setPhase(id, Phase::Downloading);
+    if (!gate(id, message)) { fail(message); return; }
+    const std::string part = request.outPath + ".part";
+    const int imageStatus = get("mediaJeu.php",
+                                withLogin({{"systemeid", std::to_string(request.systemId)}, {"jeuid", std::to_string((*match)["id"].asInteger())}, {"media", mediaName}}),
+                                part, 12ll * 1024 * 1024, 60, id);
+    lastRequest_ = Clock::now();
+    if (cancelled(id)) { unlink(part.c_str()); return; }
+    noteStatus(imageStatus);
+    struct stat info {};
+    if (imageStatus != 200 || stat(part.c_str(), &info) != 0 || info.st_size < 64) {
+        unlink(part.c_str());
+        fail(imageStatus == 0 ? "The download did not finish" : (blockReason_.empty() ? "ScreenScraper did not send the picture" : blockReason_));
+        return;
+    }
+    if (std::rename(part.c_str(), request.outPath.c_str()) != 0) { unlink(part.c_str()); fail("Could not save the picture"); return; }
+    done.phase = Phase::Ready;
+    done.imagePath = request.outPath;
     finish(id, done);
 }

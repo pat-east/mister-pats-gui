@@ -4,7 +4,8 @@
 // pages only read its state, as ScanScreen::update() does. The state machine is Classic's, with one owner-approved addition:
 // the Drives step (Classic scans every detected root without asking).
 //
-//   Start -A-> Drives -A/Start-> Working -(scan done)-> box-art Offer (ArtworkFlow.cpp) -A-> box-art Working -(ended)-> Done
+//   Start -A-> Drives -Start-> Systems -Start-> Working -(scan done)-> box-art Offer (ArtworkFlow.cpp) -A-> box-art Working -(ended)-> Done
+// (Systems: "All systems" or only some, so a few new games do not mean reading everything again; a drive step without a saved game list goes straight on.)
 //                                        \-(failed or cancelled)-> Done
 // Back: Start "Close" (= Classic's "Do this later"), Drives "Back" (to Start), Working "Cancel" (stops the scan, then the page
 // ends with the scan), Offer "Skip" (Done: a scan ran). The Done result ends the visit; "Try again" after a failed scan goes
@@ -22,7 +23,7 @@ namespace library {
 namespace {
 
 // The ids of the pages of "Build game list" (the box-art pages are kOffer and kOffer + 1).
-enum { kStart = 0, kDrives = 1, kWork = 2, kOffer = 3, kDone = 5 };
+enum { kStart = 0, kDrives = 1, kWork = 2, kOffer = 3, kDone = 5, kSystems = 6 };
 
 bool scanRunning(const ScanProgress &s) {
     return s.state == ScanProgress::State::Discovering || s.state == ScanProgress::State::Scanning ||
@@ -66,7 +67,7 @@ struct DrivesData {
     ui::ChooseList list{ui::ChooseMode::Multiple};
 };
 
-void addDrivesPage(WizardFlowPage &flow, LibraryService *svc, VisitPtr visit) {
+void addDrivesPage(WizardFlowPage &flow, LibraryService *svc, VisitPtr visit, std::shared_ptr<std::vector<std::string>> chosenRoots) {
     auto data = std::make_shared<DrivesData>();
     std::unique_ptr<ui::FnPage> page(new ui::FnPage(ui::WizardPage::Kind::Step, ui::Text::key("settings.library.scan.title")));
     page->continueKey_ = ui::HintKey::Start;
@@ -105,29 +106,87 @@ void addDrivesPage(WizardFlowPage &flow, LibraryService *svc, VisitPtr visit) {
         drawQuestionList(p, t, body, ui::Text::key("settings.library.scan.drives.headline"),
                          ui::Text::key("settings.library.scan.drives.p1"), data->list, 0);
     };
-    page->onHints = [data] {
+    page->onHints = [svc, data] {
         if (data->roots.empty()) return std::vector<ui::Hint>{ui::hint(ui::HintKey::A, "hint.tryAgain", true)};
+        // With a saved game list the next page asks which systems to read; without one the scan starts here.
         return std::vector<ui::Hint>{ui::hint(ui::HintKey::UpDown, "hint.move"), ui::hint(ui::HintKey::A, "settings.library.scan.drives.toggle", false),
-                                     ui::hint(ui::HintKey::Start, "settings.library.scan.drives.go", true)};
+                                     ui::hint(ui::HintKey::Start, svc->scanSystems().empty() ? "settings.library.scan.drives.go" : "hint.continue", true)};
     };
-    page->onEvent = [svc, visit, data, reread](ui::WizardEvent e, ui::Wizard &w) {
+    page->onEvent = [svc, visit, data, reread, chosenRoots](ui::WizardEvent e, ui::Wizard &w) {
         if (data->roots.empty()) {
             if (e == ui::WizardEvent::Confirm) reread();   // Try again: the drives are read anew
             return;
         }
         if (e == ui::WizardEvent::Start) {
-            // scan_.start(roots_), scanRan_ = true, page Working
             std::vector<std::string> chosen;
             for (int row : data->list.checked()) chosen.push_back(data->roots[size_t(row)]);
-            svc->startScan(chosen);
-            visit->scanRan = true;
-            w.go(kWork);
+            if (svc->scanSystems().empty()) {   // no saved game list yet: everything has to be read, nothing to choose between
+                svc->startScan(chosen);          // scan_.start(roots_), scanRan_ = true, page Working
+                visit->scanRan = true;
+                w.go(kWork);
+            } else {
+                *chosenRoots = chosen;
+                w.go(kSystems);
+            }
         } else {
             data->list.handle(e);
         }
     };
     page->onBack = [] { return kStart; };
     flow.add(kDrives, std::move(page));
+}
+
+// ---- Systems: which systems to read again. "All systems" (the default) is the full scan; choosing only some reads just their folders, rebuilds just their
+// lists and keeps the rest of the saved game list as it is, Arcade included unless it is chosen (LibraryScan::start). "All systems" excludes the others and
+// clearing the last system chooses it again, as on the box-art offer.
+struct SystemsData {
+    std::vector<ArtworkSystem> systems;
+    ui::ChooseList list{ui::ChooseMode::Multiple};
+};
+
+void addSystemsPage(WizardFlowPage &flow, LibraryService *svc, VisitPtr visit, std::shared_ptr<std::vector<std::string>> chosenRoots) {
+    auto data = std::make_shared<SystemsData>();
+    data->list.setExclusiveFirst(true);
+    std::unique_ptr<ui::FnPage> page(new ui::FnPage(ui::WizardPage::Kind::Step, ui::Text::key("settings.library.scan.title")));
+    page->continueKey_ = ui::HintKey::Start;
+    page->onEnter = [svc, data](ui::Wizard &) {
+        data->systems = svc->scanSystems();
+        std::vector<ui::ChooseItem> items;
+        ui::ChooseItem all;
+        all.title = ui::Text::key("settings.library.scan.systems.all");
+        all.checked = true;
+        items.push_back(all);
+        for (const ArtworkSystem &s : data->systems) {
+            ui::ChooseItem it;
+            it.title = ui::Text::data(s.name);
+            it.detail = ui::Text::data(ui::format(s.games == 1 ? "settings.library.scan.systems.game" : "settings.library.scan.systems.games", {std::to_string(s.games)}));
+            items.push_back(it);
+        }
+        data->list.setItems(items);
+        data->list.setCursor(0);
+    };
+    page->onDraw = [data](ui::Painter &p, const ui::Theme &t, const ui::Rect &body) {
+        drawQuestionList(p, t, body, ui::Text::key("settings.library.scan.systems.headline"), ui::Text::key("settings.library.scan.systems.p1"), data->list, 0);
+    };
+    page->onHints = [] {
+        return std::vector<ui::Hint>{ui::hint(ui::HintKey::UpDown, "hint.move"), ui::hint(ui::HintKey::A, "settings.library.scan.drives.toggle", false),
+                                     ui::hint(ui::HintKey::Start, "settings.library.scan.drives.go", true), ui::hint(ui::HintKey::B, "hint.back", true)};
+    };
+    page->onEvent = [svc, visit, data, chosenRoots](ui::WizardEvent e, ui::Wizard &w) {
+        if (e == ui::WizardEvent::Start) {
+            std::vector<std::string> keys;   // empty = everything
+            if (!data->list.items().empty() && !data->list.items()[0].checked)
+                for (int row : data->list.checked()) if (row >= 1) keys.push_back(data->systems[size_t(row - 1)].key);
+            if (keys.empty()) svc->startScan(*chosenRoots);
+            else svc->startScanSystems(*chosenRoots, keys);
+            visit->scanRan = true;
+            w.go(kWork);
+        } else {
+            data->list.handle(e);
+        }
+    };
+    page->onBack = [] { return kDrives; };
+    flow.add(kSystems, std::move(page));
 }
 
 // ---- Working: the phase and one bar for the whole scan.
@@ -263,27 +322,58 @@ void drawQuestionList(ui::Painter &p, const ui::Theme &t, const ui::Rect &body, 
 }
 
 // ---- Done (Scan:492-553): the Result page both flows end in; A or B end the visit (onClose_ = App::closeScan)
+namespace {
+// One labeled row of a result: "Covers downloaded  28". `warn`: the value carries a Warning status (icon and word, never colour alone).
+ui::KeyValueEntry resultRow(const char *labelKey, const std::string &value, bool warn = false) {
+    ui::KeyValueEntry e;
+    e.label = ui::Text::key(labelKey);
+    e.value = ui::Text::data(value);
+    if (warn) { e.hasStatus = true; e.tone = ui::Tone::Warning; }
+    return e;
+}
+
+// What a box art run did, as rows: the covers (and how many of them another source found), the backgrounds, what was there already, what was not found.
+void addArtworkRows(std::vector<ui::KeyValueEntry> &rows, const ArtworkProgress &ap) {
+    std::string covers = std::to_string(ap.covers);
+    if (ap.fromOthers) covers += "  \xC2\xB7  " + ui::format("settings.library.done.others", {std::to_string(ap.fromOthers)});
+    rows.push_back(resultRow("settings.library.done.covers", covers));
+    rows.push_back(resultRow("settings.library.done.backgrounds", std::to_string(ap.backgrounds)));
+    if (ap.skipped) rows.push_back(resultRow("settings.library.done.already", std::to_string(ap.skipped)));
+    rows.push_back(resultRow("settings.library.done.notFound", std::to_string(ap.missing), ap.missing > 0));
+}
+
+// "SNES updated", "SNES, NES updated"; "5 systems updated" when there are many names.
+std::string updatedHeadline(const std::vector<std::string> &names) {
+    if (names.size() > 3) return ui::format("settings.library.done.updated.many", {std::to_string(names.size())});
+    std::string joined;
+    for (const std::string &n : names) joined += (joined.empty() ? "" : ", ") + n;
+    return ui::format("settings.library.done.updated", {joined});
+}
+}  // namespace
+
+// ---- Done (Scan:492-553): the Result page both flows end in; A or B end the visit (onClose_ = App::closeScan). What happened is shown as rows (the figure that
+// matters, one thing per line), not as a sentence of numbers; when games had no cover, Y opens the list of them (Missing box art).
 void addDonePage(WizardFlowPage &flow, LibraryService *svc, VisitPtr visit, ui::PageId id, ui::PageId retryScan,
                  ui::PageId retryArtwork) {
     ui::Wizard *wz = &flow.wizard();
+    WizardFlowPage *self = &flow;
     std::unique_ptr<ui::ResultPage> page(new ui::ResultPage(ui::Text::key("settings.library.scan.title")));
     ui::ResultPage *raw = page.get();
+    page->onAction = [svc, self](ui::Wizard &) { self->handOff(library::makeMissingCovers(*svc)); };   // Y: the list of the games without a cover
     page->onEnter = [svc, visit, raw, retryScan, retryArtwork](ui::Wizard &) {
         const ScanProgress sp = svc->scan();
         const ArtworkProgress ap = svc->artwork();
         using AS = ArtworkProgress::State;
-        const std::string counts = ui::format("settings.library.done.art.counts", {std::to_string(ap.fetched), std::to_string(ap.prepared),
-                                                                                    std::to_string(ap.skipped), std::to_string(ap.missing)});
         raw->title_ = ui::Text::key(visit->scanRan ? "settings.library.scan.title" : "settings.library.artwork.offer.title");
         ui::WizardResult r;
         if (visit->scanRan) {
             const bool ok = sp.state == ScanProgress::State::Done;
             if (ok) {
                 r.tone = ui::Tone::Done;
-                r.headline = ui::Text::key("settings.library.done.ready");
-                r.changed = ui::Text::data(ui::format("settings.library.done.ready.body",
-                                                      {std::to_string(sp.systemsFound), std::to_string(sp.gamesFound)}));
-                r.next = ui::Text::key("settings.library.done.ready.next");
+                const bool partial = !sp.rebuilt.empty();
+                r.headline = partial ? ui::Text::data(updatedHeadline(sp.rebuilt)) : ui::Text::key("settings.library.done.ready");
+                if (!partial) r.rows.push_back(resultRow("settings.library.done.systems", std::to_string(sp.systemsFound)));
+                r.rows.push_back(resultRow("settings.library.done.games", std::to_string(sp.gamesFound)));
             } else if (visit->scanCancelled) {   // the user stopped it: nothing failed
                 r.tone = ui::Tone::Warning;
                 r.status = ui::Text::key("settings.library.done.stopped.word");
@@ -298,13 +388,11 @@ void addDonePage(WizardFlowPage &flow, LibraryService *svc, VisitPtr visit, ui::
                 r.details = ui::Text::data(sp.error);
                 r.retry = retryScan;
             }
-            if (ok && visit->artworkRan) {   // Classic prints these whenever the shared state is not Idle; here only for a job of this visit
-                std::string art = counts;
-                if (ap.state == AS::Failed)
-                    art = ui::Catalog::get().tr(visit->artworkCancelled ? "settings.library.done.art.cancelled" : "settings.library.done.art.unfinished") + " " + art;
-                r.changed = ui::Text::data(r.changed.str() + " " + art);
+            if (ok && visit->artworkRan) {   // here only for a job of this visit
+                addArtworkRows(r.rows, ap);
+                if (ap.state == AS::Failed) r.changed = ui::Text::key(visit->artworkCancelled ? "settings.library.done.art.cancelled" : "settings.library.done.art.unfinished");
                 if (ap.state == AS::Failed && !visit->artworkCancelled && !ap.error.empty()) r.details = ui::Text::data(ap.error);
-                if (ap.missing) r.next = ui::Text::data(r.next.str() + " " + ui::format("settings.library.done.art.misses", {ap.missesFile}));
+                if (ap.missing) r.action = ui::Text::key("settings.library.done.showMissing");
             }
         } else {
             const bool ok = ap.state == AS::Done;
@@ -312,26 +400,24 @@ void addDonePage(WizardFlowPage &flow, LibraryService *svc, VisitPtr visit, ui::
             if (ok) {
                 r.tone = ui::Tone::Done;
                 r.headline = ui::Text::key("settings.library.done.art.ready");
-                r.changed = ui::Text::data(counts);
-                r.next = ui::Text::key("settings.library.done.art.ready.next");
+                addArtworkRows(r.rows, ap);
             } else if (visit->artworkCancelled) {   // the user stopped it: nothing failed, what arrived stays
                 r.tone = ui::Tone::Warning;
                 r.status = ui::Text::key("settings.library.done.stopped.word");
                 r.headline = ui::Text::key("settings.library.done.art.stopped");
-                r.changed = ui::Text::data(nothing ? ui::Catalog::get().tr("settings.library.done.art.none") : counts);
+                if (nothing) r.changed = ui::Text::key("settings.library.done.art.none");
+                else addArtworkRows(r.rows, ap);
                 r.next = ui::Text::key("settings.library.done.art.stopped.next");
             } else {                                // failed, or no cover matched: say what, the service text is the Details
                 r.tone = ui::Tone::Error;
                 r.headline = ui::Text::key(nothing ? "settings.library.done.art.nomatch" : "settings.library.done.art.failed");
-                r.changed = ui::Text::data(nothing ? ui::Catalog::get().tr("settings.library.done.art.none")
-                                                   : ui::Catalog::get().tr("settings.library.done.art.unfinished") + " " + counts);
+                if (nothing) r.changed = ui::Text::key("settings.library.done.art.none");
+                else { addArtworkRows(r.rows, ap); r.changed = ui::Text::key("settings.library.done.art.unfinished"); }
                 r.next = ui::Text::key(nothing ? "settings.library.done.art.next.none" : "settings.library.done.art.next");
                 r.details = ui::Text::data(ap.error);
                 r.retry = retryArtwork;
             }
-            if (ap.missing && (ok || !nothing))
-                r.next = ui::Text::data((r.next.empty() ? std::string() : r.next.str() + " ") +
-                                        ui::format("settings.library.done.art.misses", {ap.missesFile}));
+            if (ap.missing && (ok || !nothing)) r.action = ui::Text::key("settings.library.done.showMissing");
         }
         raw->set(r);
     };
@@ -345,8 +431,10 @@ namespace {
 // The whole flow; `first` is the page it opens at (the host runner opens it in the middle).
 std::unique_ptr<WizardFlowPage> makeScanFlow(LibraryService *svc, VisitPtr visit) {
     std::unique_ptr<WizardFlowPage> flow = newFlow();
+    auto chosenRoots = std::make_shared<std::vector<std::string>>();   // the drives of the Drives page, for the Systems page that follows
     addStartPage(*flow, svc, visit);
-    addDrivesPage(*flow, svc, visit);
+    addDrivesPage(*flow, svc, visit, chosenRoots);
+    addSystemsPage(*flow, svc, visit, chosenRoots);
     addScanWorking(*flow, svc, visit, kWork, kOffer, kDone);
     addArtworkPages(*flow, svc, visit, kOffer, kDone);
     addDonePage(*flow, svc, visit, kDone, kDrives, ui::kNoPage);
@@ -361,14 +449,14 @@ void openScanIntro(LibraryService &svc, PageStack &pages) {
 
 namespace detail {
 // For the host runner: the flow opened in a given state (the sample service decides what the page shows).
-// which: 0 scan working, 1 scan done/stopped, 2 box-art working, 3 box-art done/stopped.
+// which: 0 scan working, 1 scan done/stopped, 2 box-art working, 3 box-art done/stopped, 4 the choice of systems.
 void openFlowAt(LibraryService *svc, PageStack &pages, int which) {
     VisitPtr visit(new Visit);
     visit->scanRan = which <= 1;
     visit->artworkRan = which >= 2 || svc->artwork().state != ArtworkProgress::State::Idle;
     if (which == 0 && svc->scan().state == ScanProgress::State::Idle) svc->startScan(svc->scanRoots());
     if (which == 2 && svc->artwork().state == ArtworkProgress::State::Idle) svc->startArtwork({});
-    const ui::PageId first = which == 0 ? kWork : which == 2 ? kOffer + 1 : kDone;
+    const ui::PageId first = which == 0 ? kWork : which == 2 ? kOffer + 1 : which == 4 ? kSystems : kDone;
     WizardFlowPage::launch(pages, makeScanFlow(svc, visit), first);
 }
 }  // namespace detail
@@ -382,8 +470,13 @@ void registerScanStrings(ui::Catalog &c) {
     c.set("settings.library.scan.start.p2", "It only reads, nothing on your drives is changed. This can take a few minutes.");
     c.set("settings.library.scan.drives.headline", "Which drives should be searched?");
     c.set("settings.library.scan.drives.p1", "Checked drives are searched for games. Leave the SD card checked if games or Arcade MRAs are on it.");
-    c.set("settings.library.scan.drives.toggle", "Check or uncheck");
+    c.set("settings.library.scan.drives.toggle", "Select");
     c.set("settings.library.scan.drives.go", "Search");
+    c.set("settings.library.scan.systems.headline", "Which systems should be searched?");
+    c.set("settings.library.scan.systems.p1", "All systems reads everything again. Choose only some to read just their folders; the rest of your game list stays as it is. Arcade is checked only when you choose it.");
+    c.set("settings.library.scan.systems.all", "All systems");
+    c.set("settings.library.scan.systems.game", "{1} game");
+    c.set("settings.library.scan.systems.games", "{1} games");
     c.set("settings.library.scan.drives.used", "{1} used of {2}");
     c.set("settings.library.scan.drives.none", "Check at least one drive to search.");
     c.set("settings.library.scan.nodrives.headline", "No drives found");
@@ -405,8 +498,6 @@ void registerScanStrings(ui::Catalog &c) {
     c.set("settings.library.scan.wait.saving", "Saving the lists to the drive takes a moment. Nothing is stuck.");
     // Done (Scan:492-553, 611-615)
     c.set("settings.library.done.ready", "Game list ready");
-    c.set("settings.library.done.ready.body", "{1} systems and {2} games were added to the game list.");
-    c.set("settings.library.done.ready.next", "The saved list is kept on the MiSTer. Your game files are not changed.");
     c.set("settings.library.done.stopped.word", "Stopped");
     c.set("settings.library.done.stopped", "Scan stopped");
     c.set("settings.library.done.stopped.changed", "Nothing new was saved. The old game list is kept.");
@@ -414,7 +505,6 @@ void registerScanStrings(ui::Catalog &c) {
     c.set("settings.library.done.failed", "The scan could not finish");
     c.set("settings.library.done.failed.next", "Check that your game drives are connected, then try again.");
     c.set("settings.library.done.art.ready", "Box art ready");
-    c.set("settings.library.done.art.ready.next", "Covers are used in the game views. Your game files are not changed.");
     c.set("settings.library.done.art.stopped", "Box art stopped");
     c.set("settings.library.done.art.stopped.next", "Run Prepare box art again to continue; covers found so far are kept.");
     c.set("settings.library.done.art.failed", "Box art could not be finished");
@@ -424,8 +514,16 @@ void registerScanStrings(ui::Catalog &c) {
     c.set("settings.library.done.art.cancelled", "The cover search was stopped.");
     c.set("settings.library.done.art.next.none", "Check your Internet connection, then try again.");
     c.set("settings.library.done.art.next", "Covers found so far are kept. Check your Internet connection, then try again.");
-    c.set("settings.library.done.art.counts", "Downloaded {1} covers, prepared {2}, {3} already ready, {4} not found.");
-    c.set("settings.library.done.art.misses", "Games with no matching cover are listed in {1}");
+    c.set("settings.library.done.systems", "Systems");
+    c.set("settings.library.done.games", "Games found");
+    c.set("settings.library.done.covers", "Covers downloaded");
+    c.set("settings.library.done.backgrounds", "Backgrounds downloaded");
+    c.set("settings.library.done.already", "Already there");
+    c.set("settings.library.done.notFound", "Not found");
+    c.set("settings.library.done.others", "{1} from TheGamesDB or ScreenScraper");
+    c.set("settings.library.done.updated", "{1} updated");
+    c.set("settings.library.done.updated.many", "{1} systems updated");
+    c.set("settings.library.done.showMissing", "Show missing box art");
 }
 
 }  // namespace library

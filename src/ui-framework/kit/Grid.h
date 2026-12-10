@@ -15,6 +15,7 @@ struct GridItemSpec {
     IconPtr icon;               // Icon tile: the icon, centered in the body
     Text label, sublabel;
     bool favorite = false;      // the mark on the art
+    float progress = -1.0f;     // 0..1: a thin progress bar along the bottom of the art (Profile: achievements earned); < 0 = none
 };
 
 // The tile of a picture that is not there (not loaded yet, or none exists): the one "no box art" look of every view.

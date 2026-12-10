@@ -4,6 +4,8 @@
 #include <cctype>
 #include <cmath>
 
+#include "ui-framework/kit/Icon.h"
+
 namespace ui {
 
 namespace {
@@ -43,26 +45,52 @@ ButtonColors readyButtonColors(const Palette &palette) {
 // ---------------------------------------------------------------- ActionButton
 
 void drawActionButton(Painter &p, const Theme &t, const Rect &r, const std::string &label, ButtonState state, bool focused) {
+    drawActionButton(p, t, r, label, state, focused, ActionButtonExtra());
+}
+
+void drawActionButton(Painter &p, const Theme &t, const Rect &r, const std::string &label, ButtonState state, bool focused, const ActionButtonExtra &extra) {
     const int radius = t.px(Radius::panel);
     const int pad = t.px(22);
-    if (state == ButtonState::Ready && focused) {
+    const bool solid = state == ButtonState::Ready && focused;
+    Color text = t.text(state == ButtonState::Unavailable ? TextTier::Muted : TextTier::Primary);
+    if (solid) {
         // Ready and focused: a solid accent fill, a thin inset border in the label color, never growing.
         const ButtonColors colors = readyButtonColors(t.palette);
-        const Color text = colors.text;
+        text = colors.text;
         p.fillRoundedRect(r, radius, colors.fill);
         const int inset = std::max(1, t.px(4));
         p.strokeRoundedRect(r.inset(inset), std::max(0, radius - inset), 1, text.withAlpha(200));
-        drawLabelColor(p, t, {r.x + pad, r.y, r.w - 2 * pad, r.h}, label, TextRole::Body, text, Align::Center, true);
-        return;
+    } else {
+        p.fillRoundedRect(r, radius, t.palette.surfaceHi);
+        if (state == ButtonState::Unavailable && focused) {
+            // Not ready but focused: the focus outline and a marker, so the focus is still found.
+            drawFocusMarker(p, t, r);
+            drawFocusFrame(p, t, r, radius);
+        }
     }
-    p.fillRoundedRect(r, radius, t.palette.surfaceHi);
-    if (state == ButtonState::Unavailable && focused) {
-        // Not ready but focused: the focus outline and a marker, so the focus is still found.
-        drawFocusMarker(p, t, r);
-        drawFocusFrame(p, t, r, radius);
-    }
+    // The label, and under it the smaller second line when there is one; the pair is centered in the button. Without a second line the label is
+    // drawn exactly as it always was (centered in the whole button).
+    const int chevron = extra.chevrons ? t.px(22) + t.px(14) : 0;   // room each side when chevrons are drawn
+    const Rect inner{r.x + pad + chevron, r.y, r.w - 2 * (pad + chevron), r.h};
     const TextTier tier = state == ButtonState::Unavailable ? TextTier::Muted : TextTier::Primary;
-    drawLabel(p, t, {r.x + pad, r.y, r.w - 2 * pad, r.h}, label, TextRole::Body, tier, Align::Center, true);
+    const int labelH = p.lineHeight(FontRole::Bold, t.size(TextRole::Body));
+    const int subH = extra.sublabel.empty() ? 0 : p.lineHeight(FontRole::Regular, t.size(TextRole::Small));
+    const int gap = subH ? t.px(2) : 0;
+    const int top = r.y + (r.h - (labelH + gap + subH)) / 2;
+    const Rect labelRect = subH ? Rect{inner.x, top, inner.w, labelH} : inner;
+    if (solid) drawLabelColor(p, t, labelRect, label, TextRole::Body, text, Align::Center, true);
+    else drawLabel(p, t, labelRect, label, TextRole::Body, tier, Align::Center, true);
+    if (subH) {
+        const Rect subRect{inner.x, top + labelH + gap, inner.w, subH};
+        if (solid) drawLabelColor(p, t, subRect, extra.sublabel, TextRole::Small, text.withAlpha(220), Align::Center);
+        else drawLabel(p, t, subRect, extra.sublabel, TextRole::Small, TextTier::Muted, Align::Center);
+    }
+    if (extra.chevrons) {
+        const int icon = t.px(22);
+        BootstrapIcon left("chevron-left", icon, icon), right("chevron-right", icon, icon);
+        left.drawIn(p, {r.x + pad, r.y, icon, r.h}, text);
+        right.drawIn(p, {r.right() - pad - icon, r.y, icon, r.h}, text);
+    }
 }
 
 // ---------------------------------------------------------------- TextField

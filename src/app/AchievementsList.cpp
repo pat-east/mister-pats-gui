@@ -21,8 +21,9 @@ void AchievementsList::registerStrings(ui::Catalog &c) {
     c.set("achievements.pt", "{1} pt");
 }
 
-void AchievementsList::open(const RaGameProgress &progress) {
+void AchievementsList::open(const RaGameProgress &progress, bool feed) {
     progress_ = progress;
+    feed_ = feed;
     open_ = true;
     cursor_ = 0;
     scroll_ = 0;
@@ -43,9 +44,17 @@ void AchievementsList::rebuild() {
         r.text = ui::Text::key(key);
         rows_.push_back(r);
     };
-    heading("achievements.achieved", progress_.achieved.size());
-    if (progress_.achieved.empty()) note("achievements.noneAchieved");
+    if (!feed_) {
+        heading("achievements.achieved", progress_.achieved.size());
+        if (progress_.achieved.empty()) note("achievements.noneAchieved");
+    }
     for (const RaGameAchievement &a : progress_.achieved) { Row r; r.item = &a; r.achieved = true; rows_.push_back(r); }
+    if (feed_) {
+        cursor_ = 0;
+        for (size_t i = 0; i < rows_.size(); ++i)
+            if (rows_[i].kind == Row::Kind::Item) { cursor_ = int(i); break; }
+        return;
+    }
     heading("achievements.notAchieved", progress_.notAchieved.size());
     if (progress_.notAchieved.empty()) note("achievements.allAchieved");
     for (const RaGameAchievement &a : progress_.notAchieved) { Row r; r.item = &a; rows_.push_back(r); }
@@ -87,10 +96,11 @@ void AchievementsList::draw(ui::Painter &p, const ui::Theme &t, const ui::Rect &
     const int smallH = p.lineHeight(FontRole::Regular, t.size(TextRole::Small));
     drawLabel(p, t, {area.x, area.y, area.w, headH}, progress_.title.empty() ? Text::key("achievements.title").str() : progress_.title, TextRole::Heading,
               TextTier::Primary, Align::Left, true);
-    drawLabel(p, t, {area.x, area.y + headH + t.px(4), area.w, smallH},
-              format("achievements.summary", {std::to_string(progress_.earned), std::to_string(progress_.total), std::to_string(progress_.pointsEarned),
-                                              std::to_string(progress_.pointsTotal)}),
-              TextRole::Small, TextTier::Muted);
+    if (!feed_)
+        drawLabel(p, t, {area.x, area.y + headH + t.px(4), area.w, smallH},
+                  format("achievements.summary", {std::to_string(progress_.earned), std::to_string(progress_.total), std::to_string(progress_.pointsEarned),
+                                                  std::to_string(progress_.pointsTotal)}),
+                  TextRole::Small, TextTier::Muted);
     const Rect body{area.x, area.y + headH + smallH + t.px(26), area.w, std::max(0, area.h - headH - smallH - t.px(26))};
 
     const int a = p.lineHeight(FontRole::Regular, t.size(TextRole::Body));
@@ -112,6 +122,7 @@ void AchievementsList::draw(ui::Painter &p, const ui::Theme &t, const ui::Rect &
     while (scroll_ > 0 && rows_[size_t(scroll_ - 1)].kind != Row::Kind::Item && cursor_ - scroll_ < 2) --scroll_;
 
     int y = body.y, shown = 0;
+    pending_ = false;
     p.pushClip(body.inset(-t.px(4)));
     for (int i = scroll_; i < int(rows_.size()); ++i) {
         const Row &r = rows_[size_t(i)];
@@ -125,7 +136,7 @@ void AchievementsList::draw(ui::Painter &p, const ui::Theme &t, const ui::Rect &
         } else {
             const RaGameAchievement &ach = *r.item;
             const Rect row{body.x, y, body.w - scrollbarGutter(t), itemH - t.px(6)};
-            if (i == cursor_) drawSurface(p, t, row, SurfaceRole::Faint, t.px(Radius::row));
+            if (i == cursor_ && focused_) drawSurface(p, t, row, SurfaceRole::Faint, t.px(Radius::row));
             const std::string pts = format(ach.points == 1 ? "achievements.pt" : "achievements.pts", {std::to_string(ach.points)});
             const int ptsW = labelWidth(p, t, pts, TextRole::Body) + t.px(24);
             const int pad = t.px(16);
@@ -135,7 +146,7 @@ void AchievementsList::draw(ui::Painter &p, const ui::Theme &t, const ui::Rect &
             ImagePtr badge;
             if (images_ && !ach.badge.empty()) badge = images_("Badge/" + ach.badge + (done ? ".png" : "_lock.png"));
             if (badge && badge->valid()) p.drawImage(*badge, pic, 255, t.px(Radius::chip));
-            else drawSurface(p, t, pic, SurfaceRole::Faint, t.px(Radius::chip));
+            else { drawSurface(p, t, pic, SurfaceRole::Faint, t.px(Radius::chip)); if (images_ && !ach.badge.empty()) pending_ = true; }
             const int textX = pic.right() + pad;
             const int textY = y + (row.h - (a + b)) / 2;
             drawLabel(p, t, {textX, textY, row.right() - ptsW - textX, a}, ach.title, TextRole::Body, done ? TextTier::Primary : TextTier::Muted, Align::Left, done);

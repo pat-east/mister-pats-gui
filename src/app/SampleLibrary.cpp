@@ -427,7 +427,7 @@ GameDetail SampleLibrary::detail(const GameRef &game) {
     GameDetail d;
     if (const Sys *s = find(game.system)) d.info = make(*s, std::atoi(game.id.c_str()) - 1);
     d.file = d.info.title + ".sample";
-    if (d.info.versionCount > 1) d.versions = {{"v1", "Region X"}, {"v2", "Region Y"}};
+    if (d.info.versionCount > 1) d.versions = {{"v1", "Region X", "Region X", "", 3145728}, {"v2", "Region Y (MSU-1)", "Region Y (MSU-1)", "", 424227544}};
     d.year = d.info.year;
     d.coreFile = d.info.coreFound ? "Example-core_20260101.rbf" : std::string();
     d.romFile = d.info.checked ? d.info.title + ".zip" : std::string();

@@ -355,6 +355,25 @@ bool writeListingFromTree(const std::string &jsonPath, const std::string &folder
 
 } // namespace
 
+std::string LibretroIndex::aliasTarget(const std::string &content) {
+    std::string text = content;
+    while (!text.empty() && (text.back() == '\n' || text.back() == '\r')) text.pop_back();
+    if (text.size() < 5 || text.size() > 200) return std::string();
+    if (text.compare(text.size() - 4, 4, ".png") != 0) return std::string();
+    for (char ch : text) {
+        const unsigned char u = static_cast<unsigned char>(ch);
+        if (u < 0x20 || u == 0x7f || ch == '/' || ch == '\\' || ch == '\'' || ch == '"') return std::string();   // one plain file name
+    }
+    if (text.find("..") != std::string::npos) return std::string();
+    return text;
+}
+
+std::string LibretroIndex::aliasUrl(const std::string &url, const std::string &target) {
+    const size_t slash = url.find_last_of('/');
+    if (slash == std::string::npos || target.empty()) return std::string();
+    return url.substr(0, slash + 1) + Downloader::encodeComponent(target);
+}
+
 std::string LibretroIndex::imageUrl(const std::string &folder, const std::string &remoteName) const {
     if (github_)
         return std::string(kGithubRaw) + "/" + repositoryFor(platform_) + "/master/" + folder + "/" +
@@ -503,6 +522,14 @@ std::string LibretroIndex::match(const std::string &title) const {
                 if (!hit.empty()) return hit;
             }
         }
+    }
+
+    // Parodius - Non-Sense Fantasy is the Super Nintendo game libretro files under its European
+    // release name, "Parodius (Europe)", so no title comparison finds it (owner request 2026-12-10).
+    // An exact key, taken only when that entry is there.
+    if (key == "parodiusnonsensefantasy") {
+        hit = find("parodius");
+        if (!hit.empty()) return hit;
     }
 
     // Many ROM sets omit the publisher's "Version" or "Edition" suffix. The libretro

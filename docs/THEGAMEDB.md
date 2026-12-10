@@ -1,5 +1,12 @@
 # TheGamesDB-Integration
 
+## Box art for games the libretro index lacks
+
+The box art run (Settings -> Library -> Prepare box art, and the one a disc backup starts) asks TheGamesDB for a game's front cover when libretro has none
+and an API key is saved; see [BOXART.md](BOXART.md), "When libretro has no cover". The lookup is `v1/Platforms/ByPlatformName` (once per system and session),
+`v1.1/Games/ByGameName` filtered to the platform, and `v1/Games/Images` (box art only): two calls per title. A title with no match, or no front cover,
+is remembered for 30 days (`boxart-misses.tsv`); the allowance reported in `remaining_monthly_allowance` is watched and the run stops below 50.
+
 ## Game options screenshots
 
 Opening a regular game's options panel starts one background lookup for its title and system.

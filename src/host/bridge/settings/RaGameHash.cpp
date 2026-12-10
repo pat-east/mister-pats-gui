@@ -38,17 +38,33 @@ bool slurp(const std::string &path, std::string &out, size_t limit, std::string 
     return true;
 }
 
-// One entry of a zip: the central directory says where it is; stored (0) and deflated (8) entries are read.
+// One entry of a zip: the central directory says where it is; stored (0) and deflated (8) entries are read. Only the end of the file (for the
+// directory), the directory and the one entry are read, never the whole archive: a ROM set with a 400 MB soundtrack beside the ROM (an MSU-1 patch)
+// is a zip of that size, and reading all of it took the GUI's memory (a MiSTer has about 490 MB) and got it killed.
 bool readZipEntry(const std::string &zipPath, const std::string &inner, std::string &out, size_t limit, std::string &error) {
-    std::string zip;
-    if (!slurp(zipPath, zip, 512u * 1024u * 1024u, error)) return false;
-    if (zip.size() < 22) { error = "not a zip file"; return false; }
+    std::ifstream in(zipPath, std::ios::binary);
+    if (!in) { error = "the file cannot be opened"; return false; }
+    in.seekg(0, std::ios::end);
+    const std::streamoff total = in.tellg();
+    if (total < 22) { error = "not a zip file"; return false; }
+    // The end-of-directory record is in the last 22 + 65535 bytes.
+    const size_t tailLen = size_t(std::min<std::streamoff>(total, 22 + 65535));
+    std::string tail(tailLen, '\0');
+    in.seekg(total - std::streamoff(tailLen), std::ios::beg);
+    if (!in.read(&tail[0], std::streamsize(tailLen))) { error = "the file cannot be read"; return false; }
     size_t eocd = std::string::npos;
-    for (size_t i = zip.size() - 22 + 1; i-- > 0 && zip.size() - i <= 22 + 65535;)
-        if (le32(zip, i) == 0x06054b50) { eocd = i; break; }
+    for (size_t i = tailLen - 22 + 1; i-- > 0;)
+        if (le32(tail, i) == 0x06054b50) { eocd = i; break; }
     if (eocd == std::string::npos) { error = "not a zip file"; return false; }
-    const uint16_t count = le16(zip, eocd + 10);
-    size_t at = le32(zip, eocd + 16);
+    const uint16_t count = le16(tail, eocd + 10);
+    const uint32_t directorySize = le32(tail, eocd + 12), directoryAt = le32(tail, eocd + 16);
+    if (directorySize == 0xFFFFFFFFu || directoryAt == 0xFFFFFFFFu) { error = "a zip64 archive is not supported"; return false; }
+    if (directorySize > 16u * 1024u * 1024u || std::streamoff(directoryAt) + std::streamoff(directorySize) > total) { error = "damaged zip file"; return false; }
+    std::string zip(directorySize, '\0');   // the central directory only
+    in.seekg(std::streamoff(directoryAt), std::ios::beg);
+    if (directorySize > 0 && !in.read(&zip[0], std::streamsize(directorySize))) { error = "the file cannot be read"; return false; }
+
+    size_t at = 0;
     for (uint16_t n = 0; n < count && at + 46 <= zip.size(); ++n) {
         if (le32(zip, at) != 0x02014b50) break;
         const uint16_t method = le16(zip, at + 10);
@@ -59,16 +75,25 @@ bool readZipEntry(const std::string &zipPath, const std::string &inner, std::str
         const std::string name = zip.substr(at + 46, nameLen);
         at += 46 + size_t(nameLen) + extraLen + commentLen;
         if (name != inner) continue;
-        if (usize > limit) { error = "the ROM is too large"; return false; }
-        if (size_t(localAt) + 30 > zip.size() || le32(zip, localAt) != 0x04034b50) { error = "damaged zip entry"; return false; }
-        const size_t data = size_t(localAt) + 30 + le16(zip, localAt + 26) + le16(zip, localAt + 28);
-        if (data + csize > zip.size()) { error = "damaged zip entry"; return false; }
-        if (method == 0) { out.assign(zip, data, csize); return out.size() == usize; }
+        if (csize == 0xFFFFFFFFu || usize == 0xFFFFFFFFu || localAt == 0xFFFFFFFFu) { error = "a zip64 entry is not supported"; return false; }
+        if (usize > limit || csize > limit) { error = "the ROM is too large"; return false; }
+        char local[30];
+        in.clear();
+        in.seekg(std::streamoff(localAt), std::ios::beg);
+        if (std::streamoff(localAt) + 30 > total || !in.read(local, sizeof(local))) { error = "damaged zip entry"; return false; }
+        const std::string header(local, sizeof(local));
+        if (le32(header, 0) != 0x04034b50) { error = "damaged zip entry"; return false; }
+        const std::streamoff data = std::streamoff(localAt) + 30 + le16(header, 26) + le16(header, 28);
+        if (data + std::streamoff(csize) > total) { error = "damaged zip entry"; return false; }
+        std::string packed(csize, '\0');   // the one entry, as stored in the archive
+        in.seekg(data, std::ios::beg);
+        if (csize > 0 && !in.read(&packed[0], std::streamsize(csize))) { error = "the file cannot be read"; return false; }
+        if (method == 0) { out = std::move(packed); return out.size() == usize; }
         if (method != 8) { error = "an unsupported zip method"; return false; }
         out.assign(usize, '\0');
         z_stream z{};
         if (inflateInit2(&z, -MAX_WBITS) != Z_OK) { error = "zip data cannot be read"; return false; }
-        z.next_in = reinterpret_cast<Bytef *>(const_cast<char *>(zip.data() + data));
+        z.next_in = reinterpret_cast<Bytef *>(&packed[0]);
         z.avail_in = csize;
         z.next_out = reinterpret_cast<Bytef *>(&out[0]);
         z.avail_out = usize;
@@ -96,7 +121,11 @@ int consoleFor(const std::string &raCoreName, const std::string &fileName) {
 
 // ---- MD5 (RFC 1321) ------------------------------------------------------------------------------------------------------
 
-std::string md5(const std::string &data) {
+std::string md5(const std::string &data) { return md5(data.data(), data.size()); }
+
+// The message is read in place: whole blocks straight from `data`, then one or two padded blocks of the tail. (It was copied before, which with the
+// file and the bytes the hash covers meant three times the ROM in memory.)
+std::string md5(const char *data, size_t size) {
     static const uint32_t K[64] = {
         0xd76aa478, 0xe8c7b756, 0x242070db, 0xc1bdceee, 0xf57c0faf, 0x4787c62a, 0xa8304613, 0xfd469501, 0x698098d8, 0x8b44f7af, 0xffff5bb1,
         0x895cd7be, 0x6b901122, 0xfd987193, 0xa679438e, 0x49b40821, 0xf61e2562, 0xc040b340, 0x265e5a51, 0xe9b6c7aa, 0xd62f105d, 0x02441453,
@@ -107,14 +136,20 @@ std::string md5(const std::string &data) {
     static const int S[64] = {7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14, 20,
                               4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21};
     uint32_t a0 = 0x67452301, b0 = 0xefcdab89, c0 = 0x98badcfe, d0 = 0x10325476;
-    std::string msg = data;
-    const uint64_t bits = uint64_t(data.size()) * 8;
-    msg += char(0x80);
-    while (msg.size() % 64 != 56) msg += char(0);
-    for (int i = 0; i < 8; ++i) msg += char((bits >> (8 * i)) & 0xff);
-    for (size_t off = 0; off < msg.size(); off += 64) {
+    const uint64_t bits = uint64_t(size) * 8;
+    const size_t whole = size / 64 * 64;
+    std::string tailBlocks(data + whole, size - whole);   // at most 63 bytes, padded to one or two blocks
+    tailBlocks += char(0x80);
+    while (tailBlocks.size() % 64 != 56) tailBlocks += char(0);
+    for (int i = 0; i < 8; ++i) tailBlocks += char((bits >> (8 * i)) & 0xff);
+    auto word = [&](size_t off, int i) {
+        const unsigned char *q = off < whole ? reinterpret_cast<const unsigned char *>(data) + off + size_t(i) * 4
+                                             : reinterpret_cast<const unsigned char *>(tailBlocks.data()) + (off - whole) + size_t(i) * 4;
+        return uint32_t(q[0]) | uint32_t(q[1]) << 8 | uint32_t(q[2]) << 16 | uint32_t(q[3]) << 24;
+    };
+    for (size_t off = 0; off < whole + tailBlocks.size(); off += 64) {
         uint32_t M[16];
-        for (int i = 0; i < 16; ++i) M[i] = le32(msg, off + size_t(i) * 4);
+        for (int i = 0; i < 16; ++i) M[i] = word(off, i);
         uint32_t A = a0, B = b0, C = c0, D = d0;
         for (int i = 0; i < 64; ++i) {
             uint32_t F;
@@ -136,30 +171,34 @@ std::string md5(const std::string &data) {
     return out;
 }
 
-bool hashedBytes(int console, const std::string &file, std::string &out, std::string &error) {
+bool hashedSkip(int console, const std::string &file, size_t &skip, std::string &error) {
+    skip = 0;
     if (file.empty()) { error = "the ROM is empty"; return false; }
     switch (console) {
         case 3:   // SNES: a 512-byte copier header is not part of the game
-            out = file.size() % 1024 == 512 ? file.substr(512) : file;
+            skip = file.size() % 1024 == 512 ? 512 : 0;
             return true;
         case 7: {   // NES: the 16-byte iNES header, and a 512-byte trainer when the header says so
             if (file.size() >= 16 && file.compare(0, 4, "NES\x1a") == 0) {
-                size_t skip = 16;
+                skip = 16;
                 if (file[6] & 4) skip += 512;
                 if (file.size() <= skip) { error = "the ROM is too short"; return false; }
-                out = file.substr(skip);
-            } else {
-                out = file;   // a headerless dump
-            }
+            }   // else a headerless dump: the whole file
             return true;
         }
         case 1: case 4: case 5: case 6: case 11: case 15:
-            out = file;
             return true;
         default:
             error = "this system is not supported";
             return false;
     }
+}
+
+bool hashedBytes(int console, const std::string &file, std::string &out, std::string &error) {
+    size_t skip = 0;
+    if (!hashedSkip(console, file, skip, error)) return false;
+    out = file.substr(skip);
+    return true;
 }
 
 bool readRom(const std::string &path, std::string &out, std::string &error, size_t limit) {
@@ -169,9 +208,11 @@ bool readRom(const std::string &path, std::string &out, std::string &error, size
 }
 
 bool hashRom(int console, const std::string &path, std::string &hash, std::string &error) {
-    std::string file, covered;
-    if (!readRom(path, file, error) || !hashedBytes(console, file, covered, error)) return false;
-    hash = md5(covered);
+    std::string file;
+    if (!readRom(path, file, error)) return false;
+    size_t skip = 0;
+    if (!hashedSkip(console, file, skip, error)) return false;
+    hash = md5(file.data() + skip, file.size() - skip);   // the bytes the hash covers are a range of the file: no second copy
     return true;
 }
 

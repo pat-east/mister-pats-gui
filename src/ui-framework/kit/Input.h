@@ -20,7 +20,14 @@ ButtonColors readyButtonColors(const Palette &palette);
 //      dialog button: dialogs have none. Ready = can run; Idle = not focused and not running; Unavailable =
 //      cannot run yet (it says why in its label).
 enum class ButtonState { Ready, Unavailable };
+// Optional extras: `sublabel` is a second, smaller line under the label (what the action will use, e.g. the ROM version a game starts with); `chevrons`
+// draws a chevron at each end of the button, naming that Left and Right step something on it (the same value the sublabel shows).
+struct ActionButtonExtra {
+    std::string sublabel;
+    bool chevrons = false;
+};
 void drawActionButton(Painter &p, const Theme &t, const Rect &r, const std::string &label, ButtonState state, bool focused);
+void drawActionButton(Painter &p, const Theme &t, const Rect &r, const std::string &label, ButtonState state, bool focused, const ActionButtonExtra &extra);
 
 // ---- TextField: one line of text (docs/components/TextField.md). The hint about the keys is not inside
 //      the field; the help bar names them.

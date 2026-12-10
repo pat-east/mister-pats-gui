@@ -2,6 +2,7 @@
 
 #include <cctype>
 #include <cstring>
+#include <strings.h>
 
 namespace ScreenScraperNames {
 namespace {
@@ -155,6 +156,11 @@ int systemId(const std::string &systemKey) {
     for (char c : systemKey) lower += char(std::tolower(static_cast<unsigned char>(c)));
     for (const Entry &e : table) if (lower == e.key) return e.id;
     return 0;
+}
+
+int boxartSystemId(const std::string &systemKey) {
+    if (systemKey.size() == 6 && strncasecmp(systemKey.c_str(), "arcade", 6) == 0) return 75;
+    return systemId(systemKey);
 }
 
 std::string fileSafe(const std::string &text) {

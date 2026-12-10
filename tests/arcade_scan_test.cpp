@@ -190,6 +190,68 @@ int main() {
     check(capcom && capcom->count == 2 && !find(makers, "CAPCOM"),
           "and likewise a manufacturer, shown under the first spelling");
 
+    // --- a partial scan: only the chosen systems are read again, the rest of the saved game list is carried over --------
+    {
+        touch(card + "/games/NES/Metroid.nes");                                      // appeared after the saved list was made
+        write(card + "/_Arcade/Late.mra", mra("Core", "good.zip", "Sega", "Shooter"));
+        auto reload = [&](GameDatabase &d) { d.setMountPoints({card, drive}); return d.load(); };
+        auto run = [&](LibraryScan &sc) { for (int guard = 0; !sc.finished() && guard < 10000; ++guard) sc.step(); };
+        auto countOf = [](const GameDatabase &d, const std::string &key) -> size_t {
+            for (const DatabaseSystem &sys : d.systems()) if (sys.key == key) return sys.count;
+            return 0;
+        };
+        const std::vector<std::string> arcadeBefore = db.pathsFor("Arcade");
+        {
+            LibraryScan nesOnly(dir);
+            nesOnly.setRomSearchOrder({card, drive});
+            nesOnly.start({card, drive}, {"NES"});
+            run(nesOnly);
+            check(nesOnly.state() == LibraryScan::State::Done, "partial: the scan of NES alone finishes");
+            check(nesOnly.systemsFound() == 1, "partial: one system was rebuilt");
+            GameDatabase after(dir);
+            check(reload(after), "partial: the database loads");
+            check(countOf(after, "NES") == 2, "partial: the new NES game is there");
+            check(after.pathsFor("Arcade") == arcadeBefore, "partial: Arcade is carried over as it was (the new .mra is not picked up)");
+            check(after.groupsFor(GameDatabase::kArcadeManufacturers).size() == 5 && after.groupsFor(GameDatabase::kArcadeCategories).size() == 5,
+                  "partial: the Arcade manufacturer and category lists are carried over");
+            const std::vector<DatabaseGroup> keptMakers = after.groupsFor(GameDatabase::kArcadeManufacturers);   // a named vector: find() returns a pointer into it
+            const DatabaseGroup *segaKept = find(keptMakers, "Sega");
+            check(segaKept && segaKept->count == 1 && after.pathsFor(segaKept->key).size() == 1, "partial: a carried group's list reads back");
+            check(after.systems().size() == 2, "partial: both systems are still in the catalogue");
+        }
+        {
+            LibraryScan arcadeOnly(dir);
+            arcadeOnly.setRomSearchOrder({card, drive});
+            arcadeOnly.start({card, drive}, {"Arcade"});
+            run(arcadeOnly);
+            check(arcadeOnly.state() == LibraryScan::State::Done, "partial: the scan of Arcade alone finishes");
+            GameDatabase after(dir);
+            check(reload(after), "partial: the database loads again");
+            check(countOf(after, "Arcade") == arcadeBefore.size() + 1 && any(after.pathsFor("Arcade"), "/_Arcade/Late.mra"), "partial: Arcade picks up the new game when it is chosen");
+            check(countOf(after, "NES") == 2, "partial: NES is carried over");
+            const std::vector<DatabaseGroup> newMakers = after.groupsFor(GameDatabase::kArcadeManufacturers);
+            const DatabaseGroup *sega2 = find(newMakers, "Sega");
+            check(sega2 && sega2->count == 2, "partial: the rebuilt Arcade groups count it");
+        }
+        {   // keys are compared without regard to case
+            LibraryScan lower(dir);
+            lower.setRomSearchOrder({card, drive});
+            lower.start({card, drive}, {"nes"});
+            run(lower);
+            check(lower.state() == LibraryScan::State::Done && lower.systemsFound() == 1, "partial: a system key is matched without regard to case");
+        }
+        {   // no saved game list: nothing to carry over, the scan says so instead of writing a list with one system
+            const std::string none = dir + "-none";
+            std::system(("rm -rf '" + none + "' '" + none + ".new' '" + none + ".old'").c_str());
+            LibraryScan empty(none);
+            empty.start({card, drive}, {"NES"});
+            run(empty);
+            check(empty.state() == LibraryScan::State::Failed && empty.error().find("saved game list") != std::string::npos, "partial: without a saved game list it fails with a clear message");
+            std::system(("rm -rf '" + none + "' '" + none + ".new' '" + none + ".old'").c_str());
+        }
+        std::system(("rm -f '" + card + "/games/NES/Metroid.nes' '" + card + "/_Arcade/Late.mra'").c_str());
+    }
+
     // --- a machine with only arcade games ------------------------------------------------
     {
         std::system(clean.c_str());

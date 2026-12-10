@@ -30,8 +30,11 @@ public:
     explicit LibraryScan(const std::string &databaseDirectory = GameDatabase::kDirectory)
         : database_(databaseDirectory) {}
 
-    // Roots are found automatically when none are given.
-    void start(const std::vector<std::string> &roots = {});
+    // Roots are found automatically when none are given. `systemKeys` (database keys, compared without regard to case; "Arcade" is one of them) limits
+    // the scan to those systems: only their folders are read, only their lists are rebuilt, and every other system (and Arcade, unless it is named)
+    // is carried over from the saved game list unchanged. It needs that saved list, with every one of its drives connected; otherwise the scan fails
+    // with a message that says so (a scan of everything has no such need). Empty: everything, as always.
+    void start(const std::vector<std::string> &roots = {}, const std::vector<std::string> &systemKeys = {});
     // First-use sample with bounded titles per console and working Arcade entries.
     void startJumpStart(const std::vector<std::string> &roots = {},
                         size_t maxTitlesPerSystem = 20, size_t maxArcadeTitles = 20);
@@ -58,6 +61,14 @@ public:
     float progress() const;          // 0 … 1
     std::string statusLine() const;  // what to show while it works
 
+    // A partial scan: the names of the systems it rebuilt (the others were carried over); empty for a scan of everything.
+    std::vector<std::string> rebuiltSystems() const {
+        std::vector<std::string> names;
+        if (!partial()) return names;
+        for (const CatalogEntry &entry : queue_) names.push_back(entry.name);
+        if (hasArcade_) names.push_back("Arcade");
+        return names;
+    }
     size_t systemsFound() const { return written_; }
     size_t gamesFound() const { return games_; }
     const std::vector<ProgressItem> &progressItems() const { return progressItems_; }
@@ -69,7 +80,9 @@ public:
 private:
     std::vector<std::string> scanOne(const CatalogEntry &system) const;
     void startWithLimits(const std::vector<std::string> &roots, size_t maxTitlesPerSystem,
-                         size_t maxArcadeTitles);
+                         size_t maxArcadeTitles, const std::vector<std::string> &systemKeys = {});
+    bool carryOverStep();   // one saved list copied into the new database (a partial scan); false once nothing is left
+    bool partial() const { return !onlyKeys_.empty(); }
     void fail(std::string message);
 
     // Arcade is scanned after the ordinary systems, and differently: its games are the
@@ -95,6 +108,13 @@ private:
     bool arcadePrepared_ = false;
     bool hasArcade_ = false;
     size_t maxTitlesPerSystem_ = 0;
+    // A partial scan: the systems to rebuild (lower case), and what is carried over from the saved list while it runs.
+    std::vector<std::string> onlyKeys_;
+    std::vector<DatabaseSystem> carry_;
+    size_t carryPosition_ = 0;
+    bool carryArcadeGroups_ = false;
+    // Timing, logged per phase (docs: what takes the time in a scan).
+    long long scanStartedMs_ = 0, phaseStartedMs_ = 0;
     size_t maxArcadeTitles_ = 0;
     std::vector<ProgressItem> progressItems_;
 

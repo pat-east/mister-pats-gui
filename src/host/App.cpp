@@ -134,6 +134,14 @@ bool App::initialize(const Options &options) {
     // What the new GUI's Settings adapters (src/host/bridge/settings/) use of App (Context::settingsHost).
     context_->settingsHost.scan = &scan_;
     context_->settingsHost.scraper = &scraper_;
+    {   // Where a cover comes from when libretro has none: TheGamesDB (the user's key), then ScreenScraper.fr (the user's account, the switch on)
+        MediaScraper::Fallbacks fallbacks;
+        fallbacks.theGamesDb = &theGamesDB_;
+        fallbacks.screenScraper = &screenScraper_;
+        fallbacks.screenScraperEnabled = [this] { return preferences_.screenScraperEnabled(); };
+        fallbacks.screenScraperRegion = [this] { return preferences_.screenScraperRegion(); };
+        scraper_.setFallbacks(fallbacks);
+    }
     context_->settingsHost.gameInfo = &gameInfo_;
     context_->settingsHost.updates = &updateService_;
     context_->settingsHost.backup = &backupTask_;
@@ -245,16 +253,28 @@ bool App::startAttract() {
     return true;
 }
 
+// The saved version groups of a system (Library::gamesOf, `version-groups/<system>.cache`) are NOT deleted here any more: each carries a fingerprint of its
+// system's list of paths and is used again only when that is unchanged, so a reload after adding a few games rebuilds the groups of the systems that changed
+// and reads the others from their files. (Deleting all of them made every reload group all 23 systems anew.) "Reload saved game list" in Settings still clears
+// them, as the explicit "start over".
 void App::reloadLibrary() {
-    library_.clearPersistentGameCache();
+    using Clock = std::chrono::steady_clock;
+    const auto started = Clock::now();
+    auto since = [](Clock::time_point from) { return static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - from).count()); };
     library_.load();
+    const long long loadMs = since(started);
     ++context_->libraryRevision;
     // The folders may have changed: rebuild in the background and save the finished index.
     ArtworkIndex::instance().buildAsync(artworkDirectories(library_.systems()));
+    const auto groupsStarted = Clock::now();
     if (preferences_.organizeGameVersions()) library_.prepareGameCache();
+    const long long groupsMs = since(groupsStarted);
     favorites_.load();
     context_->playlists.load();
     history_.load();
+    char line[200];
+    std::snprintf(line, sizeof(line), "reload: library %lld ms, version groups %lld ms, in all %lld ms", loadMs, groupsMs, since(started));
+    DebugLog::info(line);
 }
 
 void App::reloadLibraryLater() {

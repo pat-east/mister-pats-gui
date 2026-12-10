@@ -87,6 +87,8 @@ loading (placeholder)        art arrives (reveal)            unavailable ("No co
 - Unfocused art alpha today is 215 (dimming): proposal to draw art opaque always (M0), calmer and
   cheaper.
 - "No core" is a `Badge` on the art, not a sublabel, so the tile shape and caption stay equal.
+- `progress` (0..1, default none): a thin progress bar along the bottom of the art, 12 from the sides. The Profile tab shows the
+  achievements earned of a game with it; the tile shape and the caption stay equal.
 
 ## Measurements
 

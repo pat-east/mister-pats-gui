@@ -56,13 +56,14 @@ bool parseSummary(const std::string &json, patsgui::RaProfile &out, std::string 
     out.games.clear();
     const JsonValue &awarded = root["Awarded"];
     const JsonValue &played = root["RecentlyPlayed"];
-    for (size_t i = 0; i < played.items.size() && i < 8; ++i) {
+    for (size_t i = 0; i < played.items.size() && i < 15; ++i) {
         const JsonValue &g = played.items[i];
         patsgui::RaRecentGame game;
         game.title = g["Title"].asString();
         game.console = g["ConsoleName"].asString();
         game.lastPlayed = niceDate(g["LastPlayed"].asString());
         game.icon = imagePath(g["ImageIcon"].asString());
+        game.gameId = g["GameID"].asInteger(0);
         const JsonValue &award = awarded[g["GameID"].asString()];
         long long earned = award["NumAchieved"].asInteger(0);
         earned = std::max(earned, award["NumAchievedHardcore"].asInteger(0));

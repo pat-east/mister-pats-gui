@@ -61,6 +61,11 @@ std::string loadApiKey(const Paths &paths);
 bool saveApiKey(const Paths &paths, const std::string &key, std::string &error);   // empty removes the key and the saved answer
 bool loadStamped(const std::string &path, long long &fetchedAt, std::string &text);   // a file of "fetched=<epoch>\n" and the saved answer
 bool saveStamped(const std::string &path, long long fetchedAt, const std::string &text, std::string &error);
+// The full achievement set of one game (API_GetGameInfoAndUserProgress), kept per account and game id so the Profile page shows it at once, also
+// after a restart and without the network: <directory>/games/<user>-<id>.json, "fetched=<epoch>" line first (loadStamped / saveStamped). The user
+// name is reduced to letters, digits, "_" and "-". At most `keep` files stay (the oldest go), so the folder cannot grow without bounds.
+std::string gameCachePath(const Paths &paths, const std::string &user, long long gameId);
+void pruneGameCache(const Paths &paths, size_t keep);
 bool loadProfileCache(const Paths &paths, long long &fetchedAt, std::string &json);
 bool saveProfileCache(const Paths &paths, long long fetchedAt, const std::string &json, std::string &error);
 

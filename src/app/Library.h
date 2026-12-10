@@ -92,11 +92,27 @@ struct GameInfo {
 // that do not. A game the check has not seen counts as neither Working nor Broken.
 enum class Works { All, Working, Broken };
 
+// A ROM version that carries an MSU-1 patch (SNES games with extra audio): its file name has "MSU1", "MSU-1" or "MSU 1". The versions with it are preferred
+// over the others wherever a version is chosen for the user: preselected in the Game options and started when a game is started without a choice.
+inline bool isMsuVersion(const std::string &pathOrLabel) {
+    std::string lower;
+    for (char c : pathOrLabel) lower += char(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c);
+    size_t at = lower.find("msu");
+    while (at != std::string::npos) {
+        size_t next = at + 3;
+        if (next < lower.size() && (lower[next] == '-' || lower[next] == ' ' || lower[next] == '_')) ++next;
+        if (next < lower.size() && lower[next] == '1') return true;
+        at = lower.find("msu", at + 1);
+    }
+    return false;
+}
+
 struct GameVersion {
     std::string id;
     std::string label;       // e.g. "Europe"; may be empty (for an arcade game with a core date: "<group> · Core <date>")
     std::string group;       // the label without the core date: versions of one group differ in their core only
     std::string coreDate;    // an arcade version's core date ("2026-11-19"); empty = none or not arcade
+    long long sizeBytes = 0; // the ROM file's size (a zip: the archive's); 0 = not known (a folder, or the file could not be read)
 };
 
 struct GameDetail {

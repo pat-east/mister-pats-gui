@@ -19,6 +19,9 @@ void openArtworkOffer(LibraryService &svc, PageStack &pages);         // A on "P
 void openGameInfo(LibraryService &svc, PageStack &pages);            // A on "Game info"
 void openCoreUpdater(LibraryService &svc, PageStack &pages);          // A on "Core and MRA updates" (openCoreUpdater())
 void openPlaylists(Library &library, PageStack &pages);               // A on "Game playlists" (works on the Library, not on LibraryService)
+std::unique_ptr<SettingsPage> makeMissingCovers(LibraryService &svc);   // the page itself (the Done page of a box art run hands the flow over to it)
+void openMissingCovers(LibraryService &svc, PageStack &pages);        // A on "Missing box art"
+void openArtworkRun(LibraryService &svc, PageStack &pages);           // the progress and result of a box art run that is already started
 void openScrapedVideos(LibraryService &svc, PageStack &pages);       // A on "Scraped videos" (ScreenScraper.fr)
 void openAccountEntry(LibraryService &svc, PageStack &pages, bool user);   // A on "User name" / "Password"
 void openTheGamesDbKeyEntry(LibraryService &svc, PageStack &pages);       // A on "API key" (and on "TheGamesDB" while no key is set)
@@ -35,6 +38,7 @@ void registerGameInfoStrings(ui::Catalog &c);
 void registerCoreStrings(ui::Catalog &c);
 void registerAccountStrings(ui::Catalog &c);
 void registerVideoStrings(ui::Catalog &c);
+void registerMissingStrings(ui::Catalog &c);
 void registerPlaylistsStrings(ui::Catalog &c);
 
 }  // namespace library

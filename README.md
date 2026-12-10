@@ -1,5 +1,7 @@
 # MiSTer Pat's GUI
 
+*Free and open source. If you like it, you can support its development on [Patreon](https://www.patreon.com/misterpatsgui).*
+
 MiSTer Pat's GUI is a friendlier way to use your [MiSTer](https://github.com/MiSTer-devel/Main_MiSTer).
 It helps you find something to play, make the system feel like your own, and take care of the
 usual setup without needing to learn MiSTer's inner workings first.
@@ -66,7 +68,7 @@ With video previews on, the box art turns into the game's preview video after a 
 | --- |
 | ![Games](screenshots/games.png) |
 
-RetroAchievements: your profile with recent games and achievements, the achievements of a game (Select on a game, then Achievements) and the settings, from the account to the cores:
+RetroAchievements: your profile with your recent games as tiles and the full achievements of the focused game (kept on the card, so they show at once), the achievements of a game (Select on a game, then Achievements) and the settings, from the account to the cores:
 
 | Profile | Achievements of a game |
 | --- | --- |
@@ -149,6 +151,36 @@ usual toolkits and calls for careful, measured software rendering — see
 
 ## Features
 
+**Find something to play**
+
+- **Everything in one place:** your whole library, by system, by playlist or as one list.
+- **Search and filter:** by name, genre, players, decade or publisher.
+- **Looks like a console:** box art, screenshots and preview videos, in four views.
+
+**Play**
+
+- **Controller only:** everything works from the couch, no keyboard needed.
+- **Arcade that just works:** the GUI checks the files and tells you what is missing.
+- **Attract mode:** your MiSTer plays your games on its own when idle.
+- **RetroAchievements:** sign in, play, collect achievements.
+
+**Make it yours**
+
+- **Playlists:** your own lists with names and icons, next to Favorites.
+- **22 themes**, large text and high-contrast options.
+- **Kiosk mode:** lock the settings for kids, guests or a cabinet.
+
+**Take care of it**
+
+- **Back up your own discs** (PlayStation, Saturn) and play them from USB.
+- **Update cores and the GUI** from inside the GUI, with checked downloads.
+- **Missing covers found elsewhere:** TheGamesDB and ScreenScraper fill the gaps libretro leaves, and a list shows what is still missing.
+- **Fresh card to first game** with one installer and a guided start.
+
+## Features in detail
+
+Everything the GUI does, including where to find each setting.
+
 - **Browse the library:** Home shows recently played games and favourites. Consoles opens each
   system's games, while Games provides one alphabetized list across the library. Hide systems or
   the Games tab when they are not useful.
@@ -198,9 +230,16 @@ usual toolkits and calls for careful, measured software rendering — see
   RetroAchievements-enabled cores, so you can collect achievements.
 - **Prepare box art from Settings:** convert existing covers to view-sized images and fetch
   missing artwork from the libretro thumbnail server. Artwork loads in the background so menus
-  remain responsive.
+  remain responsive. Where libretro has no cover, the GUI asks TheGamesDB (with your API key) and
+  then ScreenScraper.fr (with your account), and **Settings → Library → Missing box art** lists
+  what none of them had, with a way to try one title or all of them again. See
+  [BOXART.md](docs/BOXART.md).
 - **Browse large libraries without waiting:** the GUI builds its own per-system game index and
   fills long lists progressively, including the combined Games view.
+- **Update only what changed:** after adding a few games, Settings → Library → Build game list can
+  read just the system you choose (say SNES) and keep the rest of the saved list, Arcade included
+  unless you choose it. The result shows what happened as short rows, with a shortcut to the games
+  that still have no cover. See [INSTALL.md](docs/INSTALL.md).
 - **Make the interface yours:** choose from 22 color themes, with Dark mode on by default or
   Bright mode for distinct, theme-colored light backgrounds and dark text. High contrast has a separate highlight color
   (eight options). Also choose which tab opens at startup, tab names or icons, larger text, larger button hints, and separate startup
@@ -210,8 +249,9 @@ usual toolkits and calls for careful, measured software rendering — see
   the official MiSTer distribution with what is installed, lets you pick what to update and
   verifies every download against the official hash before it replaces anything. No BIOS files,
   ROMs or system files are touched.
-- **Play with RetroAchievements:** sign in, install the RetroAchievements cores and see your profile, recent games and
-  achievements; Game options show the achievements of a game. Hardcore is a setting. The GUI ships with odelot's
+- **Play with RetroAchievements:** sign in, install the RetroAchievements cores and see your profile: your recent games
+  as tiles with their progress and, for the focused game, its full set of achievements (also for disc systems, and kept
+  on the card so it shows at once and without the network); Game options show the achievements of a game. Hardcore is a setting. The GUI ships with odelot's
   RetroAchievements MiSTer program; see [RETROACHIEVEMENTS.md](docs/RETROACHIEVEMENTS.md).
 - **Attract mode:** after the idle time the MiSTer starts real games from your library one after another (all games, favorites,
   recently played, one of your playlists or one system). Press Start or A to keep playing, Select for the next game, any other button to come back to
@@ -369,7 +409,7 @@ third_party/      dependency sources; main/ holds the pinned MiSTer program that
 | [DESIGN.md](docs/DESIGN.md) | The shared design system: sizes, spacing, colors, box-art sizes, controls, dialogs and states |
 | [GUI.md](docs/GUI.md) | The interface design: layout, tiles, navigation, typography |
 | [PERFORMANCE.md](docs/PERFORMANCE.md) | What was measured, what it cost, and what made it fast |
-| [BOXART.md](docs/BOXART.md) | Artwork preparation, formats and scraper matching audit |
+| [BOXART.md](docs/BOXART.md) | Artwork preparation, formats, scraper matching audit, and the fallback to TheGamesDB and ScreenScraper |
 | [WIFI.md](docs/WIFI.md) | Wi-Fi setup behavior and MiSTer configuration notes |
 | [POC.md](docs/POC.md) | How the MiSTer boots, where a frontend hooks in, and what was proven on hardware |
 | [CONTROLLER.md](docs/CONTROLLER.md) | Controller-first setup — listing pads, an input test, deadzone, button mapping and Bluetooth pairing: the design, and what real hardware testing found along the way |
@@ -379,7 +419,7 @@ third_party/      dependency sources; main/ holds the pinned MiSTer program that
 | [ATTRACT.md](docs/ATTRACT.md) | The attract mode: what it does, the controls, how the helper process works and what keeps it safe |
 | [DISCDRIVE.md](docs/DISCDRIVE.md) | Physical PlayStation and Saturn disc detection, artwork lookup, safe MGL launch, backing up discs to USB, and remaining hardware acceptance |
 | [THEGAMEDB.md](docs/THEGAMEDB.md) | TheGamesDB API experiments, region/platform matches, screenshot coverage and scraper behavior |
-| [SCREENSCRAPER.md](docs/SCREENSCRAPER.md) | ScreenScraper.fr video previews: behavior, settings, cache, request rules and the open developer-login question |
+| [SCREENSCRAPER.md](docs/SCREENSCRAPER.md) | ScreenScraper.fr video previews and box art fallback: behavior, settings, cache, request rules and the open developer-login question |
 | [UPDATER.md](docs/UPDATER.md) | Core and MRA updates: scope, checking, verified installation, safety rules and what was verified on hardware |
 | [RETROACHIEVEMENTS.md](docs/RETROACHIEVEMENTS.md) | RetroAchievements: settings, account and key, profile, achievements of a game, the pinned MiSTer program and its credits |
 | [ISSUES.md](docs/ISSUES.md) | Known issues and open investigations, with the evidence collected so far |
@@ -398,8 +438,9 @@ dated. Finished work is recorded in [CHANGELOG.md](CHANGELOG.md), not here.
 - [ ] **Disc drive support for more consoles.** Detect, launch and back up discs of the Sega Mega CD,
       NeoGeo CD, PC Engine CD / TurboGrafx-16 CD, Philips CD-i and 3DO, as is already done for
       PlayStation and Sega Saturn.
-- [ ] **Boxart scraping using TheGamesDB**, with a list of titles that have no match and the
-      option to retry artwork lookup for one title or all unmatched titles.
+- [x] **Boxart scraping using TheGamesDB** (and ScreenScraper.fr as the next fallback), with a list
+      of titles that have no match (Settings, Library, Missing box art) and the option to retry the
+      lookup for one title or all unmatched titles.
 - [ ] **System updates from the GUI.** Investigate using the official MiSTer updater or Update All;
       show what will change, progress and restart needs, and resolve safe pre-update backup and
       SSH recovery without sourcing or managing ROM or BIOS files.

@@ -328,6 +328,7 @@ Expectation: near 0 ms of transfer while idle, and on a focus change two tile ar
   per pixel. Four pixels in parallel would be realistic.
 - **Lower the internal resolution** (`fb_cmd0 8888 0 2` halves it, the FPGA scaler scales it
   back up). Explicitly the *last* resort — native 1080p is the goal.
+- **Draw on a GPU in the FPGA.** Evaluated, not built: see [GPU.md](GPU.md).
 
 ## One-Time Costs: Decoding Images and Building Glyphs
 

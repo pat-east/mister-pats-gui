@@ -65,6 +65,46 @@ allows 60 calls an hour; one per platform, cached, is well within that. A reposi
 one API answer would give a partial list. When no source can be reached for a system, the result
 line says `No cover list for N systems (offline?)` instead of reporting nothing found.
 
+## When libretro has no cover (0.9.15)
+
+libretro does not have every cover. Examples checked on 2026-12-10 against its public index: *Einhander* (PlayStation) is not there at all, and for the
+Saturn there are only *Gokujou Parodius Da!* and *Jikkyou Oshaberi Parodius*, not *Parodius - Non-Sense Fantasy*; many Arcade titles are missing too. So
+**Prepare box art** (and the box art that comes with a disc backup) goes on to other sources, in this order, each only when it is set up:
+
+1. **libretro** (as before; no account).
+2. **TheGamesDB**, when an API key is saved (Settings -> Library -> TheGamesDB -> API key). The front cover of the entry whose title, or alternate
+   title, is the game's on the system's own platform, compared without case, punctuation or accents (`Parodius - Non-Sense Fantasy` finds
+   `Parodius: Non-Sense Fantasy`); a similar title is never taken. A `(USA)`, `(Europe)` or `(Japan)` in the name prefers an entry of that region. Two API calls per title
+   (one search, one image list) plus one per system and session for the platform id; the picture itself comes from TheGamesDB's CDN and costs no call.
+   The allowance TheGamesDB reports is watched: with fewer than 50 calls left the run stops asking and says so in the log.
+3. **ScreenScraper.fr**, when its switch is on and your account and the developer login are set up (the same as for the video previews). The `box-2D` picture
+   of the game, the region of Settings -> Library -> ScreenScraper.fr -> Default region first, then world, then any. Found by title and system; for
+   **Arcade** by the ROM's zip name from the .mra (`jeuInfos` with the system "Arcade", id 75), because an .mra's name is not a game title. It goes through
+   the same service as the videos, so the same rules hold: one request at a time, 1.3 s apart, no automatic retries, a pause after 429 / 430 / 431 / 401 /
+   423, and the run leaves ScreenScraper out for the rest of the job after any failure.
+
+One title has a built-in exception: *Parodius - Non-Sense Fantasy* (Super Nintendo) is filed by libretro as *Parodius (Europe)*, so the lookup maps it there.
+
+libretro keeps some pictures as **aliases** (a symlink on its GitHub mirror, e.g. *Axelay (USA) (Sample)* to *Axelay (USA)*). The raw server answers a link with the text of its
+target, not a picture; the scraper recognises that and asks for the target, so such a game gets its cover. A game that shows as a group in Home and Favorites uses the covers of
+its other versions when the first version has none.
+
+Nothing is asked in the background and nothing when a game's options open: only in a box art run the user started (or the one a disc backup starts for
+its game), and when a game is tried again from the list below. A source that had nothing for a game is **not asked again for 30 days** (so a second
+run costs no allowance), unless the game is tried again from the list.
+
+The **result** of a box art run is a short list of rows: covers downloaded (and how many of them came from TheGamesDB or ScreenScraper), backgrounds downloaded, already there, not found.
+**Y** on it opens the list below.
+
+**Missing box art** (Settings -> Library) lists the games none of the sources had a cover for, with their system. **A** tries one game again, **Start**
+tries all of them again; that is the box art job over just those games (the same progress and result pages), and it asks the other sources again even
+inside the 30 days. A game that got its cover leaves the list. The list is kept in `/media/fat/mister-pat/boxart-misses.tsv` (system, title, path, and
+when each source was asked); `scrape-misses.txt` is still written as before.
+
+Not checked against the live services (they need your own key and account): the ScreenScraper system id of Arcade (75) and the `box-2D` /
+`mediaJeu.php` request. The TheGamesDB answers are read as in the disc and screenshot lookups, and the parts that need no network are tested
+(`tests/boxart_fallback_test.cpp`).
+
 ## Directory index
 
 exFAT finds a file by scanning its directory entry by entry, so a lookup costs time in proportion

@@ -5,6 +5,7 @@
 #include <ctime>
 #include <fstream>
 #include <ifaddrs.h>
+#include <map>
 #include <net/if.h>
 #include <strings.h>
 #include <unistd.h>
@@ -258,6 +259,7 @@ size_t AppLibrarySettings::deleteAllScrapedVideos() { return env_.context.previe
 
 // Reload saved game list (SettingsScreen.cpp:296-298): the only path that walks the game volume, and only on request.
 void AppLibrarySettings::reloadSavedGameList() {
+    env_.context.library.clearPersistentGameCache();   // the explicit "start over": the version groups are built anew (a plain reload keeps the valid ones)
     env_.context.library.setScanningAllowed(true);
     if (env_.context.settingsHost.reloadLibrary) env_.context.settingsHost.reloadLibrary();   // App::reloadLibrary()
     env_.context.library.setScanningAllowed(false);
@@ -322,6 +324,27 @@ void AppLibrarySettings::startScan(const std::vector<std::string> &roots) {
     scanWatched_ = true;
 }
 
+void AppLibrarySettings::startScanSystems(const std::vector<std::string> &roots, const std::vector<std::string> &systemKeys) {
+    if (!env_.context.settingsHost.scan) return;
+    env_.context.settingsHost.scan->start(roots, systemKeys);
+    scanWatched_ = true;
+}
+
+std::vector<patsgui::ArtworkSystem> AppLibrarySettings::scanSystems() const {
+    std::vector<patsgui::ArtworkSystem> out;
+    for (const DatabaseSystem &system : env_.context.library.database().systems()) {
+        patsgui::ArtworkSystem a;
+        a.key = system.key;
+        a.name = system.name;
+        a.games = system.count;
+        out.push_back(a);
+    }
+    std::sort(out.begin(), out.end(), [](const patsgui::ArtworkSystem &a, const patsgui::ArtworkSystem &b) {
+        return strcasecmp(a.name.c_str(), b.name.c_str()) < 0;
+    });
+    return out;
+}
+
 void AppLibrarySettings::cancelScan() {
     if (env_.context.settingsHost.scan) env_.context.settingsHost.scan->cancel();
 }
@@ -341,6 +364,7 @@ patsgui::ScanProgress AppLibrarySettings::scan() const {
     out.statusLine = s->statusLine();
     out.systemsFound = s->systemsFound();
     out.gamesFound = s->gamesFound();
+    out.rebuilt = s->rebuiltSystems();
     out.progress = s->progress();
     out.error = s->error();
     return out;
@@ -433,6 +457,49 @@ void AppLibrarySettings::startJumpStartArtwork() {
     artworkRan_ = true;
 }
 
+// The games no cover was found for: the box art run's own list (BoxartMisses), with the system's name and the sources named in words.
+std::vector<patsgui::MissingCover> AppLibrarySettings::missingCovers() const {
+    BoxartMisses misses;
+    misses.load();
+    std::map<std::string, std::string> names;
+    for (const DatabaseSystem &s : env_.context.library.database().systems()) names[s.key] = s.name;
+    std::vector<patsgui::MissingCover> out;
+    for (const BoxartMisses::Entry &e : misses.entries()) {
+        patsgui::MissingCover m;
+        m.path = e.path;
+        m.title = e.title;
+        const auto name = names.find(e.system);
+        m.system = name == names.end() ? e.system : name->second;
+        for (const char *source : {"libretro", "thegamesdb", "screenscraper"}) {
+            if (!e.tried.count(source)) continue;
+            m.sources += (m.sources.empty() ? "" : ", ") + std::string(source == std::string("libretro") ? "libretro" : source == std::string("thegamesdb") ? "TheGamesDB" : "ScreenScraper");
+        }
+        out.push_back(std::move(m));
+    }
+    std::sort(out.begin(), out.end(), [](const patsgui::MissingCover &a, const patsgui::MissingCover &b) {
+        if (a.system != b.system) return a.system < b.system;
+        return a.title < b.title;
+    });
+    return out;
+}
+
+// Asks again for these games (all when `paths` is empty): the box art run over just them, with the other sources asked even when they had nothing recently.
+void AppLibrarySettings::retryCovers(const std::vector<std::string> &paths) {
+    if (!env_.context.settingsHost.scraper) return;
+    BoxartMisses misses;
+    misses.load();
+    std::vector<MediaScraper::RetryGame> games;
+    for (const BoxartMisses::Entry &e : misses.entries()) {
+        if (!paths.empty() && std::find(paths.begin(), paths.end(), e.path) == paths.end()) continue;
+        games.push_back({e.system, e.path});
+    }
+    if (games.empty()) return;
+    MediaScraper::Options options;
+    options.retry = true;
+    env_.context.settingsHost.scraper->startGames(env_.context.library.database(), options, games);
+    artworkRan_ = true;
+}
+
 void AppLibrarySettings::cancelArtwork() {
     if (env_.context.settingsHost.scraper) env_.context.settingsHost.scraper->cancel();
 }
@@ -453,11 +520,14 @@ patsgui::ArtworkProgress AppLibrarySettings::artwork() const {
     out.prepared = s->prepared();
     out.skipped = s->skipped();
     out.missing = s->missing();
+    out.fromOthers = s->fromOtherSources();
+    out.covers = s->coversFetched();
+    out.backgrounds = s->backgroundsFetched();
     out.progress = s->progress();
     out.etaSeconds = s->estimatedRemainingSeconds();
     out.totalGames = env_.context.library.database().totalGames();
     out.error = s->error();
-    out.missesFile = MediaScraper::kMissesFile;
+    out.missesFile = "Settings, Library, Missing box art";   // the list the Done page points to (the same titles are in MediaScraper::kMissesFile)
     return out;
 }
 

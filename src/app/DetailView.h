@@ -47,9 +47,10 @@ struct DetailSubject {
     ui::Text overviewLabel;
     std::string overview;                // data; shown when there is room
 
-    // Versions (empty: no list). The selected one says `selectedWord`.
-    ui::Text versionsLabel, selectedWord;
-    std::vector<std::string> versions;   // data
+    // The ROMs of the game, listed top right (read-only, a round mark on the one that starts). With several, the Start button names the chosen one and Left / Right step it.
+    ui::Text versionsLabel;                  // the caption of the list ("Available ROMs")
+    std::vector<std::string> versions;       // data
+    std::vector<std::string> versionSizes;   // data, parallel to `versions` ("424 MB"); empty text = not known
 
     // The action.
     ui::Text startLabel;
@@ -83,7 +84,7 @@ public:
     void setSelectedVersion(int index) { selected_ = index; }
     int selectedVersion() const { return selected_; }
 
-    // Focus, for hints: 0 the button, 1.. a version row, kShotBase.. a screenshot.
+    // Focus, for hints: 0 the button, kAchievements the Achievements row, kShotBase.. a screenshot.
     bool onButton() const { return cursor_ == 0; }
     bool onShot() const { return cursor_ >= kShotBase; }
     int shotFocus() const { return onShot() ? cursor_ - kShotBase : -1; }
@@ -91,7 +92,7 @@ public:
     // Up/Down/Left/Right move the focus; Confirm presses what is focused. Other events are not used.
     Result handle(Event event, const DetailSubject &subject);
 
-    // The generic hints for the focus: move, browse, and A: start / select version / view screenshot.
+    // The generic hints for the focus: move, browse, change version (Left/Right on the Start button, with several versions), and A: start / select version / view screenshot.
     std::vector<ui::Hint> hints(const DetailSubject &subject) const;
 
     void draw(ui::Painter &p, const ui::Theme &t, const ui::Rect &area, const DetailSubject &subject);
@@ -103,13 +104,13 @@ public:
 
 private:
     static constexpr int kShotBase = 100;
-    static constexpr int kAchievements = 50;   // the Achievements row: between the versions and the Start button
+    static constexpr int kAchievements = 50;   // the Achievements row, just above the Start button
     int shownShots(const DetailSubject &s) const;
     bool shotsFocusable(const DetailSubject &s) const { return s.shotsPhase == ShotsPhase::Ready && shownShots(s) > 0; }
 
     int cursor_ = 0;
     int selected_ = 0;
-    ui::ListLayout list_;
+    int versionCount_ = 0;   // how many versions the last draw / event saw (the hints are asked without a subject)
     ui::Rect picture_;
 };
 

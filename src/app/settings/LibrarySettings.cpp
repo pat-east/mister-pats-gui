@@ -31,6 +31,9 @@ const MenuCategory &table() {
             action("library.boxart", "Prepare box art",
                    "Download missing covers and make copies sized for each view. Covers already on your drives are kept.",
                    "Classic: starts the artwork job (onFetchArtwork)"),
+            action("library.missing", "Missing box art",
+                   "The games no cover was found for. The box art run asks libretro, then TheGamesDB (with your API key) and ScreenScraper.fr (with your account), and a game ends up here when none of them had one. Try one or all of them again.",
+                   "New: list of the games without a cover, with the way to ask again"),
             action("library.info", "Game info",
                    "Download developer, publisher, genre, year and players for your games from the libretro database. No account is needed. The list view shows them, and the Games tab can filter by them.",
                    "New: downloads the game facts per system"),
@@ -199,6 +202,7 @@ bool LibrarySettings::activate(const std::string &rowId, PageStack &pages) {
         return true;
     }
     if (rowId == "library.tgdb.key") { library::openTheGamesDbKeyEntry(*s, pages); return true; }
+    if (rowId == "library.missing") { library::openMissingCovers(*s, pages); return true; }
     if (rowId == "library.ss.videos") { library::openScrapedVideos(*s, pages); return true; }
     if (rowId == "library.ss.account") { s->checkAccount(); return true; }   // forgetAccount() + checkAccount()
     if (rowId == "library.ss.user") { library::openAccountEntry(*s, pages, true); return true; }

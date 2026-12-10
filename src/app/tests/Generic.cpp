@@ -17,7 +17,7 @@ bool hintWordAllowed(ui::HintKey key, const std::string &word) {
     // ("Play", "Set time zone", "Restart MiSTer" in its notes table).
     static const std::set<std::string> words = {"Back", "Close", "Cancel", "Skip", "Later", "Open", "Choose", "Select", "Continue", "Start",
                                                 "Install", "Restart", "Done", "Save", "Try again", "Move", "Scroll", "Jump", "Play",
-                                                "Set time zone", "Restart MiSTer", "Turn off",
+                                                "Set time zone", "Restart MiSTer", "Turn off", "Show missing box art",
                                                 // the on-screen keyboard's own hints (docs/components/Modal.md: TextEntryDialog)
                                                 "Choose key", "Type", "Delete", "Space"};
     if (words.count(word)) return true;
@@ -87,7 +87,7 @@ void checkPage(Rig &r, bool draw) {
             if (rp) {
                 const ui::WizardResult &res = rp->result();
                 CHECK_MSG(!res.headline.empty(), "a Result page without a headline" + where);
-                CHECK_MSG(!res.changed.empty() || !res.items.empty(), "a Result page does not say what changed" + where);
+                CHECK_MSG(!res.changed.empty() || !res.items.empty() || !res.rows.empty(), "a Result page does not say what changed" + where);
                 if (res.tone == ui::Tone::Error) CHECK_MSG(!res.next.empty(), "an Error result gives no next step" + where);
                 // a status word: the page's own, or the tone's (Done, Warning, Error, Info); every tone has one
                 const bool word = !res.status.empty() || res.tone == ui::Tone::Done || res.tone == ui::Tone::Warning ||

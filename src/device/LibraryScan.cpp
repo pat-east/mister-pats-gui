@@ -3,7 +3,9 @@
 #include "ArcadeGroups.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cstdio>
+#include <ctime>
 #include <cstring>
 #include <map>
 #include <set>
@@ -58,8 +60,21 @@ std::string discFolder(const std::string &path, const std::vector<std::string> &
 
 } // namespace
 
-void LibraryScan::start(const std::vector<std::string> &roots) {
-    startWithLimits(roots, 0, 0);
+namespace {
+long long nowMs() {
+    timespec ts{};
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return static_cast<long long>(ts.tv_sec) * 1000 + ts.tv_nsec / 1000000;
+}
+
+std::string lowerCase(std::string text) {
+    for (char &ch : text) ch = char(std::tolower(static_cast<unsigned char>(ch)));
+    return text;
+}
+}  // namespace
+
+void LibraryScan::start(const std::vector<std::string> &roots, const std::vector<std::string> &systemKeys) {
+    startWithLimits(roots, 0, 0, systemKeys);
 }
 
 void LibraryScan::startJumpStart(const std::vector<std::string> &roots,
@@ -68,8 +83,15 @@ void LibraryScan::startJumpStart(const std::vector<std::string> &roots,
 }
 
 void LibraryScan::startWithLimits(const std::vector<std::string> &roots,
-                                 size_t maxTitlesPerSystem, size_t maxArcadeTitles) {
+                                 size_t maxTitlesPerSystem, size_t maxArcadeTitles,
+                                 const std::vector<std::string> &systemKeys) {
     roots_ = roots.empty() ? detectRoots() : roots;
+    onlyKeys_.clear();
+    for (const std::string &key : systemKeys) onlyKeys_.push_back(lowerCase(key));
+    carry_.clear();
+    carryPosition_ = 0;
+    carryArcadeGroups_ = false;
+    scanStartedMs_ = phaseStartedMs_ = nowMs();
     maxTitlesPerSystem_ = maxTitlesPerSystem;
     maxArcadeTitles_ = maxArcadeTitles;
     queue_.clear();
@@ -348,6 +370,30 @@ bool LibraryScan::writeArcadeStep() {
     return false;
 }
 
+// A partial scan keeps the systems it does not rebuild: each saved list is read and written into the new database, one per step. When Arcade is not
+// among the rebuilt systems its manufacturer and category lists and the two catalogues over them go the same way (as one step).
+bool LibraryScan::carryOverStep() {
+    if (carryPosition_ < carry_.size()) {
+        const DatabaseSystem &saved = carry_[carryPosition_++];
+        const std::vector<std::string> paths = database_.pathsFor(saved.key);
+        if (!paths.empty() && !database_.writeSystem(saved, paths)) fail(database_.lastError());
+        return true;
+    }
+    if (carryArcadeGroups_) {
+        carryArcadeGroups_ = false;
+        for (const char *file : {GameDatabase::kArcadeManufacturers, GameDatabase::kArcadeCategories}) {
+            const std::vector<DatabaseGroup> groups = database_.groupsFor(file);
+            if (groups.empty()) continue;
+            for (const DatabaseGroup &group : groups) {
+                if (!database_.writeGroupList(group.key, database_.pathsFor(group.key))) { fail(database_.lastError()); return true; }
+            }
+            if (!database_.writeGroupCatalog(file, groups)) fail(database_.lastError());
+        }
+        return true;
+    }
+    return false;
+}
+
 void LibraryScan::fail(std::string message) {
     error_ = std::move(message);
     DebugLog::warn("scan: " + error_);
@@ -384,7 +430,30 @@ void LibraryScan::step() {
             return;
         }
 
-        if (!database_.beginWrite(roots_)) {
+        std::vector<std::string> writeRoots = roots_;
+        if (partial()) {
+            // Only the chosen systems are read; the rest of the saved game list stays as it is and is copied across below.
+            if (!database_.load() || database_.empty()) {
+                fail("There is no saved game list to update yet. Scan all systems first.");
+                return;
+            }
+            if (!database_.missingRoots().empty()) {
+                fail("A drive of your saved game list is not connected. Connect it, or scan all systems.");
+                return;
+            }
+            std::vector<CatalogEntry> chosen;
+            for (const CatalogEntry &entry : queue_)
+                if (std::find(onlyKeys_.begin(), onlyKeys_.end(), lowerCase(entry.key)) != onlyKeys_.end()) chosen.push_back(entry);
+            queue_ = std::move(chosen);
+            hasArcade_ = hasArcade && std::find(onlyKeys_.begin(), onlyKeys_.end(), "arcade") != onlyKeys_.end();
+            for (const DatabaseSystem &saved : database_.systems())
+                if (std::find(onlyKeys_.begin(), onlyKeys_.end(), lowerCase(saved.key)) == onlyKeys_.end()) carry_.push_back(saved);
+            carryArcadeGroups_ = std::find(onlyKeys_.begin(), onlyKeys_.end(), "arcade") == onlyKeys_.end();
+            for (const std::string &root : detectRoots())   // the saved lists of the other systems may name any connected drive
+                if (std::find(writeRoots.begin(), writeRoots.end(), root) == writeRoots.end()) writeRoots.push_back(root);
+        }
+
+        if (!database_.beginWrite(writeRoots)) {
             fail(database_.lastError());
             return;
         }
@@ -396,6 +465,13 @@ void LibraryScan::step() {
 
         std::printf("scan: %zu candidate systems on %zu volumes\n", queue_.size(),
                     roots_.size());
+        {
+            char line[200];
+            std::snprintf(line, sizeof(line), "scan: looked for game folders on %zu drives in %lld ms: %zu systems%s, %zu carried over",
+                          roots_.size(), nowMs() - phaseStartedMs_, queue_.size(), partial() ? " (only the chosen ones)" : "", carry_.size());
+            DebugLog::info(line);
+            phaseStartedMs_ = nowMs();
+        }
         state_ = State::Scanning;
         return;
     }
@@ -407,10 +483,13 @@ void LibraryScan::step() {
         // left behind — see GameDatabase::pruneOldGenerationStep().
         database_.pruneOldGenerationStep();
 
+        if (carryOverStep()) return;   // a partial scan: the saved lists of the systems that are not rebuilt, one per step
+
         if (position_ >= queue_.size()) {
             if (!arcadeStarted_) {
                 arcadeStarted_ = true;
                 if (hasArcade_) {
+                    phaseStartedMs_ = nowMs();
                     arcade_.start(roots_, romSearchOrder_, maxArcadeTitles_);
                     current_ = "Arcade";
                     if (!progressItems_.empty()) {
@@ -428,6 +507,11 @@ void LibraryScan::step() {
             }
             if (!arcadePrepared_) {
                 prepareArcade();
+                if (hasArcade_) {
+                    char line[160];
+                    std::snprintf(line, sizeof(line), "scan: Arcade check in %lld ms: %zu working games", nowMs() - phaseStartedMs_, arcadeKept_);
+                    DebugLog::info(line);
+                }
                 if (hasArcade_ && !progressItems_.empty()) {
                     ProgressItem &item = progressItems_.back();
                     item.active = false;
@@ -449,7 +533,13 @@ void LibraryScan::step() {
             progressItems_[position_].status = "Reading titles…";
         }
 
+        const long long systemStarted = nowMs();
         const std::vector<std::string> games = scanOne(system);
+        {
+            char line[200];
+            std::snprintf(line, sizeof(line), "scan: %s: %zu games in %lld ms", system.name.c_str(), games.size(), nowMs() - systemStarted);
+            DebugLog::info(line);
+        }
         if (position_ < progressItems_.size()) {
             ProgressItem &item = progressItems_[position_];
             item.active = false;
@@ -482,6 +572,7 @@ void LibraryScan::step() {
     case State::Writing: {
         if (!writeStarted_) {
             writeStarted_ = true;
+            phaseStartedMs_ = nowMs();
             if (!database_.beginFinish()) {
                 fail(database_.lastError());
                 return;
@@ -496,6 +587,11 @@ void LibraryScan::step() {
         if (!database_.finishCommit()) {
             fail(database_.lastError());
             return;
+        }
+        {
+            char line[200];
+            std::snprintf(line, sizeof(line), "scan: saved the game lists in %lld ms; the scan took %lld ms in all", nowMs() - phaseStartedMs_, nowMs() - scanStartedMs_);
+            DebugLog::info(line);
         }
         state_ = State::Done;
         return;

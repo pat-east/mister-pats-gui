@@ -6,7 +6,8 @@ about. It covers the reverse-engineered interfaces — the `main=` hook, the fra
 `/dev/MiSTer_cmd` FIFO, `.mgl` files, the FPGA manager — together with the experiments that
 confirmed them and the mistakes that taught us the rules. The scope of the project is a
 **frontend**: no FPGA core of our own, no Verilog; the actual loading of core plus game is
-delegated to existing MiSTer mechanisms wherever possible. Everything documented here was
+delegated to existing MiSTer mechanisms wherever possible. (Exception under evaluation since
+2026-12-06: a menu-core variant with a 2D blitter, see [GPU.md](GPU.md).) Everything documented here was
 **verified on the real device** unless explicitly marked as untested or assumed; deviations from
 the public documentation are called out where we found them. For installing and running the
 result see [INSTALL.md](INSTALL.md), for the interface design [GUI.md](GUI.md), and for

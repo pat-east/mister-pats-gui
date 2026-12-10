@@ -61,13 +61,21 @@ public:
     struct Snapshot {
         unsigned id = 0;            // changes with every request, so a screen can tell its own
         Phase phase = Phase::Idle;
-        std::string videoPath;      // Ready
+        std::string videoPath;      // Ready (a video request)
+        std::string imagePath;      // Ready (a box art request): the picture, at Request::outPath
         std::string title;          // the game's name as ScreenScraper knows it
         bool fromStore = false;     // NotAvailable: the answer was already stored
         std::string message;        // Failed
     };
 
     struct Request {
+        enum class Kind { Video, Boxart };
+        Kind kind = Kind::Video;
+        // Boxart: the front cover of the game (type "box-2D"), written to `outPath`; nothing is stored in the cache (the box art run keeps its
+        // own list of titles without a cover). Searched by title and system like a video; for Arcade by the ROM's zip name (`romName`, "sf2.zip")
+        // with jeuInfos, because an .mra's name is not a game's title.
+        std::string romName;
+        std::string outPath;
         std::string systemKey;      // the GUI's key for the system, for the stored results
         int systemId = 0;           // ScreenScraper's system id
         std::string searchTitle;    // what to search for
@@ -100,6 +108,7 @@ private:
     void workerLoop();
     void runAccountCheck();
     void runRequest(const Request &request, unsigned id);
+    void runBoxart(const Request &request, unsigned id);
     void finish(unsigned id, Snapshot snapshot);
     void setPhase(unsigned id, Phase phase);
     bool gate(unsigned id, std::string &message);          // may a request go out now?

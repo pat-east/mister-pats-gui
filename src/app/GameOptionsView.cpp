@@ -1,6 +1,7 @@
 #include "app/GameOptionsView.h"
 
 #include <algorithm>
+#include <cstdio>
 
 #include "app/ModalInput.h"
 #include "ui-framework/kit/Text.h"
@@ -25,9 +26,8 @@ void GameOptionsView::registerStrings(ui::Catalog &c) {
     c.set("options.field.publisher", "Publisher");
     c.set("options.field.year", "Year");
     c.set("options.field.players", "Players");
-    c.set("options.versions", "Available ROMs");   // Classic: "AVAILABLE ROMS" (App::openGameActions); sentence case is the framework rule
     c.set("options.screenshots", "Screenshots");
-    c.set("options.selected", "Selected");
+    c.set("options.versions", "Available ROMs");   // sentence case is the framework rule
     c.set("options.standard", "Standard");
     c.set("options.achievements", "Achievements");
     c.set("options.achievements.none", "None for this game");
@@ -55,6 +55,8 @@ void GameOptionsView::open(const GameRef &game) {
             if (detail_.versions[i].group == group) { selected = int(i); break; }
         view_.setSelectedVersion(selected);
     }
+    for (size_t i = 0; i < detail_.versions.size(); ++i)   // an MSU-1 patched version is the one to start, whatever else is remembered
+        if (isMsuVersion(detail_.versions[i].id)) { view_.setSelectedVersion(int(i)); break; }
     achievements_.setImages([this](const std::string &path) { return library_.achievementImage(path); });
     library_.gameScreenshots(game_);   // starts the online lookup for this game only
     open_ = true;
@@ -89,6 +91,20 @@ bool GameOptionsView::update(float) {
     return changed;
 }
 
+namespace {
+// "3.0 MB", "424 MB", "1.4 GB" (binary units like the rest of the GUI); empty when the size is not known.
+std::string sizeText(long long bytes) {
+    if (bytes <= 0) return std::string();
+    char text[32];
+    const double mb = double(bytes) / (1024.0 * 1024.0);
+    if (mb >= 1024.0) std::snprintf(text, sizeof(text), "%.1f GB", mb / 1024.0);
+    else if (mb >= 10.0) std::snprintf(text, sizeof(text), "%.0f MB", mb);
+    else if (mb >= 0.1) std::snprintf(text, sizeof(text), "%.1f MB", mb);
+    else std::snprintf(text, sizeof(text), "%lld KB", (bytes + 1023) / 1024);
+    return text;
+}
+}  // namespace
+
 DetailSubject GameOptionsView::subject() {
     DetailSubject s;
     const PreviewSlot::Picture pic = slot_.picture(game_, ArtSize::Detail, true, true);   // Classic: the Game options ignore "Show box art"
@@ -112,11 +128,12 @@ DetailSubject GameOptionsView::subject() {
         add("options.field.year", detail_.year);
         add("options.field.players", detail_.players);
     }
-    s.versionsLabel = Text::key("options.versions");
-    s.selectedWord = Text::key("options.selected");
-    for (const GameVersion &v : detail_.versions)
+    for (const GameVersion &v : detail_.versions) {
         s.versions.push_back(v.label.empty() ? Text::key("options.standard").str() : v.label);
-    if (s.versions.empty()) s.versions.push_back(Text::key("options.standard").str());   // one row, as in Classic
+        s.versionSizes.push_back(sizeText(v.sizeBytes));
+    }
+    if (s.versions.empty()) { s.versions.push_back(Text::key("options.standard").str()); s.versionSizes.push_back(std::string()); }   // one ROM: one row, as in Classic
+    s.versionsLabel = Text::key("options.versions");
     s.startLabel = Text::key("hint.startGame");
     // RetroAchievements: a row once the lookup has an answer. With a set: "1 / 32" and A opens the list. Without one: "None" (muted). When the lookup failed:
     // "Could not check" (muted; it is asked again later). While it is still working, and for a system the host cannot hash, there is no row.

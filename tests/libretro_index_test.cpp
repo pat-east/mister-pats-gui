@@ -32,6 +32,7 @@ int main() {
                "<a href=\"Killer%20Instinct.png\">x</a>\n"
                "<a href=\"3%20Count%20Bout%20_%20Fire%20Suplex.png\">x</a>\n"
                "<a href=\"10%20Yard%20Fight%20(Vs.%20version%20World,%2011_05_84).png\">x</a>\n"
+               "<a href=\"Parodius%20(Europe).png\">x</a>\n"
                "<a href=\"Ghosts%27n%20Goblins%20(World%2C%20rev%20A).png\">x</a>\n";
     }
 
@@ -42,6 +43,9 @@ int main() {
     // one listed — a prototype — wins.
     check(index.match("Killer Instinct (v1.5d)") == "Killer Instinct (proto v4.7)",
           "the loose match really does pick the wrong revision");
+
+    check(index.match("Parodius - Non-Sense Fantasy") == "Parodius (Europe)",
+          "Parodius - Non-Sense Fantasy finds libretro's Parodius (Europe)");
 
     check(index.matchExact("Killer Instinct (v1.5d)") == "Killer Instinct (v1.5d)",
           "the exact match picks the revision asked for");
@@ -65,6 +69,19 @@ int main() {
     check(LibretroIndex::platformFor("Arcade") == "MAME", "Arcade maps to the MAME platform");
 
     std::remove(listing.c_str());
+    // --- a symlinked alias on libretro's GitHub mirror ----------------------------------------------------------
+    // "Axelay (USA) (Sample).png" is a symlink to "Axelay (USA).png"; the raw server sends its target's name (16 bytes), not a picture.
+    check(LibretroIndex::aliasTarget("Axelay (USA).png") == "Axelay (USA).png", "an alias file holds the target's name");
+    check(LibretroIndex::aliasTarget("Axelay (USA).png\n") == "Axelay (USA).png", "...a trailing line break is fine");
+    check(LibretroIndex::aliasTarget("../Named_Snaps/x.png").empty(), "a path is not followed (only a plain file name)");
+    check(LibretroIndex::aliasTarget("a/b.png").empty() && LibretroIndex::aliasTarget("..png").empty(), "...nor a folder or a dot dot");
+    check(LibretroIndex::aliasTarget("Name.jpg").empty() && LibretroIndex::aliasTarget("").empty(), "other text is no alias");
+    check(LibretroIndex::aliasTarget(std::string("\x89PNG\r\n\x1a\n....png")).empty(), "a real picture is no alias");
+    check(LibretroIndex::aliasTarget(std::string(300, 'a') + ".png").empty(), "a long text is no alias");
+    check(LibretroIndex::aliasUrl("https://raw.githubusercontent.com/libretro-thumbnails/N/master/Named_Boxarts/Axelay%20%28USA%29%20%28Sample%29.png", "Axelay (USA).png") ==
+              "https://raw.githubusercontent.com/libretro-thumbnails/N/master/Named_Boxarts/Axelay%20%28USA%29.png",
+          "the alias's target is asked for in the same folder");
+
     std::printf("\n%s\n", failures ? "FAILURES" : "all good");
     return failures ? 1 : 0;
 }

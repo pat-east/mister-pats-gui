@@ -49,6 +49,12 @@ An account is free at screenscraper.fr. Without one the feature stays off and sa
    refused with a reason. Sound goes to `aplay` as raw PCM at the chosen volume. MP3 audio is not
    supported and plays silent.
 
+## Box art (0.9.15)
+
+The same service also fetches a game's front cover (`box-2D`) for the box art run when libretro has none (see [BOXART.md](BOXART.md)): `jeuRecherche` by title
+and system (Arcade: `jeuInfos` by the ROM's zip name from the .mra, system 75, owner decision 2026-12-10, because an .mra's name is no game title), then
+`mediaJeu.php` for the picture. It is one more request kind of the same worker, so the rules below hold for it too. Nothing is stored in the video cache.
+
 ## Request rules
 
 One request at a time, at least 1.3 s apart, no automatic retries. HTTP 429 pauses for 60 s,

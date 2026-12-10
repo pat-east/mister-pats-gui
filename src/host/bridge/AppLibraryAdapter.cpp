@@ -5,6 +5,7 @@
 #include <cstring>
 #include <iterator>
 #include <set>
+#include <sys/stat.h>
 #include <strings.h>
 #include <unistd.h>
 
@@ -568,8 +569,7 @@ Art AppLibraryAdapter::gameArtFit(const GameRef &ref, int width, int height, boo
     const GameSystem *sys = system(ref.system);
     if (!sys) return Art();
     const std::string key = "gamefit|" + ref.system + "|" + ref.id + "|" + std::to_string(width) + "x" + std::to_string(height);
-    const Game game = ::Library::makeGame(*sys, ref.id, variantFor(ArtSize::Detail));
-    return artFor(key, game.boxartCandidates, width, height, priority);
+    return artFor(key, coverCandidates(*sys, ref.id, variantFor(ArtSize::Detail)), width, height, priority);
 }
 
 // The Game options panel ignores "Show box art" (Classic: App::openGameActions requests the cover directly).
@@ -586,8 +586,19 @@ Art AppLibraryAdapter::coverArt(const GameRef &ref, ArtSize size, bool priority)
         art.image = have->second;
         return art;
     }
-    const Game game = ::Library::makeGame(*sys, ref.id, variantFor(size));
-    return artFor(key, game.boxartCandidates, b.width, b.height, priority);
+    return artFor(key, coverCandidates(*sys, ref.id, variantFor(size)), b.width, b.height, priority);
+}
+
+std::vector<std::string> AppLibraryAdapter::coverCandidates(const GameSystem &sys, const std::string &path, ArtworkVariant variant) {
+    std::vector<std::string> out = ::Library::makeGame(sys, path, variant).boxartCandidates;
+    if (const Game *group = groupFor(sys, path)) {
+        for (const Game::Variant &version : group->versions) {
+            if (version.path == path) continue;
+            const Game other = ::Library::makeGame(sys, version.path, variant);
+            out.insert(out.end(), other.boxartCandidates.begin(), other.boxartCandidates.end());
+        }
+    }
+    return out;
 }
 
 ui::ImagePtr AppLibraryAdapter::convert(const Image &image) { return toUiImage(image); }
@@ -1162,7 +1173,15 @@ GameDetail AppLibraryAdapter::detail(const GameRef &ref) {
             date = MraFile::coreDate(coreFileOf(version.path));
             if (!date.empty()) label += std::string(label.empty() ? "" : " \xC2\xB7 ") + "Core " + date;
         }
-        d.versions.push_back({version.path, label, version.label, date});
+        long long size = 0;   // the file the version is (for "<zip>/<inner>" the archive); a folder (a disc) has none
+        {
+            std::string file = version.path;
+            const size_t zip = file.find(".zip/");
+            if (zip != std::string::npos) file.resize(zip + 4);
+            struct stat info {};
+            if (::stat(file.c_str(), &info) == 0 && S_ISREG(info.st_mode)) size = static_cast<long long>(info.st_size);
+        }
+        d.versions.push_back({version.path, label, version.label, date, size});
     }
     return d;
 }
@@ -1197,11 +1216,18 @@ LaunchResult AppLibraryAdapter::launch(const GameRef &ref, const std::string &ve
         if (!versionId.empty()) {
             selected.path = versionId;
         } else if (organize() && game->versions.size() > 1) {
-            std::vector<std::string> candidates;
-            for (const Game::Variant &v : game->versions) candidates.push_back(v.path);
-            const std::string recent = context_.history.mostRecentVersion(sys->name, game->name, candidates);
-            if (recent.empty()) { result.status = LaunchStatus::NeedsVersion; return result; }
-            selected.path = recent;
+            std::string preferred;   // an MSU-1 patched version always comes first (the user's rule), before a remembered choice or a question
+            for (const Game::Variant &v : game->versions)
+                if (patsgui::isMsuVersion(v.path)) { preferred = v.path; break; }
+            if (!preferred.empty()) {
+                selected.path = preferred;
+            } else {
+                std::vector<std::string> candidates;
+                for (const Game::Variant &v : game->versions) candidates.push_back(v.path);
+                const std::string recent = context_.history.mostRecentVersion(sys->name, game->name, candidates);
+                if (recent.empty()) { result.status = LaunchStatus::NeedsVersion; return result; }
+                selected.path = recent;
+            }
         }
     } else if (!versionId.empty()) {
         selected.path = versionId;

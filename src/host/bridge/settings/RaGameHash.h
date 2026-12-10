@@ -15,13 +15,18 @@ namespace RaGameHash {
 // and Master System from Game Gear); 0 = no supported console. `rbfName` is the RA core name RaFiles::raCoreFor() gives.
 int consoleFor(const std::string &raCoreName, const std::string &fileName);
 
-// MD5 of `data` (RFC 1321).
+// MD5 of `data` (RFC 1321), read in place (no copy of the message).
 std::string md5(const std::string &data);
+std::string md5(const char *data, size_t size);
+
+// How many bytes at the start of the file the hash leaves out for this console (the header). False with `error` when the rule does not apply.
+bool hashedSkip(int console, const std::string &file, size_t &skip, std::string &error);
 
 // The bytes the hash covers for this console (header removed). False with `error` when the rule does not apply.
 bool hashedBytes(int console, const std::string &file, std::string &out, std::string &error);
 
-// Reads `path` (a plain file or "<zip>/<inner>") up to `limit` bytes. False with `error` when it cannot be read or is larger.
+// Reads `path` (a plain file or "<zip>/<inner>") up to `limit` bytes. For a zip only its directory and the one entry are read, whatever the archive's size.
+// False with `error` when it cannot be read or is larger.
 bool readRom(const std::string &path, std::string &out, std::string &error, size_t limit = 48u * 1024u * 1024u);
 
 // readRom + hashedBytes + md5.

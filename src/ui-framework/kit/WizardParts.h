@@ -153,12 +153,16 @@ struct WizardResult {
     Tone tone = Tone::Done;            // Done, Warning, Error; Neutral (or Action) is Info
     Text status;                       // the status word; empty = the tone's word (Done, Warning, Error, Info)
     Text headline;                     // what happened, in plain words ("Library ready", "Could not connect")
+    // The facts of the outcome as labeled rows under the headline (the figure that matters, one thing per line, a row can carry a status tone: "Not
+    // found  17"), the same rows as the facts of a game. Prefer these to numbers in a sentence.
+    std::vector<KeyValueEntry> rows;
     Text changed;                      // what changed or did not ("3 systems and 1872 games added." / "Nothing was changed.")
     std::vector<ResultItemSpec> items; // optional outcome list (which file failed, with its own status word and Details)
     Text next;                         // the next step as a sentence ("Choose another network, or try again.")
     Text details;                      // raw service text; drawn small and muted after "Details:"; never the headline
     PageId retry = kNoPage;            // a page to go to with A "Try again" (Error and Warning); kNoPage: A is Done
     Text primary;                      // replaces the words of A ("Try again" / "Done")
+    Text action;                       // a second action on Y, with its hint word ("Show missing box art"); the page's onAction runs it
 };
 // Draws it into `body`. `firstItem` is the scroll position of the items (clamped); returns how many items are fully shown.
 int drawWizardResult(Painter &p, const Theme &t, const Rect &body, const WizardResult &result, int &firstItem);
@@ -171,6 +175,7 @@ public:
     Text title_;
     std::function<void(Wizard &)> onEnter;               // build the outcome from the service snapshot here
     std::function<void()> onFinished;                    // A or B ended the flow (the page was left)
+    std::function<void(Wizard &)> onAction;              // Y, when the outcome names an action (WizardResult::action)
 
     void set(const WizardResult &r) { result_ = r; first_ = 0; shown_ = 1 << 20; }
     WizardResult &result() { return result_; }

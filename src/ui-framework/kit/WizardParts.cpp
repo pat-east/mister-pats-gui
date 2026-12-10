@@ -297,7 +297,11 @@ int drawWizardResult(Painter &p, const Theme &t, const Rect &body, const WizardR
                                        TextTier::Primary, true, 2);
         y += used + t.px(12);
     }
-    // 3. What changed.
+    // 3. The facts as rows, then what changed (a sentence, only where a sentence is the right thing).
+    if (!r.rows.empty()) {
+        const int used = drawKeyValueList(p, t, {col.x, y, col.w, std::max(0, body.bottom() - y)}, r.rows);
+        y += used + t.px(12);
+    }
     if (!r.changed.empty()) {
         const int used = drawTextBlock(p, t, {col.x, y, col.w, body.bottom() - y}, r.changed.str(), TextRole::Body, TextTier::Primary);
         y += used + t.px(12);
@@ -358,6 +362,7 @@ void ResultPage::handle(WizardEvent event, Wizard &w) {
     const int count = int(result_.items.size());
     if (event == WizardEvent::Up) { first_ = std::max(0, first_ - 1); return; }
     if (event == WizardEvent::Down) { if (first_ + shown_ < count) ++first_; return; }
+    if (event == WizardEvent::Y && !result_.action.empty() && onAction) { onAction(w); return; }
     if (event != WizardEvent::Confirm) return;
     if (result_.retry != kNoPage) w.go(result_.retry);
     else w.close();
@@ -366,6 +371,7 @@ void ResultPage::handle(WizardEvent event, Wizard &w) {
 std::vector<Hint> ResultPage::hints() const {
     std::vector<Hint> h;
     if (shown_ < int(result_.items.size())) h.push_back(hint(HintKey::UpDown, "hint.scroll", false));
+    if (!result_.action.empty() && onAction) h.push_back(hint(HintKey::Y, result_.action, false));
     if (result_.retry != kNoPage) {
         h.push_back(result_.primary.empty() ? hint(HintKey::A, "hint.tryAgain", true) : hint(HintKey::A, result_.primary, true));
         h.push_back(hint(HintKey::B, "hint.close", true));

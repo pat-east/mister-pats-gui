@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cerrno>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -232,7 +233,7 @@ void AppRetroAchievementsSettings::profileWorker(std::string user, std::string k
         if (env_.invalidate) env_.invalidate();
     };
     if (user.empty()) { fail("Sign in to RetroAchievements first.", std::string()); return; }
-    const std::string url = "https://retroachievements.org/API/API_GetUserSummary.php?y=" + key + "&u=" + user + "&g=8&a=12";
+    const std::string url = "https://retroachievements.org/API/API_GetUserSummary.php?y=" + key + "&u=" + user + "&g=15&a=12";
     std::atomic<bool> never{false};
     const RaHttpResult http = RaHttp::request(url, {}, {}, 512 * 1024, 30, never);
     if (http.status == 0) { fail("RetroAchievements could not be reached.", http.error); return; }
@@ -258,6 +259,10 @@ void AppRetroAchievementsSettings::profileWorker(std::string user, std::string k
 // ---- Pictures ----------------------------------------------------------------------------------------------------------
 
 namespace {
+long long steadyMs() {
+    return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
 // Only "Badge/..." and "Images/..." of RetroAchievements, plain characters: this ends up in a URL and a file name.
 bool imagePathOk(const std::string &path) {
     if (path.size() > 80 || (path.compare(0, 6, "Badge/") != 0 && path.compare(0, 7, "Images/") != 0 && path.compare(0, 8, "UserPic/") != 0)) return false;
@@ -284,7 +289,7 @@ ui::ImagePtr AppRetroAchievementsSettings::image(const std::string &path) {
         decoded_.erase(ready);
         return img;
     }
-    if (imageQueued_.count(path)) return ui::ImagePtr();
+    if (imageQueued_.count(path)) { imageWantedAt_[path] = steadyMs(); return ui::ImagePtr(); }   // still on screen: it stays at the front
     auto failed = imageFailed_.find(path);
     if (failed != imageFailed_.end()) {
         // The network may not have been up yet (it comes up half a minute after the GUI): ask again after 30 s, at most five times, while the
@@ -294,6 +299,7 @@ ui::ImagePtr AppRetroAchievementsSettings::image(const std::string &path) {
     if (imageQueue_.size() >= 64) return ui::ImagePtr();   // the rest is asked for again while it is on screen
     imageQueued_.insert(path);
     imageQueue_.push_back(path);
+    imageWantedAt_[path] = steadyMs();
     if (!imageRunning_) {
         imageRunning_ = true;
         if (imageThread_.joinable()) imageThread_.join();
@@ -309,8 +315,16 @@ void AppRetroAchievementsSettings::imageWorker() {
         {
             std::lock_guard<std::mutex> lock(mutex_);
             if (imageQueue_.empty()) { imageRunning_ = false; return; }
-            path = imageQueue_.front();
-            imageQueue_.pop_front();
+            // What a screen asked for in the last moments goes first (the badges of the game on screen), in the order asked; the rest
+            // (a picture that scrolled away, a game left behind) waits and is still fetched and kept, so it is there next time.
+            auto pick = imageQueue_.begin();
+            const long long now = steadyMs();
+            for (auto it = imageQueue_.begin(); it != imageQueue_.end(); ++it) {
+                const auto wanted = imageWantedAt_.find(*it);
+                if (wanted != imageWantedAt_.end() && now - wanted->second < 1500) { pick = it; break; }
+            }
+            path = *pick;
+            imageQueue_.erase(pick);
         }
         std::string name = path;
         std::replace(name.begin(), name.end(), '/', '_');
@@ -332,6 +346,7 @@ void AppRetroAchievementsSettings::imageWorker() {
         }
         std::lock_guard<std::mutex> lock(mutex_);
         imageQueued_.erase(path);
+        imageWantedAt_.erase(path);
         if (decoded && decoded->valid()) {
             decoded_[path] = decoded;
             imageFailed_.erase(path);
@@ -341,6 +356,13 @@ void AppRetroAchievementsSettings::imageWorker() {
             ++f.attempts;
             f.retryAt = time(nullptr) + 30;
             f.permanent = permanent;
+            // A first or second failure is most likely a busy network: ask again at once, after the others in the queue, instead of
+            // waiting for a screen to ask again in 30 s (which only happens on a redraw, so the picture came very late or not at all).
+            if (!permanent && f.attempts < 3 && imageQueue_.size() < 64) {
+                imageQueued_.insert(path);
+                imageQueue_.push_back(path);
+                imageWantedAt_[path] = steadyMs();
+            }
         }
     }
 }
@@ -363,12 +385,75 @@ patsgui::RaGameProgress AppRetroAchievementsSettings::gameProgress(const std::st
     if (!on || apiKey_.empty() || !account_.signedIn || account_.user.empty() || romPath.empty()) return nothing;
     const int console = RaGameHash::consoleFor(RaFiles::raCoreFor(core), romPath);
     if (console == 0) return nothing;
+    return askGame(romPath, console, 0);
+}
 
+patsgui::RaGameProgress AppRetroAchievementsSettings::gameProgressById(long long gameId) {
+    joinFinished();
+    const bool on = enabled();
+    std::lock_guard<std::mutex> lock(mutex_);
+    patsgui::RaGameProgress nothing;   // Unsupported
+    if (!on || apiKey_.empty() || !account_.signedIn || account_.user.empty() || gameId <= 0) return nothing;
+    // The same table as the games found by ROM, under a key no ROM path can have; with the id known the worker skips the hash and the game list.
+    return askGame("ra:" + std::to_string(gameId), 0, gameId);
+}
+
+patsgui::RaGameProgress AppRetroAchievementsSettings::peekGameById(long long gameId) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    const auto it = games_.find("ra:" + std::to_string(gameId));
+    if (it != games_.end() && it->second.progress.phase == patsgui::RaGameProgress::Phase::Ready) return it->second.progress;
+    return patsgui::RaGameProgress();
+}
+
+void AppRetroAchievementsSettings::preloadGameSets(const std::vector<long long> &gameIds) {
+    joinFinished();
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (apiKey_.empty() || !account_.signedIn || account_.user.empty()) return;
+    bool any = false;
+    for (long long id : gameIds) {
+        const std::string key = "ra:" + std::to_string(id);
+        if (id <= 0 || games_.count(key)) continue;
+        GameEntry entry;
+        entry.gameId = id;
+        entry.cacheOnly = true;
+        entry.progress.phase = patsgui::RaGameProgress::Phase::Working;
+        entry.queued = true;
+        games_[key] = entry;
+        gameQueue_.push_back(key);
+        any = true;
+    }
+    if (any && !gameRunning_) {
+        const std::string user = account_.user, key = apiKey_;
+        gameRunning_ = true;
+        if (gameThread_.joinable()) gameThread_.join();
+        gameThread_ = std::thread([this, user, key]() { gameWorker(user, key); });
+    }
+}
+
+void AppRetroAchievementsSettings::refreshGameById(long long gameId) {
+    joinFinished();
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (apiKey_.empty() || !account_.signedIn || account_.user.empty() || gameId <= 0) return;
+    const auto it = games_.find("ra:" + std::to_string(gameId));
+    if (it == games_.end() || it->second.queued) return;
+    it->second.queued = true;
+    it->second.forceFetch = true;
+    gameQueue_.push_back(it->first);
+    if (!gameRunning_) {
+        const std::string user = account_.user, key = apiKey_;
+        gameRunning_ = true;
+        if (gameThread_.joinable()) gameThread_.join();
+        gameThread_ = std::thread([this, user, key]() { gameWorker(user, key); });
+    }
+}
+
+patsgui::RaGameProgress AppRetroAchievementsSettings::askGame(const std::string &romPath, int console, long long gameId) {
     const long long now = time(nullptr);
     auto it = games_.find(romPath);
     if (it == games_.end()) {
         GameEntry entry;
         entry.console = console;
+        entry.gameId = gameId;
         entry.progress.phase = patsgui::RaGameProgress::Phase::Working;
         entry.queued = true;
         it = games_.insert({romPath, entry}).first;
@@ -431,25 +516,40 @@ void AppRetroAchievementsSettings::gameWorker(std::string user, std::string key)
         std::string path;
         int console = 0;
         long long gameId = 0;
+        bool force = false, cacheOnly = false;
         {
             std::lock_guard<std::mutex> lock(mutex_);
             if (gameQueue_.empty()) { gameRunning_ = false; return; }
             path = gameQueue_.front();
             gameQueue_.erase(gameQueue_.begin());
-            const GameEntry &e = games_[path];
+            GameEntry &e = games_[path];
             console = e.console;
             gameId = e.gameId;
+            force = e.forceFetch;
+            e.forceFetch = false;
+            cacheOnly = e.cacheOnly;
+            e.cacheOnly = false;
         }
-        auto finish = [&](patsgui::RaGameProgress progress, long long id) {
+        // `at`: when the answer was fetched (0 = now); `stillQueued`: an answer from the card is shown while the fresh one is on its way.
+        auto finish = [&](patsgui::RaGameProgress progress, long long id, long long at = 0, bool stillQueued = false) {
             std::lock_guard<std::mutex> lock(mutex_);
             GameEntry &e = games_[path];
             e.progress = std::move(progress);
             e.gameId = id;
-            e.fetchedAt = time(nullptr);
-            e.queued = false;
+            e.fetchedAt = at ? at : time(nullptr);
+            e.queued = stillQueued;
             if (env_.invalidate) env_.invalidate();   // the Achievements row appears as soon as the answer is there
         };
         auto failed = [&](const std::string &message, const std::string &detail) {
+            {   // What is shown (from the card or an earlier answer) stays: a refresh that fails must not turn a good list into an error.
+                std::lock_guard<std::mutex> lock(mutex_);
+                GameEntry &e = games_[path];
+                if (e.progress.phase == patsgui::RaGameProgress::Phase::Ready) {
+                    e.queued = false;
+                    e.fetchedAt = time(nullptr) - 300;   // asked again in five minutes
+                    return;
+                }
+            }
             patsgui::RaGameProgress p;
             p.phase = patsgui::RaGameProgress::Phase::Failed;
             p.message = message;
@@ -461,12 +561,37 @@ void AppRetroAchievementsSettings::gameWorker(std::string user, std::string key)
             std::lock_guard<std::mutex> lock(mutex_);
             games_[path].retryAfter = time(nullptr) + (network ? 20 : 300);
         };
+        if (cacheOnly) {   // a warm-up: the saved set into memory, nothing from the network; no saved set = no entry (the first real ask makes one)
+            long long cachedAt = 0;
+            std::string cachedJson, cachedWhy;
+            patsgui::RaGameProgress cached;
+            if (RaFiles::loadStamped(RaFiles::gameCachePath(paths_, user, gameId), cachedAt, cachedJson) && RaProfile::parseGameProgress(cachedJson, cached, cachedWhy)) {
+                finish(cached, gameId, cachedAt, false);
+            } else {
+                std::lock_guard<std::mutex> lock(mutex_);
+                games_.erase(path);
+            }
+            continue;
+        }
         if (gameId == 0) {
             std::string hash, error;
             if (!RaGameHash::hashRom(console, path, hash, error)) { failed("The ROM could not be read.", error); continue; }
             std::string message, detail;
             if (!gameIdFor(console, hash, key, gameId, message, detail)) { failed(message, detail); continue; }
             if (gameId == 0) { patsgui::RaGameProgress p; p.phase = patsgui::RaGameProgress::Phase::NoSet; finish(p, 0); continue; }
+        }
+        // The saved set of this game: shown at once (also after a restart, also without the network); the network is asked only when it is older than ten minutes.
+        const std::string cacheFile = RaFiles::gameCachePath(paths_, user, gameId);
+        if (!force) {
+            long long cachedAt = 0;
+            std::string cachedJson, cachedWhy;
+            patsgui::RaGameProgress cached;
+            if (RaFiles::loadStamped(cacheFile, cachedAt, cachedJson) && RaProfile::parseGameProgress(cachedJson, cached, cachedWhy)) {
+                const long long now = time(nullptr);
+                const bool fresh = cachedAt <= now + 60 && now - cachedAt < 600;
+                finish(cached, gameId, cachedAt, !fresh);
+                if (fresh) continue;
+            }
         }
         std::atomic<bool> never{false};
         const std::string url = "https://retroachievements.org/API/API_GetGameInfoAndUserProgress.php?y=" + key + "&u=" + user + "&g=" + std::to_string(gameId);
@@ -476,6 +601,11 @@ void AppRetroAchievementsSettings::gameWorker(std::string user, std::string key)
         patsgui::RaGameProgress progress;
         std::string why;
         if (http.status != 200 || !RaProfile::parseGameProgress(http.body, progress, why)) { failed(why.empty() ? "The achievements could not be used." : why, "HTTP " + std::to_string(http.status)); continue; }
+        {   // one small write per fetch (a few KB), kept per account; the folder is bounded
+            std::string saveError;
+            RaFiles::saveStamped(cacheFile, time(nullptr), http.body, saveError);
+            RaFiles::pruneGameCache(paths_, 120);
+        }
         finish(progress, gameId);
     }
 }

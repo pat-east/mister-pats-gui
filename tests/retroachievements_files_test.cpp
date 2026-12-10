@@ -9,6 +9,7 @@
 #include <string>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <utime.h>
 
 #include "../src/host/bridge/settings/RaFiles.h"
 #include "../src/host/bridge/settings/RaHttp.h"
@@ -124,6 +125,26 @@ int main() {
         check(RaGameHash::md5("abc") == "900150983cd24fb0d6963f7d28e17f72", "md5: abc");
         check(RaGameHash::md5("The quick brown fox jumps over the lazy dog") == "9e107d9d372bb6826bd81d3542a419d6", "md5: the quick brown fox");
         check(RaGameHash::md5(std::string(1000, 'a')) == "cabe45dcc9ae5b66ba86600cca6b8ba8", "md5: a longer message (several blocks)");
+        // MD5 across the block boundaries (the message is read in place, the tail is padded separately): bytes (i * 7 + 3) % 256
+        {
+            auto pattern = [](size_t n) { std::string s(n, '\0'); for (size_t i = 0; i < n; ++i) s[i] = char((i * 7 + 3) % 256); return s; };
+            check(RaGameHash::md5(pattern(0)) == "d41d8cd98f00b204e9800998ecf8427e", "md5: 0 bytes");
+            check(RaGameHash::md5(pattern(1)) == "8666683506aacd900bbd5a74ac4edf68", "md5: 1 bytes");
+            check(RaGameHash::md5(pattern(55)) == "52c0e574e1198de5fe3f8f11440dcb1b", "md5: 55 bytes");
+            check(RaGameHash::md5(pattern(56)) == "46c9907fc908ee68b1e7b8e71286a518", "md5: 56 bytes");
+            check(RaGameHash::md5(pattern(57)) == "1c805dd236c35cab25fcb1bc73802c51", "md5: 57 bytes");
+            check(RaGameHash::md5(pattern(63)) == "a62f6d59e837867693f042f5b8f5a236", "md5: 63 bytes");
+            check(RaGameHash::md5(pattern(64)) == "7160b8fb5e9e4023d549c3971fbaeead", "md5: 64 bytes");
+            check(RaGameHash::md5(pattern(65)) == "70bd662e7aefbda85a0f7244167b7897", "md5: 65 bytes");
+            check(RaGameHash::md5(pattern(119)) == "e84905d4214f4d1ca56c2cdcc152b143", "md5: 119 bytes");
+            check(RaGameHash::md5(pattern(120)) == "e3eb5a6c8669ea01a8c185b8abc8a5dc", "md5: 120 bytes");
+            check(RaGameHash::md5(pattern(127)) == "acce2474d6cc8302120d09c818d17ef7", "md5: 127 bytes");
+            check(RaGameHash::md5(pattern(128)) == "10b2da1a82f16d99a81a7203fe9f02cb", "md5: 128 bytes");
+            check(RaGameHash::md5(pattern(129)) == "03fefbbcebe2959cf2270241aafe0250", "md5: 129 bytes");
+            check(RaGameHash::md5(pattern(1000)) == "10046f077f2082ac19676b8079f1cb1a", "md5: 1000 bytes");
+            const std::string big = pattern(1000);
+            check(RaGameHash::md5(big.data() + 10, 500) == "24a962c9ea700a7f674c43f4e1f4cf35", "md5: a range inside a longer buffer");
+        }
         std::string rom(2048, 'x'), covered, e;
         check(RaGameHash::hashedBytes(3, rom, covered, e) && covered.size() == 2048, "SNES: no copier header, the whole file");
         std::string headered = std::string(512, 'H') + rom;
@@ -181,11 +202,67 @@ int main() {
         check(prof.games.size() == 2 && prof.games[1].earned == 12, "...the larger of softcore and hardcore counts is the earned number");
         check(prof.achievements.size() == 2 && prof.achievements[0].title == "Protagonist's Pride" && prof.achievements[0].when == "29 Nov 2026", "...achievements newest first, dates nice");
         check(prof.achievements[0].badge == "159557" && prof.games[0].icon == "Images/000648.png", "...the badge name and the game icon path are kept");
+        check(prof.games.size() == 2 && prof.games[0].gameId == 648 && prof.games[1].gameId == 228, "...the RetroAchievements game id is kept");
         check(RaProfile::imagePath("/Images/../x.png").empty() && RaProfile::imagePath("http://evil/x.png").empty() && RaProfile::imagePath("/Images/1.png") == "Images/1.png", "imagePath: only plain RetroAchievements paths");
         check(RaProfile::badgeName("12345") == "12345" && RaProfile::badgeName("../x").empty(), "badgeName: letters and digits only");
         patsgui::RaProfile bad;
         check(!RaProfile::parseSummary("{\"Error\":\"Invalid API Key\"}", bad, perr) && perr == "Invalid API Key", "an API error is reported with its words");
         check(!RaProfile::parseSummary("not json", bad, perr), "an unreadable answer is refused");
+    }
+
+    // ---- a ROM inside a zip: only the directory and the entry are read (a 400 MB zip with an MSU-1 soundtrack once took the GUI's memory)
+    {
+        const char *py = "python3 -I -c \"import zipfile,os,random;random.seed(7);d='/tmp/ra-zip-test';os.makedirs(d,exist_ok=True);"
+            "rom=bytes((i*13+5)%256 for i in range(3000));"
+            "z=zipfile.ZipFile(d+'/deflated.zip','w',zipfile.ZIP_DEFLATED);z.writestr('sound-1.pcm',bytes(40*1024*1024));z.writestr('Game.sfc',rom);z.writestr('Other.sfc',b'x'*100);z.close();"
+            "z=zipfile.ZipFile(d+'/stored.zip','w',zipfile.ZIP_STORED);z.writestr('a.bin',b'a'*70000);z.writestr('Game.sfc',rom);z.close();"
+            "z=zipfile.ZipFile(d+'/big.zip','w',zipfile.ZIP_STORED);z.writestr('Game.sfc',bytes(60*1024*1024));z.close()\"";
+        if (system("rm -rf /tmp/ra-zip-test") != 0) {}
+        const bool made = system(py) == 0;
+        check(made, "python3 could build the test zips");
+        if (made) {
+            std::string rom(3000, '\0');
+            for (size_t i = 0; i < rom.size(); ++i) rom[i] = char((i * 13 + 5) % 256);
+            std::string got, err;
+            check(RaGameHash::readRom("/tmp/ra-zip-test/deflated.zip/Game.sfc", got, err) && got == rom, "zip: a deflated entry between larger ones is found and inflated");
+            got.clear();
+            check(RaGameHash::readRom("/tmp/ra-zip-test/stored.zip/Game.sfc", got, err) && got == rom, "zip: a stored entry is read");
+            check(!RaGameHash::readRom("/tmp/ra-zip-test/stored.zip/Missing.sfc", got, err) && err == "the ROM is not in the zip", "zip: a name that is not in it is reported");
+            check(!RaGameHash::readRom("/tmp/ra-zip-test/big.zip/Game.sfc", got, err) && err == "the ROM is too large", "zip: an entry over the limit is refused, from its directory entry");
+            std::string hash;
+            check(RaGameHash::hashRom(3, "/tmp/ra-zip-test/deflated.zip/Game.sfc", hash, err) && hash == RaGameHash::md5(rom), "hashRom: the hash of the entry, not of the archive");
+        }
+        if (system("rm -rf /tmp/ra-zip-test") != 0) {}
+    }
+
+    // ---- the saved achievement set of a game
+    {
+        RaFiles::Paths paths;
+        paths.directory = "/tmp/ra-games-cache-test";
+        system("rm -rf /tmp/ra-games-cache-test");
+        check(RaFiles::gameCachePath(paths, "blue182", 648) == "/tmp/ra-games-cache-test/games/blue182-648.json", "gameCachePath: per account and game id");
+        check(RaFiles::gameCachePath(paths, "a/b ../c", 1) == "/tmp/ra-games-cache-test/games/a_b____c-1.json", "gameCachePath: the user name cannot climb out of the folder");
+        check(RaFiles::gameCachePath(paths, "", 7) == "/tmp/ra-games-cache-test/games/user-7.json", "gameCachePath: an empty name is replaced");
+        std::string err;
+        long long at = 0;
+        std::string text;
+        check(RaFiles::saveStamped(RaFiles::gameCachePath(paths, "blue182", 1), 1000, "{\"ID\":1}", err), "a game's set is saved (the folder is created)");
+        check(RaFiles::loadStamped(RaFiles::gameCachePath(paths, "blue182", 1), at, text) && at == 1000 && text == "{\"ID\":1}", "...and read back with its time");
+        for (int i = 2; i <= 6; ++i) {
+            RaFiles::saveStamped(RaFiles::gameCachePath(paths, "blue182", i), 1000 + i, "{}", err);
+            utimbuf times{time_t(1000 + i), time_t(1000 + i)};   // modification times in a row, game 1 the oldest
+            utime(RaFiles::gameCachePath(paths, "blue182", i).c_str(), &times);
+        }
+        utimbuf oldest{time_t(1000), time_t(1000)};
+        utime(RaFiles::gameCachePath(paths, "blue182", 1).c_str(), &oldest);
+        RaFiles::pruneGameCache(paths, 4);
+        long long dummy = 0;
+        std::string dummyText;
+        check(!RaFiles::loadStamped(RaFiles::gameCachePath(paths, "blue182", 1), dummy, dummyText) && !RaFiles::loadStamped(RaFiles::gameCachePath(paths, "blue182", 2), dummy, dummyText),
+              "pruneGameCache: the oldest files go");
+        check(RaFiles::loadStamped(RaFiles::gameCachePath(paths, "blue182", 6), dummy, dummyText) && RaFiles::loadStamped(RaFiles::gameCachePath(paths, "blue182", 3), dummy, dummyText),
+              "...the newest stay");
+        system("rm -rf /tmp/ra-games-cache-test");
     }
 
     // ---- the game list and a game's progress

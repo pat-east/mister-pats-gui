@@ -141,6 +141,9 @@ private:
     bool matches(const GameSystem &system, const Game &game, const patsgui::FilterField *skip) const;
     // Classic Home's group lookup and tiles (see the favorites and recents section of the .cpp).
     const Game *groupFor(const GameSystem &system, const std::string &path);
+    // The cover files to try for a game: its own first, then those of the other versions of its group. A group is shown by the path of its first
+    // version, which may be one without a cover (an MSU-1 patched ROM added later sorts before the plain one that has it).
+    std::vector<std::string> coverCandidates(const GameSystem &sys, const std::string &path, ArtworkVariant variant);
     std::vector<patsgui::GameInfo> resolveStored(const std::vector<FavoriteEntry> &entries);
     std::vector<std::string> pathsOfGame(const patsgui::GameRef &ref);
     const std::vector<patsgui::GameInfo> &userListGames(const Playlists::List &list);

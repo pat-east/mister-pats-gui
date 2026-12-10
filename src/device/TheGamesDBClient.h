@@ -20,6 +20,8 @@ public:
     TheGamesDBClient &operator=(const TheGamesDBClient &) = delete;
 
     bool configured() const;
+    // The saved API key (empty = none). For the box art run's fallback; never log it.
+    std::string apiKey() const;
     bool startApiKeyCheck();
     bool checking() const;
     CheckState checkState() const;
