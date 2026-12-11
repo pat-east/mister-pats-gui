@@ -27,13 +27,14 @@
 # frames), and Settings -> Manage Arcade -> Arcade Games reads every .mra and checks its ROMs
 # (about 4000, several minutes on the device).
 #
-# Settings has a category list on the left (Library, Controllers, Interface, Accessibility,
-# Updates, System);
+# Settings has a category list on the left (Library, Game data, RetroAchievements, Controllers, Interface, Accessibility,
+# Updates, System; Developer is hidden);
 # "down" moves between categories until "right" or "confirm" moves into the rows.
 #
 # The views are cycled with "view" from the view the list opens with, which comes from Settings -> Interface -> Game view of the
-# device (Grid unless changed). Say what it is, so the recipes press "view" the right number of times:
-#   SHOT_START_VIEW=grid|small|list|sliding        (default grid)
+# device. The script reads it from the device's preferences.txt; set this to override (Grid when it cannot be read), so the recipes press
+# "view" the right number of times:
+#   SHOT_START_VIEW=grid|small|list|sliding
 # The Sliding view and the filter pictures (snes-sliding, snes-filter) need game information on the card
 # (Settings -> Library -> Game info); without it they show the notice and an empty filter.
 #
@@ -46,7 +47,7 @@
 #   REMOTE          the GUI's directory on the device  (default /media/fat/mister-pat)
 #   GUI             the binary inside REMOTE           (default mister-gui)
 #   CONTROLLER_ROW  see above                          (default 0)
-#   SHOT_START_VIEW see above                          (default grid)
+#   SHOT_START_VIEW see above                          (default: read from the device)
 #
 # Only the GUI that is on the device is used, so deploy a build first (tools/deploy.sh). It
 # must be one that knows --press; older ones ignore it and show the screen they started on.
@@ -61,6 +62,20 @@ SHOTS="$HERE/build/shots"
 SET_DIR="$HERE/screenshots"
 
 SSH="ssh -o BatchMode=yes $DEVICE"
+
+# The view a console's game list opens with comes from the device's Settings -> Interface -> Game view. Unless SHOT_START_VIEW says otherwise,
+# read it from the device (read only): the one view for every area, or in Individual mode the consoles' own.
+start_view_from_device() {
+    prefs=$($SSH "cat $REMOTE/preferences.txt" 2>/dev/null) || return 0
+    view=$(printf '%s\n' "$prefs" | sed -n 's/^defaultView=//p' | head -n 1)
+    [ "$view" = individual ] && view=$(printf '%s\n' "$prefs" | sed -n 's/^consolesView=//p' | head -n 1)
+    case $view in grid|small|list|sliding) echo "$view" ;; esac
+}
+if [ -z "${SHOT_START_VIEW:-}" ]; then
+    SHOT_START_VIEW=$(start_view_from_device)
+    SHOT_START_VIEW=${SHOT_START_VIEW:-grid}
+    echo "Start view of the game lists: $SHOT_START_VIEW (from the device; SHOT_START_VIEW overrides)"
+fi
 
 # ---------------------------------------------------------------------------------------
 # one: render a screen on the device and fetch it
@@ -148,7 +163,7 @@ navigate() {
 # arcade-games is not in the standard set: it takes several minutes on the device and the
 # README does not show it. Ask for it by name.
 # disc is left out on purpose (owner rule 2026-12-10): no Disc and no Disc-backup screenshots. The recipe below stays for a manual "set disc".
-STANDARD="home favorites playlists playlist-add-to systems arcade games snes-grid snes-small snes-list snes-sliding snes-filter select-version profile game-achievements settings settings-retroachievements
+STANDARD="home favorites playlists playlist-add-to systems arcade games snes-grid snes-small snes-list snes-sliding snes-filter select-version profile game-achievements settings settings-game-data settings-retroachievements
 settings-interface settings-playlists settings-accessibility settings-system settings-updates controller-test"
 
 # The Playlists tab (after Favorites) is only in the row while the device has a playlist of the user's (Settings -> Library -> Game playlists); the
@@ -212,32 +227,35 @@ shot_set() {
                 --press "right,right,select,wait:300,up,confirm,wait:300") ;;
         select-version)
             # Systems -> Game Gear (third "right" from the first system... fourth tile) -> Adventures of Batman & Robin (third game) -> Select. The
-            # "confirm" opens a system and only that; no confirm follows on a game. The long wait lets the video check settle.
+            # "confirm" opens a system and only that; no confirm follows on a game. The long wait lets the video check settle. The Grid view first: there Right
+            # moves one game, in the List and Sliding views ten.
             (SHOT_ALLOW_LAUNCH=1; render $name 900 "$SET_DIR" --no-grab \
-                --press "next,next,next,right,right,right,confirm,wait:150,right,right,select,wait:700") ;;
+                --press "next,next,next,right,right,right,confirm,wait:150$(pre "$(views grid)"),right,right,select,wait:700") ;;
         profile)     render $name 600 "$SET_DIR" --no-grab --press "prev,prev,wait:400,down,down,wait:150" ;;
         settings)    render $name 100 "$SET_DIR" --no-grab --press "next,next,next,next,next,next,right,wait:5" ;;
+        settings-game-data)
+            render $name 100 "$SET_DIR" --no-grab --press "next,next,next,next,next,next,down,right,wait:20" ;;   # the second category
         settings-retroachievements)
-            render $name 100 "$SET_DIR" --no-grab --press "next,next,next,next,next,next,down,right,wait:20" ;;
+            render $name 100 "$SET_DIR" --no-grab --press "next,next,next,next,next,next,down,down,right,wait:20" ;;
         settings-playlists)
-            # Library is the first category; "Game playlists" is its tenth row (Build game list, Prepare box art, Missing box art, Game info, Reload, Core and MRA updates,
-            # Extra Cores, Arcade game status, Organize game-versions, Game playlists). A miscount toggles a setting (the files are put back after the run, but look at the picture).
-            render $name 100 "$SET_DIR" --no-grab --press "next,next,next,next,next,next,right,down,down,down,down,down,down,down,down,down,confirm,wait:20,down,down,down,down,down,wait:20" ;;
+            # Library is the first category; "Game playlists" is its eighth row (Build game list, Prepare box art, Missing box art, Reload, Core and MRA updates,
+            # Extra Cores, Arcade game status, Game playlists). A miscount toggles a setting (the files are put back after the run, but look at the picture).
+            render $name 100 "$SET_DIR" --no-grab --press "next,next,next,next,next,next,right,down,down,down,down,down,down,down,confirm,wait:20,down,down,down,down,down,wait:20" ;;
         settings-interface)
-            render $name 100 "$SET_DIR" --no-grab --press "next,next,next,next,next,next,down,down,down,right,wait:5" ;;
+            render $name 100 "$SET_DIR" --no-grab --press "next,next,next,next,next,next,down,down,down,down,right,wait:5" ;;
         settings-accessibility)
-            render $name 100 "$SET_DIR" --no-grab --press "next,next,next,next,next,next,down,down,down,down,right,down,down,wait:5" ;;
+            render $name 100 "$SET_DIR" --no-grab --press "next,next,next,next,next,next,down,down,down,down,down,right,down,down,wait:5" ;;
         settings-system)
-            render $name 100 "$SET_DIR" --no-grab --press "next,next,next,next,next,next,down,down,down,down,down,down,right,down,down,down,wait:5" ;;
+            render $name 100 "$SET_DIR" --no-grab --press "next,next,next,next,next,next,down,down,down,down,down,down,down,right,down,down,down,wait:5" ;;
         settings-updates)
             # Offline or not, the page shows the running and selected versions and the check state; "wait" gives the update service time.
-            render $name 120 "$SET_DIR" --no-grab --press "next,next,next,next,next,next,down,down,down,down,down,right,wait:30" ;;
+            render $name 120 "$SET_DIR" --no-grab --press "next,next,next,next,next,next,down,down,down,down,down,down,right,wait:30" ;;
         controller-test)
-            # Needs the input devices, so no --no-grab. Controllers is the third category (after RetroAchievements) and holds one row of
+            # Needs the input devices, so no --no-grab. Controllers is the fourth category (after RetroAchievements) and holds one row of
             # the same name; its list has one row per pad (CONTROLLER_ROW counts down from the first). The test hands the screen back
             # after ten idle seconds, hence the short run.
             render $name 100 "$SET_DIR" \
-                --press "next,next,next,next,next,next,down,down,right,confirm,wait:5$(downs "$CONTROLLER_ROW"),confirm,wait:20" ;;
+                --press "next,next,next,next,next,next,down,down,down,right,confirm,wait:5$(downs "$CONTROLLER_ROW"),confirm,wait:20" ;;
         *)
             echo "  unknown picture: $name (known: $STANDARD)" ; return 1 ;;
         esac
@@ -258,6 +276,12 @@ shot_live() {
     # Prefers asking the running GUI for its own canvas (SIGUSR1), which is exact and cannot
     # be disturbed by anything else drawing. Falls back to reading the framebuffer directly,
     # which also captures foreign output — useful for seeing what is really on the television.
+    # Developer mode adds CPU and RAM to the footer and a Developer category: pictures must be taken without it. "set" and "one"
+    # start a copy of the GUI that ignores it; the running GUI does not, so refuse until the marker file is gone.
+    if $SSH "[ -e $REMOTE/developer-mode ]"; then
+        echo "developer mode is on (the running GUI would show it): remove $REMOTE/developer-mode and restart the GUI first"
+        exit 1
+    fi
     SIZE=$($SSH 'cat /sys/class/graphics/fb0/virtual_size 2>/dev/null' | tr -d '\r')
     WIDTH=${SIZE%%,*}
     HEIGHT=${SIZE##*,}

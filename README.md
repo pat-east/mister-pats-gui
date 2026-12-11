@@ -66,9 +66,9 @@ RetroAchievements: your profile with your recent games as tiles and the full ach
 | --- | --- |
 | ![Profile](screenshots/profile.png) | ![Achievements of a game](screenshots/game-achievements.png) |
 
-| RetroAchievements settings |
-| --- |
-| ![RetroAchievements settings](screenshots/settings-retroachievements.png) |
+| Game data settings | RetroAchievements settings |
+| --- | --- |
+| ![Game data settings](screenshots/settings-game-data.png) | ![RetroAchievements settings](screenshots/settings-retroachievements.png) |
 
 Settings, including Interface, Accessibility, System, the Changelog, the update page and controller input test:
 
@@ -188,7 +188,7 @@ Everything the GUI does, including where to find each setting.
   or a remembered view for each game area. The Sliding view shows the game's details on the left
   and a slider of box art on the right: the focused cover large at the bottom, the games that
   follow rising behind it, and the preview video in place of the cover.
-- **Know your games and filter them:** Settings → Library → Game info downloads developer,
+- **Know your games and filter them:** Settings → Game data → Game info downloads developer,
   publisher, genre, release year and number of players from the
   [libretro database](https://github.com/libretro/libretro-database), without an account. The
   List and Sliding views and the Game options show them, and in the Games tab you can filter by
@@ -204,13 +204,13 @@ Everything the GUI does, including where to find each setting.
 - **Keep regional and language versions together:** choose a ROM version when needed; the last
   successfully started version is remembered.
 - **Review a game before starting it:** open a detail panel with large box art, sorted ROM
-  versions and up to four screenshots fetched from TheGamesDB when an API key is configured (enter it in Settings → Library → API key).
+  versions and up to four screenshots fetched from TheGamesDB when an API key is configured (enter it in Settings → Game data → TheGamesDB → API key).
   Without a key or a match, it shows existing local artwork or fetches one Libretro screenshot.
   The panel starts focused on **Start game**; choose a screenshot to view it larger.
 - **Watch a preview video:** in the List view and the game's detail panel, the box art turns into
   a short video of the game after a few seconds, fetched from ScreenScraper.fr with your own free
   account, cached on the card and played unscaled, with optional sound. Set it up in Settings →
-  Library → ScreenScraper.fr; see [SCREENSCRAPER.md](docs/SCREENSCRAPER.md).
+  Game data → ScreenScraper.fr; see [SCREENSCRAPER.md](docs/SCREENSCRAPER.md).
 - **Play Arcade games reliably:** check that the core, ROM and every required CRC are present;
   match artwork to the exact ROM revision and explain missing games in a diagnostic view.
 - **Use physical discs:** the Disc tab identifies PlayStation and Saturn discs offline, shows
@@ -355,7 +355,7 @@ the controller-management feature this is building towards.
 | `/media/fat/mister-pat/systems.conf` | Per-system loader slot overrides, see [the example](assets/systems.conf.example) |
 | `/media/fat/mister-pat/icons/` | Console icons |
 | `/media/fat/mister-pat/gamesdb/` | The game database: `catalog.tsv`, `roots.tsv` and one `<System>.tsv` per system |
-| `/media/fat/mister-pat/game-info/` | Game information (developer, publisher, genre, year, players), one `<System>.tsv` per system, written by Settings → Library → Game info |
+| `/media/fat/mister-pat/game-info/` | Game information (developer, publisher, genre, year, players), one `<System>.tsv` per system, written by Settings → Game data → Game info |
 | `/media/fat/mister-pat/logs/crash.log` | Fatal error details, when a crash log could be written |
 
 The GUI also takes command-line options, which is how every screen can be reached and

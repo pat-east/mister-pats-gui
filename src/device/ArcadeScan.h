@@ -3,6 +3,7 @@
 #include <string>
 #include <vector>
 
+#include "ArcadeCheckCache.h"
 #include "MraFile.h"
 
 // Builds the Arcade diagnostic list by walking every mounted volume's _Arcade directory.
@@ -23,6 +24,11 @@ public:
     void start(const std::vector<std::string> &roots = {},
                const std::vector<std::string> &romSearchOrder = {},
                size_t maxWorkingEntries = 0);
+
+    // A file to keep the results in between scans (ArcadeCheckCache): a game whose files are unchanged is not checked again. Empty (the default) = no cache.
+    void setCachePath(const std::string &path) { cachePath_ = path; }
+    size_t cacheHits() const { return cacheHits_; }
+    size_t cacheMisses() const { return cacheMisses_; }
 
     // One unit of work — while still finding files, a small batch of directories listed; once
     // that is done, a small batch of .mra files, each fully resolved. Call until finished().
@@ -53,4 +59,9 @@ private:
     size_t maxWorkingEntries_ = 0;
     size_t workingFound_ = 0;
     std::vector<ArcadeEntry> entries_;
+    ArcadeCheckCache cache_;
+    std::string cachePath_;
+    size_t cacheHits_ = 0;
+    size_t cacheMisses_ = 0;
+    bool cacheSaved_ = false;
 };

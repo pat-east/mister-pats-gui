@@ -52,7 +52,7 @@ public:
     struct Fallbacks {
         TheGamesDBClient *theGamesDb = nullptr;
         ScreenScraperService *screenScraper = nullptr;
-        std::function<bool()> screenScraperEnabled;           // Settings -> Library -> ScreenScraper.fr switch
+        std::function<bool()> screenScraperEnabled;           // Settings -> Game data -> ScreenScraper.fr switch
         std::function<std::string()> screenScraperRegion;     // "eu" "us" "jp"
     };
     void setFallbacks(const Fallbacks &fallbacks) { fallbacks_ = fallbacks; }
@@ -136,6 +136,9 @@ private:
     const GameDatabase *database_ = nullptr;
     Downloader downloader_;
     LibretroIndex index_;
+    LibretroIndex fallbackIndex_;          // the sibling system's cover list, opened on the first game the system's own list lacks
+    bool fallbackTried_ = false;
+    bool fallbackAvailable_ = false;
 
     std::vector<DatabaseSystem> systems_;
     size_t systemPosition_ = 0;

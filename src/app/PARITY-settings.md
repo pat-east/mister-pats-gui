@@ -16,6 +16,10 @@ sample texts held in `MenuState::status` until the host supplies them.
 
 ## Library
 
+Since 0.9.17 the rows Game info, Organize game-versions, TheGamesDB and ScreenScraper.fr are in their own category, **Game data** (`GameDataSettings`, below Library; the row ids keep their `library.` prefix and the behavior is `LibrarySettings`'s), because Library had grown too long and these are set once and left alone.
+
+Since 0.9.17 the rows Game info, Organize game-versions, TheGamesDB and ScreenScraper.fr are in their own category, **Game data** (`GameDataSettings`, below Library; the row ids keep their `library.` prefix and the behavior is `LibrarySettings`'s), because Library had grown too long and these are set once and left alone.
+
 | Classic row | id | kind | Classic value | Status | Later (Classic opens) |
 | --- | --- | --- | --- | --- | --- |
 | Build game list | library.build | Action | A | menu | starts the scan |
@@ -317,7 +321,7 @@ wrapping).
 ## Developer
 
 Classic pushes the category unconditionally (`SettingsScreen::buildRows`, `SettingsScreen.cpp:272`, rows `:639-643`); both rows are always enabled
-and have value "A". The category stays visible in the new GUI (`Cond::Always`; `Cond::DevBuild` is the opt-in if the owner decides D44).
+and have value "A". The category is not shown by default (`DeveloperService::developerMode()`).
 
 | Classic row | id | kind | Classic value | Status | Condition / later |
 | --- | --- | --- | --- | --- | --- |
@@ -352,7 +356,7 @@ Every difference found between the first skeleton and the code, and what was don
 | 3 | Hint line is one fixed string for every focus and row kind: "Move  A Choose  Change column  B Back  LB/RB Change tab" (2824); while an update downloads or verifies: "B Cancel download  Change column  LB/RB Change tab" (2823) | per row kind (Turn on, Change, Open, ...) | exactly Classic's words: Move, A Choose, Change column, B Back; download phase: B Cancel download, Change column. The framework orders hints by key rank (Change column before A); LB/RB comes from the shell |
 | 4 | Start acts as A in Settings (`App::handleAction` 961-963 turns Start into Confirm) | ignored | `Event::Start` = Confirm |
 | 5 | While an update downloads or verifies, Back cancels the download on any tab (`App.cpp` 990-994) | B went back to the categories | Back in those phases calls `SettingsActions::activate("updates.cancel")` and is consumed. The same rule applies on every tab in Classic: shell |
-| 6 | Developer category is pushed unconditionally (`buildRows` 272) | shown only in development builds | always shown; `Cond::DevBuild` kept as an opt-in |
+| 6 | Developer category is pushed unconditionally (`buildRows` 272) | shown only in development builds | hidden by default; the footer then shows CPU and RAM |
 | 7 | "Cancel update download" has no value and no action (869) | Action row with an A glyph | greyed Info row, no glyph |
 | 8 | Space Grotesk row value is "On"/"Off" when the font is installed, which `renderOptions` draws as a switch (2319-2341), else a status text | always a status text | Switch while `MenuState::fontAvailable`, else status Value |
 | 9 | Value "On"/"Off" is drawn with a checkbox for ANY row whose text is On/Off (2319), so Video sound "Off" gets a checkbox | Value text | not copied: Video sound stays a plain Value ("Off") |

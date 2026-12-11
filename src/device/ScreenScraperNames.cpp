@@ -77,15 +77,27 @@ std::string trim(const std::string &s) {
     return s.substr(a, b - a);
 }
 
-// "Name, The" -> "The Name" (also A and An), case-insensitive on the article.
+// "Name, The" -> "The Name" (also A and An), case-insensitive on the article. The article may also stand before a subtitle, the way libretro
+// names such games: "Legend of Zelda, The - A Link to the Past" -> "The Legend of Zelda - A Link to the Past" (ScreenScraper spells it
+// "The Legend of Zelda: A Link to the Past"; the punctuation does not matter to titleKey). The article counts only when what follows it is the
+// end of the name, a " - " or a ":"; "Hello, A Friend" is left alone.
 std::string moveArticle(const std::string &text) {
-    const size_t comma = text.rfind(',');
-    if (comma == std::string::npos) return text;
-    const std::string tail = trim(text.substr(comma + 1));
-    std::string lower;
-    for (char c : tail) lower += char(std::tolower(static_cast<unsigned char>(c)));
-    if (lower != "the" && lower != "a" && lower != "an") return text;
-    return tail + " " + trim(text.substr(0, comma));
+    for (size_t comma = text.find(','); comma != std::string::npos; comma = text.find(',', comma + 1)) {
+        size_t i = comma + 1;
+        while (i < text.size() && std::isspace(static_cast<unsigned char>(text[i]))) ++i;
+        size_t j = i;
+        while (j < text.size() && std::isalpha(static_cast<unsigned char>(text[j]))) ++j;
+        std::string word;
+        for (size_t k = i; k < j; ++k) word += char(std::tolower(static_cast<unsigned char>(text[k])));
+        if (word != "the" && word != "a" && word != "an") continue;
+        const std::string rest = text.substr(j);
+        const bool ends = trim(rest).empty();
+        const bool subtitle = rest.compare(0, 3, " - ") == 0 || (!rest.empty() && rest[0] == ':');
+        if (!ends && !subtitle) continue;
+        const std::string article = text.substr(i, j - i);
+        return article + " " + trim(text.substr(0, comma)) + (ends ? std::string() : rest);
+    }
+    return text;
 }
 
 // A real file extension is one to four letters or digits after the last dot, and the dot must

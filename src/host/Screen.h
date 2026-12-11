@@ -42,6 +42,8 @@ struct SettingsHost {
     // Controllers: true while the mapping wizard or the input test needs every raw event. App then does not
     // translate the pad into Actions (the same switch as ControllersScreen::wantsRawInput()).
     bool rawInputWanted = false;
+    // A screenshot copy of the GUI (--dump) never shows developer mode: pictures must look like the release.
+    bool captureMode = false;
     std::function<void()> reloadLibrary;                 // App::reloadLibrary()
     // The same reload, a few frames later, after a message ("Loading your library...") was drawn: it stands the screen still for seconds, and
     // the user has to see why. For the end of a job; a caller that needs the new library at once uses reloadLibrary.
@@ -114,7 +116,7 @@ struct Context {
 
     // Incremented whenever the library was reloaded (App::reloadLibrary); lets adapters drop caches.
     uint64_t libraryRevision = 0;
-    // Incremented when the game-info files on the card changed (Settings -> Library -> Game info finished): the library
+    // Incremented when the game-info files on the card changed (Settings -> Game data -> Game info finished): the library
     // adapter reads them again and drops the filtered lists built from them.
     uint64_t gameInfoRevision = 0;
 

@@ -12,6 +12,7 @@
 #include <unistd.h>
 #include <vector>
 
+#include "../src/device/ArcadeScan.h"
 #include "../src/device/GameDatabase.h"
 #include "../src/device/LibraryScan.h"
 
@@ -303,6 +304,47 @@ int main() {
         check(!any(p2, "Cores Only.mra") && !any(p2, "Media Only.mra"), "extra: cores and media folders of _Extra are not listed");
         check(p2.size() == 3, "extra: exactly the three working games");
         std::system(("rm -rf '" + extra + "' '" + edb + "' '" + edb + ".new' '" + edb + ".old'").c_str());
+    }
+
+    {   // The saved check: a second run reads nothing again; a changed or new file is read again.
+        const std::string own = base + "-cachecard";
+        const std::string cacheFile = own + "-cache/arcade-check.tsv";
+        const auto wipe = [&] { std::system(("rm -rf '" + own + "' '" + own + "-cache'").c_str()); };
+        wipe();
+        touch(own + "/_Arcade/cores/Arcade-Core.rbf");
+        write(own + "/games/mame/good.zip", zipWith("a", 0x11111111));
+        write(own + "/_Arcade/One.mra", mra("Core", "good.zip"));
+        write(own + "/_Arcade/Two.mra", mra("Core", "good.zip"));
+        write(own + "/_Arcade/Three.mra", mra("Core", "later.zip"));
+        const auto run = [&](ArcadeScan &scan) {
+            scan.setCachePath(cacheFile);
+            scan.start({own}, {own});
+            for (int guard = 0; scan.running() && guard < 100000; ++guard) scan.step();
+        };
+        const auto working = [](const ArcadeScan &scan) {
+            size_t n = 0;
+            for (const ArcadeEntry &e : scan.entries()) if (e.mightWork()) ++n;
+            return n;
+        };
+        ArcadeScan first;
+        run(first);
+        check(first.cacheHits() == 0 && first.cacheMisses() == 3 && working(first) == 2, "cache: the first run reads every game");
+        ArcadeScan second;
+        run(second);
+        check(second.cacheMisses() == 0 && second.cacheHits() == 3 && working(second) == 2, "cache: the second run reads nothing again");
+        write(own + "/games/mame/later.zip", zipWith("a", 0x11111111));
+        ArcadeScan third;
+        run(third);
+        check(third.cacheMisses() == 1 && working(third) == 3, "cache: a new ROM zip is noticed, only that game is read again");
+        write(own + "/games/mame/good.zip", zipWith("a", 0xDEADBEEF) + "padding");
+        ArcadeScan fourth;
+        run(fourth);
+        check(fourth.cacheMisses() == 2 && working(fourth) == 1, "cache: a changed ROM zip is checked again, its games are broken");
+        write(cacheFile, "garbage\n\t\t");
+        ArcadeScan fifth;
+        run(fifth);
+        check(fifth.cacheHits() == 0 && working(fifth) == 1, "cache: a damaged file means checking everything");
+        wipe();
     }
 
     std::system(clean.c_str());

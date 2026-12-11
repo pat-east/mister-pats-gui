@@ -13,6 +13,7 @@
 #include <sys/stat.h>
 
 #include "DebugLog.h"
+#include "Paths.h"
 
 namespace {
 
@@ -490,6 +491,8 @@ void LibraryScan::step() {
                 arcadeStarted_ = true;
                 if (hasArcade_) {
                     phaseStartedMs_ = nowMs();
+                    struct stat patRoot {};
+                    arcade_.setCachePath(stat(MISTER_PAT_ROOT, &patRoot) == 0 && S_ISDIR(patRoot.st_mode) ? MISTER_PAT_ROOT "/arcade-check.tsv" : "");
                     arcade_.start(roots_, romSearchOrder_, maxArcadeTitles_);
                     current_ = "Arcade";
                     if (!progressItems_.empty()) {
@@ -509,7 +512,8 @@ void LibraryScan::step() {
                 prepareArcade();
                 if (hasArcade_) {
                     char line[160];
-                    std::snprintf(line, sizeof(line), "scan: Arcade check in %lld ms: %zu working games", nowMs() - phaseStartedMs_, arcadeKept_);
+                    std::snprintf(line, sizeof(line), "scan: Arcade check in %lld ms: %zu working games (%zu games read again, %zu from the saved check)",
+                                  nowMs() - phaseStartedMs_, arcadeKept_, arcade_.cacheMisses(), arcade_.cacheHits());
                     DebugLog::info(line);
                 }
                 if (hasArcade_ && !progressItems_.empty()) {

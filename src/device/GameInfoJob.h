@@ -8,7 +8,7 @@
 #include "GameDatabase.h"
 #include "LibretroMetadata.h"
 
-// Settings -> Library -> Game info: fetches the game facts (LibretroMetadata) for the systems of the game list, one field of
+// Settings -> Game data -> Game info: fetches the game facts (LibretroMetadata) for the systems of the game list, one field of
 // one system per step(), driven from the frame loop like MediaScraper. Interrupting costs nothing: what was written stays.
 class GameInfoJob {
 public:

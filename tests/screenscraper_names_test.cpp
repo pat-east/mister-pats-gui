@@ -26,7 +26,8 @@ int main() {
 
     expectEq(searchTitle("Final Fantasy III (USA).zip"), "Final Fantasy III", "tags and extension");
     expectEq(searchTitle("Legend of Zelda, The - A Link to the Past (USA)"),
-             "Legend of Zelda, The - A Link to the Past", "an article inside is left alone");
+             "The Legend of Zelda - A Link to the Past", "an article before a subtitle moves");
+    expectEq(searchTitle("Hello, A Friend"), "Hello, A Friend", "a comma and an article inside a title are left alone");
     expectEq(searchTitle("Legend of Zelda, The (USA)"), "The Legend of Zelda", "trailing article moves");
     expectEq(searchTitle("Mario Vs. Donkey Kong (U)(Rising Sun).zip"), "Mario Vs. Donkey Kong",
              "a dot inside a title is not an extension");
@@ -39,6 +40,9 @@ int main() {
     expectEq(titleKey("Pokémon Red"), "pokemonred", "accent folded");
     expectEq(titleKey("Tempo Jr."), "tempojr", "punctuation dropped");
     expectEq(titleKey("The Legend of Zelda"), titleKey("Legend of Zelda, The (USA)"), "article");
+    expectEq(titleKey("Legend of Zelda, The - A Link to the Past (USA)"), titleKey("The Legend of Zelda: A Link to the Past"), "article before a subtitle (libretro) matches ScreenScraper");
+    expectEq(titleKey("Legend of Zelda, The - Link's Awakening (Europe)"), titleKey("The Legend of Zelda: Link's Awakening"), "another subtitle game");
+    expectEq(titleKey("Last Ninja, The"), titleKey("The Last Ninja"), "trailing article still works");
     expect(titleKey("Mario Vs. Donkey Kong") != titleKey("Mario Vs. Donkey Kong 2"), "different titles differ");
     expectEq(titleKey("Ünïcode Ñame"), "unicodename", "more accents");
     expectEq(titleKey("caf\xC3"), "caf", "truncated UTF-8 does not crash");

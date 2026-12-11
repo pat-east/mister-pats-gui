@@ -207,7 +207,9 @@ public:
     explicit BusyPage(const Text &title) : title_(title) {}
     Text title_;
     Text status;                       // one phrase per phase ("Reading your game folders"); not per item
-    Text detail;                       // what is worked on now ("System 12 of 46: Super Nintendo"); setDetail() limits it to 1 Hz
+    Text detail;                       // what is worked on now ("System 12 of 46: Super Nintendo"); setDetail() limits it to 1 Hz.
+                                       // A line break in it starts a new line; each line is cut to the width (not wrapped)
+    int detailLines = 1;               // lines kept free for it, so a page whose detail has two lines does not move when it fills
     Text facts;                        // optional small facts in front of the elapsed time ("46 systems  \xC2\xB7  10485 games")
     float fraction = -1.0f;            // 0..1; negative: unknown (a static minimum-fill bar)
     bool showElapsed = true;           // "Running for 1:25"

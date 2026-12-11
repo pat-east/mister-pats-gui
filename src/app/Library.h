@@ -121,7 +121,7 @@ struct GameDetail {
     std::vector<GameVersion> versions;   // empty when there is only one
     // Metadata that exists today. Empty strings are unknown; nothing is invented.
     std::string year, players, rating, overview;
-    // From the libretro database (Settings -> Library -> Game info), for the systems it covers. Empty = unknown.
+    // From the libretro database (Settings -> Game data -> Game info), for the systems it covers. Empty = unknown.
     std::string developer, publisher, genre;
     std::string coreFile;    // the core file the arcade check resolved (e.g. an .rbf); empty = none found
     std::string romFile;     // the ROM zip(s) the game wants, as named by its .mra
@@ -301,6 +301,9 @@ public:
         (void)width; (void)height;
         return gameArt(game, ArtSize::Detail, priority);
     }
+    // The game's own background picture (its "-BG" file), loaded at the given size, for the faint backdrop of a detail panel.
+    // Empty when the game has none or "Show box art" is off. Asked for the focused game only.
+    virtual Art gameBackground(const GameRef &game, int width, int height) { (void)game; (void)width; (void)height; return Art(); }
 
     // ---- favorites and recents (small lists, returned whole; recents newest first)
     virtual std::vector<GameInfo> favorites() = 0;
@@ -399,7 +402,7 @@ public:
         return title.find(query) != std::string::npos || systemName.find(query) != std::string::npos;
     }
 
-    // ---- Game info (0.9.4). True when game facts are on the card (Settings -> Library -> Game info was run).
+    // ---- Game info (0.9.4). True when game facts are on the card (Settings -> Game data -> Game info was run).
     virtual bool gameInfoAvailable() { return false; }
     // The values a filter offers, in the field's own order: genre and developer/publisher by name, players and decade
     // natural. Each value comes with the number of games of `scope` (empty: every game) that the OTHER filters let by and that

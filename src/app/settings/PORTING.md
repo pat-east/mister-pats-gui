@@ -1,6 +1,6 @@
 # Porting the Settings categories (charter for the category agents)
 
-The new GUI's Settings tab shows the first level of the Classic Settings screen. Each of the seven categories (Library,
+The new GUI's Settings tab shows the first level of the Classic Settings screen. Each of the categories (Library,
 Controllers, Interface, Accessibility, Updates, System, Developer) now gets its real functions, one agent per category, in
 parallel. This file is the charter. Read `AGENTS.md`, `src/app/README.md` ("Settings tab"), `src/ui-framework/docs/UI-FRAMEWORK.md`,
 `src/ui-framework/docs/ACCESSIBILITY.md`, `src/ui-framework/docs/I18N.md` and the component pages in `src/ui-framework/docs/components/` first.

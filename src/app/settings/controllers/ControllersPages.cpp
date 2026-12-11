@@ -212,6 +212,8 @@ public:
         if (o == InputTestLogic::Outcome::Exit) { stack.pop(); return true; }
         const long idleShown = logic_.idle() > 0.0f ? std::lround(InputTestLogic::kIdleSeconds - logic_.idle()) : -1;
         const bool holdShown = logic_.startHold() > 0.0f;
+        if (konami_.update(now) && flow_->onKonami)
+            stack.toast(ui::Text::key(flow_->onKonami() ? "settings.controllers.test.devOn" : "settings.controllers.test.devAlready"));
         const bool pressed = history_.update(dt, now);
         const bool changed = pressed || !sameSnapshot(now, pad_) || idleShown != idleShown_ || holdShown != holdShown_ ||
                              (holdShown && int(logic_.startHold() * 20) != holdStep_);
@@ -319,6 +321,7 @@ private:
     std::shared_ptr<ListFlow> flow_;
     ControllerInfo dev_;
     InputTestLogic logic_;
+    KonamiCode konami_;
     PressHistory history_;
     PadSnapshot pad_;
     long idleShown_ = -1;
@@ -445,6 +448,8 @@ void registerPageStrings(ui::Catalog &c) {
     // Input test
     c.set("settings.controllers.test.title", "Input test \xE2\x80\x94 {1}");
     c.set("settings.controllers.test.idle", "No input \xE2\x80\x94 leaving in {1}s");
+    c.set("settings.controllers.test.devOn", "Developer mode on");
+    c.set("settings.controllers.test.devAlready", "Developer mode is already on");
     c.set("settings.controllers.test.instruction", "Press buttons or move sticks to test");
     c.set("settings.controllers.hint.exit", "to go back");   // "Hold Start to go back": reads as a sentence
     c.set("settings.controllers.test.stick1", "Analog left");

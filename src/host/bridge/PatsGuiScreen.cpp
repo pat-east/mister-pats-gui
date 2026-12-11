@@ -301,6 +301,25 @@ void PatsGuiScreen::update(float deltaSeconds) {
         }
         networkTimer_ = link == patsgui::NetworkLink::Offline ? 3.0f : 10.0f;
     }
+    // Developer mode (hidden): CPU and RAM use in the footer, sampled every 2 s from /proc (no storage access).
+    patsgui::DeveloperService *dev = settingsAdapters_ ? patsgui::usable(settingsAdapters_->services().developerService) : nullptr;
+    if (dev && dev->developerMode()) {
+        usageTimer_ -= deltaSeconds;
+        if (usageTimer_ <= 0.0f) {
+            ResourceUsage::Sample u;
+            if (usage_.sample(u) && (u.cpuPercent != values_.cpuPercent || u.ramPercent != values_.ramPercent || u.ramUsedMb != values_.ramUsedMb)) {
+                values_.cpuPercent = u.cpuPercent;
+                values_.ramPercent = u.ramPercent;
+                values_.ramUsedMb = u.ramUsedMb;
+                values_.ramTotalMb = u.ramTotalMb;
+                dirty_ = true;
+            }
+            usageTimer_ = 2.0f;
+        }
+    } else if (values_.cpuPercent >= 0) {
+        values_.cpuPercent = values_.ramPercent = -1;
+        dirty_ = true;
+    }
     diskTimer_ -= deltaSeconds;
     if (diskTimer_ <= 0.0f) {
         std::vector<patsgui::DiskVolume> disks = diskVolumes();

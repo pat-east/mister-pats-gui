@@ -1,13 +1,16 @@
 #include "bridge/HostScreens.h"
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <dirent.h>
 #include <fcntl.h>
 #include <sstream>
 #include <string>
 #include <sys/stat.h>
+#include <thread>
 #include <unistd.h>
 #include <vector>
 
@@ -185,7 +188,7 @@ void drawCrash(Framebuffer &framebuffer, int exitStatus) {
 }  // namespace
 
 void splash(Framebuffer &framebuffer, const Preferences &preferences, int initialWaitMs,
-            const std::function<void()> &startupTask) {
+            const std::function<void(const std::function<void(float)> &)> &startupTask) {
     Look look(framebuffer.width(), framebuffer.height(), preferences);
 
     // /tmp is a RAM disk on a MiSTer (see MediaScraper's kTempImage) — writing the embedded bytes out is just to reuse
@@ -206,36 +209,63 @@ void splash(Framebuffer &framebuffer, const Preferences &preferences, int initia
 
     int driveIndex = 0;
     int64_t nextWarmupAt = startedAt;
-    bool completionFrameShown = false;
-    bool startupTaskDone = false;
+
+    // The bar: the drive settle wait fills the first tenth, the startup task the rest. The task runs on a thread of its own so the bar keeps moving.
+    constexpr float kWaitShare = 0.10f;
+    std::atomic<float> reported{0.0f};      // the task's own 0..1
+    std::atomic<int64_t> reportedAt{startedAt};
+    std::atomic<bool> taskDone{false};
+    std::thread worker;
+    bool taskStarted = false;
+    float shown = 0.0f;                     // what the bar shows; only ever grows
+    int64_t lastFrame = startedAt;
+    int64_t doneAt = 0;
 
     int64_t now = startedAt;
-    while (now < waitEndsAt || !startupTaskDone || !completionFrameShown) {
-        // The first quarter of the bar is the drive settle period; the startup task runs after it, while the splash
-        // stays up, and the bar is full once it is done.
-        if (now >= waitEndsAt && !startupTaskDone) {
-            if (startupTask) startupTask();
-            startupTaskDone = true;
-            now = nowMilliseconds();
+    for (;;) {
+        if (now >= waitEndsAt && !taskStarted) {
+            taskStarted = true;
+            worker = std::thread([&] {
+                if (startupTask) startupTask([&](float p) {
+                    reported = std::max(reported.load(), std::min(1.0f, std::max(0.0f, p)));
+                    reportedAt = nowMilliseconds();
+                });
+                taskDone = true;
+            });
         }
 
-        const float waitFraction = initialWaitMs > 0
-                                       ? std::min(1.0f, float(now - startedAt) / float(initialWaitMs))
-                                       : 1.0f;
-        const float fraction = startupTaskDone ? 1.0f : 0.25f * waitFraction;
-        ui::drawSplash(painter, look.theme, logo.get(), fraction, std::string());
+        const float dt = std::max(0.0f, float(now - lastFrame) / 1000.0f);
+        lastFrame = now;
+        float goal;
+        if (!taskStarted) {
+            goal = kWaitShare * (initialWaitMs > 0 ? std::min(1.0f, float(now - startedAt) / float(initialWaitMs)) : 1.0f);
+        } else if (taskDone) {
+            goal = 1.0f;
+            if (!doneAt) doneAt = now;
+        } else {
+            // Between two reports the bar creeps on, slower and slower, by at most 8% of the bar (the next report corrects it).
+            const float quiet = float(now - reportedAt.load()) / 1000.0f;
+            const float creep = 0.08f * (1.0f - std::exp(-quiet / 2.0f));
+            goal = std::min(0.97f, kWaitShare + (1.0f - kWaitShare) * reported.load() + creep);
+        }
+        // An exponential ease towards the goal; a little faster once the task is over so the end does not drag.
+        const float tau = taskDone ? 0.10f : 0.30f;
+        shown = std::max(shown, shown + (goal - shown) * (1.0f - std::exp(-dt / tau)));
+        if (taskDone && goal - shown < 0.004f) shown = 1.0f;
 
+        ui::drawSplash(painter, look.theme, logo.get(), std::min(1.0f, shown), std::string());
         framebuffer.present(canvas);
-        if (fraction >= 1.0f) completionFrameShown = true;
 
         if (now >= nextWarmupAt) {
             warmUpNextDrive(driveIndex);
             nextWarmupAt = now + 250;
         }
 
-        if (now < waitEndsAt || !startupTaskDone || !completionFrameShown) usleep(16000);
+        if (taskDone && shown >= 1.0f && now >= waitEndsAt) break;
+        usleep(16000);
         now = nowMilliseconds();
     }
+    if (worker.joinable()) worker.join();
 }
 
 void drawError(ui::Canvas &canvas, const ui::Theme &theme, ui::Font &regular, ui::Font &bold, const std::string &title,

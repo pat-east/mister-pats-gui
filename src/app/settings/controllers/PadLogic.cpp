@@ -87,6 +87,34 @@ bool PressHistory::update(float dt, const PadSnapshot &pad) {
     return added;
 }
 
+// Tokens: 1 up, 2 down, 3 left, 4 right (the D-pad as the diagram reads it), 5 B (BTN_EAST), 6 A (BTN_SOUTH), 7 any other
+// button, 0 nothing. The physical positions: confirm is the bottom button whatever its printed label.
+bool KonamiCode::update(const PadSnapshot &pad) {
+    static const int kSequence[10] = {1, 1, 2, 2, 3, 4, 3, 4, 5, 6};
+    int axisH = pad.axisDirX, axisV = pad.axisDirY;
+    if (!pad.genericPad) axisH = axisV = 0;
+    int token = 0;
+    if (pad.keys[code::kBtnDpadUp] || hatEdge(pad.hats[1]) == 1 || axisV < 0) token = 1;
+    else if (pad.keys[code::kBtnDpadDown] || hatEdge(pad.hats[1]) == 2 || axisV > 0) token = 2;
+    else if (pad.keys[code::kBtnDpadLeft] || hatEdge(pad.hats[0]) == 1 || axisH < 0) token = 3;
+    else if (pad.keys[code::kBtnDpadRight] || hatEdge(pad.hats[0]) == 2 || axisH > 0) token = 4;
+    else if (pad.keys[code::kBtnEast]) token = 5;
+    else if (pad.keys[code::kBtnSouth]) token = 6;
+    else
+        for (uint16_t k : candidateButtonCodes())
+            if (pad.keys[k]) { token = 7; break; }
+    const bool edge = token != 0 && token != previous_;
+    previous_ = token;
+    if (!edge) return false;
+    if (token == kSequence[position_]) {
+        if (++position_ < 10) return false;
+        position_ = 0;
+        return true;
+    }
+    position_ = token == kSequence[0] ? 1 : 0;
+    return false;
+}
+
 void InputTestLogic::begin(const PadSnapshot &pad) {
     startHold_ = 0.0f;
     idle_ = 0.0f;

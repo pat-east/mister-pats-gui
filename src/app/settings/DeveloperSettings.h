@@ -13,8 +13,8 @@ class DeveloperSettings : public SettingsCategory {
 public:
     const char *id() const override { return "developer"; }
     std::vector<VisibleRow> rows(const MenuState &state) const override;
-    // Classic shows Developer unconditionally (SettingsScreen::buildRows), so shown() keeps its default (true). To hide
-    // it in release builds (owner decision D44), return state.devBuild here.
+    // Hidden until developer mode is on (the Konami code on the controller input test).
+    bool shown(const MenuState &state) const override;
     bool activate(const std::string &rowId, PageStack &pages) override;
 
 private:

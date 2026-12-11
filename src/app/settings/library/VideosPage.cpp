@@ -1,4 +1,4 @@
-// Settings -> Library -> ScreenScraper.fr -> Scraped videos: the videos downloaded so far, one row per file with its
+// Settings -> Game data -> ScreenScraper.fr -> Scraped videos: the videos downloaded so far, one row per file with its
 // size, the total on top, and the way to delete one (A) or all of them (Start). New in the new GUI (Classic has no
 // such list); the files and their deletion are the ScreenScraper cache's (LibraryService::scrapedVideos()).
 

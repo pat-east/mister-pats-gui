@@ -38,6 +38,14 @@ int listItemPitch(const Theme &t, bool twoLine, Density d = Density::Roomy);
 void drawListItem(Painter &p, const Theme &t, const Rect &frame, const ListItemSpec &spec,
                   const ListItemState &state);
 
+// A row of the centered list (docs/components/CenteredList.md): no fill, no border, only type. `away` is how many rows the row is
+// from the middle (fractional while the list glides), `half` how many rows the list shows each way. The size steps down with the
+// distance (the cursor row is the largest, bold and primary, muted while the list has no focus; the edge rows are the smallest), the
+// color glides, and the last rows fade out towards the background (scenery, below the faint floor on purpose). `favorite` adds the
+// mark at the right.
+void drawCenteredRow(Painter &p, const Theme &t, const Rect &frame, const std::string &title, bool favorite, double away,
+                     int half, bool paneActive);
+
 // ---- Hints: the bottom-left legend, ordered by key rank (docs/components/Hints.md)
 enum class HintKey { Dpad, UpDown, LeftRight, Shoulders, Triggers, X, Y, A, AB, Start, Select, B };
 struct Hint {
@@ -101,6 +109,11 @@ struct FooterTextSpec {
     Text value;
     TextTier tier = TextTier::Primary;
     int spaceBefore = 0;
+    // The widest value this item can show ("100%"): its width is reserved, so the block does not move when the value changes ("1%" to "99%").
+    Text valueSample;
+    // A leading item stands in a column of its own at the left edge of the block, before the label column: the leading items of both lines
+    // line up there (text, bar and value share x), `spaceBefore` is the gap between that column and the label column.
+    bool leading = false;
 };
 
 // ---- Shell: the main-screen layout (docs/components/Shell.md)

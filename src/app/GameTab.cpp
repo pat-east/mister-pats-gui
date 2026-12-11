@@ -82,9 +82,9 @@ void GameTab::drawOverlays(ui::Painter &p, const ui::Theme &t) {
 }
 
 bool GameTab::updateGlue(float deltaSeconds, const GameRef &listFocus) {
-    const bool changed = options_.update(deltaSeconds);
+    bool changed = options_.update(deltaSeconds);
     // The list's detail panel shows the focused game's video preview; nothing else asks for one while an overlay is open.
-    list_.update(overlayOpen() ? GameRef() : listFocus);
+    if (list_.update(overlayOpen() ? GameRef() : listFocus, deltaSeconds)) changed = true;   // true while the rows glide
     return changed;
 }
 

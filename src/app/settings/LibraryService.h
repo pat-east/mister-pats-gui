@@ -13,7 +13,7 @@
 
 namespace patsgui {
 
-// Library -> TheGamesDB (Classic: TheGamesDBClient::CheckState / checkStatus() / configured()).
+// Game data -> TheGamesDB (Classic: TheGamesDBClient::CheckState / checkStatus() / configured()).
 struct TheGamesDbStatus {
     enum class State { NotChecked, Checking, Success, InvalidOrLimited, NetworkError, InvalidResponse };
     State state = State::NotChecked;
@@ -22,7 +22,7 @@ struct TheGamesDbStatus {
     std::string settingsPath;     // TheGamesDBClient::settingsPath(), named in the "add your key" notice
 };
 
-// Library -> ScreenScraper.fr -> Account (Classic: ScreenScraperService::Account).
+// Game data -> ScreenScraper.fr -> Account (Classic: ScreenScraperService::Account).
 struct ScreenScraperAccount {
     enum class State { Unknown, Checking, Ok, NoDeveloperLogin, NoUserLogin, Rejected, DeveloperRejected, Unavailable,
                        Blocked, Other };
@@ -63,7 +63,7 @@ struct ArtworkProgress {
     std::string missesFile;       // MediaScraper::kMissesFile, named on the Done page when games had no cover
 };
 
-// The game-info job (Settings -> Library -> Game info): facts about the games from the libretro database.
+// The game-info job (Settings -> Game data -> Game info): facts about the games from the libretro database.
 struct GameInfoProgress {
     enum class State { Idle, Working, Done, Failed };
     State state = State::Idle;

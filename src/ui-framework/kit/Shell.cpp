@@ -134,44 +134,91 @@ void drawShellBottomBar(Painter &p, const Theme &t, const ShellSpec &spec) {
         const int lineH = p.lineHeight(FontRole::Regular, t.size(TextRole::Small));
         const int rowH = lineH + t.px(6);
         const int blockTop = barTop + (t.bottomBarHeight() - 2 * rowH) / 2;
-        auto itemWidth = [&](const FooterTextSpec &f) {
-            int w = labelWidth(p, t, f.text.str(), TextRole::Small);
+        auto textWidth = [&](const FooterTextSpec &f) { return labelWidth(p, t, f.text.str(), TextRole::Small); };
+        // The value's width is the widest it can be (valueSample), so a changing value never moves anything.
+        auto valueWidth = [&](const FooterTextSpec &f) {
+            return std::max(f.value.empty() ? 0 : labelWidth(p, t, f.value.str(), TextRole::Small),
+                            f.valueSample.empty() ? 0 : labelWidth(p, t, f.valueSample.str(), TextRole::Small));
+        };
+        // The width of an item with the text and the value at the given widths (its own for a free item, the column's for a leading item).
+        auto widthWith = [&](const FooterTextSpec &f, int textW, int valueW) {
+            int w = textW;
             if (f.icon != IconId::None) w += iconSize + iconGap;
             if (f.bar >= 0.0f) w += partGap + barW;
-            if (!f.value.empty()) w += partGap + labelWidth(p, t, f.value.str(), TextRole::Small);
+            if (!f.value.empty()) w += partGap + valueW;
             return w;
         };
+        auto itemWidth = [&](const FooterTextSpec &f) { return widthWith(f, textWidth(f), valueWidth(f)); };
         auto before = [&](const FooterTextSpec &f) { return f.spaceBefore > 0 ? t.px(f.spaceBefore) : gap; };
-        // The items of each line (without the label), and the label column width.
+        // The free items of each line and the leading column (without the label), and the label column width.
         std::vector<const FooterTextSpec *> items[2];
+        std::vector<const FooterTextSpec *> lead;   // the leading items of both lines
         const FooterTextSpec *labels[2] = {nullptr, nullptr};
         for (const FooterTextSpec &f : spec.footer) {
             const int line = f.line == 1 ? 1 : 0;
             if (f.label) { if (!labels[line]) labels[line] = &f; }
+            else if (f.leading) lead.push_back(&f);
             else items[line].push_back(&f);
         }
+        int leadText = 0, leadValue = 0, leadWidth = 0, leadGap = 0;
+        for (const FooterTextSpec *f : lead) {
+            leadText = std::max(leadText, textWidth(*f));
+            leadValue = std::max(leadValue, valueWidth(*f));
+        }
+        for (const FooterTextSpec *f : lead) {
+            leadWidth = std::max(leadWidth, widthWith(*f, leadText, leadValue));
+            leadGap = std::max(leadGap, before(*f));
+        }
+        const int leadTotal = lead.empty() ? 0 : leadWidth + leadGap;
         int labelW = 0;
         for (int line = 0; line < 2; ++line)
             if (labels[line]) labelW = std::max(labelW, labelWidth(p, t, labels[line]->text.str(), TextRole::Small));
         const int labelCol = labelW ? labelW + labelGap : 0;
-        // The items that fit; the first ones of a line give way (a "..." takes their place).
+        // The free items that fit; the first ones of a line give way (a "..." takes their place).
         size_t skip[2] = {0, 0};
-        auto lineWidth = [&](int line) {
+        auto freeWidth = [&](int line) {
             int w = 0;
             for (size_t i = skip[line]; i < items[line].size(); ++i) w += itemWidth(*items[line][i]) + (i > skip[line] ? before(*items[line][i]) : 0);
             if (skip[line] > 0) w += labelWidth(p, t, "...", TextRole::Small) + gap;
             return w;
         };
         for (int line = 0; line < 2; ++line)
-            while (skip[line] + 1 < items[line].size() && labelCol + lineWidth(line) > maxWidth) ++skip[line];
-        const int blockW = labelCol + std::max(lineWidth(0), lineWidth(1));
+            while (skip[line] + 1 < items[line].size() && leadTotal + labelCol + freeWidth(line) > maxWidth) ++skip[line];
+        const int blockW = leadTotal + labelCol + std::max(freeWidth(0), freeWidth(1));
         const int blockX = W - marginX - blockW;
         footerStart = blockX;
+        // One item at x on the row at y: the symbol, the text, the bar, the value. Returns the x after it.
+        auto drawItem = [&](const FooterTextSpec &f, int x, int y, int textW, int valueW) {
+            const Color c = f.tone == Tone::Neutral ? t.text(f.tier) : t.tone(f.tone);
+            if (f.icon != IconId::None) {
+                drawIcon(p, f.icon, {x, y + (rowH - iconSize) / 2, iconSize, iconSize}, c, std::max(2, t.px(2)));
+                x += iconSize + iconGap;
+            }
+            drawLabelColor(p, t, {x, y, textW, rowH}, f.text.str(), TextRole::Small, c, Align::Left);
+            x += textW;
+            if (f.bar >= 0.0f) {
+                x += partGap;
+                const Rect track{x, y + (rowH - barH) / 2, barW, barH};
+                p.fillRoundedRect(track, barH / 2, t.text(TextTier::Muted).withAlpha(70));
+                const int fill = std::max(f.bar > 0.0f ? barH : 0, int(f.bar * float(barW) + 0.5f));
+                if (fill > 0) p.fillRoundedRect({track.x, track.y, std::min(barW, fill), barH}, barH / 2, f.tone == Tone::Neutral ? t.palette.topBarFocus : c);
+                x += barW;
+            }
+            if (!f.value.empty()) {
+                x += partGap;
+                drawLabelColor(p, t, {x, y, valueW, rowH}, f.value.str(), TextRole::Small, c, Align::Left);
+                x += valueW;
+            }
+            return x;
+        };
         for (int line = 0; line < 2; ++line) {
             const int y = blockTop + line * rowH;
+            for (const FooterTextSpec *f : lead)
+                if ((f->line == 1 ? 1 : 0) == line) drawItem(*f, blockX, y, leadText, leadValue);
+            const int rowX = blockX + leadTotal;
             if (labels[line])
-                drawLabelColor(p, t, {blockX, y, labelW, rowH}, labels[line]->text.str(), TextRole::Small, t.text(TextTier::Muted), Align::Left);
-            int x = blockX + labelCol;
+                drawLabelColor(p, t, {rowX, y, labelW, rowH}, labels[line]->text.str(), TextRole::Small, t.text(TextTier::Muted), Align::Left);
+            int x = rowX + labelCol;
             if (skip[line] > 0) {
                 const int w = labelWidth(p, t, "...", TextRole::Small);
                 drawLabelColor(p, t, {x, y, w, rowH}, "...", TextRole::Small, t.text(TextTier::Muted), Align::Left);
@@ -180,28 +227,7 @@ void drawShellBottomBar(Painter &p, const Theme &t, const ShellSpec &spec) {
             for (size_t i = skip[line]; i < items[line].size(); ++i) {
                 const FooterTextSpec &f = *items[line][i];
                 if (i > skip[line]) x += before(f);
-                const Color c = f.tone == Tone::Neutral ? t.text(f.tier) : t.tone(f.tone);
-                if (f.icon != IconId::None) {
-                    drawIcon(p, f.icon, {x, y + (rowH - iconSize) / 2, iconSize, iconSize}, c, std::max(2, t.px(2)));
-                    x += iconSize + iconGap;
-                }
-                const int textW = labelWidth(p, t, f.text.str(), TextRole::Small);
-                drawLabelColor(p, t, {x, y, textW, rowH}, f.text.str(), TextRole::Small, c, Align::Left);
-                x += textW;
-                if (f.bar >= 0.0f) {
-                    x += partGap;
-                    const Rect track{x, y + (rowH - barH) / 2, barW, barH};
-                    p.fillRoundedRect(track, barH / 2, t.text(TextTier::Muted).withAlpha(70));
-                    const int fill = std::max(f.bar > 0.0f ? barH : 0, int(f.bar * float(barW) + 0.5f));
-                    if (fill > 0) p.fillRoundedRect({track.x, track.y, std::min(barW, fill), barH}, barH / 2, f.tone == Tone::Neutral ? t.palette.topBarFocus : c);
-                    x += barW;
-                }
-                if (!f.value.empty()) {
-                    x += partGap;
-                    const int valueW = labelWidth(p, t, f.value.str(), TextRole::Small);
-                    drawLabelColor(p, t, {x, y, valueW, rowH}, f.value.str(), TextRole::Small, c, Align::Left);
-                    x += valueW;
-                }
+                x = drawItem(f, x, y, textWidth(f), valueWidth(f));
             }
         }
     }

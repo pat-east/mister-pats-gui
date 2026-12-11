@@ -165,7 +165,8 @@ int editDistanceWithin(const std::string &a, const std::string &b, int maxDistan
 }
 
 bool specialEdition(const std::string &filename) {
-    for (const char *tag : {"(Alternate)", "(Beta)", "(Demo)", "(Proto)", "(Hack)"})
+    // The store editions ("Contra III - The Alien Wars (USA) (Virtual Console)") carry another cover, here the Japanese one, and sorted before the plain "(USA)".
+    for (const char *tag : {"(Alternate)", "(Beta", "(Demo", "(Proto", "(Hack)", "(Virtual Console)", "(Switch Online)", "(Classic Mini)", "Collection)"})
         if (filename.find(tag) != std::string::npos) return true;
     return false;
 }
@@ -202,6 +203,19 @@ std::string LibretroIndex::platformFor(const std::string &systemKey) {
     for (const Platform &entry : kPlatforms)
         if (strcasecmp(systemKey.c_str(), entry.key) == 0) return entry.platform;
 
+    return std::string();
+}
+
+std::string LibretroIndex::fallbackPlatformFor(const std::string &systemKey) {
+    // Each pair: the system, then the system whose covers are tried when its own set has none.
+    static const char *const kFallbacks[][2] = {
+        {"SNES", "NES"}, {"snes", "NES"},
+        {"MegaDrive", "SMS"},
+        {"GameGear", "SMS"}, {"GameGear2P", "SMS"},
+        {"GBC", "GAMEBOY"},
+    };
+    for (const auto &pair : kFallbacks)
+        if (strcasecmp(systemKey.c_str(), pair[0]) == 0) return platformFor(pair[1]);
     return std::string();
 }
 
@@ -580,7 +594,55 @@ std::string LibretroIndex::match(const std::string &title) const {
     if (roman != bare) {
         hit = find(normalise(roman));
         if (!hit.empty()) return hit;
+
+        // "Teenage Mutant Ninja Turtles 4" is "... IV - Turtles in Time" on the server: the numeral
+        // changes and the subtitle is missing. Take the one title that continues the numeral form.
+        const std::string romanKey = normalise(roman);
+        if (platform_ != "MAME" && romanKey.size() >= 14) {
+            std::string continued;
+            for (const auto &entry : byKey_) {
+                const std::string &candidate = entry.first;
+                if (candidate.size() <= romanKey.size() || candidate.size() - romanKey.size() > 40 ||
+                    candidate.compare(0, romanKey.size(), romanKey) != 0 ||
+                    digitsOf(candidate) != digitsOf(romanKey) || specialEdition(entry.second) ||
+                    !compatibleRegion(title, entry.second)) continue;
+                if (!continued.empty()) { continued.clear(); break; }
+                continued = entry.second;
+            }
+            if (!continued.empty()) return continued;
+        }
     }
+
+    // Some sets drop the dash and the comma of "Legend of Zelda, The - A Link to the Past" and
+    // write "The Legend of Zelda a Link to the Past". Compare with the catalog's ", The" taken out.
+    if (bare.size() > 4 && strncasecmp(bare.c_str(), "The ", 4) == 0) {
+        const std::string wanted = normalise(bare.substr(4));
+        std::string moved;
+        for (const auto &entry : byKey_) {
+            std::string name = entry.second;
+            const size_t comma = name.find(", The");
+            if (comma == std::string::npos) continue;
+            name.erase(comma, 5);
+            if (normalise(name) != wanted || specialEdition(entry.second) ||
+                !compatibleRegion(title, entry.second)) continue;
+            if (!moved.empty()) { moved.clear(); break; }
+            moved = entry.second;
+        }
+        if (!moved.empty()) return moved;
+    }
+
+    // Two fan-hack names of Super Nintendo games the catalog files under their release titles
+    // (owner request 2026-12-11): "Super Star Wars A New Hope" is Super Star Wars, and the Japanese
+    // name "Yoshi Island" is the USA "Super Mario World 2 - Yoshi's Island".
+    {
+        const char *target = key == "superstarwarsanewhope" ? "superstarwars" :
+                             key == "yoshiisland" ? "supermarioworld2yoshisisland" : nullptr;
+        if (target) {
+            hit = find(target);
+            if (!hit.empty()) return hit;
+        }
+    }
+
 
     // Thumbnail catalogs often file a leading article after the first title segment:
     // "The Legend of Zelda - The Minish Cap" -> "Legend of Zelda, The - ...".

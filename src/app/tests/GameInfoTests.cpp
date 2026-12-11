@@ -16,7 +16,7 @@ enum { kStart = 0, kWorking = 1, kDone = 2 };
 
 TEST(game_info_flow_runs_to_the_result) {
     Rig r;
-    r.open("library", "library.info");
+    r.open("gamedata", "library.info");
     CHECK_EQ(r.id(), int(kStart));
     CHECK_EQ(r.lib().gameInfoStarts, 0);
     r.keys("a");
@@ -34,7 +34,7 @@ TEST(game_info_flow_runs_to_the_result) {
 
 TEST(game_info_stop_keeps_what_was_saved) {
     Rig r;
-    r.open("library", "library.info");
+    r.open("gamedata", "library.info");
     r.keys("a,b");
     CHECK_EQ(r.id(), int(kDone));
     ui::WizardResult *res = r.result();

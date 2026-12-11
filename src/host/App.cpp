@@ -95,15 +95,20 @@ bool App::initialize(const Options &options) {
     input_.setConfirmOnRight(preferences_.confirmOnRight());
     if (options_.splashMs > 0) {
         HostScreens::splash(framebuffer_, preferences_, options_.splashMs,
-                     [this] {
+                     [this](const std::function<void(float)> &progress) {
+                         // The stages and their share of the bar (what the log shows: loading about a second, the groups, the cover index the most).
+                         progress(0.0f);
                          library_.load();
+                         progress(0.25f);
                          if (preferences_.organizeGameVersions())
-                             library_.prepareGameCache();
+                             library_.prepareGameCache(true, [&](float p) { progress(0.25f + 0.30f * p); });
+                         progress(0.55f);
                          // Load the saved box-art index, or scan the folders while the splash
                          // is still up when no usable index exists.
                          const auto directories = artworkDirectories(library_.systems());
                          if (!ArtworkIndex::instance().loadPersistent(directories))
                              ArtworkIndex::instance().build(directories, true);
+                         progress(1.0f);
                      });
         if (preferences_.startSoundEnabled()) UiSounds::play();
     } else {
@@ -132,6 +137,7 @@ bool App::initialize(const Options &options) {
     context_->input = &input_;
     context_->gameScreenshots = &gameScreenshots_;
     // What the new GUI's Settings adapters (src/host/bridge/settings/) use of App (Context::settingsHost).
+    context_->settingsHost.captureMode = !options_.dumpPath.empty();   // a screenshot copy: developer mode stays off
     context_->settingsHost.scan = &scan_;
     context_->settingsHost.scraper = &scraper_;
     {   // Where a cover comes from when libretro has none: TheGamesDB (the user's key), then ScreenScraper.fr (the user's account, the switch on)
@@ -646,7 +652,15 @@ int App::run() {
         // Pacing the work this way is what keeps the interface alive and stops the drive
         // being hammered flat out.
         if (scan_.running()) scan_.step();
-        else if (scraper_.running()) scraper_.step();
+        else if (scraper_.running()) {
+            // A game whose covers are already there costs a few lookups in memory, so many of them fit in one frame: steps follow each other
+            // for a short time budget (a fetch or a lookup on the network ends it at once, being slow itself). One game per frame made
+            // 11000 games a matter of minutes even when nothing was to do.
+            const auto begin = std::chrono::steady_clock::now();
+            do {
+                scraper_.step();
+            } while (scraper_.running() && std::chrono::steady_clock::now() - begin < std::chrono::milliseconds(15));
+        }
         else if (gameInfo_.running()) gameInfo_.step();
         else if (assetsDownloadActive_) {
             if (systemIconDownload_ && systemIconDownload_->running())

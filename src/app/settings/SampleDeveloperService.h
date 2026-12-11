@@ -10,15 +10,19 @@ namespace patsgui {
 class SampleDeveloperService : public DeveloperService, public SampleControl {
 public:
     bool devBuild = true;
+    bool developer = false;   // developer mode (`developer.mode=1`)
     int openedWireframes = 0;   // how many times the demo was opened
     bool available() const override { return true; }
     bool developmentBuild() const override { return devBuild; }
+    bool developerMode() const override { return developer; }
+    void enableDeveloperMode() override { developer = true; }
     void openWireframes() override { ++openedWireframes; }
     bool set(const std::string &key, const std::string &v) override {
+        if (key == "developer.mode") { developer = sampleBool(v); return true; }
         if (key == "developer.build") { devBuild = sampleBool(v); return true; }
         return false;
     }
-    std::vector<std::string> help() const override { return {"developer.build=0|1"}; }
+    std::vector<std::string> help() const override { return {"developer.build=0|1", "developer.mode=0|1"}; }
 };
 
 }  // namespace patsgui

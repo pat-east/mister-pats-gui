@@ -7,6 +7,7 @@
 #include <dirent.h>
 #include <fstream>
 #include <sstream>
+#include <unordered_map>
 #include <sys/stat.h>
 
 namespace {
@@ -147,6 +148,42 @@ std::string resolveZipFile(const std::string &mameDir, const std::string &zipAtt
     for (const std::string &name : splitZipAlternates(zipAttr)) {
         const std::string full = mameDir + "/" + name;
         if (fileExists(full)) return full;
+    }
+    return std::string();
+}
+
+std::unordered_map<std::string, std::vector<ArchiveEntry>> g_zipLists;
+std::unordered_map<std::string, std::string> g_zipListStamp;
+bool g_zipListCacheOn = false;
+
+std::string statStamp(const std::string &path) {
+    struct stat st {};
+    if (stat(path.c_str(), &st) != 0) return "-";
+    return std::to_string((long long)st.st_size) + ":" + std::to_string((long long)st.st_mtime);
+}
+
+// Archive::list, once per file while the file stays as it is.
+const std::vector<ArchiveEntry> &zipList(const std::string &path) {
+    if (!g_zipListCacheOn) { g_zipLists[path] = Archive::list(path); return g_zipLists[path]; }
+    const std::string stamp = statStamp(path);
+    auto it = g_zipLists.find(path);
+    if (it == g_zipLists.end() || g_zipListStamp[path] != stamp) {
+        g_zipLists[path] = Archive::list(path);
+        it = g_zipLists.find(path);
+        g_zipListStamp[path] = stamp;
+    }
+    return it->second;
+}
+
+// The folder resolveRom() searches: the first "games/mame" in MiSTer's order, else the bare "mame" on the .mra's volume. Empty = nowhere to look.
+std::string findMameDir(const ArcadeEntry &entry, const std::vector<std::string> &gameSearchRoots) {
+    for (const std::string &root : gameSearchRoots) {
+        const std::string candidate = root + "/games/mame";
+        if (directoryExists(candidate)) return candidate;
+    }
+    if (!entry.root.empty()) {
+        const std::string fallback = entry.root + "/mame";
+        if (directoryExists(fallback)) return fallback;
     }
     return std::string();
 }
@@ -330,45 +367,55 @@ void MraFile::resolveCore(ArcadeEntry &entry) {
     }
 }
 
+void MraFile::describeRom(ArcadeEntry &entry) {
+    entry.romName.clear();
+    std::vector<std::string> zipNames;
+    for (const ArcadeRomBlock &block : entry.romBlocks) {
+        bool already = false;
+        for (const std::string &z : zipNames)
+            if (z == block.zip) { already = true; break; }
+        if (!already) zipNames.push_back(block.zip);
+    }
+    for (size_t i = 0; i < zipNames.size(); ++i) {
+        if (i) entry.romName += ", ";
+        entry.romName += zipNames[i];
+    }
+}
+
+void MraFile::keepZipLists(bool keep) {
+    g_zipLists.clear();
+    g_zipListStamp.clear();
+    g_zipListCacheOn = keep;
+}
+
+std::string MraFile::fingerprint(const ArcadeEntry &entry, const std::vector<std::string> &gameSearchRoots) {
+    const std::string rootOfMra = arcadeRootOf(entry.mraPath);
+    const std::string coresDir = (rootOfMra.empty() ? entry.root + "/_Arcade" : rootOfMra) + "/cores";
+    std::string fp = "1|" + statStamp(entry.mraPath) + "|" + entry.rbf + "|" + statStamp(coresDir);
+    const std::string mameDir = findMameDir(entry, gameSearchRoots);
+    fp += "|" + mameDir;
+    if (mameDir.empty()) return fp;
+    const auto addZips = [&](const std::string &attr) {
+        for (const std::string &name : splitZipAlternates(attr)) fp += "|" + name + "=" + statStamp(mameDir + "/" + name);
+    };
+    for (const ArcadeRomBlock &block : entry.romBlocks) {
+        addZips(block.zip);
+        for (const ArcadeRomPart &part : block.parts)
+            if (!part.zip.empty() && part.zip != block.zip) addZips(part.zip);
+    }
+    return fp;
+}
+
 void MraFile::resolveRom(ArcadeEntry &entry, const std::vector<std::string> &gameSearchRoots) {
     entry.romFound = false;
     entry.romCrcOk = false;
-    entry.romName.clear();
-
-    // Descriptive regardless of whether anything is actually found — the "what does this game
-    // want" column stays informative even for a completely missing set.
-    {
-        std::vector<std::string> zipNames;
-        for (const ArcadeRomBlock &block : entry.romBlocks) {
-            bool already = false;
-            for (const std::string &z : zipNames)
-                if (z == block.zip) { already = true; break; }
-            if (!already) zipNames.push_back(block.zip);
-        }
-        for (size_t i = 0; i < zipNames.size(); ++i) {
-            if (i) entry.romName += ", ";
-            entry.romName += zipNames[i];
-        }
-    }
+    describeRom(entry);   // descriptive regardless of whether anything is found: the column stays informative even for a completely missing set
 
     // No zip-backed rom block at all (rare — an NVRAM-only or pure-selector .mra) means there
     // is nothing to check, so neither a hard "found" nor a hard "missing" claim is honest.
     if (entry.romBlocks.empty()) return;
 
-    std::string mameDir;
-    for (const std::string &root : gameSearchRoots) {
-        const std::string candidate = root + "/games/mame";
-        if (directoryExists(candidate)) { mameDir = candidate; break; }
-    }
-    if (mameDir.empty() && !entry.root.empty()) {
-        // MiSTer's own fallback when no "games/mame" exists anywhere: the legacy, bare "mame"
-        // folder directly on the .mra's own volume. Simplified from the real search (which also
-        // tries a bare "<root>/mame" on every volume before falling back this far) — that
-        // legacy layout is rare enough on a modern install that the extra per-root check was
-        // judged not worth it; see docs/ARCADE.md.
-        const std::string fallback = entry.root + "/mame";
-        if (directoryExists(fallback)) mameDir = fallback;
-    }
+    const std::string mameDir = findMameDir(entry, gameSearchRoots);
     if (mameDir.empty()) return;  // nowhere to even look; found/crcOk stay false
 
     bool allFound = true;
@@ -382,11 +429,10 @@ void MraFile::resolveRom(ArcadeEntry &entry, const std::vector<std::string> &gam
             continue;
         }
 
-        const std::vector<ArchiveEntry> blockEntries = Archive::list(resolvedZip);
+        const std::vector<ArchiveEntry> &blockEntries = zipList(resolvedZip);
 
         for (const ArcadeRomPart &part : block.parts) {
             const std::vector<ArchiveEntry> *entries = &blockEntries;
-            std::vector<ArchiveEntry> overrideEntries;
 
             if (!part.zip.empty() && part.zip != block.zip) {
                 const std::string overrideZip = resolveZipFile(mameDir, part.zip);
@@ -395,8 +441,7 @@ void MraFile::resolveRom(ArcadeEntry &entry, const std::vector<std::string> &gam
                     allCrcOk = false;
                     continue;
                 }
-                overrideEntries = Archive::list(overrideZip);
-                entries = &overrideEntries;
+                entries = &zipList(overrideZip);
             }
 
             const ArchiveEntry *match = findByName(*entries, part.name);

@@ -13,6 +13,10 @@ public:
     // Classic has no build flag: the category is always shown (SettingsScreen::buildRows). The host answers true; the
     // owner's decision D44 (hidden developer tool or removed in 0.9.0) may change it.
     virtual bool developmentBuild() const = 0;
+    // Developer mode (hidden; switched on by the Konami code on the controller input test). While it is on, Settings shows the
+    // Developer category and the footer shows RAM and CPU use. The host keeps it in a file, so it stays on across restarts.
+    virtual bool developerMode() const = 0;
+    virtual void enableDeveloperMode() = 0;
     // Opens the framework demo (the Wireframes) over the new GUI. Its Back returns to the new GUI.
     virtual void openWireframes() = 0;
 };

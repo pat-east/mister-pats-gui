@@ -14,7 +14,7 @@ The service resolves the system's exact TheGamesDB platform name to an ID, searc
 for an exact main or alternate title, and fetches up to four valid screenshots. Images are
 downloaded from the TheGamesDB CDN and cached under
 `/media/fat/mister-pat/game-screenshots/<game-key>/`. The cache is limited to 80 games or 128 MiB.
-A successful lookup with no match is remembered for 30 days. A configured API key is required (enter it in Settings → Library → TheGamesDB → **API key**, or write
+A successful lookup with no match is remembered for 30 days. A configured API key is required (enter it in Settings → Game data → TheGamesDB → **API key**, or write
 `apikey="YOUR_KEY"` into `/media/fat/mister-pat/thegamesdb-settings.ini`); cached TheGamesDB images remain available without one. If TheGamesDB cannot supply an image,
 the panel uses existing local background artwork or fetches one matching screenshot from
 Libretro's `Named_Snaps` index over HTTPS. The index is saved once per platform and missing
@@ -85,7 +85,7 @@ Nach dem Deploy meldete der MiSTer für die europäische Disc `TheGamesDB select
 
 Der Saturn-Datensatz `29884` hat bei TheGamesDB „Region Not Set“ und bietet ein Boxart, aber keine Screenshots. Die Disc selbst wurde als Europe erkannt. Die plattformübergreifende Titelsuche fand zusätzlich die PC-Variante `14112`; deren vier Screenshots wurden geladen, während Boxart und Metadaten von der Saturn-Variante stammen. Das Ergebnis wurde auf dem MiSTer im Log bestätigt. Die Suche und der gemeinsame Bildmetadatenabruf bleiben bei insgesamt zwei API-Aufrufen.
 
-Der API-Key wird ausschließlich aus der lokalen Einstellungsdatei geladen und weder protokolliert noch in dieses Repository geschrieben. Man kann ihn in der GUI eingeben (Settings → Library → API key, maskierte Bildschirmtastatur oder physische Tastatur); die GUI ersetzt nur die `apikey`-Zeile der Datei, atomar und mit Modus 0600.
+Der API-Key wird ausschließlich aus der lokalen Einstellungsdatei geladen und weder protokolliert noch in dieses Repository geschrieben. Man kann ihn in der GUI eingeben (Settings → Game data → TheGamesDB → API key, maskierte Bildschirmtastatur oder physische Tastatur); die GUI ersetzt nur die `apikey`-Zeile der Datei, atomar und mit Modus 0600.
 
 ## API-Test: drei Titel und drei Regionen
 

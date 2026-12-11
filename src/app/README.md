@@ -385,7 +385,7 @@ that an idle frame repaints 0 % and a keyboard move less than 5 %.
 ## Settings tab: categories, pages and services
 
 The Settings tab is the Classic Settings screen, ported 1:1 category by category (charter: `src/app/settings/PORTING.md`).
-`src/app/SettingsTab.*` only hosts: three panes (categories, rows, help), a `PageStack` and the seven categories; it knows no row and no service.
+`src/app/SettingsTab.*` only hosts: three panes (categories, rows, help), a `PageStack` and the categories (Library, Game data, RetroAchievements, Controllers, Interface, Accessibility, Updates, System, Developer); it knows no row and no service.
 
 ```
 src/app/SettingsMenu.*            row model (MenuRow, Cond, MenuState), table builders (namespace menu), visibleRows()

@@ -18,7 +18,7 @@ The API notes behind it are in `_vnext/SCREENSCRAPER-FR.md`, the measurements in
 - Arcade and computer systems are not scraped (ScreenScraper identifies them differently); the
   status line says so.
 
-## Settings (Library, section "ScreenScraper.fr")
+## Settings (Game data, section "ScreenScraper.fr")
 
 | Setting | Values | Default |
 | --- | --- | --- |
@@ -41,7 +41,7 @@ An account is free at screenscraper.fr. Without one the feature stays off and sa
    shown at once and never asked again. Videos are `<gameid>-<type>.mp4`. When the storage limit is
    reached the oldest videos are deleted first.
 3. **Scrape.** `jeuRecherche` with the title and system id, exact normalised title match, no
-   hashing. It prefers `video-normalized` (smaller) over `video`.
+   hashing. A trailing or subtitle article is moved to the front first ("Legend of Zelda, The - A Link to the Past" is searched and matched as "The Legend of Zelda - A Link to the Past"). It prefers `video-normalized` (smaller) over `video`.
 4. **Download and verify.** Size and CRC32 from the API, plus an MP4 header check. A file that fails
    is discarded.
 5. **Play.** FFmpeg (minimal static build, LGPL: MP4, H.264, AAC) decodes on a low-priority thread;

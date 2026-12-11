@@ -263,6 +263,14 @@ Art SampleLibrary::gameArtFit(const GameRef &game, int width, int height, bool) 
     return a;
 }
 
+// A backdrop for every second sample game (the others have none), a wide picture so the cover-fit crop is exercised.
+Art SampleLibrary::gameBackground(const GameRef &game, int width, int height) {
+    Art a;
+    if (!showBoxArt_ || width <= 0 || height <= 0 || std::atoi(game.id.c_str()) % 2 != 1) return a;
+    a.image = art("bg|" + key(game), width * 2, height, false);
+    return a;
+}
+
 // The Game options panel ignores "Show box art" (Classic).
 Art SampleLibrary::gameOptionsArt(const GameRef &game, ArtSize size, bool) { return coverArt(game, size); }
 

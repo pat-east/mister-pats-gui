@@ -43,7 +43,15 @@ void strings(ui::Catalog &c) {
 
 }  // namespace
 
-ControllersSettings::ControllersSettings() : flow_(std::make_shared<controllers::ListFlow>()) {}
+ControllersSettings::ControllersSettings() : flow_(std::make_shared<controllers::ListFlow>()) {
+    // The Konami code on the input test switches developer mode on (a hidden feature; the Developer service keeps it).
+    flow_->onKonami = [this] {
+        DeveloperService *d = attached() ? usable(env().services.developerService) : nullptr;
+        if (!d || d->developerMode()) return false;
+        d->enableDeveloperMode();
+        return true;
+    };
+}
 ControllersSettings::~ControllersSettings() = default;
 
 std::vector<VisibleRow> ControllersSettings::rows(const MenuState &state) const { return visibleRows(table(), state); }

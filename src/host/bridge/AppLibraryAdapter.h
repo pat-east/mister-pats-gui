@@ -43,6 +43,7 @@ public:
     patsgui::Art gameArt(const patsgui::GameRef &game, patsgui::ArtSize size, bool priority = false) override;
     patsgui::Art gameOptionsArt(const patsgui::GameRef &game, patsgui::ArtSize size, bool priority = false) override;
     patsgui::Art gameArtFit(const patsgui::GameRef &game, int width, int height, bool priority = false) override;
+    patsgui::Art gameBackground(const patsgui::GameRef &game, int width, int height) override;
 
     std::vector<patsgui::GameInfo> favorites() override;        // the Favorites tab's list (Classic GamesScreen favorites mode)
     std::vector<patsgui::GameInfo> homeFavorites() override;    // Home's strip (Classic HomeScreen::refresh)

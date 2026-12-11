@@ -247,6 +247,7 @@ int main(int argc, char **argv) {
         if (!sampleSettings.set(kv.first, kv.second)) { std::fprintf(stderr, "unknown sample state: %s=%s (see --list-samples)\n", kv.first.c_str(), kv.second.c_str()); return 2; }
     patsgui::SystemValues values;
     values.clock = "10:42"; values.date = "Monday, 30. November"; values.disks = {{"fat", 7, "128GB", false}, {"usb0", 80, "512GB", false}, {"usb1", 97, "64GB", true}}; values.address = "192.168.1.20"; values.link = patsgui::NetworkLink::Wifi; values.version = "0.9.1";
+    if (sampleSettings.developer.developerMode()) { values.cpuPercent = 37; values.ramPercent = 41; values.ramUsedMb = 412; values.ramTotalMb = 1004; }   // developer mode: the footer shows them
 
     static const char *names[int(patsgui::Tab::Count)] = {"disc", "home", "favorites", "playlists", "systems", "arcade", "games", "settings", "profile"};
     for (int i = 0; i < int(patsgui::Tab::Count); ++i) {

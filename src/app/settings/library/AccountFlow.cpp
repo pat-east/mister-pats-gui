@@ -33,7 +33,7 @@ void openAccountEntry(LibraryService &svc, PageStack &pages, bool user) {
     pages.push(std::unique_ptr<SettingsPage>(new TextInputPage(spec)));
 }
 
-// The TheGamesDB API key (Settings -> Library -> TheGamesDB). A long key is typed on a physical keyboard or pasted letter by letter on the
+// The TheGamesDB API key (Settings -> Game data -> TheGamesDB). A long key is typed on a physical keyboard or pasted letter by letter on the
 // pad; it is masked (with the Show/Hide key) because it is a secret of the user's account, and the page wipes it when it closes. The field
 // starts empty: the stored key is never shown. Empty and Done removes the key. A new key is tested at once.
 void openTheGamesDbKeyEntry(LibraryService &svc, PageStack &pages) {

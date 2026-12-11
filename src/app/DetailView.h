@@ -82,6 +82,8 @@ public:
 
     void reset();                        // focus on the Start button, first version selected
     void setSelectedVersion(int index) { selected_ = index; }
+    // How many versions the game has, known when the panel opens, so the hints (asked without a subject) are right on the very first frame.
+    void setVersionCount(int count) { versionCount_ = count; }
     int selectedVersion() const { return selected_; }
 
     // Focus, for hints: 0 the button, kAchievements the Achievements row, kShotBase.. a screenshot.

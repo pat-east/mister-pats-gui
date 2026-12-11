@@ -33,7 +33,17 @@ int main() {
                "<a href=\"3%20Count%20Bout%20_%20Fire%20Suplex.png\">x</a>\n"
                "<a href=\"10%20Yard%20Fight%20(Vs.%20version%20World,%2011_05_84).png\">x</a>\n"
                "<a href=\"Parodius%20(Europe).png\">x</a>\n"
-               "<a href=\"Ghosts%27n%20Goblins%20(World%2C%20rev%20A).png\">x</a>\n";
+               "<a href=\"Teenage%20Mutant%20Ninja%20Turtles%20IV%20-%20Turtles%20in%20Time%20(USA).png\">x</a>\n"
+               "<a href=\"Teenage%20Mutant%20Ninja%20Turtles%20IV%20-%20Turtles%20in%20Time%20(Australia).png\">x</a>\n"
+               "<a href=\"Legend%20of%20Zelda%2C%20The%20-%20A%20Link%20to%20the%20Past%20(USA).png\">x</a>\n"
+               "<a href=\"Legend%20of%20Zelda%2C%20The%20-%20A%20Link%20to%20the%20Past%20-%20Redux%20(USA).png\">x</a>\n"
+               "<a href=\"Super%20Star%20Wars%20(USA).png\">x</a>\n"
+               "<a href=\"Super%20Mario%20World%202%20-%20Yoshi%27s%20Island%20(USA).png\">x</a>\n"
+               "<a href=\"Ghosts%27n%20Goblins%20(World%2C%20rev%20A).png\">x</a>\n"
+               "<a href=\"Contra%20III%20-%20The%20Alien%20Wars%20(USA)%20(Beta).png\">x</a>\n"
+               "<a href=\"Contra%20III%20-%20The%20Alien%20Wars%20(USA)%20(Virtual%20Console).png\">x</a>\n"
+               "<a href=\"Contra%20III%20-%20The%20Alien%20Wars%20(USA).png\">x</a>\n"
+               "<a href=\"Contra%20III%20-%20The%20Alien%20Wars%20(World)%20(Contra%20Anniversary%20Collection).png\">x</a>\n";
     }
 
     LibretroIndex index;
@@ -47,6 +57,19 @@ int main() {
     check(index.match("Parodius - Non-Sense Fantasy") == "Parodius (Europe)",
           "Parodius - Non-Sense Fantasy finds libretro's Parodius (Europe)");
 
+    check(index.match("Teenage Mutant Ninja Turtles 4 (US) (MSU-1)") == "Teenage Mutant Ninja Turtles IV - Turtles in Time (USA)",
+          "a numeral and a missing subtitle: 4 finds IV - Turtles in Time");
+    check(index.match("The Legend of Zelda a Link to the Past (US) (MSU-1)") == "Legend of Zelda, The - A Link to the Past (USA)",
+          "a leading The and no dash find the catalog's ', The - ' form");
+    check(index.match("Super Star Wars A New Hope (US) (MSU-1)") == "Super Star Wars (USA)", "Super Star Wars A New Hope");
+    check(index.match("Yoshi Island (US) (MSU-1)") == "Super Mario World 2 - Yoshi's Island (USA)", "Yoshi Island");
+
+    check(LibretroIndex::fallbackPlatformFor("snes") == LibretroIndex::platformFor("NES"), "SNES falls back to the NES covers");
+    check(LibretroIndex::fallbackPlatformFor("MegaDrive") == LibretroIndex::platformFor("SMS"), "Mega Drive falls back to Master System");
+    check(LibretroIndex::fallbackPlatformFor("NES").empty(), "a system with no sibling has no fallback");
+
+    check(index.match("Contra III - The Alien Wars (USA) (MSU1)") == "Contra III - The Alien Wars (USA)",
+          "a store edition (Virtual Console, a collection) does not beat the plain cover");
     check(index.matchExact("Killer Instinct (v1.5d)") == "Killer Instinct (v1.5d)",
           "the exact match picks the revision asked for");
     check(index.matchExact("Killer Instinct (v1.0)") == "Killer Instinct (v1.0)",

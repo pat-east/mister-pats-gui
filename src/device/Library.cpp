@@ -20,7 +20,7 @@ namespace {
 
 constexpr const char *kArcadeKey = "Arcade";
 constexpr const char *kVersionCacheDir = MISTER_PAT_ROOT "/version-groups";
-constexpr unsigned kVersionCacheFormat = 1;
+constexpr unsigned kVersionCacheFormat = 2;   // 2: an MSU-1 title is grouped with the game it is a short name of
 
 uint64_t hashText(uint64_t hash, const std::string &text) {
     for (unsigned char c : text) {
@@ -189,6 +189,18 @@ std::string versionTitle(const std::string &name, std::vector<std::string> *labe
         break;
     }
     return trim(title);
+}
+
+// "MSU1", "MSU-1", "MSU 1" or "MSU_1" in a name (the same rule as isMsuVersion in app/Library.h, which the device side must not include).
+bool isMsuName(const std::string &name) {
+    std::string lower;
+    for (char c : name) lower += char(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c);
+    for (size_t at = lower.find("msu"); at != std::string::npos; at = lower.find("msu", at + 1)) {
+        size_t next = at + 3;
+        if (next < lower.size() && (lower[next] == '-' || lower[next] == ' ' || lower[next] == '_')) ++next;
+        if (next < lower.size() && lower[next] == '1') return true;
+    }
+    return false;
 }
 
 std::string versionKey(const std::string &title) {
@@ -640,8 +652,12 @@ const std::vector<Game> &Library::gamesOf(const GameSystem &system,
     return inserted.first->second;
 }
 
-void Library::prepareGameCache(bool organizeVersions) const {
-    for (const GameSystem &system : systems_) gamesOf(system, organizeVersions);
+void Library::prepareGameCache(bool organizeVersions, const std::function<void(float)> &progress) const {
+    size_t done = 0;
+    for (const GameSystem &system : systems_) {
+        gamesOf(system, organizeVersions);
+        if (progress) progress(float(++done) / float(systems_.size()));
+    }
 }
 
 void Library::clearPersistentGameCache() const {
@@ -710,10 +726,42 @@ std::vector<Game> Library::organizeGames(const GameSystem &system, std::vector<G
                      std::make_move_iterator(ungroupedAlternatives.end()));
     }
 
+    // An MSU-1 patch often carries a shorter name than the game ("R-Type III (USA) (MSU1)" for "R-Type III - The Third Lightning (USA)"). When every file
+    // of a title is an MSU-1 version and exactly one other title is that name followed by " - ...", the MSU-1 files are versions of that game.
+    std::map<std::string, std::string> aliasTitle;   // key of the short title -> the longer game's title
+    {
+        struct Seen { std::string clean; bool onlyMsu = true; };
+        std::map<std::string, Seen> titles;
+        for (const Game &game : games) {
+            if (!game.versions.empty()) continue;
+            std::vector<std::string> labels;
+            const std::string clean = versionTitle(game.name, &labels);
+            Seen &seen = titles[versionKey(clean)];
+            seen.clean = clean;
+            if (!isMsuName(game.name)) seen.onlyMsu = false;
+        }
+        for (const auto &entry : titles) {
+            if (!entry.second.onlyMsu) continue;
+            const std::string prefix = entry.first + " - ";
+            const std::string *target = nullptr;
+            int candidates = 0;
+            for (auto it = titles.lower_bound(prefix); it != titles.end() && it->first.compare(0, prefix.size(), prefix) == 0; ++it) {
+                if (it->second.onlyMsu) continue;
+                target = &it->second.clean;
+                ++candidates;
+            }
+            if (candidates == 1) aliasTitle[entry.first] = *target;
+        }
+    }
+    const auto canonical = [&](const std::string &clean) {
+        const auto found = aliasTitle.find(versionKey(clean));
+        return found == aliasTitle.end() ? clean : found->second;
+    };
+
     std::map<std::string, bool> markedTitles;
     for (const Game &game : games) {
         std::vector<std::string> labels;
-        const std::string clean = versionTitle(game.name, &labels);
+        const std::string clean = canonical(versionTitle(game.name, &labels));
         if (!labels.empty()) markedTitles[versionKey(clean)] = true;
     }
     std::map<std::string, size_t> grouped;
@@ -725,7 +773,7 @@ std::vector<Game> Library::organizeGames(const GameSystem &system, std::vector<G
             continue;
         }
         std::vector<std::string> labels;
-        const std::string clean = versionTitle(game.name, &labels);
+        const std::string clean = canonical(versionTitle(game.name, &labels));
         const std::string key = versionKey(clean);
         if (labels.empty() && markedTitles.find(key) == markedTitles.end()) {
             if (game.name != clean) {

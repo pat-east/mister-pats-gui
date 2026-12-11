@@ -113,6 +113,7 @@ void addOffer(WizardFlowPage &flow, LibraryService *svc, VisitPtr visit, ui::Pag
 void addArtworkWorking(WizardFlowPage &flow, LibraryService *svc, VisitPtr visit, ui::PageId id, ui::PageId doneId, const ui::Text &title) {
     std::unique_ptr<ui::BusyPage> pg(new ui::BusyPage(title.empty() ? ui::Text::key("settings.library.artwork.working.title") : title));
     pg->centered = true;
+    pg->detailLines = 2;   // "Game 15 of 50" and "<System> - <Title>": two lines, kept free from the start
     ui::BusyPage *page = pg.get();
     auto stopping = std::make_shared<bool>(false);
     auto fill = [svc, page, stopping]() {

@@ -96,6 +96,19 @@ private:
     std::vector<Entry> entries_;
 };
 
+// The Konami code on the input test: Up Up Down Down Left Right Left Right B A. A hidden switch (developer mode); the logic
+// is pure so a scripted snapshot sequence tests it. A press counts once (an edge); any other button, or a wrong direction,
+// starts over (an Up that breaks the run is the first Up of the next one).
+class KonamiCode {
+public:
+    bool update(const PadSnapshot &pad);   // once per frame; true in the frame the last button went down
+    void reset() { position_ = 0; previous_ = 0; }
+
+private:
+    size_t position_ = 0;
+    int previous_ = 0;   // the token held last frame (0 none), so a held button counts once
+};
+
 // ---------------------------------------------------------------------------------------------------- wizard
 
 // Which part of the pad diagram lights up for a step (ControllersScreen::PadHighlight).

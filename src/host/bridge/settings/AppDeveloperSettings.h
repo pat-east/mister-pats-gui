@@ -9,12 +9,15 @@
 
 class AppDeveloperSettings : public patsgui::DeveloperService {
 public:
-    explicit AppDeveloperSettings(const AdapterEnv &env) : env_(env) {}
+    explicit AppDeveloperSettings(const AdapterEnv &env);
 
     bool available() const override;
     bool developmentBuild() const override;
+    bool developerMode() const override { return developerMode_; }
+    void enableDeveloperMode() override;
     void openWireframes() override;
 
 private:
     AdapterEnv env_;
+    bool developerMode_ = false;   // the marker file exists
 };

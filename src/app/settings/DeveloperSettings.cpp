@@ -33,6 +33,11 @@ void strings(ui::Catalog &c) {
 
 std::vector<VisibleRow> DeveloperSettings::rows(const MenuState &state) const { return visibleRows(table(), state); }
 
+bool DeveloperSettings::shown(const MenuState &) const {
+    const DeveloperService *s = service();
+    return s && s->developerMode();
+}
+
 DeveloperService *DeveloperSettings::service() const {
     return attached() ? usable(env().services.developerService) : nullptr;
 }

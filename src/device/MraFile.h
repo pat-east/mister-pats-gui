@@ -88,6 +88,17 @@ public:
     // top-level "_" folder). Its cores/ folder holds the cores. Empty when the path has no such folder.
     static std::string arcadeRootOf(const std::string &mraPath);
 
+    // Fills `romName` (the zips the game wants) from the .mra alone; resolveRom() does it too.
+    static void describeRom(ArcadeEntry &entry);
+
+    // What the result of resolveCore() and resolveRom() depends on, as a string: the .mra's size and date, the cores folder's date, and for every zip the game
+    // could use (each alternate) whether it exists, its size and date. Costs a few stat calls, no zip is opened. The same string means the same result.
+    static std::string fingerprint(const ArcadeEntry &entry, const std::vector<std::string> &gameSearchRoots);
+
+    // While on, the zip directories resolveRom() reads are kept (by file, size and date): clones share a parent zip. Off by default; a scan turns it on for its
+    // run and off at its end. Switching clears what was kept.
+    static void keepZipLists(bool keep);
+
     // The folders below every volume where this project looks for MRAs: "_Arcade" (the official games) and "_Extra" (Extra games, with
     // a cores folder of their own, see _vnext/EXTRA-CORES.md).
     static const std::vector<std::string> &arcadeFolders();

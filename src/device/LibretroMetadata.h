@@ -17,7 +17,7 @@ struct GameMeta {
 };
 
 // Game facts from the libretro-database project (libretro/libretro-database, folder metadat/): one plain text file per field
-// and system, no account and no key. Fetched only when the user asks (Settings -> Library -> Game info), merged into one small
+// and system, no account and no key. Fetched only when the user asks (Settings -> Game data -> Game info), merged into one small
 // file per system on the card, and read from there. A game is found by its normalised title, the rule LibretroIndex uses for
 // covers, never by a ROM checksum (that would mean reading every ROM from the drive).
 //

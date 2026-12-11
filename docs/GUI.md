@@ -283,10 +283,15 @@ Two columns: the list on the left, a large presentation of the focused game on t
 └──────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-- The focused list entry gets a bar in the accent color and white text; the remaining entries
-  sit at 60 %.
-- The selected cover is centered in the right panel. This view does not load or draw a
-  background image. If the cover is missing, the game title appears large and centered instead.
+- **Centered list.** The focused entry is always in the middle of the list (15 rows), in large (36 px), bold, white type, like "Start game" in the
+  Game options. The other entries are grey, as "Available ROMs" is, and get smaller towards the ends (22 px next to the cursor, then 20, 18 and 16 px: five sizes
+  in all, because every size is a glyph set that has to be drawn once). The last five rows at each end fade out towards the background (the outermost keeps 20 % of the grey: a deliberate exception to
+  the faint floor, they are scenery and the cursor row stays fully readable). No fill, no bar, no frame. The rows glide past the cursor (about
+  100 ms, eased; a jump of more than four rows lands at once); the tab is redrawn while they move. Not yet measured on the device.
+- The selected cover is centered in the right panel. Behind it, very faint (about 17 % opacity), lies the game's own background picture (its `-BG` file)
+  when it has one, covering the panel (`DetailSpec::background`, `Library::gameBackground`). It is asked for the focused game only, and only after the cursor has rested on it for 0.3 s (a run through the list loads and draws none), at half the panel's
+  size and scaled up when drawn, so it does not fill the image cache; it fades in when it arrives and goes at once when the game changes; it follows "Show box art". If the cover is missing, the game title appears large and
+  centered instead.
 - In Favorites, each left-hand row shows the system name below the game title in smaller,
   muted text. The detail panel also identifies the system beneath the title.
 - **Loading:** visible covers and nearby entries are requested from one bounded worker.
@@ -314,7 +319,7 @@ Two columns: the list on the left, a large presentation of the focused game on t
   focused game's own request: 12 ahead (in the direction the cursor moves) and 4 behind in the List view; in the Sliding view 6 and 2
   of the big covers and the Grid covers of the next 16 games in list order. It is paused while a video plays. The cache holds 400
   covers and 48 MB.
-- **Game information and the filter.** Settings → Library → Game info downloads developer, publisher, genre, year and players per
+- **Game information and the filter.** Settings → Game data → Game info downloads developer, publisher, genre, year and players per
   system from the libretro database (`game-info/<System>.tsv`, matched by the normalised title); the List view's facts line, the
   Sliding view and the Game options show them. In the Games tab, **Start** moves the cursor to the search field (A opens the
   keyboard, Down returns to the same game) and **X** there opens **Filter games**: the five filters on the left, the values of the

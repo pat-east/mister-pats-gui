@@ -594,7 +594,7 @@ void typeText(Rig &r, const std::string &text) { for (char c : text) r.press(tex
 
 TEST(tgdb_key_is_entered_saved_and_tested_at_once) {
     Rig r;
-    r.open("library", "library.tgdb.key");
+    r.open("gamedata", "library.tgdb.key");
     CHECK(r.tab.wantsText());                       // a keyboard is open: a physical keyboard types into it
     CHECK_EQ(r.lib().tgdbKeySaves, 0);
     typeText(r, "0123abcdEF-key_9");
@@ -611,7 +611,7 @@ TEST(tgdb_key_empty_removes_it_and_tests_nothing) {
     Rig r;
     r.lib().tgdbKey = "oldkey";
     r.lib().tgdb.configured = true;
-    r.open("library", "library.tgdb.key");
+    r.open("gamedata", "library.tgdb.key");
     r.keys("start");                                // nothing typed, Done
     CHECK_EQ(r.lib().tgdbKeySaves, 1);
     CHECK_EQ(r.lib().tgdbKey, std::string());
@@ -621,7 +621,7 @@ TEST(tgdb_key_empty_removes_it_and_tests_nothing) {
 
 TEST(tgdb_key_with_a_space_or_a_quote_is_not_taken) {
     Rig r;
-    r.open("library", "library.tgdb.key");
+    r.open("gamedata", "library.tgdb.key");
     typeText(r, "ab\"cd");
     r.keys("start");
     CHECK_EQ(r.lib().tgdbKeySaves, 0);              // a check message, nothing was saved
@@ -631,7 +631,7 @@ TEST(tgdb_key_with_a_space_or_a_quote_is_not_taken) {
 TEST(tgdb_key_that_cannot_be_saved_says_so) {
     Rig r;
     r.lib().saveFails = true;
-    r.open("library", "library.tgdb.key");
+    r.open("gamedata", "library.tgdb.key");
     typeText(r, "abc");
     r.keys("start");
     CHECK_EQ(r.lib().tgdbKeySaves, 1);
@@ -642,14 +642,14 @@ TEST(tgdb_key_that_cannot_be_saved_says_so) {
 TEST(tgdb_row_without_a_key_opens_the_entry_and_with_a_key_tests_it) {
     {
         Rig r;                                      // no key: the row leads to where it is entered
-        r.open("library", "library.tgdb");
+        r.open("gamedata", "library.tgdb");
         CHECK(r.tab.wantsText());
         CHECK_EQ(r.lib().tgdbChecks, 0);
     }
     {
         Rig r;
         r.lib().tgdb.configured = true;
-        r.open("library", "library.tgdb");
+        r.open("gamedata", "library.tgdb");
         CHECK(!r.tab.wantsText());
         CHECK_EQ(r.lib().tgdbChecks, 1);            // with a key the row tests it, as before
     }

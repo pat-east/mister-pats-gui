@@ -20,7 +20,7 @@ Automatischer Start beim Einlegen, andere CD-Systeme und ein Auswurf-Befehl in d
 zunächst ausgeschlossen. Ein Disc-Wechsel, während die GUI geöffnet ist, wird vom Laufwerks-Polling
 erkannt; ein Disc-Wechsel während eines gestarteten Spiels gehört nicht zum Umfang.
 
-## Settings → Library → TheGamesDB
+## Settings → Game data → TheGamesDB
 
 ### Konfigurationsdatei
 
@@ -31,7 +31,7 @@ Die GUI legt beim Öffnen der Einstellung die Datei
 apikey=""
 ```
 
-Den Key trägt man in der GUI ein: **Settings → Library → API key** öffnet die Bildschirmtastatur (maskiert, mit
+Den Key trägt man in der GUI ein: **Settings → Game data → TheGamesDB → API key** öffnet die Bildschirmtastatur (maskiert, mit
 Show/Hide-Taste; eine physische Tastatur tippt hinein), ein leerer Wert entfernt den Key, ein neuer Key wird sofort
 geprüft. Die GUI schreibt nur die `apikey`-Zeile (`TheGamesDBClient::saveKey`, Text in `ApiKeyFile.h`): atomar, mit
 Modus 0600, Kommentare und andere Zeilen bleiben, und ein Key mit Leerzeichen, Anführungszeichen oder Backslash wird

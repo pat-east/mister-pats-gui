@@ -62,9 +62,14 @@ Unavailable, focused           same surface, focus outline 2 px + 4 px marker at
 | Item | Value | Notes |
 | --- | --- | --- |
 | Height | 64 | grows to `lineHeight + 24` at larger text; Game options and Disc agree on 64 (M0) |
-| Radius | `Radius.panel` 10 | |
+| Shape | `Radius.panel` 10, as the search field | |
 | Label | bold, body, centered, elided | vertical centering by line height |
-| Ready focused | accent fill, label on accent, inset border 1 px | border inset = `max(1, 2)` px from the edge |
+| Ready focused | accent fill, label on accent | the inset border (1 px) only in high contrast |
+| Split look (with `icon`) | height 50 (grows with a second line); block 64 wide with the icon on the accent fill, label and optional second line on the raised surface, the confirm key at the right end, then chevrons before it when `chevrons` is set | "Start game" uses `play-fill` |
+| Split, `secondary` | the block stays the quiet tint (45 % accent) also with the cursor; `value` ("1 / 7") right-aligned in the accent text color before the key | Achievements next to Start game |
+| Split, cursor on it (Ready) | 2 px border in the block's color around the whole button | |
+| Split, at rest | block in a tint of the accent | |
+| Split, not ready | grey block, muted label, no confirm key | the focus frame when focused |
 | Idle / Unavailable | flat `surface` (raised), no border | gradient dropped (M0) |
 | Marker | 4 px, `accent`, radius 2 | focused and unavailable only; same marker as rows |
 

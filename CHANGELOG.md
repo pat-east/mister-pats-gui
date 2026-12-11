@@ -7,6 +7,65 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.9.18] - 2026-12-11
+
+**Polish.** Version 0.9.17 was a development build and is included here.
+
+### Added
+
+- **Cheats for MSU-1 patched SNES ROMs.** MiSTer finds a game's cheats by the ROM's file name and then by its CRC, and an MSU-1 patch has neither the name nor the CRC
+  of the original, so these games never had any. Starting one now puts a copy of the original game's cheat file under the MSU-1 file's name (a copy, not a link: the
+  card is FAT), so the Cheats entry of the MiSTer menu is active. It never overwrites a file and does nothing when the original has no cheats. A name where MSU-1 is not
+  a tag of its own ("... MSU_1 Edition") is not recognised.
+- **Box art from a sibling system.** When a system's own libretro set has no cover for a game, the sibling system's set is asked before TheGamesDB and ScreenScraper: Super Nintendo
+  asks NES (an MSU-1 hack of *Mega Man 4* now gets the NES cover), Mega Drive and Game Gear ask Master System, Game Boy Color asks Game Boy. The same title rules apply, and the
+  sibling's list is only loaded for the first game that needs it.
+
+### Changed
+
+- **The List view is centered.** The game under the cursor always stays in the middle of the list in large, bold, white type, and the list moves past it as you scroll.
+  The other titles are grey and get smaller and fainter towards the top and bottom. The highlight bar and the frame are gone.
+- **The List view brings back the game's background picture**, very faint behind the cover in the detail panel, for games that have one (the `-BG` file next to the cover). It appears (fading in) only when the cursor rests on a game for a moment, so scrolling through the list loads and draws none.
+- **The "Start game" button is redesigned.** A lower split button with the corners of the search field: the play symbol on a block in the accent color at the left, the label on
+  the raised surface, the confirm button at the right end. With the cursor on it, it gets a border in the block's color. With several ROM versions it names the one it starts
+  on a second line and shows the arrows for Left and Right before the confirm button. The old thin inner border stays only in high contrast.
+- **Game options: Achievements is a button too.** The same split button as Start game, a little quieter: the trophy on a tint block, the label, and the earned count ("1 / 7") before the
+  confirm button. It is clear at a glance that the cursor can go there. When there is nothing to open it stays a muted, plain button without the confirm button.
+- **Settings: a new category "Game data".** Library had grown long. Game info, Organize game-versions, TheGamesDB (status, API key) and ScreenScraper.fr (video previews,
+  account, sound, region, delay, scraped videos, storage limit) are what you set up once, so they now have their own category below Library. Nothing else changed in them.
+- **The Arcade check remembers what it found.** Build game list used to read every .mra, core and ROM zip each time (about 2½ minutes on a large collection). The result per
+  game is now kept in `arcade-check.tsv` next to the other state files, and a game whose files have not changed is skipped; a new or changed file, core or ROM zip is checked
+  again. The first scan after the update is as slow as before. The zip directories that clones share are read once per scan.
+- **Prepare box art is much faster when most covers are there.** Games whose covers exist are skipped many per frame instead of one per frame, which took minutes
+  for 11,000 games even with nothing to do.
+- **The cover page shows two calm lines** under the bar: "Game 15 of 50" and, below it, "System - Title". The room for both is kept from the start, so nothing jumps.
+- **A smooth start bar.** The bar of the splash screen used to creep to about a third, wait, and jump to the end, because the whole start-up ran in the thread that draws it.
+  The start-up runs on its own thread now and reports how far it is, and the bar moves on continuously, never back, to the end.
+- **MSU-1 versions with a shorter name join their game.** *R-Type III (USA) (MSU1)* is a version of *R-Type III - The Third Lightning (USA)*: when all files of a short title are
+  MSU-1 versions and exactly one other title is that name followed by " - ...", they are one game. Nothing is guessed when two games fit.
+
+### Fixed
+
+- **Games like "Legend of Zelda, The - A Link to the Past" found no video and no ScreenScraper cover.** libretro puts the article before the subtitle ("Legend of Zelda, The - ..."), and the
+  title was only recognised when the article stood at the very end, so it never matched ScreenScraper's "The Legend of Zelda: A Link to the Past" and the answer "not found" was kept.
+  The article is now moved to the front in both cases. Such games are looked up again by themselves (their old "not found" answer belongs to the old spelling). Covers that were
+  reported missing for this reason are found by Settings → Library → Missing box art → Try again.
+- **Game options: the hint for changing the ROM version was missing for one frame.** When the panel of a game with several versions opened, the first picture showed the hints without
+  "Left / Right Change version". They are right from the first picture now.
+- **Game playlists: Start keeps the icon you chose.** In the icon grid of a playlist (a new list, or Settings → Library → Game playlists → Change icon),
+  **A** chooses an icon and **Start** finishes. Start used to take the icon under the cursor instead, so moving on after choosing one changed the choice.
+  It now saves the icon chosen with A.
+- **Contra III (MSU-1) got the Japanese cover.** libretro lists store editions of a game ("Virtual Console", "Switch Online", "Classic Mini", collections) next to the plain one,
+  and one of them was picked ahead of the plain "(USA)" cover. Those editions now lose against the plain cover. A wrong cover that is already on the drive is replaced by
+  deleting its files and running Prepare box art again.
+- **More SNES covers are found.** *Teenage Mutant Ninja Turtles 4* finds libretro's "... IV - Turtles in Time" (a numeral and a missing subtitle), *The Legend of Zelda a Link to the Past*
+  finds "Legend of Zelda, The - A Link to the Past" (a leading "The" and no dash), and the fan names *Super Star Wars A New Hope* and *Yoshi Island* use the covers of *Super Star Wars* and
+  *Super Mario World 2 - Yoshi's Island*.
+- **Beta covers no longer win over the plain one.** libretro lists "(Beta 1)" and "(Proto ...)" images next to the release, and only a bare "(Beta)" was recognised as such, so games like
+  Alien 3, Mortal Kombat 3 or Total Carnage could get a beta cover. Covers already on the drive stay; delete their files and run Prepare box art again to replace them.
+- **TheGamesDB status said "Unexpected API response" once the monthly allowance was used up.** The answer of a key with nothing left has no "extra_allowance" field, which the check required.
+  It now shows "0 left" with the time until the reset, and an unknown key is reported as invalid.
+
 ## [0.9.16] - 2026-12-10
 
 **A clearer Profile page, RetroAchievements kept on the card, box art from more places, MSU-1 patched SNES ROMs, and a game list you can update for just some systems.**

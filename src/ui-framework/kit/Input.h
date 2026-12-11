@@ -25,6 +25,9 @@ enum class ButtonState { Ready, Unavailable };
 struct ActionButtonExtra {
     std::string sublabel;
     bool chevrons = false;
+    std::string icon;   // a Bootstrap icon name: with it the button is a split button, the icon on a block at the left (see drawActionButton)
+    std::string value;  // split button: a short value right-aligned in the accent text color, before the chevrons and the key ("1 / 7")
+    bool secondary = false;   // split button: the block stays a quiet tint of the accent, also with the cursor, so a main button next to it stays the main one
 };
 void drawActionButton(Painter &p, const Theme &t, const Rect &r, const std::string &label, ButtonState state, bool focused);
 void drawActionButton(Painter &p, const Theme &t, const Rect &r, const std::string &label, ButtonState state, bool focused, const ActionButtonExtra &extra);

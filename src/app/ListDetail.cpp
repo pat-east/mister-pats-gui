@@ -24,6 +24,23 @@ std::string ListDetail::factsLine(const GameInfo &g, const GameDetail &d) {
     return ui::joinParts({g.systemName, d.genre, d.year, players});
 }
 
+bool ListDetail::update(const GameRef &focused, float dt) {
+    slot_.update(focused);
+    bool moving = false;
+    if (dwell_ < kBackdropDwell) {
+        dwell_ += dt;
+        if (dwell_ >= kBackdropDwell) moving = true;   // the cursor has rested: draw once more, which asks for the backdrop
+    }
+    if (backdrop_.image && backdrop_.level < 1.0f) { backdrop_.level = std::min(1.0f, backdrop_.level + dt / kBackdropSeconds); moving = true; }
+    if (!placed_ || pos_ == target_) return moving;
+    // Ease out: a fixed share of the remaining distance per second, so a held key glides on without lagging behind, and a short
+    // step ends in a few frames. A long jump (a letter, a page) does not glide through hundreds of rows: it lands at once.
+    const double gap = target_ - pos_;
+    if (std::abs(gap) > kGlideMax || std::abs(gap) < 0.02) { pos_ = target_; return true; }
+    pos_ += gap * (1.0 - std::exp(-double(dt) * kGlideSpeed));
+    return true;
+}
+
 int ListDetail::move(int cursor, int count, int dx, int dy) const {
     if (dy != 0) cursor = ui::ListLayout::move(cursor, count, dy);
     if (dx != 0) cursor = ui::ListLayout::move(cursor, count, dx * (sliding_ ? kSlidingPage : list_.pageStep()));
@@ -159,9 +176,11 @@ void ListDetail::drawSliding(ui::Painter &p, const ui::Theme &t, const ui::Rect 
     drawSurface(p, t, left, SurfaceRole::Faint, t.px(Radius::panel));
     const Rect in = left.inset(t.px(28));
     const int bodyH = p.lineHeight(FontRole::Regular, t.size(TextRole::Body));
-    const int btnH = std::max(t.px(62), p.lineHeight(FontRole::Bold, t.size(TextRole::Body)) + t.px(24));
+    const int btnH = std::max(t.px(50), p.lineHeight(FontRole::Bold, t.size(TextRole::Body)) + t.px(16));
     const Rect button{in.x, in.bottom() - btnH, in.w, btnH};
-    drawActionButton(p, t, button, Text::key("hint.startGame").str(), ButtonState::Ready, paneActive);
+    ActionButtonExtra startExtra;
+    startExtra.icon = "play-fill";
+    drawActionButton(p, t, button, Text::key("hint.startGame").str(), ButtonState::Ready, paneActive, startExtra);
 
     int y = in.y;
     const int headingStep = p.lineHeight(FontRole::Bold, t.size(TextRole::Heading)) + t.px(Space::lineExtra);
@@ -211,30 +230,31 @@ void ListDetail::draw(ui::Painter &p, const ui::Theme &t, const ui::Rect &area, 
     const ui::GridListRects split = ui::splitGridList(t, area);
     const ui::Density density = ui::Density::Dense;
     const ui::Rect rows{split.list.x, split.list.y, split.list.w - ui::scrollbarGutter(t), split.list.h};
-    list_.configure(rows, ui::listItemFrameHeight(t, false, density), ui::listItemPitch(t, false, density));
-    if (pendingTop_) {   // after a letter jump: the row of the letter goes to the top
-        pendingTop_ = false;
-        if (cursor > list_.scroll()) list_.ensureVisible(std::min(count - 1, cursor + list_.visibleRows() - 1));
-    }
-    list_.ensureVisible(cursor);
+    const int pitch = ui::listItemPitch(t, false, density);
+    list_.configure(rows, ui::listItemFrameHeight(t, false, density), pitch);
+    // An odd number of rows, so the cursor row has a middle to sit in (15 at 1080p).
+    const int visible = list_.visibleRows() | 1;
+    target_ = cursor;
+    pendingTop_ = false;   // the cursor is always in the middle: a letter jump needs no row at the top
+    if (!placed_) { pos_ = target_; placed_ = true; }
 
-    const int first = list_.scroll();
-    const int last = std::min(count, first + list_.visibleRows());
+    // The rows that can be on screen: the middle one plus half the list each way, and one more at each end that glides in.
+    const int half = visible / 2;
+    const int first = std::max(0, int(std::floor(pos_)) - half - 1);
+    const int last = std::min(count, int(std::ceil(pos_)) + half + 2);
     if (prepare) prepare(first, last);
+    const int middleY = rows.y + rows.h / 2;
+    const int frameH = ui::listItemFrameHeight(t, false, density);
     p.pushClip(split.list.inset(-t.px(4)));
     for (int i = first; i < last; ++i) {
         GameInfo g;
         if (!row(i, g)) continue;
-        ui::ListItemSpec entry;
-        entry.kind = ui::ListItemKind::Entry;
-        entry.title = ui::Text::data(g.title);
-        entry.favorite = g.favorite && o.favoriteMark;
-        ui::ListItemState st;
-        st.cursor = i == cursor;
-        st.paneActive = paneActive;
-        ui::drawListItem(p, t, list_.row(i), entry, st);
+        const double d = std::abs(double(i) - pos_);   // rows away from the middle
+        const int y = middleY + int(std::lround((double(i) - pos_) * pitch)) - frameH / 2;
+        ui::drawCenteredRow(p, t, {rows.x, y, rows.w, frameH}, g.title, g.favorite && o.favoriteMark, d, half, paneActive);
     }
-    ui::drawScrollbar(p, t, split.list, count, list_.visibleRows(), list_.scroll());
+    const int scroll = std::max(0, std::min(count - visible, cursor - half));
+    ui::drawScrollbar(p, t, split.list, count, visible, scroll);
     p.popClip();
 
     // The detail of the game under the cursor (looked up once per game, not per frame).
@@ -249,6 +269,17 @@ void ListDetail::draw(ui::Painter &p, const ui::Theme &t, const ui::Rect &area, 
     const PreviewSlot::Picture picture = slot_.pictureFit(g.ref, slot.w, slot.h);
     ui::DetailSpec ds;
     ds.art = picture.image;   // the video frame while a video plays
+    // The game's own backdrop, faint behind the cover: loaded at half the panel's size (it is dim and soft anyway, and a full-size picture
+    // would fill the image cache) and scaled up when drawn.
+    if (g.ref.system != backdropRef_.system || g.ref.id != backdropRef_.id) {   // another game: no backdrop until the cursor rests on it
+        backdropRef_ = g.ref;
+        backdrop_ = Backdrop();
+        dwell_ = 0;
+    }
+    if (dwell_ >= kBackdropDwell && !backdrop_.image)   // loaded at half the panel's size (dim and soft anyway; a full-size picture would fill the image cache)
+        backdrop_.image = library_.gameBackground(g.ref, std::max(1, split.detail.w / 2), std::max(1, split.detail.h / 2)).image;
+    ds.backdrops[0].image = backdrop_.image;
+    ds.backdrops[0].level = uint8_t(255.0f * backdrop_.level);
     ds.artSquare = picture.video;
     if (!status.empty()) ds.status = ui::Text::data(status);
     ds.title = ui::Text::data(detail_.info.title.empty() ? g.title : detail_.info.title);

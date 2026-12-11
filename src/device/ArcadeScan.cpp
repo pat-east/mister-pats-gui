@@ -34,6 +34,10 @@ void ArcadeScan::start(const std::vector<std::string> &roots,
     position_ = 0;
     maxWorkingEntries_ = maxWorkingEntries;
     workingFound_ = 0;
+    cacheHits_ = cacheMisses_ = 0;
+    cacheSaved_ = false;
+    MraFile::keepZipLists(true);
+    if (!cachePath_.empty()) cache_.load(cachePath_);
 
     const std::vector<std::string> mounted = roots.empty() ? MraFile::mountedRoots() : roots;
     gameSearchRoots_ =
@@ -43,6 +47,7 @@ void ArcadeScan::start(const std::vector<std::string> &roots,
         for (const std::string &folder : MraFile::arcadeFolders()) pendingDirs_.push_back(root + "/" + folder);
 
     state_ = pendingDirs_.empty() ? State::Done : State::Discovering;
+    if (state_ == State::Done) MraFile::keepZipLists(false);
 }
 
 void ArcadeScan::discoverBatch() {
@@ -81,6 +86,7 @@ void ArcadeScan::step() {
     if (state_ == State::Discovering) {
         discoverBatch();
         if (pendingDirs_.empty()) state_ = files_.empty() ? State::Done : State::Scanning;
+        if (state_ == State::Done) MraFile::keepZipLists(false);
         return;
     }
 
@@ -91,8 +97,16 @@ void ArcadeScan::step() {
          ++i, ++position_) {
         ArcadeEntry entry;
         if (MraFile::parse(files_[position_], entry)) {
-            MraFile::resolveCore(entry);
-            MraFile::resolveRom(entry, gameSearchRoots_);
+            const std::string fingerprint = cachePath_.empty() ? std::string() : MraFile::fingerprint(entry, gameSearchRoots_);
+            if (!fingerprint.empty() && cache_.lookup(entry, fingerprint)) {
+                MraFile::describeRom(entry);
+                ++cacheHits_;
+            } else {
+                MraFile::resolveCore(entry);
+                MraFile::resolveRom(entry, gameSearchRoots_);
+                if (!fingerprint.empty()) cache_.store(entry, fingerprint);
+                ++cacheMisses_;
+            }
             if (maxWorkingEntries_ && entry.mightWork()) ++workingFound_;
             entries_.push_back(std::move(entry));
         }
@@ -100,6 +114,13 @@ void ArcadeScan::step() {
 
     if (position_ >= files_.size() ||
         (maxWorkingEntries_ && workingFound_ >= maxWorkingEntries_)) state_ = State::Done;
+
+    // Only a complete check is kept: one that stopped early knows nothing about the games it did not reach.
+    if (state_ == State::Done) MraFile::keepZipLists(false);
+    if (state_ == State::Done && !cacheSaved_ && !cachePath_.empty() && position_ >= files_.size()) {
+        cacheSaved_ = true;
+        cache_.save(cachePath_);
+    }
 }
 
 float ArcadeScan::progress() const {

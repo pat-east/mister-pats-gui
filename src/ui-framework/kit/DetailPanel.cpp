@@ -40,6 +40,16 @@ Rect detailPanelSlot(Painter &p, const Theme &t, const Rect &area, bool hasStatu
 
 void drawDetailPanel(Painter &p, const Theme &t, const Rect &area, const DetailSpec &spec) {
     drawSurface(p, t, area, SurfaceRole::Faint, t.px(Radius::panel));
+    for (const DetailSpec::Backdrop &b : spec.backdrops) {   // cover the panel, cropped by the clip; faint, so the text and the cover stay in front
+        if (!b.image || !b.image->valid() || b.level == 0) continue;
+        const long iw = b.image->width(), ih = b.image->height();
+        const bool wider = iw * area.h > ih * area.w;   // the picture is wider than the panel: it fills the height, the sides are cropped
+        const int w = wider ? int(iw * area.h / ih) : area.w;
+        const int h = wider ? area.h : int(ih * area.w / iw);
+        p.pushClip(area);
+        p.drawImage(*b.image, {area.x + (area.w - w) / 2, area.y + (area.h - h) / 2, w, h}, uint8_t(int(b.level) * 44 / 255), 0);
+        p.popClip();
+    }
     const int pad = t.px(24);
     const Rect inner = area.inset(pad);
 

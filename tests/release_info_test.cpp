@@ -64,6 +64,7 @@ int main() {
     const std::string good =
         "{\"tag_name\":\"v0.5.0\",\"draft\":false,\"prerelease\":false,\"body\":\"Notes \\u00e4\","
         "\"assets\":[{\"name\":\"release-info.txt\"},{\"name\":\"SHA256SUMS\"},"
+        "{\"name\":\"disc-index.tsv\"},{\"name\":\"DISC-INDEX-SOURCE.txt\"},{\"name\":\"disc-index.sha256\"},"
         "{\"name\":\"mister-pats-gui-0.5.0.so\"}]}";
     check(parseLatestReleaseJson(good, release, error) && release.tag == "v0.5.0",
           "a stable release parses");

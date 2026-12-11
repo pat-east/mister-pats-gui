@@ -26,6 +26,10 @@ public:
     // Every entry in the table was checked against the server's own list of platforms; nine
     // plausible-looking guesses turned out not to exist and were dropped rather than shipped.
     static std::string platformFor(const std::string &systemKey);
+    // The platform to ask next when a system's own set has no cover for a game: the same game
+    // often exists only under its sibling ("Mega Man 4" hacks on SNES, a Master System port on Mega Drive).
+    // Empty when there is none.
+    static std::string fallbackPlatformFor(const std::string &systemKey);
 
     // Fetches and parses the platform's box art listing, using the cached copy when one is
     // there. Roughly 9000 names and 2.5 MB over the wire for a big platform, which is why it

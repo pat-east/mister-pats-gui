@@ -86,6 +86,10 @@ struct SystemValues {
     NetworkLink link = NetworkLink::Offline;   // address is empty when offline
     std::string version;     // the running version for the footer, "0.9.1" (no "v"; digits as released)
     std::vector<DiskVolume> disks;
+    // Developer mode only (hidden feature): CPU and RAM use for the footer. -1 = not shown.
+    int cpuPercent = -1;
+    int ramPercent = -1;
+    long ramUsedMb = 0, ramTotalMb = 0;
 };
 
 struct Assets {

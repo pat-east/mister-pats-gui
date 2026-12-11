@@ -37,6 +37,8 @@ void registerStrings() {
     c.set("nav.wifi", "Wi-Fi");
     c.set("nav.offline", "Offline");
     c.set("footer.version", "Version {1}");
+    c.set("footer.cpu", "CPU");
+    c.set("footer.ram", "RAM");
     c.set("shell.noTab.title", "Nothing to show here");
     c.set("shell.noTab.why", "This tab has no content in this build.");
     registerFirstRunStrings(c);
@@ -459,6 +461,30 @@ ui::ShellSpec shellFor(const State &state, const SystemValues &values, const Ass
         spec.hold.active = true;
         spec.hold.hint = holdHint(ui::HintKey::B, holdRemoveHint());
         spec.hold.progress = state.removeHold;
+    }
+    if (values.cpuPercent >= 0) {   // developer mode: processor load and memory in use, one over the other at the left of the footer block
+        ui::FooterTextSpec cpu;
+        cpu.text = ui::Text::key("footer.cpu");
+        cpu.bar = std::min(100, values.cpuPercent) / 100.0f;
+        cpu.value = ui::Text::data(std::to_string(values.cpuPercent) + "%");
+        cpu.tone = values.cpuPercent >= 90 ? ui::Tone::Warning : ui::Tone::Neutral;
+        cpu.valueSample = ui::Text::data("100%");   // reserved, so the footer does not jump between "1%" and "99%"
+        cpu.line = 0;   // CPU over RAM, at the left edge of the footer block: one column, the bars line up
+        cpu.leading = true;
+        cpu.spaceBefore = 44;
+        spec.footer.push_back(cpu);
+    }
+    if (values.ramPercent >= 0) {
+        ui::FooterTextSpec ram;
+        ram.text = ui::Text::key("footer.ram");
+        ram.bar = std::min(100, values.ramPercent) / 100.0f;
+        ram.value = ui::Text::data(std::to_string(values.ramUsedMb) + " MB");
+        ram.tone = values.ramPercent >= 90 ? ui::Tone::Warning : ui::Tone::Neutral;
+        ram.valueSample = ui::Text::data("8888 MB");
+        ram.line = 1;
+        ram.leading = true;
+        ram.spaceBefore = 44;
+        spec.footer.push_back(ram);
     }
     ui::FooterTextSpec version;
     version.text = ui::Text::data(ui::format("footer.version", {values.version}));

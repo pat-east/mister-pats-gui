@@ -132,9 +132,8 @@ PlaylistEditor::Out PlaylistEditor::handle(Event event) {
             else if (zone_ == Zone::Icon) icon_ = playlistIcons()[iconCursor_];
             else if (nameOk()) return Out::Done;
             return Out::None;
-        case Event::Start:   // Start confirms from anywhere: the icon under the cursor is taken, and the dialog is done when the name is valid
+        case Event::Start:   // Start confirms from anywhere: the icon chosen with A stays (the cursor only points), and the dialog is done when the name is valid
             if (zone_ == Zone::Name) { openKeyboard(); return Out::None; }
-            if (zone_ == Zone::Icon) icon_ = playlistIcons()[iconCursor_];
             return nameOk() ? Out::Done : Out::None;
         case Event::Back:
             close();
@@ -151,7 +150,7 @@ std::vector<ui::Hint> PlaylistEditor::hints() const {
     if (zone_ == Zone::Name) h.push_back(ui::hint(ui::HintKey::A, "hint.editName", true));
     else if (zone_ == Zone::Icon) h.push_back(ui::hint(ui::HintKey::A, "hint.chooseIcon", true));
     else if (nameOk()) h.push_back(ui::hint(ui::HintKey::A, spec_.button, true));
-    if (zone_ == Zone::Icon && nameOk()) h.push_back(ui::hint(ui::HintKey::Start, spec_.button, true));   // Start: take this icon and finish
+    if (zone_ == Zone::Icon && nameOk()) h.push_back(ui::hint(ui::HintKey::Start, spec_.button, true));   // Start: finish with the chosen icon
     h.push_back(ui::hint(ui::HintKey::B, "hint.cancel", true));
     return h;
 }

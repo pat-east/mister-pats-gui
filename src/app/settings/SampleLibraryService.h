@@ -103,7 +103,7 @@ public:
             artState.progress = 0.3f;
             artState.fetched = 12; artState.prepared = 10; artState.skipped = 3; artState.missing = 1;
             artState.etaSeconds = 95;
-            artState.statusLine = "Game 15 of 50  ·  Nintendo Entertainment System  ·  Super Mario Bros.";
+            artState.statusLine = "Game 15 of 50\nNintendo Entertainment System - Super Mario Bros.";
         } else if (artState.state == A::Working) {
             artState.state = A::Done;
             artState.progress = 1.0f;
@@ -430,7 +430,7 @@ public:
             using A = ArtworkProgress::State;
             artState.state = v == "preparing" ? A::Preparing : v == "working" ? A::Working : v == "done" ? A::Done : v == "failed" ? A::Failed : A::Idle;
             artState.statusLine = v == "preparing" ? "Loading the cover list for Super Nintendo…"
-                                : v == "working" ? "Game 15 of 50  ·  Super Nintendo  ·  Super Mario World" : "";
+                                : v == "working" ? "Game 15 of 50\nSuper Nintendo - Super Mario World" : "";
             artState.fetched = 120; artState.prepared = 100; artState.skipped = 8; artState.missing = v == "done" ? 5 : 2;
             artState.covers = 60; artState.backgrounds = 60; artState.fromOthers = 0;
             artState.progress = v == "done" ? 1.0f : 0.3f;

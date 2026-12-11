@@ -55,6 +55,9 @@ public:
     void setHintScale(int percent) { hintScale_ = percent; }
     int textScale() const { return textScale_; }
 
+    // A text size that is not a role (the centered list scales its rows), with the Text size setting applied.
+    int textPx(int designPx) const { return fontPx(designPx); }
+
     int size(TextRole role) const {
         switch (role) {
             case TextRole::Title:   return fontPx(48);

@@ -148,4 +148,32 @@ void drawListItem(Painter &p, const Theme &t, const Rect &frame, const ListItemS
     }
 }
 
+void drawCenteredRow(Painter &p, const Theme &t, const Rect &frame, const std::string &title, bool favorite, double away,
+                     int half, bool paneActive) {
+    // Size: whole steps by the nearest row (every size is a cached glyph set, rasterized on first use; a size per pixel would rasterize them all):
+    // the cursor row 36 px, its neighbours 22, then two px smaller per row out to 16: six sizes in all. Color: glides with the distance.
+    const int level = int(away + 0.5);
+    const int design = level == 0 ? 36 : std::max(16, 24 - 2 * level);
+    const int size = t.textPx(design);
+    const bool big = level == 0;
+    const float focus = away >= 1.0 ? 0.0f : float(1.0 - away);
+    const double fadeRows = 5.0;   // the last rows at each end fade out towards the background
+    const float edge = float(std::max(0.0, std::min(1.0, (away - (half - fadeRows)) / fadeRows)));
+    const Color from = Color::lerp(t.text(TextTier::Muted), t.palette.background, edge * 0.8f);   // the outermost row keeps 20 % of the grey
+    const Color to = paneActive ? t.text(TextTier::Primary) : from;
+    const Color color = Color::lerp(from, to, focus);
+    const FontRole font = big ? FontRole::Bold : FontRole::Regular;
+    int right = frame.right() - t.px(Space::insetRight);
+    if (favorite) {
+        const int w = t.px(24);
+        const int mark = t.size(TextRole::Body);
+        p.drawText(FontRole::Bold, mark, right - w + (w - p.measure(FontRole::Bold, mark, "*")) / 2,
+                   frame.y + (frame.h - p.lineHeight(FontRole::Bold, mark)) / 2, "*", t.palette.accentText);
+        right -= w + t.px(Space::gap);
+    }
+    const int left = frame.x + t.px(Space::inset);
+    const std::string shown = p.elide(font, size, title, std::max(0, right - left));
+    p.drawText(font, size, left, frame.y + (frame.h - p.lineHeight(font, size)) / 2, shown, color);
+}
+
 }  // namespace ui

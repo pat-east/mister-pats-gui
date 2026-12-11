@@ -7,6 +7,10 @@ namespace ui {
 // ---- DetailPanel: the detail of the focused entry (docs/components/DetailPanel.md): a picture at its
 //      native size (never scaled, no shadow), the title and a muted second line, and an optional status.
 struct DetailSpec {
+    // Optional pictures behind everything, covering the panel, drawn very faint (a game's own backdrop). Two, so the caller can cross-fade: each
+    // has its own level, 0..255 of the faintest opacity the panel allows (255 = the full faint look, 0 = not drawn).
+    struct Backdrop { ImagePtr image; uint8_t level = 0; };
+    Backdrop backdrops[2];
     ImagePtr art;               // the prepared picture; drawn centered at its own size
     bool artSquare = false;     // drawn with square corners: for a moving picture (video), so that repainting
                                 // it alone over its last frame gives exactly what a full draw gives

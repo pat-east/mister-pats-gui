@@ -10,6 +10,7 @@
 #include "app/SampleLibrary.h"
 #include "app/Strings.h"
 #include "app/settings/SampleSettingsServices.h"
+#include "app/tests/Rig.h"
 #include "app/tests/Test.h"
 #include "ui-framework/kit/Icon.h"
 #include "ui-framework/kit/Text.h"
@@ -119,7 +120,7 @@ TEST(playlists_editor_create_typed_on_a_physical_keyboard) {
     CHECK_EQ(e.name(), std::string("Mix"));
 }
 
-TEST(playlists_editor_start_takes_the_icon_and_finishes) {
+TEST(playlists_editor_start_takes_the_chosen_icon_and_finishes) {
     strings();
     SampleLibrary lib;
     PlaylistEditor e(lib);
@@ -130,11 +131,86 @@ TEST(playlists_editor_start_takes_the_icon_and_finishes) {
     type(e, "Mix");
     e.handle(Event::Start);                                    // keyboard done: the cursor is on the icons
     e.handle(Event::Right); e.handle(Event::Right);
+    e.handle(Event::Confirm);                                  // A chooses the icon under the cursor
+    e.handle(Event::Right);                                    // the cursor only points on
     bool startHint = false;
     for (const ui::Hint &h : e.hints()) startHint = startHint || h.key == ui::HintKey::Start;
     CHECK(startHint);                                          // the bar says Start finishes
     CHECK(e.handle(Event::Start) == PlaylistEditor::Out::Done);
-    CHECK_EQ(e.icon(), std::string(playlistIcons()[2]));       // the icon under the cursor, without pressing A first
+    CHECK_EQ(e.icon(), std::string(playlistIcons()[2]));       // the chosen icon, not the one the cursor stands on now
+}
+
+TEST(playlists_editor_change_icon_start_takes_the_chosen_icon) {
+    strings();
+    SampleLibrary lib;
+    PlaylistEditor e(lib);
+    PlaylistEditor::Spec spec;
+    spec.askName = false;                                      // Settings -> Playlists -> Change icon
+    spec.icon = playlistIcons()[5];
+    spec.button = ui::Text::key("playlist.new.create");
+    e.open(spec);
+    e.handle(Event::Right);
+    e.handle(Event::Confirm);                                  // the icon next to the current one is chosen
+    CHECK_EQ(e.icon(), std::string(playlistIcons()[6]));
+    e.handle(Event::Down); e.handle(Event::Right);             // the cursor moves on to another one
+    CHECK(e.handle(Event::Start) == PlaylistEditor::Out::Done);
+    CHECK_EQ(e.icon(), std::string(playlistIcons()[6]));       // Start: the one chosen with A, not the one under the cursor
+}
+
+TEST(playlists_settings_change_icon_with_start_takes_the_chosen_icon) {
+    tt::Rig r;
+    std::string id;
+    CHECK(r.library.createPlaylist("Mix", playlistIcons()[3], id) == PlaylistResult::Ok);
+    r.open("library", "library.playlists");
+    r.keys("down,down,down,down,a");         // under "New playlist..." come Favorites and Recently played, then the user's lists; A opens its choices
+    r.note("choices: " + r.hintLine() + " title " + std::to_string(r.id()));
+    r.keys("down,a");                     // Change icon
+    r.note("editor: " + r.hintLine());
+    r.keys("right,a");                    // an icon is chosen with A ...
+    r.keys("right,right,start");          // ... the cursor goes on, Start keeps the chosen one
+    std::string icon, all;
+    for (const PlaylistInfo &l : r.library.playlists()) { all += l.name + "=" + l.icon + " "; if (l.id == id) icon = l.icon; }
+    r.note("lists: " + all);
+    CHECK_EQ(icon, std::string(playlistIcons()[3 + 1]));
+}
+
+TEST(playlists_settings_change_icon_start_without_a_keeps_the_old_icon) {
+    tt::Rig r;
+    std::string id;
+    CHECK(r.library.createPlaylist("Mix", playlistIcons()[3], id) == PlaylistResult::Ok);
+    r.open("library", "library.playlists");
+    r.keys("down,down,down,down,a,down,a");   // Mix, Change icon
+    r.keys("down,down,right,start");          // no A at all: only the cursor moved, nothing was chosen
+    std::string icon;
+    for (const PlaylistInfo &l : r.library.playlists()) if (l.id == id) icon = l.icon;
+    CHECK_EQ(icon, std::string(playlistIcons()[3]));
+}
+
+TEST(playlists_settings_change_icon_through_the_shell_with_start_takes_the_chosen_icon) {
+    strings();
+    SampleLibrary lib;
+    SampleSettingsServices ss;
+    Services services{lib};
+    services.settings = &ss.services();
+    patsgui::State state;
+    state.tab = Tab::Settings;
+    patsgui::attach(state, services);
+    patsgui::update(state, 0.0f);
+    std::string id;
+    CHECK(lib.createPlaylist("Mix", playlistIcons()[3], id) == PlaylistResult::Ok);
+    auto *settings = dynamic_cast<SettingsTab *>(state.views[size_t(Tab::Settings)].get());
+    CHECK(settings != nullptr);
+    if (!settings) return;
+    CHECK(settings->activateRowForTest("library", "library.playlists"));
+    for (Event e : {Event::Down, Event::Down, Event::Down, Event::Down, Event::Confirm, Event::Down, Event::Confirm,   // Mix, Change icon
+                    Event::Right, Event::Confirm,   // A chooses the next icon
+                    Event::Down, Event::Right, Event::Start}) {   // the cursor goes on, Start
+        patsgui::handle(state, e);
+        patsgui::update(state, 0.1f);
+    }
+    std::string icon;
+    for (const PlaylistInfo &l : lib.playlists()) if (l.id == id) icon = l.icon;
+    CHECK_EQ(icon, std::string(playlistIcons()[3 + 1]));
 }
 
 TEST(playlists_editor_button_stays_inactive_until_the_name_is_valid) {

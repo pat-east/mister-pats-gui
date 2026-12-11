@@ -167,7 +167,7 @@ void DetailView::draw(ui::Painter &p, const ui::Theme &t, const ui::Rect &area, 
     }
     // The Start button: with several ROM versions it names the one it starts (second line, with its size) and wears chevrons: Left / Right step the
     // version where the cursor is. One height for every game, so the layout does not jump between games with and without versions.
-    const int btnH = std::max(t.px(62), p.lineHeight(FontRole::Bold, t.size(TextRole::Body)) + p.lineHeight(FontRole::Regular, t.size(TextRole::Small)) + t.px(28));
+    const int btnH = std::max(t.px(50), p.lineHeight(FontRole::Bold, t.size(TextRole::Body)) + p.lineHeight(FontRole::Regular, t.size(TextRole::Small)) + t.px(16));
     const Rect button{col.x, bottom - btnH, col.w, btnH};
     ActionButtonExtra extra;
     versionCount_ = int(s.versions.size());
@@ -177,19 +177,19 @@ void DetailView::draw(ui::Painter &p, const ui::Theme &t, const ui::Rect &area, 
         if (shown < s.versionSizes.size() && !s.versionSizes[shown].empty()) extra.sublabel += "  \xC2\xB7  " + s.versionSizes[shown];
         extra.chevrons = true;
     }
+    extra.icon = "play-fill";   // the split button, also while it is not ready
     drawActionButton(p, t, button, s.startLabel.str(), s.startReady ? ButtonState::Ready : ButtonState::Unavailable, cursor_ == 0, extra);
     int limit = button.y - gap;
     if (s.achievementsShown) {   // the RetroAchievements row, just above the Start button
-        const Density density = Density::Dense;
-        const Rect row{col.x, button.y - t.px(10) - listItemFrameHeight(t, false, density), col.w, listItemFrameHeight(t, false, density)};
-        ListItemSpec item;
-        item.kind = ListItemKind::Value;
-        item.title = s.achievementsLabel;
-        item.value = Text::data(s.achievementsValue);
-        item.disabled = !s.achievementsFocusable;   // muted: it informs only
-        ListItemState st;
-        st.cursor = cursor_ == kAchievements && s.achievementsFocusable;
-        drawListItem(p, t, row, item, st);
+        // The same split button as Start, quieter: the trophy on a tint block, the label, the earned count at the right.
+        const int rowH = std::max(t.px(50), p.lineHeight(FontRole::Bold, t.size(TextRole::Body)) + t.px(16));
+        const Rect row{col.x, button.y - t.px(10) - rowH, col.w, rowH};
+        ActionButtonExtra ach;
+        ach.icon = "trophy-fill";
+        ach.value = s.achievementsValue;
+        ach.secondary = true;
+        drawActionButton(p, t, row, s.achievementsLabel.str(), s.achievementsFocusable ? ButtonState::Ready : ButtonState::Unavailable,
+                         cursor_ == kAchievements && s.achievementsFocusable, ach);
         limit = row.y - gap;
     }
 

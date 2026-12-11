@@ -143,6 +143,47 @@ TEST(input_test_keeps_a_history_of_presses_newest_first) {
     CHECK_EQ(int(h.entries().size()), int(PressHistory::kMax));
 }
 
+// The Konami code (hidden developer mode): Up Up Down Down Left Right Left Right B A, each press once.
+TEST(konami_code_is_taken_from_the_pad) {
+    using namespace patsgui::controllers;
+    PadSnapshot s;
+    s.connected = true;
+    auto press = [&](uint16_t key, KonamiCode &k) {
+        s.keys.set(key);
+        const bool done = k.update(s);
+        s.keys.reset(key);
+        k.update(s);
+        return done;
+    };
+    const uint16_t seq[10] = {code::kBtnDpadUp, code::kBtnDpadUp, code::kBtnDpadDown, code::kBtnDpadDown, code::kBtnDpadLeft,
+                              code::kBtnDpadRight, code::kBtnDpadLeft, code::kBtnDpadRight, code::kBtnEast, code::kBtnSouth};
+    KonamiCode k;
+    for (int i = 0; i < 10; ++i) CHECK_EQ(press(seq[i], k), i == 9);
+    KonamiCode wrong;                                                 // a wrong button starts over
+    for (int i = 0; i < 5; ++i) press(seq[i], wrong);
+    press(code::kBtnWest, wrong);
+    bool done = false;
+    for (int i = 5; i < 10; ++i) done = press(seq[i], wrong);
+    CHECK(!done);
+    KonamiCode held;                                                  // a held button counts once
+    s.keys.set(code::kBtnDpadUp);
+    for (int i = 0; i < 5; ++i) held.update(s);
+    s.keys.reset(code::kBtnDpadUp);
+    held.update(s);
+    for (int i = 2; i < 10; ++i) done = press(seq[i], held);
+    CHECK(!done);                                                     // the held Up counted once: the second Up is missing
+    KonamiCode hat;                                                   // a hat D-pad works like the keys
+    PadSnapshot h;
+    h.connected = true;
+    h.hats[1] = {true, 0, -1, 1};
+    h.hats[0] = {true, 0, -1, 1};
+    auto hatStep = [&](int hy, int hx) { h.hats[1].value = hy; h.hats[0].value = hx; const bool d = hat.update(h); h.hats[1].value = h.hats[0].value = 0; hat.update(h); return d; };
+    hatStep(-1, 0); hatStep(-1, 0); hatStep(1, 0); hatStep(1, 0); hatStep(0, -1); hatStep(0, 1); hatStep(0, -1); hatStep(0, 1);
+    h.keys.set(code::kBtnEast); hat.update(h); h.keys.reset(code::kBtnEast); hat.update(h);
+    h.keys.set(code::kBtnSouth);
+    CHECK(hat.update(h));
+}
+
 TEST(wizard_takes_the_directions_of_an_axis_lever) {
     using namespace axisLever;
     PadSnapshot s = lever();

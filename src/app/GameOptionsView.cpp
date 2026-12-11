@@ -20,7 +20,7 @@ void GameOptionsView::registerStrings(ui::Catalog &c) {
     c.set("sliding.core", "Core");
     c.set("sliding.noinfo.title", "No game information yet");
     c.set("sliding.noinfo.why", "Developer, publisher, genre, year and players come from the libretro database. No account is needed.");
-    c.set("sliding.noinfo.next", "Open Settings, then Library, and choose Game info.");
+    c.set("sliding.noinfo.next", "Open Settings, then Game data, and choose Game info.");
     c.set("options.field.genre", "Genre");
     c.set("options.field.developer", "Developer");
     c.set("options.field.publisher", "Publisher");
@@ -57,6 +57,7 @@ void GameOptionsView::open(const GameRef &game) {
     }
     for (size_t i = 0; i < detail_.versions.size(); ++i)   // an MSU-1 patched version is the one to start, whatever else is remembered
         if (isMsuVersion(detail_.versions[i].id)) { view_.setSelectedVersion(int(i)); break; }
+    view_.setVersionCount(int(detail_.versions.size()));
     achievements_.setImages([this](const std::string &path) { return library_.achievementImage(path); });
     library_.gameScreenshots(game_);   // starts the online lookup for this game only
     open_ = true;
@@ -115,7 +116,7 @@ DetailSubject GameOptionsView::subject() {
     s.pictureNoneText = Text::key("picture.none");
     s.pictureStatus = slot_.status();
     s.title = detail_.info.title;
-    {   // the game's facts (libretro database, Settings -> Library -> Game info); a fact that is unknown is not shown
+    {   // the game's facts (libretro database, Settings -> Game data -> Game info); a fact that is unknown is not shown
         auto add = [&](const char *labelKey, const std::string &value) {
             DetailFact f;
             f.label = Text::key(labelKey);

@@ -48,7 +48,7 @@ GALLERY = [
     ("text", "RetroAchievements: your profile with your recent games as tiles and the full achievements of the focused game (kept on the card, so they show at once), "
              "the achievements of a game (Select on a game, then Achievements) and the settings, from the account to the cores:"),
     ("pair", [("profile", "Profile"), ("game-achievements", "Achievements of a game")]),
-    ("single", ("settings-retroachievements", "RetroAchievements settings")),
+    ("pair", [("settings-game-data", "Game data settings"), ("settings-retroachievements", "RetroAchievements settings")]),
     ("text", "Settings, including Interface, Accessibility, System, the Changelog, the update page and controller input test:"),
     ("pair", [("settings", "Settings"), ("settings-interface", "Interface settings")]),
     ("pair", [("settings-playlists", "Game playlists"), ("settings-accessibility", "Accessibility settings")]),

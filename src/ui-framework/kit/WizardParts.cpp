@@ -460,7 +460,8 @@ void BusyPage::draw(Painter &p, const Theme &t, const Rect &body) {
     const int bodyH = p.lineHeight(FontRole::Regular, t.size(TextRole::Body));
     const int smallH = p.lineHeight(FontRole::Regular, t.size(TextRole::Small));
     const int bar = t.px(12), gap = t.px(32);
-    const int total = 2 * headStep + gap + bar + t.px(20) + bodyH + t.px(12) + smallH + t.px(16) + 2 * smallStep;
+    const int bodyStep = stepOf(p, t, TextRole::Body, false);
+    const int total = 2 * headStep + gap + bar + t.px(20) + bodyH + (std::max(1, detailLines) - 1) * bodyStep + t.px(12) + smallH + t.px(16) + 2 * smallStep;
     int y = body.y + (wide ? std::max(0, (body.h - total) / 2) : 0);
     const std::vector<std::string> head = wrapped(p, t, status.empty() ? Text::data(std::string()) : status, TextRole::Heading, true, col.w, 2);
     y += (2 - int(head.size())) * headStep;
@@ -473,15 +474,28 @@ void BusyPage::draw(Painter &p, const Theme &t, const Rect &body) {
     y += bar + t.px(20);
     // One line is reserved. A longer text (a translation, Largest text) wraps to a second line and pushes the lines below
     // down into the room the block keeps free at its end; it is never cut in the middle of the page.
-    const int bodyStep = stepOf(p, t, TextRole::Body, false);
-    int detailLines = 1;
+    // (bodyStep is above)
+    int shownLines = std::max(1, detailLines);
     if (!detail.empty()) {
-        const std::vector<std::string> lines = wrapped(p, t, detail, TextRole::Body, false, col.w, 2);
-        detailLines = std::max<int>(1, int(lines.size()));
+        std::vector<std::string> lines;
+        const std::string &text = detail.str();
+        if (text.find('\n') != std::string::npos) {   // the page's own lines, each on one line
+            size_t from = 0;
+            for (;;) {
+                const size_t nl = text.find('\n', from);
+                const std::string line = text.substr(from, nl == std::string::npos ? std::string::npos : nl - from);
+                lines.push_back(p.elide(FontRole::Regular, t.size(TextRole::Body), line, col.w));
+                if (nl == std::string::npos) break;
+                from = nl + 1;
+            }
+        } else {
+            lines = wrapped(p, t, detail, TextRole::Body, false, col.w, 2);
+        }
+        shownLines = std::max<int>(shownLines, int(lines.size()));
         for (size_t i = 0; i < lines.size(); ++i)
             drawLabel(p, t, {col.x, y + int(i) * bodyStep, col.w, bodyH}, lines[i], TextRole::Body, TextTier::Primary, align);
     }
-    y += bodyH + (detailLines - 1) * bodyStep + t.px(12);
+    y += bodyH + (shownLines - 1) * bodyStep + t.px(12);
     if (!meta.empty()) drawLabel(p, t, {col.x, y, col.w, smallH}, meta, TextRole::Small, TextTier::Muted, align);
     y += smallH + t.px(16);
     if (!note.empty()) {

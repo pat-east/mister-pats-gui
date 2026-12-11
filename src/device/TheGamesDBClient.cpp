@@ -390,9 +390,13 @@ void TheGamesDBClient::workerLoop() {
             if (httpStatus == 403 || httpStatus == 401 || code == "403" || code == "401")
                 result = CheckState::InvalidOrLimited;
             else if (httpStatus != 200) result = CheckState::NetworkError;
+            // A key with nothing left answers without "extra_allowance" (2026-12-11: remaining 0, refresh timer
+            // 967991), so that field is optional. 0 left with no reset timer is what an unknown key gets.
+            else if (code.empty() && status.empty() && remaining == "0" && (refresh.empty() || refresh == "0") &&
+                     (extra.empty() || extra == "0")) result = CheckState::InvalidOrLimited;
             else if ((code == "200" && status == "Success") ||
-                     (code.empty() && status.empty() && !remaining.empty() &&
-                      !extra.empty() && !refresh.empty())) result = CheckState::Success;
+                     (code.empty() && status.empty() && !remaining.empty() && !refresh.empty()))
+                result = CheckState::Success;
             else result = CheckState::InvalidResponse;
         } else DebugLog::warn("TheGamesDB: API-key allowance request failed before a response was read");
         unlink(target.c_str());

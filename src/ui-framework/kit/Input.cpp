@@ -48,49 +48,94 @@ void drawActionButton(Painter &p, const Theme &t, const Rect &r, const std::stri
     drawActionButton(p, t, r, label, state, focused, ActionButtonExtra());
 }
 
+namespace {
+
+// The confirm key in the user's layout: a round outline with the button's name (the same glyph the list rows end in).
+void drawConfirmGlyph(Painter &p, const Theme &t, int right, const Rect &frame, Color color) {
+    const std::string letter = buttonName(t.buttonLayout(), PadButton::A);
+    const int d = t.px(26);
+    const Rect box{right - d, frame.y + (frame.h - d) / 2, d, d};
+    p.strokeRoundedRect(box, d / 2, std::max(1, t.px(2)), color);
+    drawLabelColor(p, t, box, letter, TextRole::Small, color, Align::Center, true);
+}
+
+}  // namespace
+
+// Two looks. With an icon (the Start game button): a split button, the icon on a block of the accent color at the left, the label on the
+// raised surface, the confirm key at the right end; the cursor adds a 2 px border in the block's color. Without an icon: one plain block,
+// solid accent while it has the cursor. Both have the corners of the search field.
 void drawActionButton(Painter &p, const Theme &t, const Rect &r, const std::string &label, ButtonState state, bool focused, const ActionButtonExtra &extra) {
     const int radius = t.px(Radius::panel);
-    const int pad = t.px(22);
-    const bool solid = state == ButtonState::Ready && focused;
-    Color text = t.text(state == ButtonState::Unavailable ? TextTier::Muted : TextTier::Primary);
-    if (solid) {
-        // Ready and focused: a solid accent fill, a thin inset border in the label color, never growing.
-        const ButtonColors colors = readyButtonColors(t.palette);
-        text = colors.text;
-        p.fillRoundedRect(r, radius, colors.fill);
-        const int inset = std::max(1, t.px(4));
-        p.strokeRoundedRect(r.inset(inset), std::max(0, radius - inset), 1, text.withAlpha(200));
-    } else {
-        p.fillRoundedRect(r, radius, t.palette.surfaceHi);
-        if (state == ButtonState::Unavailable && focused) {
-            // Not ready but focused: the focus outline and a marker, so the focus is still found.
-            drawFocusMarker(p, t, r);
-            drawFocusFrame(p, t, r, radius);
-        }
-    }
-    // The label, and under it the smaller second line when there is one; the pair is centered in the button. Without a second line the label is
-    // drawn exactly as it always was (centered in the whole button).
-    const int chevron = extra.chevrons ? t.px(22) + t.px(14) : 0;   // room each side when chevrons are drawn
-    const Rect inner{r.x + pad + chevron, r.y, r.w - 2 * (pad + chevron), r.h};
-    const TextTier tier = state == ButtonState::Unavailable ? TextTier::Muted : TextTier::Primary;
+    const ButtonColors colors = readyButtonColors(t.palette);
+    const bool ready = state == ButtonState::Ready;
+    const TextTier tier = ready ? TextTier::Primary : TextTier::Muted;
     const int labelH = p.lineHeight(FontRole::Bold, t.size(TextRole::Body));
     const int subH = extra.sublabel.empty() ? 0 : p.lineHeight(FontRole::Regular, t.size(TextRole::Small));
     const int gap = subH ? t.px(2) : 0;
     const int top = r.y + (r.h - (labelH + gap + subH)) / 2;
-    const Rect labelRect = subH ? Rect{inner.x, top, inner.w, labelH} : inner;
-    if (solid) drawLabelColor(p, t, labelRect, label, TextRole::Body, text, Align::Center, true);
-    else drawLabel(p, t, labelRect, label, TextRole::Body, tier, Align::Center, true);
-    if (subH) {
-        const Rect subRect{inner.x, top + labelH + gap, inner.w, subH};
-        if (solid) drawLabelColor(p, t, subRect, extra.sublabel, TextRole::Small, text.withAlpha(220), Align::Center);
-        else drawLabel(p, t, subRect, extra.sublabel, TextRole::Small, TextTier::Muted, Align::Center);
+
+    if (!extra.icon.empty()) {
+        const int blockW = r.h * 64 / 50;
+        const Color body = Color::lerp(t.palette.surfaceHi, Color::rgb(0xFFFFFF), 0.06f);
+        p.fillRoundedRect(r, radius, body);
+        const Color blockFill = ready ? (focused && !extra.secondary ? colors.fill : Color::lerp(t.palette.surfaceHi, colors.fill, extra.secondary ? 0.45f : 0.65f))
+                                      : Color::lerp(t.palette.surfaceHi, Color::rgb(0xFFFFFF), 0.12f);
+        p.pushClip({r.x, r.y, blockW, r.h});   // the block keeps the button's left corners and a straight right edge
+        p.fillRoundedRect({r.x, r.y, blockW + radius, r.h}, radius, blockFill);
+        p.popClip();
+        const int side = t.px(26);
+        BootstrapIcon icon(extra.icon, side, side);
+        icon.drawIn(p, {r.x + (blockW - side) / 2, r.y + (r.h - side) / 2, side, side}, ready ? colors.text : t.text(TextTier::Muted));
+        if (focused) {
+            if (ready) p.strokeRoundedRect(r, radius, std::max(1, t.px(2)), colors.fill);   // the block's color around the whole button
+            else drawFocusFrame(p, t, r, radius);
+        }
+        int right = r.right() - t.px(Space::insetRight);
+        if (ready) {
+            drawConfirmGlyph(p, t, right, r, t.text(TextTier::Muted));
+            right -= t.px(26) + t.px(12);
+        }
+        if (!extra.value.empty()) {   // a value at the right, e.g. "1 / 7"
+            const int w = labelWidth(p, t, extra.value, TextRole::Body, false);
+            drawLabelColor(p, t, {right - w, r.y, w, r.h}, extra.value, TextRole::Body, ready ? t.palette.accentText : t.text(TextTier::Muted), Align::Right, false);
+            right -= w + t.px(14);
+        }
+        if (extra.chevrons) {   // Left / Right step the version: the two chevrons stand before the key
+            const int c = t.px(22);
+            BootstrapIcon l("chevron-left", c, c), rr("chevron-right", c, c);
+            const Color arrows = t.text(focused ? TextTier::Primary : TextTier::Muted);   // brighter with the cursor: Left / Right work now
+            rr.drawIn(p, {right - c, r.y, c, r.h}, arrows);
+            l.drawIn(p, {right - 2 * c - t.px(4), r.y, c, r.h}, arrows);
+            right -= 2 * c + t.px(4) + t.px(12);
+        }
+        const int left = r.x + blockW + t.px(20);
+        const Rect textArea{left, top, std::max(0, right - left), labelH};
+        drawLabel(p, t, textArea, label, TextRole::Body, tier, Align::Left, true);
+        if (subH) drawLabel(p, t, {left, top + labelH + gap, textArea.w, subH}, extra.sublabel, TextRole::Small, TextTier::Muted, Align::Left);
+        return;
     }
-    if (extra.chevrons) {
-        const int icon = t.px(22);
-        BootstrapIcon left("chevron-left", icon, icon), right("chevron-right", icon, icon);
-        left.drawIn(p, {r.x + pad, r.y, icon, r.h}, text);
-        right.drawIn(p, {r.right() - pad - icon, r.y, icon, r.h}, text);
+
+    // The plain block (no icon): solid accent with the cursor, the raised surface otherwise.
+    const bool solid = ready && focused;
+    Color text = t.text(tier);
+    if (solid) {
+        text = colors.text;
+        p.fillRoundedRect(r, radius, colors.fill);
+        if (t.borders()) {   // high contrast: the thin inset border in the label color
+            const int inset = std::max(1, t.px(4));
+            p.strokeRoundedRect(r.inset(inset), std::max(0, radius - inset), 1, text.withAlpha(200));
+        }
+    } else {
+        p.fillRoundedRect(r, radius, t.palette.surfaceHi);
+        if (!ready && focused) {   // not ready but focused: the focus outline and a marker, so the focus is still found
+            drawFocusMarker(p, t, r);
+            drawFocusFrame(p, t, r, radius);
+        }
     }
+    const int pad = t.px(22);
+    const Rect inner{r.x + pad, subH ? top : r.y, r.w - 2 * pad, subH ? labelH : r.h};
+    drawLabelColor(p, t, inner, label, TextRole::Body, text, Align::Center, true);
+    if (subH) drawLabelColor(p, t, {inner.x, top + labelH + gap, inner.w, subH}, extra.sublabel, TextRole::Small, solid ? text.withAlpha(220) : t.text(TextTier::Muted), Align::Center);
 }
 
 // ---------------------------------------------------------------- TextField

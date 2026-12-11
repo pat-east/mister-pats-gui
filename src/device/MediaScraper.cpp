@@ -237,7 +237,7 @@ std::string MediaScraper::statusLine() const {
     case State::Preparing:
         return "Loading the cover list for " + currentSystem_ + "…";
     case State::Working:
-        std::snprintf(buffer, sizeof(buffer), "Game %zu of %zu  ·  %s  ·  %s", doneGames_,
+        std::snprintf(buffer, sizeof(buffer), "Game %zu of %zu\n%s - %s", doneGames_,
                       totalGames_, currentSystem_.c_str(), currentTitle_.c_str());
         return buffer;
     case State::Done:
@@ -359,6 +359,8 @@ bool MediaScraper::prepareNextSystem() {
 
         currentKey_ = system.key;
         noLibretro_ = LibretroIndex::platformFor(system.key).empty();
+        fallbackTried_ = false;
+        fallbackAvailable_ = false;
         indexAvailable_ = !noLibretro_ && index_.open(LibretroIndex::platformFor(system.key), downloader_,
                                       options_.indexCacheDir, "Named_Boxarts", nullptr, false,
                                       true);
@@ -520,6 +522,21 @@ void MediaScraper::step() {
                 if (arcade_) remote = index_.matchExact(job.name);
                 if (remote.empty()) remote = index_.match(job.name);
             }
+
+            // Not in the system's own set: the sibling system's (SNES -> NES, Mega Drive -> Master System, ...).
+            const LibretroIndex *source = &index_;
+            if (remote.empty() && indexAvailable_) {
+                const std::string sibling = LibretroIndex::fallbackPlatformFor(currentKey_);
+                if (!sibling.empty() && !fallbackTried_) {
+                    fallbackTried_ = true;
+                    fallbackAvailable_ = fallbackIndex_.open(sibling, downloader_, options_.indexCacheDir, "Named_Boxarts",
+                                                             nullptr, false, true);
+                }
+                if (fallbackAvailable_) {
+                    remote = fallbackIndex_.match(job.name);
+                    if (!remote.empty()) source = &fallbackIndex_;
+                }
+            }
             if (remote.empty()) {
                 if (boxart) {   // libretro has nothing: TheGamesDB, then ScreenScraper
                     const FallbackStart result = startFallback(job, base);
@@ -533,7 +550,7 @@ void MediaScraper::step() {
 
             if (!makeDirectory(job.mediaDir)) continue;
 
-            const std::string url = index_.imageUrl(kind.folder, remote);
+            const std::string url = source->imageUrl(kind.folder, remote);
 
             if (fetchOne(url, base, boxart)) {
                 ++fetched_;

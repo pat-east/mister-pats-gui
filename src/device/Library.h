@@ -3,6 +3,7 @@
 #include "Paths.h"
 #include "Artwork.h"
 
+#include <functional>
 #include <string>
 #include <map>
 #include <vector>
@@ -65,7 +66,8 @@ public:
     // screen needs a visible game's image; the cache is discarded when load() refreshes ROMs.
     const std::vector<Game> &gamesOf(const GameSystem &system,
                                      bool organizeVersions = true) const;
-    void prepareGameCache(bool organizeVersions = true) const;
+    // `progress`, when given, is called with 0..1 as the systems are done (the splash bar).
+    void prepareGameCache(bool organizeVersions = true, const std::function<void(float)> &progress = nullptr) const;
     void clearPersistentGameCache() const;
     static std::vector<Game> organizeGames(const GameSystem &system, std::vector<Game> games);
 

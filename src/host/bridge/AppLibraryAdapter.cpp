@@ -282,7 +282,7 @@ void AppLibraryAdapter::update(float deltaSeconds) {
         dropCaches();
         ++revision_;
     }
-    if (gameInfoRevision_ != context_.gameInfoRevision) {   // Settings -> Library -> Game info wrote files
+    if (gameInfoRevision_ != context_.gameInfoRevision) {   // Settings -> Game data -> Game info wrote files
         gameInfoRevision_ = context_.gameInfoRevision;
         meta_.clear();
         gameInfoPresent_ = -1;
@@ -571,6 +571,16 @@ Art AppLibraryAdapter::gameArtFit(const GameRef &ref, int width, int height, boo
     if (!sys) return Art();
     const std::string key = "gamefit|" + ref.system + "|" + ref.id + "|" + std::to_string(width) + "x" + std::to_string(height);
     return artFor(key, coverCandidates(*sys, ref.id, variantFor(ArtSize::Detail)), width, height, priority);
+}
+
+// The game's "-BG" picture, for the faint backdrop of the List view's detail panel (Classic drew it there until 0.7.0). Loaded at the size given.
+Art AppLibraryAdapter::gameBackground(const GameRef &ref, int width, int height) {
+    if (!context_.preferences.showBoxArt() || width <= 0 || height <= 0) return Art();
+    const GameSystem *sys = system(ref.system);
+    if (!sys) return Art();
+    const Game game = ::Library::makeGame(*sys, ref.id, ArtworkVariant::Detail);
+    return artFor("bg|" + ref.system + "|" + ref.id + "|" + std::to_string(width) + "x" + std::to_string(height),
+                  game.backgroundCandidates, width, height, false);
 }
 
 // The Game options panel ignores "Show box art" (Classic: App::openGameActions requests the cover directly).
@@ -881,6 +891,7 @@ PlaylistResult AppLibraryAdapter::renamePlaylist(const std::string &list, const 
 
 PlaylistResult AppLibraryAdapter::setPlaylistIcon(const std::string &list, const std::string &icon) {
     const Playlists::Result r = context_.playlists.setIcon(list, icon);
+    DebugLog::info("playlists: icon of list " + list + " set to " + icon + (r == Playlists::Result::Ok ? "" : " (failed)"));
     if (r == Playlists::Result::Ok) ++revision_;
     return playlistResult(r);
 }

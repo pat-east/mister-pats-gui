@@ -5,6 +5,7 @@
 // PageStack; the list is the base and the others are pushed over it, so B returns to the list exactly as Classic's
 // modes return to Mode::List. All I/O goes through ControllersService; the rules live in PadLogic.
 
+#include <functional>
 #include <memory>
 #include <string>
 
@@ -18,6 +19,8 @@ namespace controllers {
 // Bluetooth or a lost device, onto the paired pad before its wizard).
 struct ListFlow {
     int cursor = 0;
+    // The Konami code was entered on the input test: switches developer mode on. True when it was off before.
+    std::function<bool()> onKonami;
 };
 
 // Registers every text of the pages (settings.controllers.*): called by ControllersSettings' strings function.
