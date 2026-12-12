@@ -125,7 +125,7 @@ void SampleLibrary::setArcadeScan(ArcadeScanState::Phase phase, float progress) 
 
 const std::vector<SampleLibrary::Item> &SampleLibrary::list(const SystemId &scope, Works filter) {
     const std::string k = scope + "|" + std::to_string(int(filter)) + "|" + std::to_string(int(scan_.phase)) + "|" + filter_.genre +
-                          "|" + filter_.players;
+                          "|" + filter_.players + "|" + filter_.rating;
     auto found = lists_.find(k);
     if (found != lists_.end()) return found->second;
     std::vector<Item> items;
@@ -139,6 +139,7 @@ const std::vector<SampleLibrary::Item> &SampleLibrary::list(const SystemId &scop
             }
             if (!filter_.genre.empty() && filter_.genre != genreOf(i)) continue;
             if (!filter_.players.empty() && (filter_.players == "1" ? i % 2 == 0 : i % 2 != 0)) continue;
+            if (!filter_.rating.empty() && (i + 1) % 3 == 0) continue;   // every third sample game has no rating
             items.push_back({int(si), i});
         }
     }
@@ -428,6 +429,7 @@ std::vector<FilterChoice> SampleLibrary::filterChoices(FilterField field, const 
     for (const Sys &s : systems_) if (scope.empty() || s.id == scope) games += s.count;
     if (field == FilterField::Genre) out = {{"Platform", games / 3}, {"Puzzle", games / 3}, {"Sports", games / 3}};
     if (field == FilterField::Players) out = {{"1", games / 2}, {"2+", games / 2}};
+    if (field == FilterField::Rating) out = {{"3+", games * 2 / 3}, {"4+", games / 3}};
     return out;
 }
 
@@ -443,6 +445,10 @@ GameDetail SampleLibrary::detail(const GameRef &game) {
     d.genre = genreOf(std::atoi(game.id.c_str()) - 1);
     d.developer = "Sample Works";
     d.publisher = "Example Games";
+    {   // every third sample game has too few votes for a rating
+        const int n = std::atoi(game.id.c_str());
+        if (n % 3 != 0) { d.rating = std::to_string(3 + n % 3) + "." + std::to_string(n % 10) + "0"; d.ratingVotes = std::to_string(120 + n * 7); }
+    }
     d.overview = "A generic description of a sample title. It exists only to fill the layout.";
     return d;
 }

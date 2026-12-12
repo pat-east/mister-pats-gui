@@ -24,8 +24,8 @@ const MenuCategory &table() {
         MenuCategory gameData{"gamedata", "Game data", Cond::Always, {}};
         gameData.rows = {
             action("library.info", "Game info",
-                   "Download developer, publisher, genre, year and players for your games from the libretro database. No account is needed. The list view shows them, and the Games tab can filter by them.",
-                   "New: downloads the game facts per system"),
+                   "Download developer, publisher, genre, year and players for your games from libretro and LaunchBox, and the community rating from LaunchBox. No account is needed. The list view shows them, and the Games tab can filter and sort by them.",
+                   "New: facts from libretro and LaunchBox, plus a rating"),
             toggle("library.versions", "Organize game-versions",
                    "Group ROMs with region, revision or language suffixes under one title.", true),
             heading("library.tgdb.heading", "TheGamesDB"),

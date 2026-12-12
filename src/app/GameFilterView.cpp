@@ -11,7 +11,7 @@
 namespace patsgui {
 
 const FilterField GameFilterView::kOrder[kFields] = {FilterField::Genre, FilterField::Players, FilterField::Decade,
-                                                     FilterField::Developer, FilterField::Publisher};
+                                                     FilterField::Rating, FilterField::Developer, FilterField::Publisher};
 
 namespace {
 const char *titleKey(FilterField f) {
@@ -21,6 +21,7 @@ const char *titleKey(FilterField f) {
         case FilterField::Decade: return "filter.decade";
         case FilterField::Developer: return "filter.developer";
         case FilterField::Publisher: return "filter.publisher";
+        case FilterField::Rating: return "filter.rating";
     }
     return "filter.genre";
 }
@@ -38,7 +39,10 @@ void GameFilterView::registerStrings(ui::Catalog &c) {
     c.set("filter.decade", "Decade");
     c.set("filter.developer", "Developer");
     c.set("filter.publisher", "Publisher");
+    c.set("filter.rating", "Rating");
     c.set("filter.any", "Any");
+    c.set("filter.rating.3+", "3 stars and up");
+    c.set("filter.rating.4+", "4 stars and up");
     c.set("filter.players.1", "One player");
     c.set("filter.players.2+", "Two or more players");
     c.set("filter.players.3+", "Three or more players");
@@ -58,6 +62,7 @@ void GameFilterView::registerStrings(ui::Catalog &c) {
 std::string GameFilterView::valueLabel(FilterField field, const std::string &value) {
     if (value.empty()) return ui::Text::key("filter.any").str();
     if (field == FilterField::Players) return ui::Text::key(("filter.players." + value).c_str()).str();
+    if (field == FilterField::Rating) return ui::Text::key(("filter.rating." + value).c_str()).str();
     return value;
 }
 

@@ -112,6 +112,11 @@ void SettingsTab::setState(const MenuState &state) {
     clampRow();
 }
 
+void SettingsTab::dropVanishedFocus() {
+    const int count = int(categories().size());
+    if (count > 0 && catCursor_ >= count) { catCursor_ = count - 1; inRows_ = false; rowCursor_ = 0; }
+}
+
 void SettingsTab::enterRows() {
     clampRow();
     inRows_ = !rows().empty();
@@ -214,6 +219,7 @@ bool SettingsTab::handleLocked(Event e) {
 }
 
 bool SettingsTab::handle(Event e) {
+    dropVanishedFocus();
     if (kioskLocked()) return handleLocked(e);
     if (!pages_.empty()) return pages_.handle(e);   // an open page owns every event
     switch (e) {
@@ -365,6 +371,7 @@ void SettingsTab::focusCategoryForTest(const std::string &categoryId) {
 }
 
 void SettingsTab::draw(ui::Painter &p, const ui::Theme &t, const ui::Rect &c) {
+    dropVanishedFocus();
     if (kioskLocked()) {   // only the title and the number pad: nothing of Settings is shown
         if (!pin_) openPinDialog();
         ui::PageHeaderSpec header;

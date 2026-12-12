@@ -5,7 +5,54 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.9.20] - 2026-12-12
+
+**LaunchBox game info with a rating, and more box art found.**
+
+### Added
+
+- **Game info from LaunchBox, with a rating.** Settings → Game data → Game info first asks where the information should come from: libretro, LaunchBox, or both (both are checked).
+  LaunchBox has the same facts for many systems libretro has no files for, PlayStation and Saturn among them, and the community rating (1 to 5 stars). The rating shows in the
+  List view (a star and the number behind the facts line), in the Sliding view and in the Game options, once at least 20 people voted. The filter in the Games tab has a new Rating entry ("3 stars and up",
+  "4 stars and up"). Where both sources know a game, libretro's values win and LaunchBox fills what is empty.
+  The device downloads the LaunchBox database itself (about 110 MB, a few minutes), reads it in one pass and keeps a few MB on the card, one file per system in
+  `game-info-launchbox/`. Descriptions, images and links in it are not kept. The download is deleted when the run ends, a result that did not change is not written again,
+  and nothing runs unless you start it.
+
+### Changed
+
+- **Box art for names with underscores.** A file called `Sonic_4_in_1_(Natsumi)_(SHC2016)` was sent to TheGamesDB and ScreenScraper with its underscores and found nothing. The
+  underscores are now taken for spaces in the search text. Games asked for in the last 30 days are not asked again by themselves: use Missing box art to try them again.
+- **Missing box art: a retry is much faster.** "Try again" and "Try all again" no longer ask TheGamesDB and ScreenScraper about games they answered less than twelve hours ago (before, every retry waited through all games at ScreenScraper's pace of one request every 1.3 seconds). TheGamesDB is also left out for the rest of a run after five unanswered requests in a row, not only when its limit is reached.
+- **Box art under a game's other names.** After a Game info run with LaunchBox, a ROM that libretro does not know by its title is looked up under the other names LaunchBox has for the game ("Rockman 2" for "Mega Man 2", "Journey to Silius" for "Rough World", regional titles and spelling variants). They are kept in a second small file per system, `game-info-launchbox/<System>.names.tsv`, about 0.7 MB for all systems. Run Game info with LaunchBox once more to create them.
+  Missing box art shows a one-line tip to run it until those files are on the card.
+- **Box art for titles the catalog writes a little differently.** When libretro has a cover under a slightly different name, a last comparison now finds it: it ignores articles,
+  "and"/"&" and "in" ("Bubsy in ..." is "Bubsy - ..."), reads II, III and IV as 2, 3 and 4, knows a licence holder's name in front ("Sid Meier's Civilization", "Disney's Magical Quest") and a short label before the title
+  ("P.O.W. - Prisoners of War", "Datach - ..."), and may drop a subtitle ("Spawn" for "Todd McFarlane's Spawn - The Video Game"). A spelling slip of up to two letters in a long title is overlooked when only one title is that near, and "Mega Man" and "Rockman" count as one name. It only takes a cover when exactly one title fits
+  and never a special edition, so "Duel Masters 2" does not get the cover of "Duel Masters". A cover of the ROM's own region comes first; where the catalog has none, the
+  same game's cover of another region is used (USA, then World, Europe, Japan) rather than none. On a real list of 710 games without a cover, 38 console games are found
+  this way. Together with the other names above and the faster retry, 530 remain on that list, mostly hacks, demos, homebrew, multi-game packs and Japanese releases that have no cover
+  in the sources used. Use Missing box art to ask again.
+- Prepare box art shows "Covers found N" while it works instead of the two counters "Downloaded" and "prepared".
+- **Missing box art no longer lists test ROMs.** Entries for the test and diagnostic ROMs that are now left out of the game lists (and for boot and BIOS files) are not shown and not
+  asked again by "Try again".
+- **Test and diagnostic ROMs are no longer listed as games.** The 240p Test Suite (on every system), controller and joystick testers, the NES test and service cartridges, the Atari
+  2600 test pattern, the Lynx diagnostic cart and the Jaguar pad tester are left out of the game lists, as boot and BIOS files already were. They stay on the card; nothing is
+  deleted, and the lists change at once, without a new scan.
+- **Sliding view: a smaller box while a cover is missing.** The box shown for a game without a cover (or one still loading) was as big as the whole cover tile, so the view jumped when
+  a smaller cover arrived. It is now the size of the tiles of the games that follow, in the middle of the tile.
+- **Sliding view: the small cover stands in for the big one.** In a fast run through the list the big cover of the focused game was often not decoded in time and only the blue
+  box showed, while the small covers behind it were there. The game's small cover is now shown at its own size until the big one arrives.
+- **A crash leaves more to go on.** `logs/crash.log` now also lists the callers found on the stack, so a crash can be traced to the code that drew it.
+- **The Profile page opens on "Latest".** The cursor starts on the "Latest achievements" tile, so the detail shows what you earned last. It used to start on the
+  first game.
+
+### Fixed
+
+- **Crash after a long run through a game list.** Scrolling through hundreds of games filled the list of converted covers (400), and it was emptied while a frame was still
+  being drawn, so the frame painted covers that were already gone. The GUI stopped with a segmentation fault in the image drawing. The list is now emptied between two frames.
+- **A new RetroAchievements profile picture now shows up.** The picture was downloaded once and never asked for again, so a changed avatar stayed old for good. A saved
+  picture older than a day is fetched again; if that fails, the old one stays.
 
 ## [0.9.18] - 2026-12-11
 

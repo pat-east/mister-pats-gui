@@ -39,7 +39,15 @@ public:
             return;
         }
         const ui::Density density = ui::Density::Dense;
-        const ui::Rect listArea = ui::readingColumn(t, body);
+        ui::Rect listArea = ui::readingColumn(t, body);
+        // Not there yet: the other names LaunchBox knows the games by would find more covers. One line above the list, gone once they are on the card.
+        if (!svc_->launchBoxNamesPresent()) {
+            const int tipH = p.lineHeight(ui::FontRole::Regular, t.size(ui::TextRole::Body)) + t.px(24);
+            ui::drawLabel(p, t, {listArea.x, listArea.y, listArea.w, tipH}, ui::Text::key("settings.library.missing.tip").str(), ui::TextRole::Body,
+                          ui::TextTier::Muted, ui::Align::Left);
+            listArea.y += tipH;
+            listArea.h -= tipH;
+        }
         layout_.configure({listArea.x, listArea.y, listArea.w - ui::scrollbarGutter(t), listArea.h},
                           ui::listItemFrameHeight(t, false, density), ui::listItemPitch(t, false, density));
         layout_.ensureVisible(cursor_);
@@ -121,6 +129,7 @@ void registerMissingStrings(ui::Catalog &c) {
     c.set("settings.library.missing.empty.title", "No covers missing");
     c.set("settings.library.missing.empty.why", "Games that no cover was found for are listed here after Prepare box art.");
     c.set("settings.library.missing.empty.next", "Run Prepare box art. Add your TheGamesDB key or your ScreenScraper account to look in more places.");
+    c.set("settings.library.missing.tip", "Tip: Game info with LaunchBox finds more covers.");
     c.set("settings.library.missing.retry", "Try again");
     c.set("settings.library.missing.retryAll", "Try all again");
 }

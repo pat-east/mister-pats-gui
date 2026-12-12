@@ -62,10 +62,11 @@ public:
     std::vector<patsgui::MissingCover> missingCovers() const override;
     void retryCovers(const std::vector<std::string> &paths) override;
     patsgui::ArtworkProgress artwork() const override;
-    void startGameInfo() override;
+    void startGameInfo(unsigned sources) override;
     void cancelGameInfo() override;
     patsgui::GameInfoProgress gameInfo() const override;
-    bool gameInfoPresent() const override;
+    bool gameInfoSourcePresent(unsigned source) const override;
+    bool launchBoxNamesPresent() const override;
     void startJumpStart() override;
     void startJumpStartArtwork() override;
     bool internetRouteAvailable() const override;

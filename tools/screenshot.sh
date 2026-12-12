@@ -231,7 +231,7 @@ shot_set() {
             # moves one game, in the List and Sliding views ten.
             (SHOT_ALLOW_LAUNCH=1; render $name 900 "$SET_DIR" --no-grab \
                 --press "next,next,next,right,right,right,confirm,wait:150$(pre "$(views grid)"),right,right,select,wait:700") ;;
-        profile)     render $name 600 "$SET_DIR" --no-grab --press "prev,prev,wait:400,down,down,wait:150" ;;
+        profile)     render $name 600 "$SET_DIR" --no-grab --press "prev,prev,wait:400" ;;
         settings)    render $name 100 "$SET_DIR" --no-grab --press "next,next,next,next,next,next,right,wait:5" ;;
         settings-game-data)
             render $name 100 "$SET_DIR" --no-grab --press "next,next,next,next,next,next,down,right,wait:20" ;;   # the second category

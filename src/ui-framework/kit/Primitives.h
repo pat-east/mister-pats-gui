@@ -11,7 +11,7 @@
 namespace ui {
 
 // ---- Icon: a small closed set of glyphs; each renderer draws them itself (the CPU renderer with lines)
-enum class IconId { None, Dot, Check, Cross, ArrowUp, Alert, Clock, Network, Wifi, Search, Drive, Download };
+enum class IconId { None, Dot, Check, Cross, ArrowUp, Alert, Clock, Network, Wifi, Search, Drive, Download, Star };
 void drawIcon(Painter &p, IconId icon, const Rect &box, Color color, int stroke);
 
 // ---- Surface: filled surface roles and the page background

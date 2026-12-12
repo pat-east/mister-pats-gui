@@ -28,6 +28,9 @@ int main() {
     expectEq(searchTitle("Legend of Zelda, The - A Link to the Past (USA)"),
              "The Legend of Zelda - A Link to the Past", "an article before a subtitle moves");
     expectEq(searchTitle("Hello, A Friend"), "Hello, A Friend", "a comma and an article inside a title are left alone");
+    expectEq(searchTitle("Sonic_4_in_1_(Natsumi)_(SHC2016)"), "Sonic 4 in 1", "underscores are the spaces of the name");
+    expectEq(searchTitle("Legend_of_Zelda,_The_(USA)"), "The Legend of Zelda", "an underscore name still gets its article moved");
+    expectEq(titleKey("Sonic_4_in_1_(Natsumi)_(SHC2016)"), "sonic4in1", "the key ignores them as before");
     expectEq(searchTitle("Legend of Zelda, The (USA)"), "The Legend of Zelda", "trailing article moves");
     expectEq(searchTitle("Mario Vs. Donkey Kong (U)(Rising Sun).zip"), "Mario Vs. Donkey Kong",
              "a dot inside a title is not an extension");

@@ -123,8 +123,12 @@ std::string stripExtension(const std::string &name) {
 }  // namespace
 
 std::string searchTitle(const std::string &gameName) {
-    std::string text = trim(stripBrackets(stripExtension(gameName)));
-    text = moveArticle(text);
+    std::string text = stripBrackets(stripExtension(gameName));
+    // A name written with underscores ("Sonic_4_in_1_(Natsumi)_(SHC2016)") finds nothing in a text search: the underscores are the spaces.
+    // (A real "_" in a libretro file name stands for "&" or ":", which the search cannot use either.)
+    for (char &c : text)
+        if (c == '_') c = ' ';
+    text = moveArticle(trim(text));
     // Collapse runs of spaces left behind by removed tags.
     std::string out;
     bool space = false;

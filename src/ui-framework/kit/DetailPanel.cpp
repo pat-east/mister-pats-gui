@@ -62,7 +62,28 @@ void drawDetailPanel(Painter &p, const Theme &t, const Rect &area, const DetailS
     int y = slot.bottom() + t.px(Space::titleGap);
     drawLabel(p, t, {inner.x, y, inner.w, titleH}, spec.title.str(), TextRole::Heading, TextTier::Primary, Align::Left, true);
     y += titleH + t.px(4);
-    drawLabel(p, t, {inner.x, y, inner.w, subH}, spec.subtitle.str(), TextRole::Body, TextTier::Muted);
+    bool tailDrawn = false;
+    if (!spec.subtitleTail.empty()) {
+        const std::string head = spec.subtitle.str().empty() ? std::string() : spec.subtitle.str() + Catalog::get().tr("format.parts");
+        const int icon = std::max(8, subH * 3 / 4), gap = t.px(6);
+        const std::string tail = spec.subtitleTail.str();
+        const int headW = labelWidth(p, t, head, TextRole::Body);
+        const int tailW = labelWidth(p, t, tail, TextRole::Body);
+        const bool hasIcon = spec.subtitleTailIcon != IconId::None;
+        const int used = headW + (hasIcon ? icon + gap : 0) + tailW;
+        if (used <= inner.w) {
+            int x = inner.x;
+            drawLabel(p, t, {x, y, headW + t.px(4), subH}, head, TextRole::Body, TextTier::Muted);
+            x += headW;
+            if (hasIcon) {
+                drawIcon(p, spec.subtitleTailIcon, {x, y + (subH - icon) / 2, icon, icon}, t.text(TextTier::Muted), std::max(2, t.px(2)));
+                x += icon + gap;
+            }
+            drawLabel(p, t, {x, y, tailW + t.px(4), subH}, tail, TextRole::Body, TextTier::Muted);
+            tailDrawn = true;
+        }
+    }
+    if (!tailDrawn) drawLabel(p, t, {inner.x, y, inner.w, subH}, spec.subtitle.str(), TextRole::Body, TextTier::Muted);
     if (!spec.status.empty()) {
         y += subH + t.px(12);
         drawStatus(p, t, inner.x, y, spec.statusTone, spec.status.str(), TextRole::Body);

@@ -222,6 +222,16 @@ void AppRetroAchievementsSettings::refreshProfile(bool force) {
     profileThread_ = std::thread([this, user, key]() { profileWorker(user, key); });
 }
 
+namespace {
+// A badge never changes, but a profile picture does (same path, new image): the saved copy is asked for again after a day.
+bool userPicStale(const std::string &path, const std::string &file) {
+    if (path.compare(0, 8, "UserPic/") != 0) return false;
+    struct stat info{};
+    if (stat(file.c_str(), &info) != 0) return false;
+    return time(nullptr) - info.st_mtime > 24 * 3600;
+}
+}  // namespace
+
 void AppRetroAchievementsSettings::profileWorker(std::string user, std::string key) {
     struct Wipe { std::string &s; ~Wipe() { std::fill(s.begin(), s.end(), '\0'); s.clear(); } } wipe{key};
     auto fail = [&](const std::string &message, const std::string &detail) {
@@ -253,6 +263,11 @@ void AppRetroAchievementsSettings::profileWorker(std::string user, std::string k
     profile_ = fresh;
     profileFetchedAt_ = now;
     profileRunning_ = false;
+    if (!fresh.userPic.empty()) {   // a changed avatar: drop the picture in memory when the saved file is old, so image() asks again
+        std::string name = fresh.userPic;
+        std::replace(name.begin(), name.end(), '/', '_');
+        if (userPicStale(fresh.userPic, paths_.directory + "/images/" + name)) images_.erase(fresh.userPic);
+    }
     if (env_.invalidate) env_.invalidate();
 }
 
@@ -332,6 +347,8 @@ void AppRetroAchievementsSettings::imageWorker() {
         std::shared_ptr<::Image> decoded;
         struct stat info{};
         if (stat(file.c_str(), &info) == 0 && S_ISREG(info.st_mode)) decoded = ::Image::load(file);
+        const std::shared_ptr<::Image> saved = decoded;   // the old copy stays when a stale profile picture cannot be fetched again
+        if (decoded && userPicStale(path, file)) decoded.reset();
         bool permanent = false;
         if (!decoded) {
             std::atomic<bool> never{false};
@@ -343,6 +360,7 @@ void AppRetroAchievementsSettings::imageWorker() {
             } else {
                 permanent = http.status >= 400 && http.status < 500 && http.status != 429;   // 404 and the like: RetroAchievements has none
             }
+            if (!decoded && saved) { decoded = saved; permanent = false; }   // keep the old picture; the file stays old, so the next profile refresh asks again
         }
         std::lock_guard<std::mutex> lock(mutex_);
         imageQueued_.erase(path);

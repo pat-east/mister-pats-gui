@@ -34,7 +34,8 @@ public:
     const std::vector<Entry> &entries() const { return entries_; }
     const Entry *find(const std::string &path) const;
     // True when `source` was asked about this game less than kRememberDays ago (a time in the future counts as stale).
-    bool askedRecently(const std::string &path, const std::string &source, long long now) const;
+    // `maxAgeSeconds` shortens that: a retry only asks again what was last asked longer ago than this.
+    bool askedRecently(const std::string &path, const std::string &source, long long now, long long maxAgeSeconds = 0) const;
 
     // Notes that `source` was asked about the game and had nothing (adds the entry, or the source to it).
     void noteMiss(const std::string &system, const std::string &title, const std::string &path, const std::string &source, long long now);

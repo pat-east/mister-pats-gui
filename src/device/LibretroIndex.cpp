@@ -194,6 +194,61 @@ bool beginsWithExtendedTitle(const std::string &bare, const std::string &remote)
            suffix.compare(0, 2, ". ") == 0;
 }
 
+// The title as text with its bracketed parts removed and the ends trimmed.
+std::string bareTitle(const std::string &title) {
+    std::string out;
+    int depth = 0;
+    for (char c : title) {
+        if (c == '(' || c == '[') { ++depth; continue; }
+        if (c == ')' || c == ']') { if (depth) --depth; continue; }
+        if (!depth) out += c;
+    }
+    while (!out.empty() && out.back() == ' ') out.pop_back();
+    size_t first = 0;
+    while (first < out.size() && out[first] == ' ') ++first;
+    return out.substr(first);
+}
+
+// The title without the licence holder's name in front ("Todd McFarlane's Spawn - The Video Game" -> "Spawn - The Video Game", "Disney's Magical Quest"
+// -> "Magical Quest"). A full name (two words or more before the 's) counts; a single word ("Disney's", "Fox's") only when at least three words
+// follow, so that "Yoshi's Island" stays what it is. Not one inside a subtitle ("Super Mario World 2 - Yoshi's Island"). Unchanged otherwise.
+std::string withoutOwner(const std::string &name) {
+    const size_t possessive = name.find("'s "), subtitle = name.find(" - ");
+    if (possessive == std::string::npos || possessive > 30 || (subtitle != std::string::npos && subtitle < possessive)) return name;
+    const std::string rest = name.substr(possessive + 3);
+    const bool fullName = name.find(' ') < possessive;
+    size_t words = 1;
+    for (char c : rest) if (c == ' ') ++words;
+    return fullName || words >= 3 ? rest : name;
+}
+
+// The comparison form of the loose match: the words of the title outside brackets, lower case, without articles, "and" and "in" ("&" is no word at all),
+// the numerals II, III and IV as 2, 3 and 4. "Rescue of Princess Blobette, The" and "The Rescue of Princess Blobette", "Mickey & Donald" and
+// "Mickey and Donald", "James Pond II" and "James Pond 2" are each one key. "in" between a series and its subtitle is no word either
+// ("Bubsy in Fractured Furry Tales" and "Bubsy - Fractured Furry Tales").
+std::string looseKey(const std::string &title) {
+    std::string out, word;
+    const auto end = [&]() {
+        if (word.empty()) return;
+        if (word == "ii") word = "2";
+        else if (word == "iii") word = "3";
+        else if (word == "iv") word = "4";
+        if (word != "the" && word != "a" && word != "an" && word != "and" && word != "in") out += word;
+        word.clear();
+    };
+    int depth = 0;
+    for (char c : title) {
+        if (c == '(' || c == '[') { end(); ++depth; continue; }
+        if (c == ')' || c == ']') { end(); if (depth) --depth; continue; }
+        if (depth) continue;
+        if (c >= 'A' && c <= 'Z') c = char(c + 32);
+        if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) word += c;
+        else end();
+    }
+    end();
+    return out;
+}
+
 } // namespace
 
 std::string LibretroIndex::platformFor(const std::string &systemKey) {
@@ -271,6 +326,8 @@ bool LibretroIndex::parse(const std::string &htmlPath) {
 
     byKey_.clear();
     byExact_.clear();
+    loose_.clear();
+    looseBuilt_ = false;
 
     std::string line;
     while (std::getline(in, line)) {
@@ -405,6 +462,8 @@ bool LibretroIndex::open(const std::string &platform, Downloader &downloader,
     github_ = false;
     byKey_.clear();
     byExact_.clear();
+    loose_.clear();
+    looseBuilt_ = false;
 
     if (platform.empty()) {
         error_ = "no thumbnail set for this system";
@@ -489,6 +548,110 @@ bool LibretroIndex::open(const std::string &platform, Downloader &downloader,
     error_.clear();
     return true;
 }
+
+// The loose match, for a title that nothing else found. Every catalog title is known under up to four loose keys: as it is, without the licence
+// holder's name in front ("Sid Meier's Civilization"), that without its subtitle ("Todd McFarlane's Spawn - The Video Game" is also "Spawn"),
+// and without a short label before the first " - " ("P.O.W. - Prisoners of War" is also "Prisoners of War"). The ROM's title is tried as it is and
+// without a licence holder ("Disney's ..."), with a "(Datach)" tag as "Datach - ...". Taken only when exactly one title of the right region and
+// no special edition has that key, so a loose key never picks between two games.
+std::string LibretroIndex::matchLoose(const std::string &title) const {
+    if (!looseBuilt_) {
+        looseBuilt_ = true;
+        for (const auto &entry : byExact_) {
+            const std::string &name = entry.second;
+            const std::string bare = bareTitle(name);
+            std::vector<std::string> keys;
+            keys.push_back(looseKey(bare));
+            const std::string owner = withoutOwner(bare);
+            keys.push_back(looseKey(owner));
+            const size_t dash = owner.find(" - ");
+            if (dash != std::string::npos) keys.push_back(looseKey(owner.substr(0, dash)));
+            const size_t first = bare.find(" - ");
+            if (first != std::string::npos && first <= 14 && bare.size() - first - 3 >= 10) keys.push_back(looseKey(bare.substr(first + 3)));
+            for (const std::string &key : keys) {
+                if (key.size() < 5) continue;
+                std::vector<std::string> &names = loose_[key];
+                if (std::find(names.begin(), names.end(), name) == names.end()) names.push_back(name);
+            }
+        }
+    }
+    const std::string bare = bareTitle(title);
+    std::vector<std::string> wanted = {looseKey(bare), looseKey(withoutOwner(bare))};
+    if (title.find("(Datach)") != std::string::npos) wanted.push_back(looseKey("Datach - " + bare));
+    for (const std::string &key : wanted) {
+        if (key.size() < 5) continue;
+        const auto found = loose_.find(key);
+        if (found == loose_.end()) continue;
+        std::string only;
+        bool ambiguous = false;
+        for (const std::string &name : found->second) {
+            if (specialEdition(name) || !compatibleRegion(title, name)) continue;
+            if (!only.empty()) { ambiguous = true; break; }
+            only = name;
+        }
+        if (!ambiguous && !only.empty()) return only;
+        if (ambiguous) return std::string();
+    }
+
+    // Nothing in the ROM's own region: another region's cover is better than none ("King of Fighters '99" exists only as the Japanese
+    // release). Taken only when the titles that share the key are one game, written the same but for the brackets; the one of the
+    // better region (USA, World, Europe, Japan) then wins.
+    for (const std::string &key : wanted) {
+        if (key.size() < 5) continue;
+        const auto found = loose_.find(key);
+        if (found == loose_.end()) continue;
+        std::string best, game;
+        bool same = true;
+        for (const std::string &name : found->second) {
+            if (specialEdition(name)) continue;
+            const std::string own = looseKey(bareTitle(name));
+            if (best.empty()) { best = name; game = own; continue; }
+            if (own != game) { same = false; break; }
+            if (regionRank(name) < regionRank(best)) best = name;
+        }
+        if (same && !best.empty()) return best;
+        if (!same) return std::string();
+    }
+
+    // A spelling slip of up to two letters in a long title ("Furry Tails" for "Furry Tales") on top of the other differences: the single loose key at that
+    // distance, with the same numbers in it, is the game. Two keys that near (a sequel with a changed word) are no answer.
+    for (const std::string &key : wanted) {
+        if (key.size() < 20) continue;
+        const std::string digits = digitsOf(key);
+        const std::vector<std::string> *found = nullptr;
+        bool several = false;
+        for (const auto &entry : loose_) {
+            const std::string &candidate = entry.first;
+            if (std::abs(int(candidate.size()) - int(key.size())) > 2 || candidate.compare(0, 2, key, 0, 2) != 0 ||
+                digitsOf(candidate) != digits || editDistanceWithin(key, candidate, 2) > 2) continue;
+            if (found) { several = true; break; }
+            found = &entry.second;
+        }
+        if (several || !found) continue;
+        std::string best, game;
+        bool same = true;
+        for (const std::string &name : *found) {
+            if (specialEdition(name)) continue;
+            const std::string own = looseKey(bareTitle(name));
+            if (best.empty()) { best = name; game = own; continue; }
+            if (own != game) { same = false; break; }
+            if (regionRank(name) < regionRank(best)) best = name;
+        }
+        if (same && !best.empty()) return best;
+    }
+    return std::string();
+}
+
+namespace {
+// "Mega Man 2 ..." in the West is "Rockman 2 ..." in Japan, and the catalog may hold only one of the names. The title with the other one, or empty.
+std::string otherMegaManName(const std::string &title) {
+    const auto starts = [&](const char *prefix) { return strncasecmp(title.c_str(), prefix, strlen(prefix)) == 0; };
+    if (starts("Mega Man ")) return "Rockman " + title.substr(9);
+    if (starts("Megaman ")) return "Rockman " + title.substr(8);
+    if (starts("Rockman ")) return "Mega Man " + title.substr(8);
+    return std::string();
+}
+} // namespace
 
 std::string LibretroIndex::match(const std::string &title) const {
     const std::string key = normalise(title);
@@ -629,6 +792,17 @@ std::string LibretroIndex::match(const std::string &title) const {
             moved = entry.second;
         }
         if (!moved.empty()) return moved;
+    }
+
+    // Last of the exact ways: the same title written a little differently (see matchLoose).
+    if (platform_ != "MAME") {
+        hit = matchLoose(title);
+        if (!hit.empty()) return hit;
+    }
+    const std::string otherName = otherMegaManName(title);
+    if (!otherName.empty()) {
+        hit = matchLoose(otherName);
+        if (!hit.empty()) return hit;
     }
 
     // Two fan-hack names of Super Nintendo games the catalog files under their release titles

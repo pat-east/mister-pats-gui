@@ -22,6 +22,13 @@ void AppDeveloperSettings::enableDeveloperMode() {
     if (env_.invalidate) env_.invalidate();
 }
 
+void AppDeveloperSettings::disableDeveloperMode() {
+    if (!developerMode_) return;
+    unlink(kMarker);   // a card that cannot be written keeps the file: the mode is then back on at the next start
+    developerMode_ = false;
+    if (env_.invalidate) env_.invalidate();
+}
+
 // available() when the host has the Wireframes hook; Classic has no build flag (Developer is unconditional), so
 // developmentBuild() is always true.
 

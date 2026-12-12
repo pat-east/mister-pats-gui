@@ -90,6 +90,10 @@ private:
     std::string platform_;
     std::map<std::string, std::string> byKey_;   // normalised title -> server filename
     std::map<std::string, std::string> byExact_; // exactKey -> server filename
+    // The loose forms of every title (see matchLoose in the .cpp), built the first time a title found nothing else.
+    mutable std::map<std::string, std::vector<std::string>> loose_;
+    mutable bool looseBuilt_ = false;
+    std::string matchLoose(const std::string &title) const;
     std::string error_;
     bool github_ = false;   // the index was built from the GitHub mirror (see open())
 };

@@ -121,20 +121,23 @@ struct GameDetail {
     std::vector<GameVersion> versions;   // empty when there is only one
     // Metadata that exists today. Empty strings are unknown; nothing is invented.
     std::string year, players, rating, overview;
-    // From the libretro database (Settings -> Game data -> Game info), for the systems it covers. Empty = unknown.
+    // rating: the average of 1 to 5 stars from LaunchBox ("4.69"), only with enough votes behind it; ratingVotes: how many ("1036").
+    std::string ratingVotes;
+    // From libretro and LaunchBox (Settings -> Game data -> Game info), for the systems they cover. Empty = unknown.
     std::string developer, publisher, genre;
     std::string coreFile;    // the core file the arcade check resolved (e.g. an .rbf); empty = none found
     std::string romFile;     // the ROM zip(s) the game wants, as named by its .mra
     // manufacturer, category and the check flags are in info.
 };
 
-// ---- Game info filters (Games tab). The facts come from the libretro database; a game without them never matches a filter.
-enum class FilterField { Genre, Players, Decade, Developer, Publisher };
+// ---- Game info filters (Games tab). The facts come from the libretro database and LaunchBox (the rating from LaunchBox only); a game without them never matches a filter.
+enum class FilterField { Genre, Players, Decade, Developer, Publisher, Rating };
 struct GameFilter {
-    std::string genre, players, decade, developer, publisher;   // empty = any. players: "1", "2+", "3+", "4+"; decade: "1990s"
-    bool active() const { return !genre.empty() || !players.empty() || !decade.empty() || !developer.empty() || !publisher.empty(); }
+    std::string genre, players, decade, developer, publisher, rating;   // empty = any. players: "1", "2+", "3+", "4+"; decade: "1990s"; rating: "3+", "4+" (stars)
+    bool active() const { return !genre.empty() || !players.empty() || !decade.empty() || !developer.empty() || !publisher.empty() || !rating.empty(); }
     bool operator==(const GameFilter &o) const {
-        return genre == o.genre && players == o.players && decade == o.decade && developer == o.developer && publisher == o.publisher;
+        return genre == o.genre && players == o.players && decade == o.decade && developer == o.developer && publisher == o.publisher &&
+               rating == o.rating;
     }
     bool operator!=(const GameFilter &o) const { return !(*this == o); }
     std::string &field(FilterField f) {
@@ -144,6 +147,7 @@ struct GameFilter {
             case FilterField::Decade: return decade;
             case FilterField::Developer: return developer;
             case FilterField::Publisher: return publisher;
+            case FilterField::Rating: return rating;
         }
         return genre;
     }

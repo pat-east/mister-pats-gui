@@ -72,6 +72,7 @@ private:
     bool selectable(const std::vector<VisibleRow> &list, int index) const;
     int firstSelectable() const;
     void clampRow();
+    void dropVanishedFocus();   // the focused category went away (developer mode off): back to the category list
     void enterRows();
     void move(int delta);
     void activate();

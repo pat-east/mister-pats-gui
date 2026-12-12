@@ -47,7 +47,7 @@ public:
     static void registerStrings(ui::Catalog &c);
 
 private:
-    static constexpr int kFields = 5;
+    static constexpr int kFields = 6;
     static const FilterField kOrder[kFields];
 
     const std::vector<FilterChoice> &choices(int field);
@@ -66,7 +66,7 @@ private:
     int field_ = 0;                      // the filter that has the cursor
     int valueRow_ = 0;                   // the cursor in the values (0 = Any)
     std::vector<FilterChoice> cache_[kFields];
-    bool have_[kFields] = {false, false, false, false, false};
+    bool have_[kFields] = {false, false, false, false, false, false};
     ui::ListLayout fieldList_, valueList_;
 };
 

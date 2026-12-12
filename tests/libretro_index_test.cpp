@@ -43,7 +43,26 @@ int main() {
                "<a href=\"Contra%20III%20-%20The%20Alien%20Wars%20(USA)%20(Beta).png\">x</a>\n"
                "<a href=\"Contra%20III%20-%20The%20Alien%20Wars%20(USA)%20(Virtual%20Console).png\">x</a>\n"
                "<a href=\"Contra%20III%20-%20The%20Alien%20Wars%20(USA).png\">x</a>\n"
-               "<a href=\"Contra%20III%20-%20The%20Alien%20Wars%20(World)%20(Contra%20Anniversary%20Collection).png\">x</a>\n";
+               "<a href=\"Contra%20III%20-%20The%20Alien%20Wars%20(World)%20(Contra%20Anniversary%20Collection).png\">x</a>\n"
+               "<a href=\"Sid%20Meier%27s%20Civilization%20(USA)%20(Beta).png\">x</a>\n"
+               "<a href=\"Sid%20Meier%27s%20Civilization%20(USA).png\">x</a>\n"
+               "<a href=\"Civilization%20-%20Sekai%20Shichi%20Daibunmei%20(Japan).png\">x</a>\n"
+               "<a href=\"Todd%20McFarlane%27s%20Spawn%20-%20The%20Video%20Game%20(Europe).png\">x</a>\n"
+               "<a href=\"Todd%20McFarlane%27s%20Spawn%20-%20The%20Video%20Game%20(USA).png\">x</a>\n"
+               "<a href=\"Yoshi%27s%20Island%20Preview%20(USA).png\">x</a>\n"
+               "<a href=\"Magical%20Quest%203%20Starring%20Mickey%20and%20Donald%20(Europe).png\">x</a>\n"
+               "<a href=\"P.O.W.%20-%20Prisoners%20of%20War%20(USA).png\">x</a>\n"
+               "<a href=\"David%20Crane%27s%20The%20Rescue%20of%20Princess%20Blobette%20(Europe).png\">x</a>\n"
+               "<a href=\"James%20Pond%202%20-%20Codename%20RoboCod%20(Europe).png\">x</a>\n"
+               "<a href=\"Datach%20-%20Yu%20Yu%20Hakusho%20-%20Bakutou%20Ankoku%20Bujutsukai%20(Japan).png\">x</a>\n"
+               "<a href=\"World%20of%20Illusion%20Starring%20Mickey%20Mouse%20and%20Donald%20Duck%20(Europe).png\">x</a>\n"
+               "<a href=\"Garry%20Kitchen%27s%20Super%20Battletank%20-%20War%20in%20the%20Gulf%20(USA).png\">x</a>\n"
+               "<a href=\"Bubsy%20in%20Fractured%20Furry%20Tales%20(World).png\">x</a>\n"
+               "<a href=\"Rockman%202_%20The%20Power%20Fighters%20(Japan%20960708).png\">x</a>\n"
+               "<a href=\"Duel%20Masters%20(Japan).png\">x</a>\n"
+               "<a href=\"King%20of%20Fighters%20%2799%2C%20The%20(Japan).png\">x</a>\n"
+               "<a href=\"Ridge%20Racer%20Bonus%20Turbo%20Mode%20Disc%20(Europe).png\">x</a>\n"
+               "<a href=\"Ridge%20Racer%20Bonus%20Turbo%20Mode%20Disc%20(Japan).png\">x</a>\n";
     }
 
     LibretroIndex index;
@@ -70,6 +89,24 @@ int main() {
 
     check(index.match("Contra III - The Alien Wars (USA) (MSU1)") == "Contra III - The Alien Wars (USA)",
           "a store edition (Virtual Console, a collection) does not beat the plain cover");
+    check(index.match("Civilization (USA)") == "Sid Meier's Civilization (USA)", "a title without the licence holder's name finds it");
+    check(index.match("Spawn (USA)") == "Todd McFarlane's Spawn - The Video Game (USA)", "the licence holder and the subtitle can both be missing");
+    check(index.match("Civilization (Japan)") == "Civilization - Sekai Shichi Daibunmei (Japan)",
+          "the Japanese ROM gets the Japanese cover, not the USA one");
+    check(index.match("Disney's Magical Quest 3 Starring Mickey & Donald (E)(Rising Sun)") == "Magical Quest 3 Starring Mickey and Donald (Europe)",
+          "a Disney's prefix and an ampersand do not hide a title");
+    check(index.match("Prisoners of War (USA)") == "P.O.W. - Prisoners of War (USA)", "a short label before the title can be missing");
+    check(index.match("Rescue of Princess Blobette, The") == "David Crane's The Rescue of Princess Blobette (Europe)", "an article at the end, a name at the front");
+    check(index.match("James Pond II - Codename RoboCod") == "James Pond 2 - Codename RoboCod (Europe)", "a roman numeral is the digit");
+    check(index.match("Yu Yu Hakusho - Bakutou Ankoku Bujutsukai (J) (Datach) [!]") == "Datach - Yu Yu Hakusho - Bakutou Ankoku Bujutsukai (Japan)",
+          "a Datach cartridge's title carries the label");
+    check(index.match("World of Illusion starring Mickey Mouse & Donald Duck (USA, Europe)") ==
+              "World of Illusion Starring Mickey Mouse and Donald Duck (Europe)", "and against an ampersand, regions in a list");
+    check(index.match("Super Battletank - War in the Gulf (USA)") == "Garry Kitchen's Super Battletank - War in the Gulf (USA)", "a name at the front, subtitle kept");
+    check(index.match("King of Fighters- The '99 (USA)") == "King of Fighters '99, The (Japan)", "a cover of another region beats none");
+    check(index.match("Ridge Racer Bonus Turbo Mode Disc (USA)") == "Ridge Racer Bonus Turbo Mode Disc (Europe)", "of several regions the better one is taken");
+    check(index.match("Duel Masters 2 (J)").empty(), "a sequel never takes the first game's cover");
+    check(index.match("Island (USA)").empty(), "a one-word owner is no licence holder (Yoshi's Island)");
     check(index.matchExact("Killer Instinct (v1.5d)") == "Killer Instinct (v1.5d)",
           "the exact match picks the revision asked for");
     check(index.matchExact("Killer Instinct (v1.0)") == "Killer Instinct (v1.0)",
@@ -90,6 +127,22 @@ int main() {
           "slashes in a date line up with the server's underscores");
 
     check(LibretroIndex::platformFor("Arcade") == "MAME", "Arcade maps to the MAME platform");
+
+    check(index.match("Bubsy - Fractured Furry Tails (1994)") == "Bubsy in Fractured Furry Tales (World)", "\"in\" and one wrong letter: Bubsy");
+    check(index.match("Bubsy - Fractured Furry Tales (1994)") == "Bubsy in Fractured Furry Tales (World)", "\"in\" alone is no word");
+    check(index.match("Mega Man 2 The Power Fighters (USA 960708)") == "Rockman 2_ The Power Fighters (Japan 960708)", "Mega Man is Rockman");
+    // One index object serves every system in turn (the scraper reuses it): the loose keys of the first system must not outlive its listing.
+    {
+        const std::string second = "/tmp/mister-gui-libretro-test2.html";
+        { std::ofstream out(second); out << "<a href=\"Sid%20Meier%27s%20Pirates%21%20(USA).png\">x</a>\n"; }
+        LibretroIndex reused;
+        reused.parse(listing);
+        check(!reused.match("Civilization (USA)").empty(), "loose match on the first listing");
+        reused.parse(second);
+        check(reused.match("Civilization (USA)").empty(), "...none left over after another listing is read");
+        check(!reused.match("Pirates! (USA)").empty(), "...and the new listing is matched loosely");
+        std::remove(second.c_str());
+    }
 
     std::remove(listing.c_str());
     // --- a symlinked alias on libretro's GitHub mirror ----------------------------------------------------------

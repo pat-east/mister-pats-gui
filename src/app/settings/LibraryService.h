@@ -63,14 +63,29 @@ struct ArtworkProgress {
     std::string missesFile;       // MediaScraper::kMissesFile, named on the Done page when games had no cover
 };
 
-// The game-info job (Settings -> Game data -> Game info): facts about the games from the libretro database.
+// The sources of game info (Settings -> Game data -> Game info), a mask for startGameInfo().
+enum GameInfoSource : unsigned { kGameInfoLibretro = 1, kGameInfoLaunchBox = 2 };
+
+// What one source did in the last run.
+struct GameInfoSourceResult {
+    bool selected = false;
+    bool ok = false;              // it produced files
+    uint64_t systems = 0;         // systems that have its file now
+    uint64_t games = 0;           // LaunchBox: games read for those systems
+    uint64_t rated = 0;           // LaunchBox: of them with a rating
+    std::string error;            // plain words, empty when it went well or was not chosen
+};
+
+// The game-info job (Settings -> Game data -> Game info): facts about the games from the sources the user chose, and the community
+// rating from LaunchBox.
 struct GameInfoProgress {
     enum class State { Idle, Working, Done, Failed };
     State state = State::Idle;
     std::string statusLine;
-    float progress = 0.0f;        // 0..1
-    uint64_t updated = 0;         // systems that got their facts
-    uint64_t withoutData = 0;     // systems with no facts online (disc systems) or that failed
+    float progress = 0.0f;        // 0..1, over all chosen sources
+    uint64_t updated = 0;         // libretro: systems that got their facts
+    uint64_t withoutData = 0;     // libretro: systems with no facts online (disc systems) or that failed
+    GameInfoSourceResult libretro, launchBox;
     std::string error;            // also the text of a stopped job
 };
 
@@ -186,13 +201,18 @@ public:
     virtual std::vector<MissingCover> missingCovers() const { return {}; }
     virtual void retryCovers(const std::vector<std::string> &paths) { (void)paths; }
 
-    // ---- Game info: developer, publisher, genre, year and players from the libretro database, for every system that has them.
-    // Starts the download (one field of one system per frame in the host's loop); the Library's detail views read the files.
-    virtual void startGameInfo() = 0;
+    // ---- Game info: developer, publisher, genre, year and players from the libretro database and from LaunchBox, which also gives
+    // the community rating, for every system that has them. `sources` is a mask of GameInfoSource.
+    // Starts the run (a step per frame in the host's loop); the Library's detail views read the files.
+    virtual void startGameInfo(unsigned sources) = 0;
     virtual void cancelGameInfo() = 0;
     virtual GameInfoProgress gameInfo() const = 0;
-    // True when facts are on the card already (the row says "Update" then).
-    virtual bool gameInfoPresent() const = 0;
+    // True when a source's files are on the card already (the wizard's question then says "Update").
+    virtual bool gameInfoSourcePresent(unsigned source) const = 0;
+    // The other names LaunchBox knows the games by are on the card (Game info with LaunchBox ran after they were added); the box art search uses them.
+    // True by default: a service without them has no hint to give.
+    virtual bool launchBoxNamesPresent() const { return true; }
+    bool gameInfoPresent() const { return gameInfoSourcePresent(kGameInfoLibretro) || gameInfoSourcePresent(kGameInfoLaunchBox); }
 
     // ---- First-run Jump Start (Classic: ScanScreen::handle() page JumpStart, update() after the scan; src/app/FirstRun.cpp)
     // The quick scan of up to 20 games per system (and 20 working Arcade games) on every detected drive:

@@ -16,6 +16,7 @@ public:
     bool developmentBuild() const override { return devBuild; }
     bool developerMode() const override { return developer; }
     void enableDeveloperMode() override { developer = true; }
+    void disableDeveloperMode() override { developer = false; }
     void openWireframes() override { ++openedWireframes; }
     bool set(const std::string &key, const std::string &v) override {
         if (key == "developer.mode") { developer = sampleBool(v); return true; }

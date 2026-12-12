@@ -79,6 +79,9 @@ public:
 
     // The facts line of a game: system, year, players; the parts that are known, one format for every tab.
     static std::string factsLine(const GameInfo &g, const GameDetail &d);
+    // The community rating as the facts show it: "4.7 of 5, 1036 votes" (empty when the game has none), and the short "4.7" for the facts line.
+    static std::string ratingValue(const GameDetail &d);
+    static std::string ratingShort(const GameDetail &d);
 
     // How many covers are asked for ahead of the cursor (in its direction) and behind it. The cache holds 400 covers / 48 MB;
     // a cover at the slot's size is about 1.4 MB decoded, so 16 of them are about 22 MB.

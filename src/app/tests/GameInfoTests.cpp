@@ -19,7 +19,7 @@ TEST(game_info_flow_runs_to_the_result) {
     r.open("gamedata", "library.info");
     CHECK_EQ(r.id(), int(kStart));
     CHECK_EQ(r.lib().gameInfoStarts, 0);
-    r.keys("a");
+    r.keys("start");
     CHECK_EQ(r.id(), int(kWorking));
     CHECK_EQ(r.lib().gameInfoStarts, 1);
     CHECK(r.cancellableBusy());
@@ -35,11 +35,52 @@ TEST(game_info_flow_runs_to_the_result) {
 TEST(game_info_stop_keeps_what_was_saved) {
     Rig r;
     r.open("gamedata", "library.info");
-    r.keys("a,b");
+    r.keys("start,b");
     CHECK_EQ(r.id(), int(kDone));
     ui::WizardResult *res = r.result();
     CHECK(res != nullptr);
     if (res) CHECK(res->tone == ui::Tone::Warning);
+}
+
+// The sources page: both databases are checked, A takes one off, and at least one has to stay.
+TEST(game_info_asks_both_sources_by_default) {
+    Rig r;
+    r.open("gamedata", "library.info");
+    r.keys("start");
+    CHECK_EQ(r.lib().gameInfoSources, unsigned(kGameInfoLibretro | kGameInfoLaunchBox));
+}
+
+TEST(game_info_can_use_one_source_alone) {
+    Rig r;
+    r.open("gamedata", "library.info");
+    r.keys("a,start");   // the first row (libretro) is unchecked
+    CHECK_EQ(r.lib().gameInfoSources, unsigned(kGameInfoLaunchBox));
+    Rig q;
+    q.open("gamedata", "library.info");
+    q.keys("down,a,start");   // the second row (LaunchBox)
+    CHECK_EQ(q.lib().gameInfoSources, unsigned(kGameInfoLibretro));
+}
+
+TEST(game_info_needs_a_source) {
+    Rig r;
+    r.open("gamedata", "library.info");
+    r.keys("a,down,a,start");
+    CHECK_EQ(r.id(), int(kStart));
+    CHECK_EQ(r.lib().gameInfoStarts, 0);
+    r.keys("a,start");   // one back on: it goes on
+    CHECK_EQ(r.id(), int(kWorking));
+    CHECK_EQ(r.lib().gameInfoStarts, 1);
+}
+
+TEST(game_info_result_has_a_row_for_each_source) {
+    Rig r;
+    r.open("gamedata", "library.info");
+    r.keys("start");
+    r.wait(3.0f);
+    CHECK_EQ(r.id(), int(kDone));
+    ui::WizardResult *res = r.result();
+    CHECK(res != nullptr);
+    if (res) CHECK_EQ(int(res->rows.size()), 3);   // libretro, LaunchBox, and the rated games
 }
 
 struct GamesScene {

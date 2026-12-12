@@ -10,6 +10,7 @@
 #include "ArcadeScan.h"
 #include "DiscBackupJob.h"
 #include "GameScreenshotService.h"
+#include "LaunchBoxMetadata.h"
 #include "LibretroMetadata.h"
 #include "Screen.h"
 #include "app/Library.h"
@@ -135,8 +136,14 @@ private:
     const std::vector<Item> *itemsFor(const patsgui::SystemId &scope, patsgui::Works filter);
     const Game &gameAt(const Item &item) const;
     void dropCaches();
-    // Game info (libretro facts): one small file per system, read the first time a game of the system asks.
-    const LibretroMetadata &metaFor(const GameSystem &system) const;
+    // Game info: one small file per system and source (libretro facts, LaunchBox facts and rating), read the first time a game of the
+    // system asks. metaOf() joins them: libretro's values first, LaunchBox fills what is empty and alone gives the rating.
+    struct SystemMeta {
+        LibretroMetadata libretro;
+        LaunchBoxMetadata launchBox;
+        size_t size() const { return libretro.size() + launchBox.size(); }
+    };
+    const SystemMeta &metaFor(const GameSystem &system) const;
     bool metaOf(const GameSystem &system, const Game &game, GameMeta &out) const;
     bool passesFilter(const GameSystem &system, const Game &game) const;
     bool matches(const GameSystem &system, const Game &game, const patsgui::FilterField *skip) const;
@@ -179,6 +186,7 @@ private:
 
     std::map<std::string, int> counts_;      // system name -> games, filled one system per frame
     std::unordered_map<std::string, ui::ImagePtr> converted_;      // covers, in the framework's image type; limited
+    bool convertedFull_ = false;                                   // the limit was hit: converted_ is cleared at the next update(), not while drawing
     std::unordered_map<std::string, ui::ImagePtr> systemIcons_;    // console icons: kept for the life of the library
 
     // The arcade check: runs only when asked (it walks the drives), a few steps per frame.
@@ -189,7 +197,7 @@ private:
     std::unordered_map<std::string, size_t> arcadeIndex_;   // .mra path -> arcadeEntries_
     bool arcadeCollected_ = true;
     std::map<std::string, std::vector<Item>> lists_;
-    mutable std::map<std::string, LibretroMetadata> meta_;   // by the system's database key; an empty entry = no file
+    mutable std::map<std::string, SystemMeta> meta_;   // by the system's database key; an empty entry = no file
     uint64_t gameInfoRevision_ = 0;
     int gameInfoPresent_ = -1;                               // -1 unknown, 0 no, 1 yes (read again when the files change)
     patsgui::GameFilter filter_;

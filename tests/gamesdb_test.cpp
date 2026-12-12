@@ -148,6 +148,23 @@ int main() {
     check(SystemCatalog::isSystemFile("Macintosh LC", "Disk605.dsk") && !SystemCatalog::isSystemFile("MACLC", "Shufflepuck.dsk"),
           "the Macintosh LC system disk is a support file; a game next to it is not");
 
+    check(SystemCatalog::isSystemFile("MegaDrive", "/media/fat/games/MegaDrive/240p Test Suite.bin") &&
+              SystemCatalog::isSystemFile("MegaDrive", "Joystick Test Program.bin") &&
+              SystemCatalog::isSystemFile("MegaDrive", "SMB4MD.BIN"),
+          "the Mega Drive test ROMs are not games");
+    check(SystemCatalog::isSystemFile("SNES", "240pTestSuite-SNES.sfc") && SystemCatalog::isSystemFile("PSX", "240p Test Suite (USA).cue"),
+          "the 240p Test Suite is no game on any system");
+    check(SystemCatalog::isSystemFile("NES", "/media/usb0/games/NES/USA/U-Force Test (U).nes") &&
+              SystemCatalog::isSystemFile("NES", "Nintendo World Class Service - Port Test Cartridge (U).nes"),
+          "NES test cartridges are not games");
+    check(SystemCatalog::isSystemFile("Jaguar", "Joypad-TeamTap Tester by Matthias Domin (2000) (PD) [a1].jag") &&
+              SystemCatalog::isSystemFile("Atari2600", "Test Pattern (NA).a26"),
+          "Jaguar and Atari 2600 testers are not games");
+    check(!SystemCatalog::isSystemFile("MegaDrive", "Test Drive II - The Duel (USA, Europe) (Unl).md") &&
+              !SystemCatalog::isSystemFile("MegaDrive", "Toughman Contest (USA, Europe).md") &&
+              !SystemCatalog::isSystemFile("NES", "Test Pattern (NA).nes"),
+          "a game with Test in its name, and another system's file of the same name, stay");
+
     const std::vector<std::string> nesExt = SystemCatalog::extensionsFor("NES");
     check(!nesExt.empty(), "a known system has extensions");
     check(SystemCatalog::extensionsFor("SomeNewMachine").empty(),

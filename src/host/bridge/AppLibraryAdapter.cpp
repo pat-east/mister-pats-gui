@@ -127,17 +127,43 @@ const Game &AppLibraryAdapter::gameAt(const Item &item) const {
     return context_.library.gamesOf(context_.library.systems()[item.system], organize())[item.index];
 }
 
-const LibretroMetadata &AppLibraryAdapter::metaFor(const GameSystem &sys) const {
+const AppLibraryAdapter::SystemMeta &AppLibraryAdapter::metaFor(const GameSystem &sys) const {
     auto found = meta_.find(sys.dbKey);
     if (found == meta_.end()) {
-        found = meta_.emplace(sys.dbKey, LibretroMetadata()).first;
-        if (!sys.dbKey.empty()) found->second.load(LibretroMetadata::cacheFile(LibretroMetadata::kDirectory, sys.dbKey));
+        found = meta_.emplace(sys.dbKey, SystemMeta()).first;
+        if (!sys.dbKey.empty()) {
+            found->second.libretro.load(LibretroMetadata::cacheFile(LibretroMetadata::kDirectory, sys.dbKey));
+            found->second.launchBox.load(LaunchBoxMetadata::cacheFile(LaunchBoxMetadata::kDirectory, sys.dbKey));
+        }
     }
     return found->second;
 }
 
+namespace {
+// A rating of a handful of votes says little: it is shown from this many votes on.
+const long kMinRatingVotes = 20;
+}  // namespace
+
 bool AppLibraryAdapter::metaOf(const GameSystem &sys, const Game &game, GameMeta &out) const {
-    return metaFor(sys).lookup(game.name, out);
+    const SystemMeta &meta = metaFor(sys);
+    GameMeta libretro, launchBox;
+    const bool fromLibretro = meta.libretro.lookup(game.name, libretro);
+    const bool fromLaunchBox = meta.launchBox.lookup(game.name, launchBox);
+    if (!fromLibretro && !fromLaunchBox) return false;
+    out = fromLibretro ? libretro : GameMeta();
+    if (fromLaunchBox) {
+        auto fill = [](std::string &to, const std::string &from) { if (to.empty()) to = from; };
+        fill(out.developer, launchBox.developer);
+        fill(out.publisher, launchBox.publisher);
+        fill(out.genre, launchBox.genre);
+        fill(out.year, launchBox.year);
+        fill(out.players, launchBox.players);
+        if (std::atol(launchBox.ratingVotes.c_str()) >= kMinRatingVotes) {
+            out.rating = launchBox.rating;
+            out.ratingVotes = launchBox.ratingVotes;
+        }
+    }
+    return !out.empty();
 }
 
 namespace {
@@ -159,6 +185,7 @@ bool AppLibraryAdapter::matches(const GameSystem &sys, const Game &game, const F
     if (!f.developer.empty() && m.developer != f.developer) return false;
     if (!f.publisher.empty() && m.publisher != f.publisher) return false;
     if (!f.decade.empty() && decadeOf(m.year) != f.decade) return false;
+    if (!f.rating.empty() && !(std::atof(m.rating.c_str()) >= double(firstNumber(f.rating)))) return false;   // no rating (too few votes) never passes
     if (!f.players.empty()) {
         const int n = firstNumber(m.players), wanted = firstNumber(f.players);
         if (f.players.back() == '+' ? n < wanted : n != wanted) return false;
@@ -207,7 +234,8 @@ bool AppLibraryAdapter::gameInfoAvailable() {
     if (gameInfoPresent_ < 0) {
         gameInfoPresent_ = 0;
         for (const GameSystem &sys : context_.library.systems())
-            if (!sys.dbKey.empty() && access(LibretroMetadata::cacheFile(LibretroMetadata::kDirectory, sys.dbKey).c_str(), R_OK) == 0) {
+            if (!sys.dbKey.empty() && (access(LibretroMetadata::cacheFile(LibretroMetadata::kDirectory, sys.dbKey).c_str(), R_OK) == 0 ||
+                                       access(LaunchBoxMetadata::cacheFile(LaunchBoxMetadata::kDirectory, sys.dbKey).c_str(), R_OK) == 0)) {
                 gameInfoPresent_ = 1;
                 break;
             }
@@ -237,6 +265,12 @@ std::vector<FilterChoice> AppLibraryAdapter::filterChoices(FilterField field, co
                 case FilterField::Developer: value = m.developer; break;
                 case FilterField::Publisher: value = m.publisher; break;
                 case FilterField::Decade: value = decadeOf(m.year); break;
+                case FilterField::Rating: {
+                    const double stars = std::atof(m.rating.c_str());
+                    if (stars >= 3.0) ++counts["3+"];   // one game counts for every "n stars and up" it satisfies
+                    if (stars >= 4.0) ++counts["4+"];
+                    break;
+                }
                 case FilterField::Players: {
                     const int n = firstNumber(m.players);
                     if (n >= 1) {   // one game counts for every "n or more" it satisfies
@@ -277,6 +311,11 @@ void AppLibraryAdapter::refresh() {
 // ---- per frame
 
 void AppLibraryAdapter::update(float deltaSeconds) {
+    if (convertedFull_) {   // between two frames: nothing drawn is waiting to be committed
+        converted_.clear();
+        convertedFull_ = false;
+        ++revision_;
+    }
     if (libraryRevision_ != context_.libraryRevision) {
         libraryRevision_ = context_.libraryRevision;
         dropCaches();
@@ -629,7 +668,10 @@ Art AppLibraryAdapter::artFor(const std::string &key, const std::vector<std::str
     if (candidates.empty()) return art;
     const ImagePtr image = context_.images.requestAsyncCandidates(candidates, w, h, priority);
     if (image && image->valid()) {
-        if (!systemIcon && converted_.size() >= kMaxConverted) converted_.clear();   // cheap and rare; decoded images stay in the cache
+        // Full: dropped as a whole, but only at the start of the next update(), never here. This runs while a frame is drawn, and the frame
+        // keeps a pointer to every image it drew until it is committed (RetainedFrame): clearing now freed covers the same frame still
+        // had to paint, which crashed in Canvas::drawImage after a long run through the list.
+        if (!systemIcon && converted_.size() >= kMaxConverted) convertedFull_ = true;
         art.image = convert(*image);
         store[key] = art.image;
         return art;
@@ -1166,7 +1208,7 @@ GameDetail AppLibraryAdapter::detail(const GameRef &ref) {
     d.info = info(*sys, *game);
     d.file = baseName(game->path);
     d.year = d.info.year;
-    {   // facts from the libretro database; the arcade check's own values (year) stay where it knows them
+    {   // facts from the libretro database and LaunchBox; the arcade check's own values (year) stay where it knows them
         GameMeta m;
         if (metaOf(*sys, *game, m)) {
             d.developer = m.developer;
@@ -1174,6 +1216,8 @@ GameDetail AppLibraryAdapter::detail(const GameRef &ref) {
             d.genre = m.genre;
             if (d.year.empty()) d.year = m.year;
             d.players = m.players;
+            d.rating = m.rating;
+            d.ratingVotes = m.ratingVotes;
         }
     }
     if (const ArcadeEntry *entry = arcadeFor(*game)) d.romFile = entry->romName;

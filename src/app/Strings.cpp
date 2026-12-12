@@ -41,6 +41,8 @@ void registerSharedStrings(ui::Catalog &c) {
     c.set("grid.info.searching", "{1} \xC2\xB7 Searching\xE2\x80\xA6 {2} found");
 
     // ---- The facts line under a game's title in the list with details ("system . year . players").
+    c.set("detail.rating.value", "{1} of 5");
+    c.set("detail.rating.votes", "{1} of 5, {2} votes");
     c.set("detail.players.one", "{2} player");
     c.set("detail.players.other", "{2} players");
 

@@ -20,6 +20,9 @@ namespace ui {
 // them, clipped to the dirty rectangles (so alpha scrims and shadows are never applied twice). The page behind a dialog
 // is therefore not repainted while only the dialog changes, and a moving cursor repaints only its old and new place.
 //
+// The recorded calls hold POINTERS to the images they draw until commit(): an image drawn in a frame must stay alive until that frame is
+// committed (a caller that frees or replaces images while drawing, for example by clearing a cache, makes commit() read freed memory).
+//
 // What the hash cannot see (the caller must call invalidate()): a font file, theme or any state that changes how an
 // unchanged call renders; an Image whose pixels change in place (images are keyed by Image::id()); drawing outside this
 // painter on the same canvas (the video picture, see src/app/README.md "Rendering and damage").

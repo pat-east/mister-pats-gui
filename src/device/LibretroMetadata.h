@@ -5,16 +5,10 @@
 #include <string>
 #include <vector>
 
+#include "GameMeta.h"
 #include "Paths.h"
 
 class Downloader;
-
-// What the game list can show about a game that the file name does not say: developer, publisher, genre, release year and
-// the number of players. Empty means unknown; nothing is invented.
-struct GameMeta {
-    std::string developer, publisher, genre, year, players;
-    bool empty() const { return developer.empty() && publisher.empty() && genre.empty() && year.empty() && players.empty(); }
-};
 
 // Game facts from the libretro-database project (libretro/libretro-database, folder metadat/): one plain text file per field
 // and system, no account and no key. Fetched only when the user asks (Settings -> Game data -> Game info), merged into one small

@@ -38,7 +38,7 @@ public:
     void onShow() override {
         pane_ = Pane::List;
         userRefresh_ = false;
-        cursor_ = -1;       // the first game, once the list is known
+        cursor_ = -1;       // "Latest achievements", once the list is known
         grid_.reset();
         forget();
         if (RetroAchievementsService *s = service()) s->refreshProfile(false);   // the host decides whether the saved answer is fresh
@@ -210,11 +210,11 @@ private:
     static bool isLatest(const RaProfile &profile, int tile) { return hasLatest(profile) && tile == 0; }
     static int gameOf(const RaProfile &profile, int tile) { return tile - (hasLatest(profile) ? 1 : 0); }
 
-    // The cursor is a tile index; -1 = not set yet: the first game (else the first tile).
+    // The cursor is a tile index; -1 = not set yet: the first tile, "Latest achievements" (else the first game).
     void clampCursor(const RaProfile &profile) {
         const int count = tileCount(profile);
         if (cursor_ >= 0 && cursor_ < count) return;
-        const int first = count == 0 ? -1 : std::min(count - 1, hasLatest(profile) ? 1 : 0);
+        const int first = count == 0 ? -1 : 0;
         if (first != cursor_) { cursor_ = first; forget(); }
     }
 

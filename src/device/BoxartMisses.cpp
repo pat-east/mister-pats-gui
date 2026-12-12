@@ -84,13 +84,14 @@ const BoxartMisses::Entry *BoxartMisses::find(const std::string &path) const {
     return nullptr;
 }
 
-bool BoxartMisses::askedRecently(const std::string &path, const std::string &source, long long now) const {
+bool BoxartMisses::askedRecently(const std::string &path, const std::string &source, long long now, long long maxAgeSeconds) const {
     const Entry *e = find(path);
     if (!e) return false;
     const auto it = e->tried.find(source);
     if (it == e->tried.end()) return false;
     const long long age = now - it->second;
-    return age >= 0 && age < kRememberDays * 24 * 3600;
+    const long long limit = maxAgeSeconds > 0 ? std::min<long long>(maxAgeSeconds, kRememberDays * 24 * 3600) : kRememberDays * 24 * 3600;
+    return age >= 0 && age < limit;
 }
 
 void BoxartMisses::noteMiss(const std::string &system, const std::string &title, const std::string &path, const std::string &source, long long now) {

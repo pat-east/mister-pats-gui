@@ -10,6 +10,7 @@
 #include "Downloader.h"
 #include "GameDatabase.h"
 #include "Image.h"
+#include "LaunchBoxMetadata.h"
 #include "LibretroIndex.h"
 #include "ScreenScraperService.h"
 #include "TheGamesDBClient.h"
@@ -45,6 +46,8 @@ public:
         // be exercised against scratch directories.
         std::string indexCacheDir = kIndexCache;
         std::string missesFile = kMissesFile;
+        // Where Game info (LaunchBox) left the games' other names; empty = not used.
+        std::string launchBoxDir = LaunchBoxMetadata::kDirectory;
     };
 
     // Where a cover is looked for when libretro's has none, in this order: TheGamesDB (needs the user's API key), then ScreenScraper.fr (needs the
@@ -137,6 +140,7 @@ private:
     Downloader downloader_;
     LibretroIndex index_;
     LibretroIndex fallbackIndex_;          // the sibling system's cover list, opened on the first game the system's own list lacks
+    LaunchBoxMetadata::Names launchBoxNames_;   // of the current system; empty without a Game info run
     bool fallbackTried_ = false;
     bool fallbackAvailable_ = false;
 
@@ -161,6 +165,8 @@ private:
     Fallbacks fallbacks_;
     BoxartMisses misses_;
     bool theGamesDbOn_ = false, screenScraperOn_ = false;        // usable in this run (configured, and for ScreenScraper switched on)
+    int theGamesDbFailures_ = 0;   // answers in a row that were neither a cover nor "no such game"
+    static constexpr long long kRetryAfterSeconds = 12 * 3600;   // a retry leaves out what a source answered less than this ago
     bool theGamesDbStopped_ = false, screenScraperStopped_ = false;   // a limit or an error ended it for this run
     std::string theGamesDbKey_;
     bool noLibretro_ = false;       // the system being worked on has no cover set at libretro

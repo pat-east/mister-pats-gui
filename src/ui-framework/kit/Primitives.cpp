@@ -21,6 +21,7 @@ static const char *svgName(IconId icon) {
         case IconId::Search:  return "search";
         case IconId::Drive:   return "hdd";
         case IconId::Download: return "download";
+        case IconId::Star:    return "star-fill";
         default:              return nullptr;
     }
 }
@@ -39,6 +40,7 @@ void drawIcon(Painter &p, IconId icon, const Rect &box, Color color, int stroke)
         case IconId::Search:   // SVG only (the glossary symbols of a centred page): nothing to draw without it
         case IconId::Drive:
         case IconId::Download:
+        case IconId::Star:
             break;
         case IconId::Dot:
             p.fillRoundedRect({X(0.3f), Y(0.3f), w * 2 / 5, h * 2 / 5}, w / 5, color);

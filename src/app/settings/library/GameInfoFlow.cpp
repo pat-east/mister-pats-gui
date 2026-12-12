@@ -1,6 +1,7 @@
-// Game info: facts about the games (developer, publisher, genre, year, players) from the libretro database. One short flow of
-// the same look as "Build game list": Start (what happens) -> Working (a bar, B stops) -> Result. The job itself runs behind
-// LibraryService (GameInfoJob, one field of one system per frame in the host's loop); these pages only read its state.
+// Game info: facts about the games (developer, publisher, genre, year, players) from the libretro database and from LaunchBox,
+// which adds the community rating. One short flow of the same look as "Build game list": Sources (which of the two, both are
+// checked) -> Working (a bar, B stops) -> Result (a row per source). The job itself runs behind LibraryService (GameInfoJob, a
+// step per frame in the host's loop); these pages only read its state.
 
 #include <memory>
 
@@ -19,20 +20,45 @@ bool running(const GameInfoProgress &g) { return g.state == GameInfoProgress::St
 std::unique_ptr<WizardFlowPage> makeGameInfoFlow(LibraryService *svc, std::shared_ptr<bool> stopped) {
     std::unique_ptr<WizardFlowPage> flow(new WizardFlowPage(kLibraryFlowFrame));
 
-    {   // Start
+    {   // Sources: which databases to ask. Both are checked; A toggles a row, Start begins.
+        struct SourcesData { ui::ChooseList list{ui::ChooseMode::Multiple}; };
+        auto data = std::make_shared<SourcesData>();
         std::unique_ptr<ui::FnPage> page(new ui::FnPage(ui::WizardPage::Kind::Step, ui::Text::key("settings.library.info.title")));
-        page->onEnter = [stopped](ui::Wizard &) { *stopped = false; };
-        page->onDraw = [svc](ui::Painter &p, const ui::Theme &t, const ui::Rect &body) {
-            ui::WizardCentered c;
-            c.icon = ui::IconId::Search;
-            c.headline = ui::Text::key(svc->gameInfoPresent() ? "settings.library.info.headline.update" : "settings.library.info.headline");
-            c.lines = {ui::Text::key("settings.library.info.p1"), ui::Text::key("settings.library.info.p2")};
-            ui::drawWizardCentered(p, t, body, c);
+        page->continueKey_ = ui::HintKey::Start;
+        page->onEnter = [svc, stopped, data](ui::Wizard &) {
+            *stopped = false;
+            std::vector<ui::ChooseItem> items;
+            for (const char *source : {"libretro", "launchbox"}) {
+                const bool libretro = std::string(source) == "libretro";
+                ui::ChooseItem it;
+                it.title = ui::Text::key(libretro ? "settings.library.info.source.libretro" : "settings.library.info.source.launchbox");
+                it.detail = ui::Text::key(libretro ? "settings.library.info.source.libretro.detail" : "settings.library.info.source.launchbox.detail");
+                it.checked = true;
+                items.push_back(it);
+            }
+            data->list.setItems(items);
+            data->list.setCursor(0);
         };
-        page->onHints = [] { return std::vector<ui::Hint>{ui::hint(ui::HintKey::A, "hint.start", true)}; };
-        page->onEvent = [svc](ui::WizardEvent e, ui::Wizard &w) {
-            if (e != ui::WizardEvent::Confirm && e != ui::WizardEvent::Start) return;
-            svc->startGameInfo();
+        page->onCanContinue = [data](ui::Text &reason) {
+            if (data->list.checkedCount() > 0) return true;
+            reason = ui::Text::key("settings.library.info.none");
+            return false;
+        };
+        page->onDraw = [svc, data](ui::Painter &p, const ui::Theme &t, const ui::Rect &body) {
+            drawQuestionList(p, t, body,
+                             ui::Text::key(svc->gameInfoPresent() ? "settings.library.info.question.update" : "settings.library.info.question"),
+                             ui::Text::key("settings.library.info.question.line"), data->list, 0);
+        };
+        page->onHints = [] {
+            return std::vector<ui::Hint>{ui::hint(ui::HintKey::UpDown, "hint.move"), ui::hint(ui::HintKey::A, "settings.library.info.toggle", false),
+                                         ui::hint(ui::HintKey::Start, "hint.start", true)};
+        };
+        page->onEvent = [svc, data](ui::WizardEvent e, ui::Wizard &w) {
+            if (e != ui::WizardEvent::Start) { data->list.handle(e); return; }
+            unsigned sources = 0;
+            for (int row : data->list.checked()) sources |= row == 0 ? unsigned(kGameInfoLibretro) : unsigned(kGameInfoLaunchBox);
+            if (sources == 0) return;
+            svc->startGameInfo(sources);
             w.go(kWork);
         };
         flow->add(kStart, std::move(page));
@@ -84,8 +110,36 @@ std::unique_ptr<WizardFlowPage> makeGameInfoFlow(LibraryService *svc, std::share
             if (g.state == GameInfoProgress::State::Done) {
                 r.tone = ui::Tone::Done;
                 r.headline = ui::Text::key("settings.library.info.done");
-                r.changed = ui::Text::data(ui::plural("settings.library.info.done.systems", long(g.updated)));
-                r.next = ui::Text::key("settings.library.info.done.next");
+                // A row per chosen source; a source that failed says so while the other one's result stands.
+                auto row = [&r](const char *label, const GameInfoSourceResult &src) {
+                    if (!src.selected && src.error.empty()) return;
+                    ui::KeyValueEntry e;
+                    e.label = ui::Text::key(label);
+                    e.hasStatus = true;
+                    if (src.ok) {
+                        e.tone = ui::Tone::Done;
+                        e.value = ui::Text::data(ui::plural("settings.library.info.row.systems", long(src.systems)));
+                    } else {
+                        e.tone = ui::Tone::Error;
+                        e.value = ui::Text::key("settings.library.info.row.failed");
+                    }
+                    r.rows.push_back(e);
+                };
+                row("settings.library.info.source.libretro", g.libretro);
+                row("settings.library.info.source.launchbox", g.launchBox);
+                if (g.launchBox.ok) {
+                    ui::KeyValueEntry e;
+                    e.label = ui::Text::key("settings.library.info.row.rated");
+                    e.value = ui::Text::data(ui::plural("settings.library.info.row.games", long(g.launchBox.rated)));
+                    r.rows.push_back(e);
+                }
+                std::string why;
+                for (const GameInfoSourceResult *src : {&g.libretro, &g.launchBox})
+                    if (!src->ok && !src->error.empty()) why += (why.empty() ? "" : "\n") + src->error;
+                if (!why.empty()) {
+                    r.tone = ui::Tone::Warning;
+                    r.details = ui::Text::data(why);
+                }
             } else if (*stopped) {
                 r.tone = ui::Tone::Warning;
                 r.status = ui::Text::key("settings.library.done.stopped.word");
@@ -116,25 +170,33 @@ void openGameInfo(LibraryService &svc, PageStack &pages) {
 namespace detail {
 // For the host runner: 0 Start, 1 Working, 2 Result.
 void openGameInfoAt(LibraryService *svc, PageStack &pages, int which) {
-    if (which >= 1 && svc->gameInfo().state == GameInfoProgress::State::Idle) svc->startGameInfo();
+    if (which >= 1 && svc->gameInfo().state == GameInfoProgress::State::Idle) svc->startGameInfo(kGameInfoLibretro | kGameInfoLaunchBox);
     WizardFlowPage::launch(pages, makeGameInfoFlow(svc, std::make_shared<bool>(false)), which == 0 ? kStart : which == 1 ? kWork : kDone);
 }
 }  // namespace detail
 
 void registerGameInfoStrings(ui::Catalog &c) {
     c.set("settings.library.info.title", "Game info");
-    c.set("settings.library.info.headline", "Get game information");
-    c.set("settings.library.info.headline.update", "Update game information");
-    c.set("settings.library.info.p1", "Downloads developer, publisher, genre, year and players for your games from the libretro database. No account is needed.");
-    c.set("settings.library.info.p2", "Needs an Internet connection. It takes a minute or two and does not change your games.");
-    c.set("settings.library.info.working", "Downloading game information");
-    c.set("settings.library.info.stopping", "Stopping the download");
-    c.set("settings.library.info.wait", "One system after the other. Systems the database does not cover, such as discs, are skipped.");
+    c.set("settings.library.info.question", "Where should the game info come from?");
+    c.set("settings.library.info.question.update", "Update the game info from");
+    c.set("settings.library.info.question.line", "Needs an Internet connection. Your games are not changed.");
+    c.set("settings.library.info.source.libretro", "Libretro");
+    c.set("settings.library.info.source.libretro.detail", "Developer, publisher, genre, year and players. About a minute.");
+    c.set("settings.library.info.source.launchbox", "LaunchBox");
+    c.set("settings.library.info.source.launchbox.detail", "The same facts and the community rating. Loads about 110 MB, takes a few minutes.");
+    c.set("settings.library.info.toggle", "Select");
+    c.set("settings.library.info.none", "Choose at least one source.");
+    c.set("settings.library.info.working", "Getting game information");
+    c.set("settings.library.info.stopping", "Stopping");
+    c.set("settings.library.info.wait", "Libretro goes system by system. LaunchBox is one big download. Systems a source does not cover are skipped.");
     c.set("settings.library.info.done", "Game information ready");
-    c.set("settings.library.info.done.systems.one", "Saved for {1} system.");
-    c.set("settings.library.info.done.systems.other", "Saved for {1} systems.");
-    c.set("settings.library.info.done.next", "The list view shows it next to the game, and the Games tab can filter by it.");
-    c.set("settings.library.info.stopped", "Download stopped");
+    c.set("settings.library.info.row.systems.one", "{1} system");
+    c.set("settings.library.info.row.systems.other", "{1} systems");
+    c.set("settings.library.info.row.failed", "Failed");
+    c.set("settings.library.info.row.rated", "Rated");
+    c.set("settings.library.info.row.games.one", "{1} game");
+    c.set("settings.library.info.row.games.other", "{1} games");
+    c.set("settings.library.info.stopped", "Stopped");
     c.set("settings.library.info.stopped.changed", "What was saved so far is kept.");
     c.set("settings.library.info.stopped.next", "Start it again to get the rest.");
     c.set("settings.library.info.failed", "Could not get game information");

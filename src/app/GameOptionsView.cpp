@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstdio>
 
+#include "app/ListDetail.h"
 #include "app/ModalInput.h"
 #include "ui-framework/kit/Text.h"
 
@@ -26,6 +27,7 @@ void GameOptionsView::registerStrings(ui::Catalog &c) {
     c.set("options.field.publisher", "Publisher");
     c.set("options.field.year", "Year");
     c.set("options.field.players", "Players");
+    c.set("options.field.rating", "Rating");
     c.set("options.screenshots", "Screenshots");
     c.set("options.versions", "Available ROMs");   // sentence case is the framework rule
     c.set("options.standard", "Standard");
@@ -128,6 +130,7 @@ DetailSubject GameOptionsView::subject() {
         add("options.field.publisher", detail_.publisher);
         add("options.field.year", detail_.year);
         add("options.field.players", detail_.players);
+        add("options.field.rating", ListDetail::ratingValue(detail_));
     }
     for (const GameVersion &v : detail_.versions) {
         s.versions.push_back(v.label.empty() ? Text::key("options.standard").str() : v.label);

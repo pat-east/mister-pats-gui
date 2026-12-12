@@ -127,8 +127,10 @@ void addArtworkWorking(WizardFlowPage &flow, LibraryService *svc, VisitPtr visit
         page->fraction = ap.progress;
         if (*stopping) { page->detail = ui::Text(); page->facts = ui::Text(); return; }
         ui::Text facts;
-        if (ap.fetched != 0 || ap.prepared != 0)
-            facts = ui::Text::data(ui::format("settings.library.artwork.working.counts", {std::to_string(ap.fetched), std::to_string(ap.prepared)}));
+        if (ap.covers != 0)
+            facts = ui::Text::data(ui::format(ap.backgrounds != 0 ? "settings.library.artwork.working.counts.bg"
+                                                                  : "settings.library.artwork.working.counts",
+                                              {std::to_string(ap.covers), std::to_string(ap.backgrounds)}));
         page->setDetail(ap.statusLine.empty() ? ui::Text() : ui::Text::data(ap.statusLine), facts);
     };
     pg->onEnter = [fill, page, stopping](ui::Wizard &) {
@@ -202,7 +204,8 @@ void registerArtworkStrings(ui::Catalog &c) {
     c.set("settings.library.artwork.working.title", "Prepare box art");
     c.set("settings.library.artwork.working.status", "Downloading and preparing covers");
     c.set("settings.library.artwork.working.stopping", "Stopping the download");
-    c.set("settings.library.artwork.working.counts", "Downloaded {1}, prepared {2}");
+    c.set("settings.library.artwork.working.counts", "Covers found {1}");
+    c.set("settings.library.artwork.working.counts.bg", "Covers found {1}, backgrounds {2}");
     c.set("settings.library.artwork.working.wait", "Missing covers are downloaded one by one. Without Internet only the covers on your drives are prepared.");
 }
 

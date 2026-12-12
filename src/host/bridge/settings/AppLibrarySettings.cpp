@@ -406,9 +406,12 @@ void AppLibrarySettings::startArtwork(const std::vector<std::string> &systemKeys
 }
 
 // ---- Game info
-void AppLibrarySettings::startGameInfo() {
+void AppLibrarySettings::startGameInfo(unsigned sources) {
     if (!env_.context.settingsHost.gameInfo) return;
-    env_.context.settingsHost.gameInfo->start(env_.context.library.database(), {});
+    unsigned mask = 0;
+    if (sources & patsgui::kGameInfoLibretro) mask |= GameInfoJob::Libretro;
+    if (sources & patsgui::kGameInfoLaunchBox) mask |= GameInfoJob::LaunchBox;
+    env_.context.settingsHost.gameInfo->start(env_.context.library.database(), {}, mask);
     gameInfoRan_ = true;
 }
 
@@ -416,9 +419,19 @@ void AppLibrarySettings::cancelGameInfo() {
     if (env_.context.settingsHost.gameInfo) env_.context.settingsHost.gameInfo->cancel();
 }
 
-bool AppLibrarySettings::gameInfoPresent() const {
+bool AppLibrarySettings::gameInfoSourcePresent(unsigned source) const {
+    const bool launchBox = (source & patsgui::kGameInfoLaunchBox) != 0;
+    for (const DatabaseSystem &system : env_.context.library.database().systems()) {
+        const std::string file = launchBox ? LaunchBoxMetadata::cacheFile(LaunchBoxMetadata::kDirectory, system.key)
+                                           : LibretroMetadata::cacheFile(LibretroMetadata::kDirectory, system.key);
+        if (access(file.c_str(), R_OK) == 0) return true;
+    }
+    return false;
+}
+
+bool AppLibrarySettings::launchBoxNamesPresent() const {
     for (const DatabaseSystem &system : env_.context.library.database().systems())
-        if (access(LibretroMetadata::cacheFile(LibretroMetadata::kDirectory, system.key).c_str(), R_OK) == 0) return true;
+        if (access(LaunchBoxMetadata::namesFile(LaunchBoxMetadata::kDirectory, system.key).c_str(), R_OK) == 0) return true;
     return false;
 }
 
@@ -437,6 +450,16 @@ patsgui::GameInfoProgress AppLibrarySettings::gameInfo() const {
     out.updated = job->updated();
     out.withoutData = job->withoutData();
     out.error = job->error();
+    auto copy = [](const GameInfoJob::SourceResult &from, patsgui::GameInfoSourceResult &to) {
+        to.selected = from.selected;
+        to.ok = from.ok;
+        to.systems = from.systems;
+        to.games = from.games;
+        to.rated = from.rated;
+        to.error = from.error;
+    };
+    copy(job->libretro(), out.libretro);
+    copy(job->launchBox(), out.launchBox);
     return out;
 }
 
@@ -465,6 +488,7 @@ std::vector<patsgui::MissingCover> AppLibrarySettings::missingCovers() const {
     for (const DatabaseSystem &s : env_.context.library.database().systems()) names[s.key] = s.name;
     std::vector<patsgui::MissingCover> out;
     for (const BoxartMisses::Entry &e : misses.entries()) {
+        if (SystemCatalog::isSystemFile(e.system, e.path)) continue;   // a test ROM or a boot file that was asked for before it was left out of the game lists
         patsgui::MissingCover m;
         m.path = e.path;
         m.title = e.title;
@@ -490,6 +514,7 @@ void AppLibrarySettings::retryCovers(const std::vector<std::string> &paths) {
     misses.load();
     std::vector<MediaScraper::RetryGame> games;
     for (const BoxartMisses::Entry &e : misses.entries()) {
+        if (SystemCatalog::isSystemFile(e.system, e.path)) continue;
         if (!paths.empty() && std::find(paths.begin(), paths.end(), e.path) == paths.end()) continue;
         games.push_back({e.system, e.path});
     }

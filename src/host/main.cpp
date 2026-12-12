@@ -262,6 +262,29 @@ void onFatalSignal(int signalNumber, siginfo_t *info, void *context) {
         writeLiteral(fd, " auto_relaunch=paused");
         writeLiteral(fd, "\n");
         fsync(fd);
+#if defined(__arm__)
+        // The callers, as far as the stack still shows them: every word within 16 MB of the faulting instruction is probably a
+        // return address into the same module (the GUI is one 11 MB library), subtract the module's base from module-map.log and
+        // resolve it with addr2line. A guess, written on a second line so that a fault while reading the stack loses only this line.
+        if (context) {
+            const ucontext_t *uc = static_cast<const ucontext_t *>(context);
+            const uintptr_t pc = uintptr_t(uc->uc_mcontext.arm_pc), sp = uintptr_t(uc->uc_mcontext.arm_sp);
+            writeLiteral(fd, "stack-callers pid=");
+            writeDecimal(fd, int(getpid()));
+            writeLiteral(fd, ":");
+            int printed = 0;
+            for (uintptr_t at = sp; printed < 40 && at < sp + 6144; at += sizeof(uintptr_t)) {
+                const uintptr_t word = *reinterpret_cast<const uintptr_t *>(at);
+                const uintptr_t distance = word > pc ? word - pc : pc - word;
+                if (word < 0x10000 || distance > 16u * 1024u * 1024u) continue;
+                writeLiteral(fd, " ");
+                writeHex(fd, word);
+                ++printed;
+            }
+            writeLiteral(fd, "\n");
+            fsync(fd);
+        }
+#endif
         close(fd);
     }
 

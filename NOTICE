@@ -33,7 +33,7 @@ assets/icons/
     vector sources are published, so the PNGs are the form received.
 
 Game information (downloaded at run time, not part of this repository)
-    Settings -> Library -> Game info downloads developer, publisher, genre, release year and
+    Settings -> Game data -> Game info downloads developer, publisher, genre, release year and
     number of players from the "libretro-database" project (folder metadat/) and keeps a compact
     copy per system in /media/fat/mister-pat/game-info/.
     https://github.com/libretro/libretro-database
@@ -41,6 +41,15 @@ Game information (downloaded at run time, not part of this repository)
     (CC BY-SA 4.0), https://creativecommons.org/licenses/by-sa/4.0/. It is fetched on request by
     the user and is not redistributed with the GUI. The copy on the card is merged and reduced to
     five fields per game; share it under the same licence.
+
+Game information and ratings from LaunchBox (downloaded at run time, not part of this repository)
+    Settings -> Game data -> Game info can also read the LaunchBox Games Database
+    (https://gamesdb.launchbox-app.com/, operated by Unbroken Software, LLC). The database has no
+    published licence. The device downloads the operator's public archive (Metadata.zip) itself,
+    only when the user asks, keeps developer, publisher, genre, release year, number of players
+    and the community rating for the user's systems in /media/fat/mister-pat/game-info-launchbox/
+    and deletes the archive afterwards. Descriptions, images and links in the archive are not
+    kept. This project does not host or redistribute the database or the files made from it.
 
     Note on trademarks: these icons depict hardware and wordmarks belonging to
     third parties. The upstream GPL grant is a copyright license and conveys no

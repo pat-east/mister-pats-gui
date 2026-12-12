@@ -37,6 +37,8 @@ int main() {
         check(m.entries().size() == 1 && m.entries()[0].tried.size() == 2, "a second source is added to the same game");
         check(m.askedRecently("/media/usb0/games/PSX/Einhander (USA).cue", "thegamesdb", now + 3600), "a source asked an hour ago counts as asked recently");
         check(!m.askedRecently("/media/usb0/games/PSX/Einhander (USA).cue", "thegamesdb", now + 31LL * 24 * 3600), "after 30 days it is asked again");
+        check(m.askedRecently("/media/usb0/games/PSX/Einhander (USA).cue", "thegamesdb", now + 3600, 12 * 3600), "a retry still skips what was answered an hour ago");
+        check(!m.askedRecently("/media/usb0/games/PSX/Einhander (USA).cue", "thegamesdb", now + 13 * 3600, 12 * 3600), "...but asks again after twelve hours");
         check(!m.askedRecently("/media/usb0/games/PSX/Einhander (USA).cue", "screenscraper", now), "a source never asked is not asked recently");
         check(!m.askedRecently("/x", "libretro", now), "an unknown game was not asked");
         m.noteMiss("Arcade", "Tab\tTitle", "/media/fat/_Arcade/x.mra", "libretro", now);

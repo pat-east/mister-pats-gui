@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 
 #include "app/PreviewSlot.h"
@@ -14,6 +15,19 @@
 #include "ui-framework/kit/Text.h"
 
 namespace patsgui {
+
+std::string ListDetail::ratingShort(const GameDetail &d) {
+    if (d.rating.empty()) return std::string();
+    char text[16];
+    std::snprintf(text, sizeof text, "%.1f", std::atof(d.rating.c_str()));
+    return text;
+}
+
+std::string ListDetail::ratingValue(const GameDetail &d) {
+    const std::string stars = ratingShort(d);
+    if (stars.empty()) return std::string();
+    return d.ratingVotes.empty() ? ui::format("detail.rating.value", {stars}) : ui::format("detail.rating.votes", {stars, d.ratingVotes});
+}
 
 std::string ListDetail::factsLine(const GameInfo &g, const GameDetail &d) {
     std::string players;
@@ -166,7 +180,18 @@ void ListDetail::drawSliding(ui::Painter &p, const ui::Theme &t, const ui::Rect 
         p.fillRoundedRect(focus, t.px(Radius::panel), t.palette.backgroundLo);
         PreviewSlot::drawPicture(p, t, focus, *picture.image, false);
     } else {
-        drawCoverPlaceholder(p, t, focus, false);
+        // The big cover is not here yet (a fast run through the list outruns its decoding): the game's small cover, which the slider
+        // showed a moment ago, stands in at its own size, never scaled. Only when there is none either is it the blue box.
+        const Art small = library_.gameArt(g.ref, ArtSize::Grid, false);
+        if (small.image && small.image->valid()) {
+            p.fillRoundedRect(focus, t.px(Radius::panel), t.palette.backgroundLo);
+            PreviewSlot::drawPicture(p, t, focus, *small.image, false);
+        } else {
+            // No cover yet: a box the size of the following games' tiles, in the middle of the tile. A box of the whole tile made the view jump
+            // when a smaller cover arrived (and on every step of a fast run through games without covers).
+            const int side = std::min({tile, focus.w, focus.h});
+            drawCoverPlaceholder(p, t, {focus.x + (focus.w - side) / 2, focus.y + (focus.h - side) / 2, side, side}, false);
+        }
     }
     if (!status.empty())
         drawStatus(p, t, focus.x, slot.bottom() + t.px(8), Tone::Neutral, status, TextRole::Body);
@@ -203,6 +228,7 @@ void ListDetail::drawSliding(ui::Painter &p, const ui::Theme &t, const ui::Rect 
     add("options.field.developer", detail_.developer);
     add("options.field.publisher", detail_.publisher);
     add("options.field.year", detail_.year);
+    add("options.field.rating", ratingValue(detail_));
     if (!detail_.players.empty()) {
         const bool number = detail_.players.find_first_not_of("0123456789") == std::string::npos;
         add("options.field.players", number ? ui::plural("detail.players", std::atol(detail_.players.c_str()), {detail_.players}) : detail_.players);
@@ -284,6 +310,10 @@ void ListDetail::draw(ui::Painter &p, const ui::Theme &t, const ui::Rect &area, 
     if (!status.empty()) ds.status = ui::Text::data(status);
     ds.title = ui::Text::data(detail_.info.title.empty() ? g.title : detail_.info.title);
     ds.subtitle = ui::Text::data(factsLine(g, detail_));
+    if (const std::string stars = ratingShort(detail_); !stars.empty()) {   // the rating is a star and the number, shorter than a word
+        ds.subtitleTail = ui::Text::data(stars);
+        ds.subtitleTailIcon = ui::IconId::Star;
+    }
     ui::drawDetailPanel(p, t, split.detail, ds);
     slot_.noteSlot(slot);
     forecast(cursor, count, slot.w, slot.h, kForecastAhead, kForecastBehind, 0, row, ArtSize::Grid);

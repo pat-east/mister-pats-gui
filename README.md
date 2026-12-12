@@ -190,10 +190,13 @@ Everything the GUI does, including where to find each setting.
   follow rising behind it, and the preview video in place of the cover.
 - **Know your games and filter them:** Settings → Game data → Game info downloads developer,
   publisher, genre, release year and number of players from the
-  [libretro database](https://github.com/libretro/libretro-database), without an account. The
-  List and Sliding views and the Game options show them, and in the Games tab you can filter by
-  genre, players, decade, developer or publisher. The download is only done on request and
-  covers cartridge and computer systems the database knows; disc systems have no entries.
+  [libretro database](https://github.com/libretro/libretro-database) and from the
+  [LaunchBox Games Database](https://gamesdb.launchbox-app.com/), without an account. LaunchBox
+  also gives the community rating and has entries for disc systems such as PlayStation and Saturn.
+  The List and Sliding views and the Game options show it, and in the Games tab you can filter by
+  genre, players, decade, rating, developer or publisher. You choose the sources, and the download
+  runs only on request. The LaunchBox database is about 110 MB; the device reads it once and
+  keeps a few MB.
 - **Your own game playlists:** collect games from any console into named lists of your own, next to the favorites, and launch them
   from there. Hold X on a game and choose Favorites or one of your lists (or make a new list, with a name and an icon); Settings → Library → Game
   playlists renames, re-icons and deletes them. The Playlists tab shows them as tiles, with Favorites and Recently played first. The
@@ -355,7 +358,8 @@ the controller-management feature this is building towards.
 | `/media/fat/mister-pat/systems.conf` | Per-system loader slot overrides, see [the example](assets/systems.conf.example) |
 | `/media/fat/mister-pat/icons/` | Console icons |
 | `/media/fat/mister-pat/gamesdb/` | The game database: `catalog.tsv`, `roots.tsv` and one `<System>.tsv` per system |
-| `/media/fat/mister-pat/game-info/` | Game information (developer, publisher, genre, year, players), one `<System>.tsv` per system, written by Settings → Game data → Game info |
+| `/media/fat/mister-pat/game-info/` | Game information from libretro (developer, publisher, genre, year, players), one `<System>.tsv` per system, written by Settings → Game data → Game info |
+| `/media/fat/mister-pat/game-info-launchbox/` | The same facts and the rating from LaunchBox, one `<System>.tsv` per system, written by the same flow; `<System>.names.tsv` holds the games' other names, which the box art search uses |
 | `/media/fat/mister-pat/logs/crash.log` | Fatal error details, when a crash log could be written |
 
 The GUI also takes command-line options, which is how every screen can be reached and
@@ -456,6 +460,9 @@ dated. Finished work is recorded in [CHANGELOG.md](CHANGELOG.md), not here.
   [rcheevos](https://github.com/RetroAchievements/rcheevos) (MIT) make the achievements work
 - [retro-game-console-icons](https://github.com/KyleBing/retro-game-console-icons) — the
   console icon set
+- [LaunchBox Games Database](https://gamesdb.launchbox-app.com/) — the community rating and further
+  game information, fetched by your device from the database's own download on request and not
+  redistributed here
 - [libretro-database](https://github.com/libretro/libretro-database) — the game information
   (developer, publisher, genre, release year, players) shown in the List and Sliding views and used
   by the filters; its metadata is licensed under

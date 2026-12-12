@@ -305,7 +305,7 @@ Two columns: the list on the left, a large presentation of the focused game on t
   a separate view for Home search results, Favorites, console game lists and Games. In Individual
   mode, Y changes and saves the view for the current area.
 - **Sliding view (0.9.4).** The fourth view. Left, a panel with the game's title (always three lines of room, so nothing below it
-  moves), system, genre, developer, publisher, year, players and the Start button; without game information it shows a notice with
+  moves), system, genre, developer, publisher, year, rating, players and the Start button; without game information it shows a notice with
   a large download icon. Right, the box art slider: the focused game's cover in a fixed tile of the "detail" cover's size (689 x 624,
   loaded as it is, never scaled) at the bottom left of that side, and the eight games that follow it in a fixed Grid tile each, leaving
   it to the right and bending upwards on a logarithmic curve, dimmer the farther they are. Every position comes from the slot, never
@@ -319,10 +319,15 @@ Two columns: the list on the left, a large presentation of the focused game on t
   focused game's own request: 12 ahead (in the direction the cursor moves) and 4 behind in the List view; in the Sliding view 6 and 2
   of the big covers and the Grid covers of the next 16 games in list order. It is paused while a video plays. The cache holds 400
   covers and 48 MB.
-- **Game information and the filter.** Settings → Game data → Game info downloads developer, publisher, genre, year and players per
-  system from the libretro database (`game-info/<System>.tsv`, matched by the normalised title); the List view's facts line, the
-  Sliding view and the Game options show them. In the Games tab, **Start** moves the cursor to the search field (A opens the
-  keyboard, Down returns to the same game) and **X** there opens **Filter games**: the five filters on the left, the values of the
+- **Game information and the filter.** Settings → Game data → Game info opens with a choice of sources, libretro and LaunchBox, both
+  checked (A toggles a row, Start begins). Libretro gives developer, publisher, genre, year and players per system
+  (`game-info/<System>.tsv`). LaunchBox gives the same and the community rating (`game-info-launchbox/<System>.tsv`): its database
+  (about 110 MB) downloads on a worker thread, is read in blocks of about 256 KB, one per frame, and is deleted afterwards (`GameInfoJob`,
+  `LaunchBoxMetadata::Import`). Both match by the normalised title; for LaunchBox articles are ignored and its alternate names count. The alternate names are also kept per system (`<System>.names.tsv`, `LaunchBoxMetadata::Names`): the box art scraper asks libretro for a ROM's cover under each of them when the title itself finds none.
+  Where both know a game, libretro's values win and LaunchBox fills what is empty. A rating shows from 20 votes on (`kMinRatingVotes`
+  in `AppLibraryAdapter`). The List view shows it after the facts line as a star and the number ("★ 4.7"; `DetailSpec::subtitleTail`), the Sliding view and the Game options as a "Rating" row. In the Games tab,
+  **Start** moves the cursor to the search field (A opens the
+  keyboard, Down returns to the same game) and **X** there opens **Filter games**: the six filters on the left (Rating offers "3 stars and up" and "4 stars and up"), the values of the
   selected one on the right with their game counts, the number of matching games below. A sets or clears a value (the list follows
   at once), Y clears every filter, LT/RT jump by letter in long lists, B or Start closes. A set filter shows in the list header
   ("Filter: Action"). The filter applies to the Games tab only and is cleared when it is left; a search ignores it. Details:

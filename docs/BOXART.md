@@ -86,6 +86,20 @@ Saturn there are only *Gokujou Parodius Da!* and *Jikkyou Oshaberi Parodius*, no
 A numbered title that libretro writes in Roman numerals and with a subtitle (*Teenage Mutant Ninja Turtles 4* -> *... IV - Turtles in Time*) is found when only one title
 continues it, and *The Legend of Zelda a Link to the Past* finds *Legend of Zelda, The - A Link to the Past*. Beta covers (`(Beta 1)`, `(Proto ...)`) never win over the plain release.
 
+**The loose match (0.9.20).** After the exact ways, `LibretroIndex::matchLoose` compares titles by a looser key: articles, "and", "in" and the brackets are left out, II, III and IV
+are 2, 3 and 4. A catalog title is also known without the licence holder in front ("Sid Meier's Civilization", "Disney's ..."), without its subtitle ("Spawn" for
+"Todd McFarlane's Spawn - The Video Game") and without a short label before the first " - " ("P.O.W. - ..."); a ROM tagged "(Datach)" is also tried as "Datach - ...". A cover is taken
+only when exactly one title of the ROM's region has the key and it is no special edition; when the catalog has none in that region, the best region of the titles that are one game
+wins. A spelling slip of up to two letters in a title of 20 letters or more is overlooked when a single key is that near and the numbers are the same. "Mega Man" and "Rockman" count as
+one name. Arcade is excluded, except for that last rule: its names carry the ROM revision, see ARCADE.md.
+
+**Other names from LaunchBox (0.9.20).** Game info with LaunchBox also writes `game-info-launchbox/<System>.names.tsv`, one line per game with its other Latin-script names. When a ROM
+title finds nothing in libretro, each other name of the game (with the ROM's own brackets, so the region still counts) is looked up in the same list before TheGamesDB and ScreenScraper
+are asked. Missing box art shows a tip to run Game info while these files are missing.
+
+**Retry.** "Try again" asks TheGamesDB and ScreenScraper again only about games they answered more than twelve hours ago (`MediaScraper::kRetryAfterSeconds`); otherwise a repeated
+retry would wait through every game at ScreenScraper's pace. TheGamesDB is left out for the rest of a run after its limit or after five unanswered requests in a row.
+
 When a system's own set has no cover for a game, the lookup asks a **sibling system's** set before the other sources: Super Nintendo -> NES, Mega Drive -> Master System,
 Game Gear -> Master System, Game Boy Color -> Game Boy (`LibretroIndex::fallbackPlatformFor`). The same title rules apply; the list is opened only for the first game that needs it.
 

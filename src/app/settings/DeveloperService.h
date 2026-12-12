@@ -17,6 +17,8 @@ public:
     // Developer category and the footer shows RAM and CPU use. The host keeps it in a file, so it stays on across restarts.
     virtual bool developerMode() const = 0;
     virtual void enableDeveloperMode() = 0;
+    // Switches developer mode off again (Settings -> Developer -> Deactivate Developer Mode): the file is removed, the category and the footer figures go.
+    virtual void disableDeveloperMode() = 0;
     // Opens the framework demo (the Wireframes) over the new GUI. Its Back returns to the new GUI.
     virtual void openWireframes() = 0;
 };

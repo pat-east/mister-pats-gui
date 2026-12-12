@@ -118,6 +118,14 @@ public:
             infoState.updated = 11;
             infoState.withoutData = 2;
             infoState.statusLine = "Game information for 11 systems";
+            infoState.libretro.selected = (gameInfoSources & kGameInfoLibretro) != 0;
+            infoState.libretro.ok = infoState.libretro.selected;
+            infoState.libretro.systems = 11;
+            infoState.launchBox.selected = (gameInfoSources & kGameInfoLaunchBox) != 0;
+            infoState.launchBox.ok = infoState.launchBox.selected;
+            infoState.launchBox.systems = 10;
+            infoState.launchBox.games = 9000;
+            infoState.launchBox.rated = 7800;
         }
         using P = CoreMraProgress::Phase;
         if (coreState.phase == P::Checking) {
@@ -279,8 +287,10 @@ public:
     // Game info: the sample job takes two steps (Working, then Done) like the box-art sample.
     GameInfoProgress infoState;
     int gameInfoStarts = 0;
-    void startGameInfo() override {
+    unsigned gameInfoSources = 0;   // the mask of the last start
+    void startGameInfo(unsigned sources) override {
         ++gameInfoStarts;
+        gameInfoSources = sources;
         infoState = GameInfoProgress();
         infoState.state = GameInfoProgress::State::Working;
         infoState.progress = 0.4f;
@@ -293,7 +303,12 @@ public:
         infoState.statusLine = infoState.error;
     }
     GameInfoProgress gameInfo() const override { return infoState; }
-    bool gameInfoPresent() const override { return infoState.state == GameInfoProgress::State::Done; }
+    bool gameInfoSourcePresent(unsigned source) const override {
+        return infoState.state == GameInfoProgress::State::Done && (gameInfoSources & source) != 0;
+    }
+    bool launchBoxNamesPresent() const override {
+        return infoState.state == GameInfoProgress::State::Done && (gameInfoSources & kGameInfoLaunchBox) != 0;
+    }
     void startJumpStartArtwork() override {
         startArtwork({});
         --artworkStarts;

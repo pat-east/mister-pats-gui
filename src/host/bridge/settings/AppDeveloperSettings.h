@@ -15,6 +15,7 @@ public:
     bool developmentBuild() const override;
     bool developerMode() const override { return developerMode_; }
     void enableDeveloperMode() override;
+    void disableDeveloperMode() override;
     void openWireframes() override;
 
 private:

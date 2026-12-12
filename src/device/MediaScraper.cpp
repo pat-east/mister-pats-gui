@@ -134,6 +134,7 @@ void MediaScraper::start(const GameDatabase &database, const Options &options,
     coversFetched_ = backgroundsFetched_ = 0;
     ssPending_ = false;
     theGamesDbStopped_ = screenScraperStopped_ = false;
+    theGamesDbFailures_ = 0;
     // Which other sources can be asked in this run.
     theGamesDbKey_ = fallbacks_.theGamesDb ? fallbacks_.theGamesDb->apiKey() : std::string();
     theGamesDbOn_ = !theGamesDbKey_.empty();
@@ -361,6 +362,7 @@ bool MediaScraper::prepareNextSystem() {
         noLibretro_ = LibretroIndex::platformFor(system.key).empty();
         fallbackTried_ = false;
         fallbackAvailable_ = false;
+        if (options_.launchBoxDir.empty() || !launchBoxNames_.load(LaunchBoxMetadata::namesFile(options_.launchBoxDir, system.key))) launchBoxNames_ = LaunchBoxMetadata::Names();
         indexAvailable_ = !noLibretro_ && index_.open(LibretroIndex::platformFor(system.key), downloader_,
                                       options_.indexCacheDir, "Named_Boxarts", nullptr, false,
                                       true);
@@ -537,6 +539,15 @@ void MediaScraper::step() {
                     if (!remote.empty()) source = &fallbackIndex_;
                 }
             }
+            // The game under its other names (LaunchBox knows "Rockman 2" for "Mega Man 2"), each with the ROM's own brackets so the region still counts.
+            if (remote.empty() && indexAvailable_ && boxart && launchBoxNames_.size() != 0) {
+                const size_t brackets = job.name.find_first_of("([");
+                const std::string tail = brackets == std::string::npos ? std::string() : " " + job.name.substr(brackets);
+                for (const std::string &alternate : launchBoxNames_.alternatesOf(job.name)) {
+                    remote = index_.match(alternate + tail);
+                    if (!remote.empty()) break;
+                }
+            }
             if (remote.empty()) {
                 if (boxart) {   // libretro has nothing: TheGamesDB, then ScreenScraper
                     const FallbackStart result = startFallback(job, base);
@@ -577,9 +588,12 @@ MediaScraper::FallbackStart MediaScraper::startFallback(const Job &job, const st
     const long long now = static_cast<long long>(std::time(nullptr));
     if (!noLibretro_) misses_.noteMiss(currentKey_, job.name, job.path, "libretro", now);
     bool tried = false;
+    // A retry asks the other sources again, but not what they answered a few hours ago: a second "Try all again" would otherwise wait out
+    // every game's turn at ScreenScraper once more for the same answer.
+    const long long maxAge = options_.retry ? kRetryAfterSeconds : 0;
 
     if (theGamesDbOn_ && !theGamesDbStopped_ && theGamesDbPlatformName(currentKey_) &&
-        (options_.retry || !misses_.askedRecently(job.path, "thegamesdb", now))) {
+        !misses_.askedRecently(job.path, "thegamesdb", now, maxAge)) {
         tried = true;
         std::string note;
         const TheGamesDbBoxart::Outcome outcome = TheGamesDbBoxart::fetch(downloader_, theGamesDbKey_, currentKey_, job.name, kTempImage, note);
@@ -591,20 +605,23 @@ MediaScraper::FallbackStart MediaScraper::startFallback(const Job &job, const st
                 ++coversFetched_;
                 ++fromOthers_;
                 misses_.remove(job.path);
+                theGamesDbFailures_ = 0;
                 DebugLog::info("scraper: " + job.name + ": cover from TheGamesDB");
                 return FallbackStart::Found;
             }
         } else if (outcome == TheGamesDbBoxart::Outcome::NoMatch) {
+            theGamesDbFailures_ = 0;
             misses_.noteMiss(currentKey_, job.name, job.path, "thegamesdb", now);
         } else {
-            if (outcome == TheGamesDbBoxart::Outcome::LimitReached) theGamesDbStopped_ = true;
+            // A limit ends it for the run at once; so does a service that does not answer five times in a row (no network, DNS down).
+            if (outcome == TheGamesDbBoxart::Outcome::LimitReached || ++theGamesDbFailures_ >= 5) theGamesDbStopped_ = true;
             DebugLog::warn("scraper: TheGamesDB: " + note);
         }
     }
 
     const int systemId = ScreenScraperNames::boxartSystemId(currentKey_);
     if (screenScraperOn_ && !screenScraperStopped_ && systemId > 0 && fallbacks_.screenScraper &&
-        (options_.retry || !misses_.askedRecently(job.path, "screenscraper", now))) {
+        !misses_.askedRecently(job.path, "screenscraper", now, maxAge)) {
         ScreenScraperService::Request request;
         request.kind = ScreenScraperService::Request::Kind::Boxart;
         request.systemKey = currentKey_;

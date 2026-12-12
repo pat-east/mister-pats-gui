@@ -1,6 +1,7 @@
 #include "app/settings/DeveloperSettings.h"
 
 #include "app/settings/StandardPages.h"
+#include "ui-framework/kit/Text.h"
 
 namespace patsgui {
 namespace {
@@ -19,6 +20,9 @@ const MenuCategory &table() {
             action("developer.wireframes", "Wireframes",
                    "Opens a demonstration of the new UI framework: a splash screen, the main-screen layout with tabs, system items and help, and example screens that show the framework's components. It is a development tool and changes nothing on the device. Back leaves it.",
                    "Classic: opens the framework demo (onOpenWireframes -> App::openWireframes)"),
+            action("developer.deactivate", "Deactivate Developer Mode",
+                   "Switches developer mode off. The Developer category disappears from Settings and the footer stops showing processor and memory use. The Konami code on the controller input test switches it on again.",
+                   "New in the new GUI (no Classic counterpart)"),
         };
         return developer;
     }();
@@ -27,6 +31,9 @@ const MenuCategory &table() {
 
 void strings(ui::Catalog &c) {
     registerTable(c, table());
+    c.set("settings.developer.deactivate.title", "Deactivate Developer Mode?");
+    c.set("settings.developer.deactivate.body", "The Developer category and the figures in the footer will go away.");
+    c.set("settings.developer.deactivate.confirm", "Deactivate");
 }
 
 }  // namespace
@@ -45,9 +52,19 @@ DeveloperService *DeveloperSettings::service() const {
 // A on "Wireframes": the host opens the framework demo as a takeover over the new GUI; B in the demo returns here.
 // Handled (true) also without a service: the row then simply does nothing, it never falls through to the empty seam.
 bool DeveloperSettings::activate(const std::string &rowId, PageStack &pages) {
-    (void)pages;
     if (rowId == "developer.wireframes") {
         if (DeveloperService *s = service()) s->openWireframes();
+        return true;
+    }
+    if (rowId == "developer.deactivate") {
+        DeveloperService *s = service();
+        if (!s) return true;
+        ConfirmSpec spec;
+        spec.title = ui::Text::key("settings.developer.deactivate.title");
+        spec.body = ui::Text::key("settings.developer.deactivate.body");
+        spec.confirmHint = ui::Text::key("settings.developer.deactivate.confirm");
+        spec.onConfirm = [s](PageStack &) { s->disableDeveloperMode(); };
+        pages.push(std::unique_ptr<SettingsPage>(new ConfirmPage(spec)));
         return true;
     }
     return false;

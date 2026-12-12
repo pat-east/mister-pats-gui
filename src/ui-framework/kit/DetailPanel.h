@@ -15,6 +15,9 @@ struct DetailSpec {
     bool artSquare = false;     // drawn with square corners: for a moving picture (video), so that repainting
                                 // it alone over its last frame gives exactly what a full draw gives
     Text title, subtitle;
+    // An optional short value at the end of the subtitle line, behind a small icon (a rating: a star and "4.7"). It is left out when it would not fit.
+    Text subtitleTail;
+    IconId subtitleTailIcon = IconId::None;
     Text status;                // optional status word under the caption
     Tone statusTone = Tone::Neutral;
 };

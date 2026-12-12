@@ -26,6 +26,7 @@ MRAFILE  := $(BUILDDIR)/mra_file_test
 ARCADESCAN := $(BUILDDIR)/arcade_scan_test
 LIBRETRO := $(BUILDDIR)/libretro_index_test
 LRMETA := $(BUILDDIR)/libretro_metadata_test
+LBMETA := $(BUILDDIR)/launchbox_metadata_test
 RELEASEINFO := $(BUILDDIR)/release_info_test
 IMAGECACHE := $(BUILDDIR)/image_cache_worker_test
 SSNAMES := $(BUILDDIR)/screenscraper_names_test
@@ -50,7 +51,7 @@ IMAGE_CFLAGS := $(shell pkg-config --cflags libpng libjpeg)
 .DEFAULT_GOAL := all
 .PHONY: all run clean
 
-$(DAMAGE) $(ALPHABET) $(GAMESDB) $(MISTERINI) $(CONTROLLERMAP) $(ARCHIVE) $(LIBVERSIONS) $(MSUCHEATS) $(MRAFILE) $(ARCADESCAN) $(LIBRETRO) $(LRMETA) $(RELEASEINFO) $(IMAGECACHE): | $(CONFIG_HEADER)
+$(DAMAGE) $(ALPHABET) $(GAMESDB) $(MISTERINI) $(CONTROLLERMAP) $(ARCHIVE) $(LIBVERSIONS) $(MSUCHEATS) $(MRAFILE) $(ARCADESCAN) $(LIBRETRO) $(LRMETA) $(LBMETA) $(RELEASEINFO) $(IMAGECACHE): | $(CONFIG_HEADER)
 
 all: run
 
@@ -109,6 +110,11 @@ $(LIBRETRO): libretro_index_test.cpp ../src/device/LibretroIndex.cpp ../src/devi
              ../src/device/LibretroIndex.h ../src/device/Downloader.h
 	@mkdir -p $(BUILDDIR)
 	$(CXX) $(CXXFLAGS) libretro_index_test.cpp ../src/device/LibretroIndex.cpp ../src/device/Downloader.cpp ../src/device/DebugLog.cpp -o $@
+
+$(LBMETA): launchbox_metadata_test.cpp ../src/device/LaunchBoxMetadata.cpp ../src/device/LaunchBoxMetadata.h ../src/device/GameMeta.h \
+           ../src/device/SafeFileWrite.cpp
+	@mkdir -p $(BUILDDIR)
+	$(CXX) $(CXXFLAGS) launchbox_metadata_test.cpp ../src/device/LaunchBoxMetadata.cpp ../src/device/SafeFileWrite.cpp -lz -o $@
 
 $(LRMETA): libretro_metadata_test.cpp ../src/device/LibretroMetadata.cpp ../src/device/LibretroMetadata.h ../src/device/LibretroIndex.cpp \
            ../src/device/Downloader.cpp ../src/device/SafeFileWrite.cpp ../src/device/DebugLog.cpp
@@ -204,7 +210,7 @@ $(DISCBACKUP): disc_backup_test.cpp ../src/device/DiscBackup.cpp ../src/device/D
 	@mkdir -p $(BUILDDIR)
 	$(CXX) $(CXXFLAGS) disc_backup_test.cpp ../src/device/DiscBackup.cpp -o $@
 
-run: $(PLAYLISTS) $(DISCBACKUP) $(KIOSKLOCK) $(ATTRACT) $(TRIGGERPROBE) $(KEYTEXT) $(APIKEYFILE) $(DIRLOCK) $(EXTRACHECKS) $(EXTRACORE) $(MAINBIN) $(RAFILES) $(BOXARTFB) $(UISOUNDS) $(DAMAGE) $(ALPHABET) $(GAMESDB) $(MISTERINI) $(CONTROLLERMAP) $(ARCHIVE) $(LIBVERSIONS) $(MSUCHEATS) $(MRAFILE) $(ARCADESCAN) $(LIBRETRO) $(LRMETA) $(RELEASEINFO) $(IMAGECACHE) $(SSNAMES) $(SSSTORE)
+run: $(PLAYLISTS) $(DISCBACKUP) $(KIOSKLOCK) $(ATTRACT) $(TRIGGERPROBE) $(KEYTEXT) $(APIKEYFILE) $(DIRLOCK) $(EXTRACHECKS) $(EXTRACORE) $(MAINBIN) $(RAFILES) $(BOXARTFB) $(UISOUNDS) $(DAMAGE) $(ALPHABET) $(GAMESDB) $(MISTERINI) $(CONTROLLERMAP) $(ARCHIVE) $(LIBVERSIONS) $(MSUCHEATS) $(MRAFILE) $(ARCADESCAN) $(LIBRETRO) $(LRMETA) $(LBMETA) $(RELEASEINFO) $(IMAGECACHE) $(SSNAMES) $(SSSTORE)
 	@$(PLAYLISTS)
 	@echo
 	@$(DISCBACKUP)
@@ -245,6 +251,7 @@ run: $(PLAYLISTS) $(DISCBACKUP) $(KIOSKLOCK) $(ATTRACT) $(TRIGGERPROBE) $(KEYTEX
 	@$(LIBRETRO)
 	@echo
 	@$(LRMETA)
+	@$(LBMETA)
 	@echo
 	@$(RELEASEINFO)
 	@echo
