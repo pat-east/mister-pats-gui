@@ -46,6 +46,7 @@ public:
         bool readInput = true;   // open the input devices at all
         bool exclusive = true;   // GUI owns controller input until exit or core handoff
         std::string dumpPath;    // writes the finished canvas here before exiting
+        int virtualWidth = 0, virtualHeight = 0;   // --size WxH: draw for this screen size, copy nothing to the framebuffer (screenshots of other screens)
         bool dryRun = false;     // builds the MGL and prints it instead of loading the core
         bool incremental = true; // redraw and transfer only what changed
         bool wizard = true;      // offer the first-start guide when there is no game list

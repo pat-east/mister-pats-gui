@@ -26,12 +26,12 @@ int ListLayout::move(int cursor, int count, int delta) {
     return std::max(0, std::min(count - 1, cursor + delta));
 }
 
-int scrollbarGutter(const Theme &t) { return t.px(20); }
+int scrollbarGutter(const Theme &t) { return t.compact() ? 14 : t.px(20); }   // compact: real pixels, the design 20 would be 9
 
 void drawScrollbar(Painter &p, const Theme &t, const Rect &list, int total, int visible, int scroll) {
     if (total <= visible || visible <= 0) return;
-    const int width = std::max(2, t.px(4));
-    const Rect track{list.right() - t.px(8) - width, list.y, width, list.h};
+    const int width = t.compact() ? 4 : std::max(2, t.px(4));
+    const Rect track{list.right() - (t.compact() ? 2 : t.px(8)) - width, list.y, width, list.h};
     p.fillRoundedRect(track, width / 2, t.palette.surfaceHi);
     const int minThumb = t.px(24);
     const int thumbH = std::max(minThumb, int(long(track.h) * visible / total));

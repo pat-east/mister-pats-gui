@@ -1,4 +1,5 @@
 #include "bridge/PatsGuiScreen.h"
+#include "bridge/LineSqueeze.h"
 
 #include "Image.h"
 #include "bridge/ImageConvert.h"
@@ -173,17 +174,27 @@ void PatsGuiScreen::refreshSystemValues() {
 }
 
 void PatsGuiScreen::ensureResources(int width, int height) {
+    half_ = height <= lines240::kMaxFramebufferLines;
+    const int fbHeight = height, fbWidth = width;
+    int designHeight = height;   // what the sizes in design pixels are scaled to
+    if (half_) {
+        // A 15 kHz screen: the GUI is laid out for twice the lines and squeezed afterwards, inside a safe area (a CRT hides some of its edges).
+        designHeight = height * 2;
+        width -= 2 * lines240::kSafeX;
+        height = designHeight - 2 * lines240::kSafeY;
+    }
     if (canvas_ && canvas_->width() == width && canvas_->height() == height) return;
     registerStrings();
     regular_.reset(new ui::Font());
     bold_.reset(new ui::Font());
-    theme_.reset(new ui::Theme(width, height));
+    theme_.reset(new ui::Theme(width, designHeight));
     // The settings the user has saved (also from the last run) apply from the first frame; the fonts are the
     // GUI's own files (Space Grotesk when enabled and installed), as in Classic.
     appliedLook_ = classicLook(context_);
     patsgui::applyLook(*theme_, appliedLook_);
     patsgui::applyLookFonts(*regular_, *bold_, appliedLook_);
     canvas_.reset(new ui::Canvas(width, height));
+    out_.reset(half_ ? new ui::Canvas(fbWidth, fbHeight) : nullptr);
     frame_.reset(new ui::RetainedFrame(width, height, *regular_, *bold_));
     // The real application icon, decoded like the Classic splash does and copied into a framework image.
     ui::ImagePtr logo;
@@ -426,10 +437,38 @@ const std::vector<ui::Rect> &PatsGuiScreen::paintFrame(bool everything) {
     return damage;
 }
 
+ui::Rect PatsGuiScreen::halve(const ui::Rect &logical) { return lines240::squeeze(*canvas_, *out_, logical, halfBuf_); }
+
 PatsGuiScreen::Presentation PatsGuiScreen::renderFull(int width, int height, bool fullRedraw,
                                                       std::vector<ui::Rect> &regions) {
+    const Presentation what = renderLogical(width, height, fullRedraw, regions);
+    if (!half_ || !out_ || what == Presentation::None) return what;
+    if (what == Presentation::Whole) {
+        out_->fillRect(out_->bounds(), ui::Color::rgb(0x000000));
+        halve(canvas_->bounds());
+        regions.clear();
+    } else {
+        for (ui::Rect &r : regions) r = halve(r);
+    }
+    return what;
+}
+
+PatsGuiScreen::Presentation PatsGuiScreen::renderLogical(int width, int height, bool fullRedraw,
+                                                         std::vector<ui::Rect> &regions) {
     regions.clear();
+    {   // Compact display (CRT.md prototype): chosen by the framebuffer, the way Auto will: a screen of 600 lines or less.
+        // Before ensureResources(): the tab icons are made at a size that depends on it.
+        const bool compact = height <= 600;
+        patsgui::compactTabIconPx() = height <= lines240::kMaxFramebufferLines ? 32 : 16;
+        if (compact != state_.compact || compact != patsgui::compactDisplay()) {
+            state_.compact = compact;
+            patsgui::compactDisplay() = compact;
+            dirty_ = true;
+            fullRedraw = true;
+        }
+    }
     ensureResources(width, height);
+    if (theme_) theme_->setCompact(patsgui::compactDisplay(), half_ ? lines240::kFontFactor : ui::Theme::kCompactFontFactor);
     if (!dirty_ && !fullRedraw && !previewDirty_) return Presentation::None;
 
     ui::SoftPainter painter(*canvas_, *regular_, *bold_);

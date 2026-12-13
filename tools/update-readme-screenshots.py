@@ -24,16 +24,17 @@ START = "<!-- screenshots:start -->"
 END = "<!-- screenshots:end -->"
 
 # ("pair", [(file name without .png, title), ...]) becomes a two-column table,
-# ("text", "...") a paragraph.
+# ("text", "...") a paragraph, ("heading", "...") a section headline.
 GALLERY = [
     ("pair", [("home", "Home"), ("favorites", "Favorites")]),
     ("text", "Your own game playlists: hold X on any game and choose Favorites, one of your playlists or a new one, with a name and an icon. "
              "The Playlists tab shows them as tiles, Favorites and Recently played first."),
     ("pair", [("playlists", "Playlists"), ("playlist-add-to", "Hold X on a game: Add to...")]),
     ("pair", [("systems", "Systems"), ("arcade", "Arcade")]),
-    # Disc and Disc-backup pictures are left out on purpose (owner rule 2026-12-10).
-    # ("single", ("disc", "Disc")),
+    # The Disc pictures stay in the README but are not rendered any more (owner rule 2026-12-10): the files are kept as they are.
+    ("single", ("disc", "Disc")),
     ("text", "Backup disc: back up the PlayStation and Sega Saturn discs you own once, and play them from your USB drive from then on. No more swapping discs, no wear on the disc or the drive, and a scratched disc is no longer the end of a game. Select on the Disc tab backs the disc up as cue/bin and adds it to your library. Unfortunately, RetroAchievements does not support the disc cores that play from the drive. But now you can simply back up your discs and load the games with the RetroAchievements-enabled cores to collect your achievements."),
+    # The picture of a disc being backed up is left out on purpose (owner, 2026-12-13).
     # ("single", ("disc-backup", "Backing up a disc")),
     ("text", "Every system's games in the presentation you prefer — Y cycles through them. "
              "Here, SNES in Grid, Boxart small, List and the Sliding view:"),
@@ -54,9 +55,33 @@ GALLERY = [
     ("pair", [("settings-playlists", "Game playlists"), ("settings-accessibility", "Accessibility settings")]),
     ("pair", [("settings-system", "System settings"), ("settings-updates", "Updates")]),
     ("single", ("controller-test", "Controller input test")),
+    ("heading", "CRT support"),
+    ("text", "On a CRT, or any screen of 600 lines or less, the GUI shows its compact layout, with every function of the Full HD one. The tabs are icons, the grids "
+             "hold four covers in a row, the lists show the details of the focused game beside them, and Settings keep two columns: an icon "
+             "rail for the categories and the explanation of each setting in a bar below. At 640×480:"),
+    ("pair", [("crt-home", "Home"), ("crt-favorites", "Favorites")]),
+    ("pair", [("crt-snes-grid", "Grid"), ("crt-snes-list", "List")]),
+    ("single", ("crt-snes-sliding", "Sliding view")),
+    ("pair", [("crt-systems", "Systems"), ("crt-playlists", "Playlists")]),
+    ("pair", [("crt-profile", "Profile"), ("crt-arcade", "Arcade")]),
+    ("pair", [("crt-settings", "Settings, categories"), ("crt-settings-rows", "Settings, rows")]),
+    ("pair", [("crt-settings-interface", "Interface settings"), ("crt-settings-system", "System settings")]),
+    ("text", "On a 15 kHz screen with 240 lines, over composite for example, the same layout is drawn inside a safe area, with larger type and icons. The pictures have the proportions the television shows:"),
+    ("pair", [("crt240-home", "Home"), ("crt240-snes-list", "List")]),
+    ("pair", [("crt240-systems", "Systems"), ("crt240-settings-rows", "Settings")]),
 ]
 
 ALT = {
+    "crt240-home": "Home on a 15 kHz screen with 240 lines: Recently played open as a list with the details of the focused game on the right",
+    "crt240-snes-list": "A system's games on a 15 kHz screen with 240 lines, list view with the details of the focused game on the right",
+    "crt240-systems": "Systems on a 15 kHz screen with 240 lines, four tiles in a row",
+    "crt240-settings-rows": "Settings on a 15 kHz screen with 240 lines: the rows of a category and the explanation of the focused row below",
+    "crt-home": "Home on a 640x480 screen: Recently played open as a list with the details of the focused game on the right, Favorites below it",
+    "crt-snes-grid": "SNES on a 640x480 screen, grid view with four small covers in a row",
+    "crt-snes-sliding": "SNES on a 640x480 screen, sliding view: the details on the left, the cover and the next games on the right",
+    "crt-snes-list": "SNES on a 640x480 screen, list view with the details of the focused game on the right",
+    "crt-settings": "Settings on a 640x480 screen with the category rail unfolded",
+    "crt-settings-rows": "Settings on a 640x480 screen: the rows of a category and the explanation of the focused row below",
     "video-preview": "List view of Nintendo 64: the box art of Super Mario 64 is replaced by its preview video",
     "playlists": "Playlists tab: the built-in lists Favorites and Recently played and your own playlists as tiles with an icon and the number of games",
     "playlist-add-to": "Hold X on a game: the Add to list with Favorites, your playlists and Create new playlist",
@@ -101,6 +126,9 @@ def main():
     for kind, content in GALLERY:
         if kind == "text":
             blocks.append(content)
+            continue
+        if kind == "heading":
+            blocks.append("### " + content)
             continue
         if kind == "animation":
             # An animated GIF, not rendered by screenshot.sh: made from a MiSTer's preview video

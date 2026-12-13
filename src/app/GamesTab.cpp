@@ -377,6 +377,7 @@ void GamesTab::drawListView(ui::Painter &p, const ui::Theme &t, const ui::Rect &
 }
 
 void GamesTab::draw(ui::Painter &p, const ui::Theme &t, const ui::Rect &c) {
+    normalizeView(view_);
     const ui::Rect body = ui::drawPageHeader(p, t, c, headerSpec());
     if (count() == 0) {
         drawEmpty(p, t, body);

@@ -420,6 +420,7 @@ void usage() {
         "mister-gui [options]\n"
         "  --frames N                               render N frames, then exit\n"
         "  --dump PATH                              write the finished canvas to PATH\n"
+        "  --size WxH                               draw for a screen of this size, copy nothing to the framebuffer (screenshots, e.g. 640x240)\n"
         "  --press LIST                             feed button presses first, e.g. down,select,confirm\n"
         "  --dry-run                                print the MGL instead of loading it\n"
         "  --no-wizard                              never open the first-start guide\n"
@@ -443,6 +444,10 @@ bool parse(int argc, char **argv, App::Options &options) {
             options.exitAfterFrames = std::atoi(argv[++i]);
         } else if (arg == "--dump" && hasValue) {
             options.dumpPath = argv[++i];
+        } else if (arg == "--size" && hasValue) {
+            const char *value = argv[++i];
+            int w = 0, h = 0;
+            if (std::sscanf(value, "%dx%d", &w, &h) == 2 && w > 0 && h > 0) { options.virtualWidth = w; options.virtualHeight = h; }
         } else if (arg == "--press" && hasValue) {
             options.script = argv[++i];
         } else if (arg == "--dry-run") {

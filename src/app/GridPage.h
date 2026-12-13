@@ -33,12 +33,24 @@ namespace patsgui {
 
 // ---- The three views of a list of games: the names are shared strings (view.grid, view.small, view.list).
 enum class ViewMode { Grid, Small, List, Sliding };
-inline ViewMode viewFromInt(int v) { return v == 1 ? ViewMode::Small : v == 2 ? ViewMode::List : v == 3 ? ViewMode::Sliding : ViewMode::Grid; }
+// Compact display (CRT.md): Grid, List and Sliding exist, the Small grid does not (the grid already holds small covers); a remembered
+// Small grid reads as Grid.
+inline ViewMode viewFromInt(int v) {
+    if (compactDisplay() && v == 1) return ViewMode::Grid;
+    return v == 1 ? ViewMode::Small : v == 2 ? ViewMode::List : v == 3 ? ViewMode::Sliding : ViewMode::Grid;
+}
 // The two views that list the games one by one with the details of the focused one: List and Sliding. They share the keys,
 // the preview video and the detail lookup (ListDetail); only the layout differs.
 inline bool listLike(ViewMode m) { return m == ViewMode::List || m == ViewMode::Sliding; }
 inline int viewToInt(ViewMode m) { return int(m); }                // what Library::...View() remembers
-inline ViewMode nextView(ViewMode m) { return ViewMode((int(m) + 1) % 4); }
+inline ViewMode nextView(ViewMode m) {
+    if (compactDisplay()) return m == ViewMode::Grid ? ViewMode::List : m == ViewMode::List ? ViewMode::Sliding : ViewMode::Grid;   // no Small grid
+    return ViewMode((int(m) + 1) % 4);
+}
+// The view a tab has read before the display mode was known (the first frame sets it): the Small grid becomes the Grid.
+inline void normalizeView(ViewMode &m) {
+    if (compactDisplay() && m == ViewMode::Small) m = ViewMode::Grid;
+}
 const char *viewNameKey(ViewMode m);                               // "view.grid", "view.small", "view.list", "view.sliding"
 // The header info "Grid · 3 of 42" ("42+" when `capped`: a search stopped at its limit).
 std::string gridInfo(ViewMode m, int position, int total, bool capped = false);
@@ -58,6 +70,7 @@ class GridPage {
 public:
     struct Options {
         ArtSize art = ArtSize::Grid;   // the size of the normal grid's tile (Home uses ArtSize::Home)
+        int artPx = 0;                 // > 0: the tile's art size in px, instead of the ArtSize (compact Profile: 96, the size of a game icon)
         bool secondLine = false;       // the caption has a second line (the system; "No core" on Systems), D6
         bool favoriteMark = true;      // the favorite mark on the art, D7
     };

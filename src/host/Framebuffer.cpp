@@ -45,7 +45,7 @@ std::string Framebuffer::describe() const {
 }
 
 void Framebuffer::present(const ui::Canvas &canvas, const std::vector<ui::Rect> &regions) {
-    if (!memory_) return;
+    if (!memory_ || virtualWidth_ > 0) return;
 
     const ui::Rect screen{0, 0, width(), height()};
     for (const ui::Rect &region : regions) {

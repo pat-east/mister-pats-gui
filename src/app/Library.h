@@ -31,7 +31,12 @@ struct GameRef {
 // never enlarged. They match the Classic GUI's prepared variants.
 enum class ArtSize { Small, Grid, Home, Detail };
 struct ArtBounds { int width, height; };
+// The compact display (CRT.md prototype): the standard grid cover is the small one (128), and cells are not scaled with the height.
+inline bool &compactDisplay() { static bool on = false; return on; }
+// The size of a tab icon in the compact display, in pixels: 16 on a 480 line screen, larger on a 240 line one (set by the host).
+inline int &compactTabIconPx() { static int px = 16; return px; }
 inline ArtBounds artBounds(ArtSize size) {
+    if (compactDisplay() && size == ArtSize::Grid) size = ArtSize::Small;
     switch (size) {
         case ArtSize::Small:  return {128, 128};
         case ArtSize::Grid:   return {245, 245};

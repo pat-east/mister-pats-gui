@@ -41,7 +41,7 @@ public:
     bool update(float dt) override {
         // The List with details of the results shows the focused result's video preview; nothing else asks for one.
         GameRef want;
-        if (searching() && listLike(view_) && focus_ == Focus::Results)
+        if ((searching() && listLike(view_) && focus_ == Focus::Results) || compactBrowse())
             if (const GameInfo *g = focused()) want = g->ref;
         bool redraw = updateGlue(dt, want);
         if (library_.revision() != seenRevision_) { reload(); redraw = true; }
@@ -59,6 +59,11 @@ public:
         list_.reset();
         view_ = viewFromInt(library_.homeView());
         focus_ = Focus::Recent;
+        headerFocused_ = false;
+        if (compactDisplay()) {   // the section that was open stays open, and the focus is in it
+            if (open_ == Focus::Favorites) focus_ = Focus::Favorites;
+            else if (open_ != Focus::Recent) headerFocused_ = true;
+        }
         if (searching() && !results_.empty()) focus_ = Focus::Results;
         else if (searching()) focus_ = Focus::Search;
         fixFocus();
@@ -98,7 +103,14 @@ public:
             case Event::Right:   move(1, 0); return true;
             case Event::Up:      move(0, -1); return true;
             case Event::Down:    move(0, 1); return true;
-            case Event::Confirm: if (const GameInfo *g = focused()) play(g->ref); return true;   // (A on the field was taken by the search header)
+            case Event::Confirm:
+                if (compactBrowse() && headerFocused_) {   // A on a header opens the section (the other closes) or closes it
+                    if (open_ == focus_) open_ = Focus::Search;
+                    else { open_ = focus_; list_.reset(); }
+                    return true;
+                }
+                if (const GameInfo *g = focused()) play(g->ref);
+                return true;   // (A on the field was taken by the search header)
             case Event::Select:
                 if (const GameInfo *g = focused()) { openOptions(g->ref); return true; }
                 return false;
@@ -131,6 +143,7 @@ public:
     }
 
     void draw(ui::Painter &p, const ui::Theme &t, const ui::Rect &c) override {
+        normalizeView(view_);
         ui::PageHeaderSpec header;
         header.title = ui::Text::key("tab.home");
         search_.setPlaceholder(ui::Text::key("search.all"));
@@ -150,7 +163,10 @@ private:
         return g != nullptr;
     }
     void libraryChanged(const GameRef &, bool) override { reload(); }
-    bool listShowing() const override { return searching() && listLike(view_) && focus_ == Focus::Results; }
+    bool listShowing() const override { return (searching() && listLike(view_) && focus_ == Focus::Results) || compactBrowse(); }
+    // Compact display (CRT.md prototype): the browse page is two sections; the one the focus is in is open as a list with details,
+    // the other shows its header and one line, so nothing is hidden.
+    bool compactBrowse() const { return compactDisplay() && !searching() && (focus_ == Focus::Recent || focus_ == Focus::Favorites); }
 
     // ---- state helpers
     bool searching() const { return search_.hasQuery(); }
@@ -160,6 +176,9 @@ private:
     const GameInfo *focused() const {
         const std::vector<GameInfo> *l = nullptr;
         int c = 0;
+        if (compactDisplay() && !searching() && (focus_ == Focus::Recent || focus_ == Focus::Favorites) &&
+            (headerFocused_ || open_ != focus_))
+            return nullptr;   // compact: the focus is on a header, not on a game
         switch (focus_) {
             case Focus::Recent:    l = &recents_; c = recentCursor_; break;
             case Focus::Favorites: l = &favorites_; c = favoriteCursor_; break;
@@ -226,7 +245,42 @@ private:
     }
 
     // ---- input
+    // Compact browse (CRT.md): the headers are part of the focus order: Search, Recently played header, its rows (when open), Favorites
+    // header, its rows (when open).
+    bool moveCompact(int dx, int dy) {
+        if (focus_ == Focus::Search) {
+            if (dy > 0 && (!recents_.empty() || !favorites_.empty())) {
+                focus_ = !recents_.empty() ? Focus::Recent : Focus::Favorites;
+                headerFocused_ = true;
+            }
+            return true;
+        }
+        if (focus_ != Focus::Recent && focus_ != Focus::Favorites) return false;
+        const bool recent = focus_ == Focus::Recent;
+        int &c = recent ? recentCursor_ : favoriteCursor_;
+        const std::vector<GameInfo> &list = recent ? recents_ : favorites_;
+        if (headerFocused_) {
+            if (dy < 0) {
+                if (recent) focus_ = Focus::Search;
+                else if (open_ == Focus::Recent && !recents_.empty()) { focus_ = Focus::Recent; headerFocused_ = false; recentCursor_ = int(recents_.size()) - 1; }
+                else if (!recents_.empty()) focus_ = Focus::Recent;   // its header
+            } else if (dy > 0) {
+                if (open_ == focus_ && !list.empty()) headerFocused_ = false;
+                else if (recent && !favorites_.empty()) focus_ = Focus::Favorites;
+            }
+            return true;
+        }
+        if (dy < 0 && list_.onTop(c)) { headerFocused_ = true; return true; }
+        if (dy > 0 && c >= int(list.size()) - 1) {
+            if (recent && !favorites_.empty()) { focus_ = Focus::Favorites; headerFocused_ = true; }
+            return true;
+        }
+        c = list_.move(c, int(list.size()), dx, dy);
+        return true;
+    }
+
     void move(int dx, int dy) {
+        if (compactDisplay() && !searching() && moveCompact(dx, dy)) return;
         switch (focus_) {
             case Focus::Search:
                 if (dy > 0) {
@@ -234,12 +288,16 @@ private:
                     else focus_ = !recents_.empty() ? Focus::Recent : (!favorites_.empty() ? Focus::Favorites : Focus::Search);
                 }
                 return;
-            case Focus::Recent: {
+            case Focus::Recent:
+            case Focus::Favorites:
+                if (focus_ == Focus::Favorites) break;
                 if (dx != 0) recentCursor_ = std::max(0, std::min(int(recents_.size()) - 1, recentCursor_ + dx));
                 else if (dy < 0) focus_ = Focus::Search;
                 else if (dy > 0 && !favorites_.empty()) focus_ = Focus::Favorites;
                 return;
-            }
+            default: break;
+        }
+        switch (focus_) {
             case Focus::Favorites: {
                 if (dy < 0 && favoriteGrid_.onTopRow(favoriteCursor_)) {
                     focus_ = recents_.empty() ? Focus::Search : Focus::Recent;
@@ -302,13 +360,17 @@ private:
     // Section title on the left; the number of games on the right (and the position while it has the focus).
     void drawSectionHeader(ui::Painter &p, const ui::Theme &t, const ui::Rect &r, const char *titleKey, Focus section) {
         const bool active = focus_ == section;
-        ui::drawLabel(p, t, r, ui::Text::key(titleKey).str(), ui::TextRole::Heading,
+        ui::drawLabel(p, t, r, ui::Text::key(titleKey).str(), compactDisplay() ? ui::TextRole::Body : ui::TextRole::Heading,
                       active ? ui::TextTier::Primary : ui::TextTier::Muted, ui::Align::Left, true);
         const bool recent = section == Focus::Recent;
         const int count = int(recent ? recents_.size() : favorites_.size());
         if (count == 0) return;
         const int pos = (recent ? recentCursor_ : favoriteCursor_) + 1;
         const std::string text = active ? ui::position(pos, count) : std::to_string(count);
+        // The title has the room first; the count only where it fits beside it (a narrow column in large type).
+        const ui::TextRole titleRole = compactDisplay() ? ui::TextRole::Body : ui::TextRole::Heading;
+        if (compactDisplay() && p.measure(ui::FontRole::Bold, t.size(titleRole), ui::Text::key(titleKey).str()) +
+                                    p.measure(ui::FontRole::Regular, t.size(ui::TextRole::Body), text) + t.px(20) > r.w) return;
         ui::drawLabel(p, t, r, text, ui::TextRole::Body, ui::TextTier::Muted, ui::Align::Right);
     }
 
@@ -324,6 +386,7 @@ private:
         const int headerH = p.lineHeight(ui::FontRole::Bold, t.size(ui::TextRole::Heading)) + t.px(8);
         const int lineH = p.lineHeight(ui::FontRole::Regular, t.size(ui::TextRole::Body)) + t.px(ui::Space::lineExtra);
         const int gap = t.gap();
+        if (compactDisplay()) { drawBrowseCompact(p, t, c, headerH, lineH, gap); return; }
 
         // Home lists games of every system, so the tiles name their system (D6); Home's tile is a size of its own so
         // the strip and a few rows of favorites fit one screen. The favorites are all favorites: no mark on them (D7).
@@ -354,6 +417,52 @@ private:
         favoriteGrid_.draw(p, t, ui::Rect{c.x, y, c.w, std::max(1, c.bottom() - y)}, false, int(favorites_.size()),
                            favoriteCursor_, focus_ == Focus::Favorites && !search_.typing(), favorite,
                            tilesOf(favorites_, favorite.art));
+    }
+
+    // Compact: Recently played above Favorites; the focused one open as a list with details, the other a header and one line.
+    void drawBrowseCompact(ui::Painter &p, const ui::Theme &t, const ui::Rect &c, int headerH, int lineH, int gap) {
+        // The sections stand in the left column; the detail of the open section's game has the right column, the full height.
+        const int leftW = c.w * 2 / 5;
+        const ui::Rect detail{c.x + leftW + gap, c.y, c.w - leftW - gap, c.h};
+        const ui::Rect left{c.x, c.y, leftW, c.h};
+        const int peekH = lineH + t.px(4);
+        const int bodyH = std::max(1, c.h - 2 * headerH - peekH - gap);
+        auto section = [&](int &y, bool open, bool recent) {
+            const std::vector<GameInfo> &list = recent ? recents_ : favorites_;
+            const char *title = recent ? "home.recent.title" : "tab.favorites";
+            const Focus me = recent ? Focus::Recent : Focus::Favorites;
+            const ui::Rect hr{left.x, y, left.w, headerH};
+            if (focus_ == me && headerFocused_ && !search_.typing()) {   // the focus is on this header
+                ui::drawSurface(p, t, hr.inset(-2), ui::SurfaceRole::Faint, t.px(ui::Radius::chip));
+                p.strokeRoundedRect(hr.inset(-2), t.px(ui::Radius::chip), 2, t.palette.focus);
+            }
+            const int chev = 16;
+            ui::BootstrapIcon icon(open ? "chevron-down" : "chevron-right", chev, chev);
+            icon.drawIn(p, {hr.x + 8, hr.y + (hr.h - chev) / 2, chev, chev}, focus_ == me ? t.palette.textPrimary : t.palette.textMuted);
+            drawSectionHeader(p, t, {hr.x + 8 + chev + 6, hr.y, hr.w - 8 - chev - 6, hr.h}, title, me);
+            y += headerH;
+            const int h = open ? bodyH : peekH;
+            if (list.empty()) {
+                drawLine(p, t, {left.x, y, left.w, lineH}, recent ? "home.recent.empty" : "home.favorites.empty");
+            } else if (open) {
+                ListDetail::Options o;
+                o.favoriteMark = recent;
+                o.detailRect = detail;
+                const int cursor = recent ? recentCursor_ : favoriteCursor_;
+                list_.draw(p, t, {left.x, y, left.w, h}, int(list.size()), cursor, !search_.typing() && focus_ == me && !headerFocused_, o, [&](int i, GameInfo &g) {
+                    if (i < 0 || i >= int(list.size())) return false;
+                    g = list[size_t(i)];
+                    return true;
+                });
+            } else {
+                const GameInfo &g = list[size_t(recent ? recentCursor_ : favoriteCursor_)];
+                ui::drawLabel(p, t, {left.x + 8, y, left.w - 8, lineH}, ui::joinParts({g.title, g.systemName}), ui::TextRole::Body, ui::TextTier::Muted);
+            }
+            y += h + gap / 2;
+        };
+        int y = c.y;
+        section(y, open_ == Focus::Recent, true);
+        section(y, open_ == Focus::Favorites, false);
     }
 
     // ---- search results
@@ -392,6 +501,9 @@ private:
     GridPage stripGrid_, favoriteGrid_, resultGrid_;
     bool searchDone_ = true, searchMore_ = false, justSearched_ = false;
     bool backArmed_ = false;
+    // Compact browse: the section that is open (Focus::Search = none is open) and whether the focus is on a section's header.
+    Focus open_ = Focus::Recent;
+    bool headerFocused_ = false;
 };
 
 void strings(ui::Catalog &c) {

@@ -53,7 +53,7 @@ namespace {
 // The confirm key in the user's layout: a round outline with the button's name (the same glyph the list rows end in).
 void drawConfirmGlyph(Painter &p, const Theme &t, int right, const Rect &frame, Color color) {
     const std::string letter = buttonName(t.buttonLayout(), PadButton::A);
-    const int d = t.px(26);
+    const int d = t.compact() ? t.size(TextRole::Small) + 6 : t.px(26);   // compact: big enough for the letter in the larger type
     const Rect box{right - d, frame.y + (frame.h - d) / 2, d, d};
     p.strokeRoundedRect(box, d / 2, std::max(1, t.px(2)), color);
     drawLabelColor(p, t, box, letter, TextRole::Small, color, Align::Center, true);
@@ -93,7 +93,7 @@ void drawActionButton(Painter &p, const Theme &t, const Rect &r, const std::stri
         int right = r.right() - t.px(Space::insetRight);
         if (ready) {
             drawConfirmGlyph(p, t, right, r, t.text(TextTier::Muted));
-            right -= t.px(26) + t.px(12);
+            right -= (t.compact() ? t.size(TextRole::Small) + 6 : t.px(26)) + t.px(12);
         }
         if (!extra.value.empty()) {   // a value at the right, e.g. "1 / 7"
             const int w = labelWidth(p, t, extra.value, TextRole::Body, false);

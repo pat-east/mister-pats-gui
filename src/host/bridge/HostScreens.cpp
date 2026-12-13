@@ -1,4 +1,5 @@
 #include "bridge/HostScreens.h"
+#include "bridge/LineSqueeze.h"
 
 #include <algorithm>
 #include <atomic>
@@ -189,7 +190,11 @@ void drawCrash(Framebuffer &framebuffer, int exitStatus) {
 
 void splash(Framebuffer &framebuffer, const Preferences &preferences, int initialWaitMs,
             const std::function<void(const std::function<void(float)> &)> &startupTask) {
-    Look look(framebuffer.width(), framebuffer.height(), preferences);
+    // A 15 kHz screen (240 lines): drawn for twice the lines inside a safe area, then squeezed (bridge/LineSqueeze.h).
+    const bool half = framebuffer.height() <= lines240::kMaxFramebufferLines;
+    const int drawW = half ? framebuffer.width() - 2 * lines240::kSafeX : framebuffer.width();
+    const int drawH = half ? framebuffer.height() * 2 - 2 * lines240::kSafeY : framebuffer.height();
+    Look look(drawW, half ? framebuffer.height() * 2 : framebuffer.height(), preferences);
 
     // /tmp is a RAM disk on a MiSTer (see MediaScraper's kTempImage) — writing the embedded bytes out is just to reuse
     // Image::load()'s JPEG decoder, not a real disk access.
@@ -202,7 +207,9 @@ void splash(Framebuffer &framebuffer, const Preferences &preferences, int initia
     if (ImagePtr decoded = Image::load(tempPath)) logo = toUiImage(*decoded);
     unlink(tempPath);
 
-    ui::Canvas canvas(framebuffer.width(), framebuffer.height());
+    ui::Canvas canvas(drawW, drawH);
+    ui::Canvas squeezed(half ? framebuffer.width() : 1, half ? framebuffer.height() : 1);
+    std::vector<uint32_t> squeezeBuffer;
     ui::SoftPainter painter(canvas, look.regular, look.bold);
     const int64_t startedAt = nowMilliseconds();
     const int64_t waitEndsAt = startedAt + std::max(0, initialWaitMs);
@@ -254,7 +261,13 @@ void splash(Framebuffer &framebuffer, const Preferences &preferences, int initia
         if (taskDone && goal - shown < 0.004f) shown = 1.0f;
 
         ui::drawSplash(painter, look.theme, logo.get(), std::min(1.0f, shown), std::string());
-        framebuffer.present(canvas);
+        if (half) {
+            squeezed.fillRect(squeezed.bounds(), ui::Color::rgb(0x000000));
+            lines240::squeeze(canvas, squeezed, canvas.bounds(), squeezeBuffer);
+            framebuffer.present(squeezed);
+        } else {
+            framebuffer.present(canvas);
+        }
 
         if (now >= nextWarmupAt) {
             warmUpNextDrive(driveIndex);

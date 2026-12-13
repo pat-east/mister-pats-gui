@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "ui-framework/kit/Components.h"
+#include "ui-framework/kit/List.h"
 #include "ui-framework/kit/Text.h"
 
 namespace patsgui {
@@ -12,11 +13,13 @@ const char *viewNameKey(ViewMode m) {
 }
 
 std::string gridInfo(ViewMode m, int position, int total, bool capped) {
-    return ui::format("grid.info", {ui::Catalog::get().tr(viewNameKey(m)), ui::position(position, total, capped)});
+    (void)m;   // the view is visible; its name is not repeated in the header
+    return ui::position(position, total, capped);
 }
 
 std::string gridInfoSearching(ViewMode m, int found, bool capped) {
-    return ui::format("grid.info.searching", {ui::Catalog::get().tr(viewNameKey(m)), std::to_string(found) + (capped ? "+" : "")});
+    (void)m;
+    return ui::format("grid.info.searching", {std::string(), std::to_string(found) + (capped ? "+" : "")});
 }
 
 namespace {
@@ -26,7 +29,9 @@ ui::GridSpec specFor(const GridPage::Options &o, bool small) {
     const ArtBounds b = artBounds(small ? ArtSize::Small : o.art);
     spec.artW = b.width;
     spec.artH = b.height;
+    if (o.artPx > 0 && !small) spec.artW = spec.artH = o.artPx;
     spec.caption = small ? ui::Caption::None : (o.secondLine ? ui::Caption::TitleSub : ui::Caption::Title);
+    spec.native = compactDisplay();
     return spec;
 }
 
@@ -56,7 +61,8 @@ void GridPage::draw(ui::Painter &p, const ui::Theme &t, const ui::Rect &body, bo
     const int lineH = p.lineHeight(ui::FontRole::Bold, t.size(ui::TextRole::Body));
     const int footerH = small ? lineH + t.px(10) : 0;
     const ui::GridSpec spec = specFor(o, small);
-    const ui::Rect area{body.x, body.y + t.px(6), body.w, body.h - footerH - t.px(6)};
+    const int bar = compactDisplay() ? ui::scrollbarGutter(t) : 0;   // compact: the scrollbar has a strip of its own, the tiles do not run under it
+    const ui::Rect area{body.x, body.y + t.px(6), body.w - bar, body.h - footerH - t.px(6)};
     const ui::Rect clip{body.x - t.px(6), area.y - t.px(6), body.w + t.px(12), area.h + t.px(6)};
     grid_.configure(p, t, area, spec);
 
@@ -81,6 +87,8 @@ void GridPage::draw(ui::Painter &p, const ui::Theme &t, const ui::Rect &body, bo
     }
     if (focusedIndex >= 0) ui::drawGridItem(p, t, grid_, grid_.cell(focusedIndex), spec, itemFor(focusedTile, o), true);
     p.popClip();
+    // Compact display: a scrollbar shows that more rows are below (the peek row alone is easy to miss on a small screen).
+    if (compactDisplay() && count > cols * rows) ui::drawScrollbar(p, t, body, (count + cols - 1) / cols, rows, grid_.scrollRow());
 
     if (small && cursor >= 0 && cursor < count) {
         GridTile tl;

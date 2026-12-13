@@ -47,8 +47,8 @@ What the owner would like and the CPU path cannot deliver:
   input from the core rather than from evdev.
 - **Pinned and tested.** The project ships only what it has tested (see CLAUDE.md, pinned Main
   binary). Any FPGA bitstream or driver the GUI depends on falls under the same rule.
-- **1080p, not CRT.** The GUI is built for 1080p HDMI. A GPU option is only worth it if it holds the
-  target at 1920 × 1080.
+- **1080p first.** The GUI is built for 1080p HDMI. A GPU option is only worth it if it holds the
+  target at 1920 × 1080. The compact layout for a CRT is small and needs no GPU.
 
 ## Options
 

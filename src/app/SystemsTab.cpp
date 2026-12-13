@@ -171,6 +171,7 @@ void SystemsTab::drawGrid(Painter &p, const Theme &t, const Rect &area) {
     }
 
     GridPage::Options o;
+    if (compactDisplay()) o.artPx = 128;   // the console icons are scaled once, when they are loaded, to the compact grid's cover size (four per row)
     for (const SystemInfo &s : shown_) o.secondLine = o.secondLine || s.noCore;   // the second line only says "No core" (D17)
     grid_.draw(p, t, area, false, int(shown_.size()), cursor_, true, o, [&](int i, bool, GridTile &tile) {
         const SystemInfo &s = shown_[size_t(i)];

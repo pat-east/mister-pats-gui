@@ -6,9 +6,9 @@ namespace ui {
 
 void GridLayout::configure(Painter &measurer, const Theme &t, const Rect &area, const GridSpec &spec) {
     area_ = area;
-    gap_ = t.gap();
-    cellW_ = t.px(spec.artW + 12);
-    bodyH_ = t.px(spec.artH + 12);
+    gap_ = spec.native ? std::max(2, t.gap() / 2) : t.gap();   // compact: the cell already carries 6 px of air on each side
+    cellW_ = spec.native ? spec.artW + 8 : t.px(spec.artW + 12);   // compact: 4 px of air on each side, the room is short
+    bodyH_ = spec.native ? spec.artH + 8 : t.px(spec.artH + 12);
     // The caption lines are as tall as the design says (26 and 20) or as the text needs at a larger size.
     labelH_ = spec.caption == Caption::None ? 0
               : std::max(t.px(26), measurer.lineHeight(FontRole::Regular, t.size(TextRole::Body)) + t.px(2));
@@ -18,11 +18,14 @@ void GridLayout::configure(Painter &measurer, const Theme &t, const Rect &area, 
     cellH_ = bodyH_ + captionGap_ + labelH_ + subH_;
     columns_ = std::max(1, (area.w + gap_) / (cellW_ + gap_));
     visibleRows_ = std::max(1, (area.h + gap_) / (cellH_ + gap_));
+    // Compact: the room left over beside the last column goes between the columns, so the tiles span the width.
+    gapX_ = gap_;
+    if (spec.native && columns_ > 1) gapX_ += std::max(0, area.w - (columns_ * cellW_ + (columns_ - 1) * gap_)) / (columns_ - 1);
 }
 
 Rect GridLayout::cell(int index) const {
     const int row = index / columns_, col = index % columns_;
-    return {area_.x + col * (cellW_ + gap_), area_.y + (row - scrollRow_) * (cellH_ + gap_), cellW_, cellH_};
+    return {area_.x + col * (cellW_ + gapX_), area_.y + (row - scrollRow_) * (cellH_ + gap_), cellW_, cellH_};
 }
 
 bool GridLayout::visible(int index) const {

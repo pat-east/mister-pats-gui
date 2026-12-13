@@ -51,7 +51,8 @@ void registerStrings() {
 Assets makeAssets(const ui::Theme &t, ui::ImagePtr logo) {
     Assets a;
     a.logo = std::move(logo);
-    for (int i = 0; i < int(Tab::Count); ++i) a.tabIcons.push_back(ui::makeBootstrapIcon(kTabIcons[i], t.px(26), t.px(26)));
+    const int tabIcon = compactDisplay() ? compactTabIconPx() : t.px(26);   // compact: a real 16 px, the 26 design px would be 11 at 480 lines
+    for (int i = 0; i < int(Tab::Count); ++i) a.tabIcons.push_back(ui::makeBootstrapIcon(kTabIcons[i], tabIcon, tabIcon));
     return a;
 }
 
@@ -351,7 +352,9 @@ ui::ShellSpec shellFor(const State &state, const SystemValues &values, const Ass
         if (Tab(i) == highlighted) spec.activeTab = int(spec.tabs.size());
         spec.tabs.push_back(ts);
     }
-    spec.tabDisplay = state.tabDisplay;
+    spec.tabDisplay = state.compact ? ui::TabDisplay::Icons : state.tabDisplay;
+    spec.leadIconOnly = state.compact;
+    spec.tabIconPx = state.compact ? compactTabIconPx() : 0;
     if (!state.hidden[int(Tab::Profile)]) {
         spec.hasLeadTab = true;
         // The tab is named after the signed-in user (the name is what the owner wants to see up there); "Profile" only when it is not known.
@@ -360,7 +363,7 @@ ui::ShellSpec shellFor(const State &state, const SystemValues &values, const Ass
         spec.leadTab.label = user.empty() ? ui::Text::key(kTabKeys[int(Tab::Profile)]) : ui::Text::data(user);
         if (size_t(Tab::Profile) < assets.tabIcons.size()) spec.leadTab.icon = assets.tabIcons[size_t(Tab::Profile)];
         // The RetroAchievements avatar replaces the person symbol once it is on the card (the Profile answer names it).
-        if (ra) {
+        if (ra && !state.compact) {   // compact display: the standard icon; a scaled avatar of 22 px is mush
             const std::string pic = ra->profile().userPic;
             if (!pic.empty()) spec.leadTab.picture = ra->image(pic);
         }
@@ -371,10 +374,10 @@ ui::ShellSpec shellFor(const State &state, const SystemValues &values, const Ass
     // Top right: the time over the date (0.9.1: the clock moved here from the top left, where the Profile tab sits).
     ui::NavItemSpec clock;
     clock.primary = ui::Text::data(values.clock);
-    clock.secondary = ui::Text::data(values.date);
+    if (!state.compact) clock.secondary = ui::Text::data(values.date);   // compact: the time only
     clock.isClock = true;
     clock.priority = 10;
-    spec.right.push_back(clock);
+    if (!state.compact) spec.right.push_back(clock);   // compact: the time is in the footer, above the version
 
     // Bottom right (0.9.1, a small grid; docs/DESIGN.md): "Storage" then one item per volume (name, a mini bar, the percent; a nearly full
     // volume is orange and ends in "(!)", Classic's warning), and "Network" then the symbol (Ethernet or Wi-Fi) and the address, then the version far right.
@@ -387,11 +390,18 @@ ui::ShellSpec shellFor(const State &state, const SystemValues &values, const Ass
         for (const DiskVolume &v : values.disks) {
             ui::FooterTextSpec f;
             f.text = ui::Text::data(v.name);
-            f.bar = std::max(0, std::min(100, v.percentUsed)) / 100.0f;
+            if (!state.compact) f.bar = std::max(0, std::min(100, v.percentUsed)) / 100.0f;   // compact: name and percent, no bar
             f.value = ui::Text::data(std::to_string(v.percentUsed) + "%" + (v.low ? " (!)" : ""));
             f.tone = v.low ? ui::Tone::Warning : ui::Tone::Neutral;
             f.line = 0;
             spec.footer.push_back(f);
+        }
+        if (state.compact) {   // the time at the right end of the upper line, over the version
+            ui::FooterTextSpec c;
+            c.text = ui::Text::data(values.clock);
+            c.line = 0;
+            c.atEnd = true;
+            spec.footer.push_back(c);
         }
     }
     {
@@ -431,7 +441,13 @@ ui::ShellSpec shellFor(const State &state, const SystemValues &values, const Ass
     }
     if (view)
         for (const ui::Hint &h : view->hints()) spec.help.push_back(h);
-    if (state.firstRun.active()) {
+    if (state.compact) {
+        // Compact display: no hints while browsing (CRT.md, owner 2026-12-12); a flow (a wizard, a dialog, the first run) shows its own
+        // keys, A, B and Start included.
+        const bool inFlow = state.firstRun.active() || (view && view->locked());
+        if (!inFlow) spec.help.clear();
+        if (view && view->locked()) spec.tabsLocked = true;
+    } else if (state.firstRun.active()) {
         // no shell hints: see above
     } else if (view && view->locked()) {
         spec.tabsLocked = true;   // an overlay is open: its own hints are the whole help

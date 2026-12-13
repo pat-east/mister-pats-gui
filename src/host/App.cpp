@@ -77,6 +77,10 @@ bool App::initialize(const Options &options) {
         return false;
     }
     DebugLog::info("framebuffer: " + framebuffer_.describe());
+    if (options_.virtualWidth > 0 && options_.virtualHeight > 0) {
+        framebuffer_.setVirtualSize(options_.virtualWidth, options_.virtualHeight);
+        DebugLog::info("drawing for a virtual screen of " + std::to_string(options_.virtualWidth) + "x" + std::to_string(options_.virtualHeight));
+    }
 
     // Grab pads before the splash can show anything they type into the MiSTer terminal or
     // OSD. This is released automatically on exit, and explicitly on the core handoff below.

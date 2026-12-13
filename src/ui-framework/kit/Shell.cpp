@@ -90,6 +90,7 @@ void drawNavItem(Painter &p, const Theme &t, int x, int y, int width, const NavI
 }  // namespace
 
 void drawShellBottomBar(Painter &p, const Theme &t, const ShellSpec &spec) {
+    const TextRole footRole = TextRole::Small;   // (compact display: Small has a floor of 14 px in the theme)
     const Rect all = p.bounds();
     const int W = all.w, H = all.h;
     const int marginX = t.marginX();
@@ -100,12 +101,14 @@ void drawShellBottomBar(Painter &p, const Theme &t, const ShellSpec &spec) {
     const int iconSize = t.px(18), iconGap = t.px(8);
     bool twoLines = false;
     for (const FooterTextSpec &f : spec.footer) twoLines = twoLines || f.line == 1;
-    const int maxWidth = W / 2;   // the footer never takes more than half the bar from the help
+    // The footer never takes more than half the bar from the help; the compact display has no help line, so it may take three quarters
+    // (a longer address or a third storage volume then does not turn the address into "...").
+    const int maxWidth = t.compact() ? W * 3 / 4 : W / 2;
     int footerStart = W - marginX;
 
     if (!twoLines) {
         auto itemWidth = [&](const FooterTextSpec &f) {
-            return labelWidth(p, t, f.text.str(), TextRole::Small) + (f.icon != IconId::None ? iconSize + iconGap : 0);
+            return labelWidth(p, t, f.text.str(), footRole) + (f.icon != IconId::None ? iconSize + iconGap : 0);
         };
         int x = W - marginX;
         bool cut = false;
@@ -120,25 +123,25 @@ void drawShellBottomBar(Painter &p, const Theme &t, const ShellSpec &spec) {
                 textX += iconSize + iconGap;
                 textW -= iconSize + iconGap;
             }
-            drawLabelColor(p, t, {textX, barTop, textW, t.bottomBarHeight()}, f.text.str(), TextRole::Small, c, Align::Right);
+            drawLabelColor(p, t, {textX, barTop, textW, t.bottomBarHeight()}, f.text.str(), footRole, c, Align::Right);
             x -= w + gap;
         }
         if (cut) {
-            const int w = labelWidth(p, t, "...", TextRole::Small);
-            drawLabelColor(p, t, {x - w, barTop, w, t.bottomBarHeight()}, "...", TextRole::Small, t.text(TextTier::Muted), Align::Right);
+            const int w = labelWidth(p, t, "...", footRole);
+            drawLabelColor(p, t, {x - w, barTop, w, t.bottomBarHeight()}, "...", footRole, t.text(TextTier::Muted), Align::Right);
             x -= w + gap;
         }
         footerStart = x + gap;
     } else {
         const int labelGap = t.px(18), partGap = t.px(8), barW = t.px(56), barH = std::max(4, t.px(6));
-        const int lineH = p.lineHeight(FontRole::Regular, t.size(TextRole::Small));
+        const int lineH = p.lineHeight(FontRole::Regular, t.size(footRole));
         const int rowH = lineH + t.px(6);
         const int blockTop = barTop + (t.bottomBarHeight() - 2 * rowH) / 2;
-        auto textWidth = [&](const FooterTextSpec &f) { return labelWidth(p, t, f.text.str(), TextRole::Small); };
+        auto textWidth = [&](const FooterTextSpec &f) { return labelWidth(p, t, f.text.str(), footRole); };
         // The value's width is the widest it can be (valueSample), so a changing value never moves anything.
         auto valueWidth = [&](const FooterTextSpec &f) {
-            return std::max(f.value.empty() ? 0 : labelWidth(p, t, f.value.str(), TextRole::Small),
-                            f.valueSample.empty() ? 0 : labelWidth(p, t, f.valueSample.str(), TextRole::Small));
+            return std::max(f.value.empty() ? 0 : labelWidth(p, t, f.value.str(), footRole),
+                            f.valueSample.empty() ? 0 : labelWidth(p, t, f.valueSample.str(), footRole));
         };
         // The width of an item with the text and the value at the given widths (its own for a free item, the column's for a leading item).
         auto widthWith = [&](const FooterTextSpec &f, int textW, int valueW) {
@@ -172,14 +175,14 @@ void drawShellBottomBar(Painter &p, const Theme &t, const ShellSpec &spec) {
         const int leadTotal = lead.empty() ? 0 : leadWidth + leadGap;
         int labelW = 0;
         for (int line = 0; line < 2; ++line)
-            if (labels[line]) labelW = std::max(labelW, labelWidth(p, t, labels[line]->text.str(), TextRole::Small));
+            if (labels[line]) labelW = std::max(labelW, labelWidth(p, t, labels[line]->text.str(), footRole));
         const int labelCol = labelW ? labelW + labelGap : 0;
         // The free items that fit; the first ones of a line give way (a "..." takes their place).
         size_t skip[2] = {0, 0};
         auto freeWidth = [&](int line) {
             int w = 0;
             for (size_t i = skip[line]; i < items[line].size(); ++i) w += itemWidth(*items[line][i]) + (i > skip[line] ? before(*items[line][i]) : 0);
-            if (skip[line] > 0) w += labelWidth(p, t, "...", TextRole::Small) + gap;
+            if (skip[line] > 0) w += labelWidth(p, t, "...", footRole) + gap;
             return w;
         };
         for (int line = 0; line < 2; ++line)
@@ -194,7 +197,7 @@ void drawShellBottomBar(Painter &p, const Theme &t, const ShellSpec &spec) {
                 drawIcon(p, f.icon, {x, y + (rowH - iconSize) / 2, iconSize, iconSize}, c, std::max(2, t.px(2)));
                 x += iconSize + iconGap;
             }
-            drawLabelColor(p, t, {x, y, textW, rowH}, f.text.str(), TextRole::Small, c, Align::Left);
+            drawLabelColor(p, t, {x, y, textW, rowH}, f.text.str(), footRole, c, Align::Left);
             x += textW;
             if (f.bar >= 0.0f) {
                 x += partGap;
@@ -206,7 +209,7 @@ void drawShellBottomBar(Painter &p, const Theme &t, const ShellSpec &spec) {
             }
             if (!f.value.empty()) {
                 x += partGap;
-                drawLabelColor(p, t, {x, y, valueW, rowH}, f.value.str(), TextRole::Small, c, Align::Left);
+                drawLabelColor(p, t, {x, y, valueW, rowH}, f.value.str(), footRole, c, Align::Left);
                 x += valueW;
             }
             return x;
@@ -217,15 +220,16 @@ void drawShellBottomBar(Painter &p, const Theme &t, const ShellSpec &spec) {
                 if ((f->line == 1 ? 1 : 0) == line) drawItem(*f, blockX, y, leadText, leadValue);
             const int rowX = blockX + leadTotal;
             if (labels[line])
-                drawLabelColor(p, t, {rowX, y, labelW, rowH}, labels[line]->text.str(), TextRole::Small, t.text(TextTier::Muted), Align::Left);
+                drawLabelColor(p, t, {rowX, y, labelW, rowH}, labels[line]->text.str(), footRole, t.text(TextTier::Muted), Align::Left);
             int x = rowX + labelCol;
             if (skip[line] > 0) {
-                const int w = labelWidth(p, t, "...", TextRole::Small);
-                drawLabelColor(p, t, {x, y, w, rowH}, "...", TextRole::Small, t.text(TextTier::Muted), Align::Left);
+                const int w = labelWidth(p, t, "...", footRole);
+                drawLabelColor(p, t, {x, y, w, rowH}, "...", footRole, t.text(TextTier::Muted), Align::Left);
                 x += w + gap;
             }
             for (size_t i = skip[line]; i < items[line].size(); ++i) {
                 const FooterTextSpec &f = *items[line][i];
+                if (f.atEnd) { drawItem(f, blockX + blockW - itemWidth(f), y, textWidth(f), valueWidth(f)); continue; }
                 if (i > skip[line]) x += before(f);
                 x = drawItem(f, x, y, textWidth(f), valueWidth(f));
             }
@@ -272,7 +276,7 @@ Rect drawShell(Painter &p, const Theme &t, const ShellSpec &spec) {
 
     const int tabSize = t.size(TextRole::Tab);
     const int n = int(spec.tabs.size());
-    const int iconSize = t.px(26), iconGap = t.px(10);
+    const int iconSize = spec.tabIconPx > 0 ? spec.tabIconPx : t.px(26), iconGap = t.px(10);
     auto hasIcon = [&](int i) { return bool(spec.tabs[i].icon); };
     bool allIcons = n > 0;
     for (int i = 0; i < n; ++i) allIcons = allIcons && hasIcon(i);
@@ -285,6 +289,7 @@ Rect drawShell(Painter &p, const Theme &t, const ShellSpec &spec) {
         if (!spec.hasLeadTab) return 0;
         const bool icon = bool(spec.leadTab.icon) || (spec.leadTab.picture && spec.leadTab.picture->valid());   // the lead tab always shows its picture (the person) and the name, whatever the row shows
         // A long name is elided: the lead tab never takes more than this from the row.
+        if (spec.leadIconOnly && icon) return iconSize;
         const int label = std::min(t.px(300), p.measure(spec.leadActive ? FontRole::Bold : FontRole::Regular, tabSize, spec.leadTab.label.str()));
         return (icon ? iconSize + iconGap : 0) + label;
     };
@@ -329,15 +334,22 @@ Rect drawShell(Painter &p, const Theme &t, const ShellSpec &spec) {
 
     int leftX = marginX;
     int rightX = W - marginX;
+    // Compact: single-line items (clock, status) share the centre line of the tab row.
+    auto navY = [&](const NavItemSpec &it, int normal) {
+        if (!t.compact() || !it.rows.empty() || !it.secondary.empty()) return normal;
+        const bool bold = it.isClock;
+        const int line = p.lineHeight(bold ? FontRole::Bold : FontRole::Regular, t.size(it.isClock ? TextRole::Clock : TextRole::Body));
+        return t.topBarHeight() / 2 - t.px(4) - line / 2;
+    };
     for (const Placed &pl : placed) {
         if (!pl.kept || !pl.left) continue;
-        drawNavItem(p, t, leftX, t.px(16), pl.width, *pl.item, Align::Left);
+        drawNavItem(p, t, leftX, navY(*pl.item, t.px(16)), pl.width, *pl.item, Align::Left);
         leftX += pl.width + navGap;
     }
     for (size_t i = placed.size(); i-- > 0;) {
         const Placed &pl = placed[i];
         if (!pl.kept || pl.left) continue;
-        drawNavItem(p, t, rightX - pl.width, t.px(18), pl.width, *pl.item, Align::Right);
+        drawNavItem(p, t, rightX - pl.width, navY(*pl.item, t.px(18)), pl.width, *pl.item, Align::Right);
         rightX -= pl.width + navGap;
     }
 
@@ -362,7 +374,9 @@ Rect drawShell(Painter &p, const Theme &t, const ShellSpec &spec) {
         for (int i = 0; i < n; ++i) total += drawW[i] + (i ? spacing : 0);
         int x = (W - total) / 2;
         if (x < availLeft || x + total > availRight) x = std::max(availLeft, (availLeft + availRight - total) / 2);
-        const int lineH = p.lineHeight(FontRole::Bold, tabSize);
+        if (t.compact() && total <= room) x = availRight - total;   // compact: the tabs stand at the right edge, the clock is in the footer
+        const int textH = p.lineHeight(FontRole::Bold, tabSize);
+        const int lineH = spec.tabIconPx > 0 ? std::max(textH, iconSize) : textH;   // compact: the icon sets the height of the row
         const int y = (t.topBarHeight() - lineH) / 2 - t.px(4);
         for (int i = 0; i < n; ++i) {
             const bool active = i == spec.activeTab;
@@ -378,7 +392,7 @@ Rect drawShell(Painter &p, const Theme &t, const ShellSpec &spec) {
             if (mode != TabDisplay::Icons || !icon)
                 p.drawText(role, tabSize, textX, y,
                            p.elide(role, tabSize, spec.tabs[i].label.str(), std::max(0, drawW[i] - (textX - x))), c);
-            if (active) {
+            if (active && t.headingShare() >= 100) {   // 240p: no underline
                 const int uh = std::max(2, t.px(3));
                 p.fillRoundedRect({x, y + lineH + t.px(4), drawW[i], uh}, uh / 2,
                                   spec.tabsLocked ? t.palette.topBarFocus.withAlpha(140) : t.palette.topBarFocus);
@@ -389,7 +403,8 @@ Rect drawShell(Painter &p, const Theme &t, const ShellSpec &spec) {
 
     // ---- the lead tab: far left, on the line of the row
     if (spec.hasLeadTab) {
-        const int lineH = p.lineHeight(FontRole::Bold, tabSize);
+        const int textH = p.lineHeight(FontRole::Bold, tabSize);
+        const int lineH = spec.tabIconPx > 0 ? std::max(textH, iconSize) : textH;
         const int y = (t.topBarHeight() - lineH) / 2 - t.px(4);
         const bool active = spec.leadActive;
         const FontRole role = active ? FontRole::Bold : FontRole::Regular;
@@ -406,8 +421,9 @@ Rect drawShell(Painter &p, const Theme &t, const ShellSpec &spec) {
             spec.leadTab.icon->draw(p, marginX, y + (lineH - spec.leadTab.icon->height()) / 2, c);
             textX += iconSize + iconGap;
         }
-        p.drawText(role, tabSize, textX, y, p.elide(role, tabSize, spec.leadTab.label.str(), std::max(0, w - (textX - marginX))), c);
-        if (active) {
+        if (!(spec.leadIconOnly && icon))
+            p.drawText(role, tabSize, textX, y, p.elide(role, tabSize, spec.leadTab.label.str(), std::max(0, w - (textX - marginX))), c);
+        if (active && t.headingShare() >= 100) {
             const int uh = std::max(2, t.px(3));
             p.fillRoundedRect({marginX, y + lineH + t.px(4), w, uh}, uh / 2,
                               spec.tabsLocked ? t.palette.topBarFocus.withAlpha(140) : t.palette.topBarFocus);

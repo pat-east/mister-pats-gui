@@ -89,6 +89,7 @@ void WireframesScreen::ensureResources(int width, int height) {
     appliedLook_ = classicLook(context_);
     patsgui::applyLookFonts(*regular_, *bold_, appliedLook_);
     theme_.reset(new ui::Theme(width, height));
+    theme_->setCompact(height <= 600);   // the same switch as the GUI's: a CRT gets the compact type
     canvas_.reset(new ui::Canvas(width, height));
     assets_ = ui::demo::makeAssets(*theme_);
     refreshSystemValues();

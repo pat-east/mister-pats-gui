@@ -38,7 +38,7 @@ void registerSharedStrings(ui::Catalog &c) {
 
     // ---- The header info: "Grid . 3 of 42", and while a search still runs "Grid . Searching... 12 found".
     c.set("grid.info", "{1} \xC2\xB7 {2}");
-    c.set("grid.info.searching", "{1} \xC2\xB7 Searching\xE2\x80\xA6 {2} found");
+    c.set("grid.info.searching", "Searching\xE2\x80\xA6 {2} found");
 
     // ---- The facts line under a game's title in the list with details ("system . year . players").
     c.set("detail.rating.value", "{1} of 5");

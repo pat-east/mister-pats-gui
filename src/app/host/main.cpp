@@ -96,11 +96,15 @@ static int checkLayout(const std::vector<SoftPainter::TextRun> &runs, const Rect
 
 int main(int argc, char **argv) {
     std::string out = "build/out", only;
-    int height = 1080;
+    int designHeight = 0;   // --design N: the sizes in design pixels are scaled to N lines (the 240 line screen: 480, with a canvas of 424)
+    int height = 1080, widthArg = 0;   // --width: default 16:9 of the height
+    bool compactDisplay = false;       // --display compact: the compact display (CRT.md prototype); 640x480 unless --height/--width say otherwise
+    bool sizeGiven = false;
     bool options = false, listView = false;
     ui::ButtonLayout layout = ui::ButtonLayout::Xbox;   // --layout: the face-button layout of the hints
     float seconds = 0.0f;
     int bench = 0;           // --bench N: see the usage line
+    int fontFactor = 0;
     int partialFrames = 0;   // --partial N: after the full frame, N video-only frames, each checked against a full redraw
     float favoriteHold = 0.0f, removeHold = 0.0f;
     // Settings tab: --category focuses a category's rows, --page opens one of its pages (--list-pages names them),
@@ -126,7 +130,13 @@ int main(int argc, char **argv) {
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
         if (a == "--out" && i + 1 < argc) out = argv[++i];
-        else if (a == "--height" && i + 1 < argc) height = std::atoi(argv[++i]);
+        else if (a == "--height" && i + 1 < argc) { height = std::atoi(argv[++i]); sizeGiven = true; }
+        else if (a == "--design" && i + 1 < argc) designHeight = std::atoi(argv[++i]);
+        else if (a == "--width" && i + 1 < argc) { widthArg = std::atoi(argv[++i]); sizeGiven = true; }
+        else if (a == "--display" && i + 1 < argc) {
+            const std::string d = argv[++i];
+            if (d == "compact") compactDisplay = true; else if (d != "fhd") { std::fprintf(stderr, "unknown display: %s (fhd, compact)\n", d.c_str()); return 2; }
+        }
         else if (a == "--hold" && i + 1 < argc) {   // favorite|remove: the bottom bar with a hold at 60 %
             const std::string h = argv[++i];
             if (h == "favorite") favoriteHold = 0.6f; else if (h == "remove") removeHold = 0.6f;
@@ -143,6 +153,7 @@ int main(int argc, char **argv) {
         else if (a == "--own-sounds") ownSounds = true;
         else if (a == "--keys" && i + 1 < argc) keys = argv[++i];
         else if (a == "--suffix" && i + 1 < argc) suffix = argv[++i];
+        else if (a == "--font" && i + 1 < argc) fontFactor = std::atoi(argv[++i]);   // the compact type in percent (160 by default, 220 on a 240 line screen)
         else if (a == "--category" && i + 1 < argc) category = argv[++i];
         else if (a == "--page" && i + 1 < argc) page = argv[++i];
         else if (a == "--look" && i + 1 < argc) {
@@ -193,7 +204,8 @@ int main(int argc, char **argv) {
         return 0;
     }
     if (!firstRunPage.empty() && only.empty()) only = "home";
-    const int width = height * 16 / 9;
+    if (compactDisplay && !sizeGiven) { height = 480; widthArg = 640; }
+    const int width = widthArg > 0 ? widthArg : height * 16 / 9;
     mkdir(out.c_str(), 0755);
 
     Font regular, bold;
@@ -202,7 +214,7 @@ int main(int argc, char **argv) {
     patsgui::registerStrings();
     if (pseudo) ui::Catalog::get().setPseudo(true);
 
-    Theme theme(width, height);
+    Theme theme(width, designHeight > 0 ? designHeight : height);
     look.buttonLayout = layout;
     patsgui::applyLook(theme, look);
     Canvas canvas(width, height);
@@ -289,8 +301,11 @@ int main(int argc, char **argv) {
             applySampleLook();
             // Settings > Interface: tab display and the cover settings (the device reads them from Preferences).
             const int display = sampleSettings.interfaceUi.display;
+            state.compact = compactDisplay;
+            theme.setCompact(compactDisplay, fontFactor > 0 ? fontFactor : ui::Theme::kCompactFontFactor);
             state.tabDisplay = display == 1 ? ui::TabDisplay::Icons : display == 2 ? ui::TabDisplay::Both : ui::TabDisplay::Names;
-            library.setCoverSettings(sampleSettings.interfaceUi.boxArt, sampleSettings.interfaceUi.smallGrid);
+            patsgui::compactDisplay() = compactDisplay;
+            library.setCoverSettings(sampleSettings.interfaceUi.boxArt, sampleSettings.interfaceUi.smallGrid || compactDisplay);
             const ShellSpec shell = patsgui::shellFor(state, values, assets);
             const Rect content = drawShell(painter, theme, shell);
             patsgui::drawTab(painter, theme, state, content);

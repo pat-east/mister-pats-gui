@@ -159,7 +159,7 @@ private:
 
     // Pictures: a converted copy per request, bounded; Classic's ImageCache does the decoding.
     patsgui::Art artFor(const std::string &key, const std::vector<std::string> &candidates, int w, int h,
-                        bool priority);
+                        bool priority, int fit = 0);   // fit > 0: scale a larger picture once, at load, to fit this many px
     static ui::ImagePtr convert(const Image &image);
 
     void stepCounts();

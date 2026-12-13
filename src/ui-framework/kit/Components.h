@@ -114,6 +114,8 @@ struct FooterTextSpec {
     // A leading item stands in a column of its own at the left edge of the block, before the label column: the leading items of both lines
     // line up there (text, bar and value share x), `spaceBefore` is the gap between that column and the label column.
     bool leading = false;
+    // An item that stands at the right end of the block on its line (the clock above the version in the compact layout).
+    bool atEnd = false;
 };
 
 // ---- Shell: the main-screen layout (docs/components/Shell.md)
@@ -143,6 +145,8 @@ struct ShellSpec {
     bool hasLeadTab = false;
     TabSpec leadTab;
     bool leadActive = false;
+    int tabIconPx = 0;                       // compact display: the tab icons' real size in px (0 = the scaled 26 design px)
+    bool leadIconOnly = false;               // compact display: the lead tab is its icon (or picture) alone, no name
     std::vector<Hint> help;                  // always help, never anything else
     HoldSpec hold;                           // replaces the help line while a hold runs
     std::vector<FooterTextSpec> footer;      // static text only; lines 0 and 1 stack bottom right (see FooterTextSpec::line)

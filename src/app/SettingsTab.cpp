@@ -9,6 +9,7 @@
 #include "app/SettingsTab.h"
 
 #include <algorithm>
+#include <map>
 
 #include "app/settings/StandardPages.h"
 #include "app/settings/StandardPagesDemo.h"
@@ -392,23 +393,30 @@ void SettingsTab::drawPanes(ui::Painter &p, const ui::Theme &t, const ui::Rect &
     clampRow();
     const int gap = t.gap();
     const int usable = body.w - 2 * gap;
-    const int catW = std::max(0, usable / 3), rowW = catW;   // Classic: three equal columns
-    const ui::Rect catPanel{body.x, body.y, catW, body.h};
-    const ui::Rect rowPanel{catPanel.right() + gap, body.y, rowW, body.h};
-    const ui::Rect helpPanel{rowPanel.right() + gap, body.y, body.right() - rowPanel.right() - gap, body.h};
+    // Compact display (CRT.md prototype): two columns. The categories are a rail of icons; with the focus on the rail it unfolds
+    // over the rows and shows the names. The explanation is a bar under the rows (it is mandatory, so it always has room).
+    const bool compact = compactDisplay();
+    const int railFolded = 56, railOpen = 220, helpBarH = 84;
+    const int catW = compact ? (inRows_ ? railFolded : railOpen) : std::max(0, usable / 3);
+    const int rowW = compact ? body.w - railFolded - gap : catW;   // Classic: three equal columns
+    const int mainH = compact ? body.h - helpBarH - gap : body.h;
+    const ui::Rect catPanel{body.x, body.y, catW, mainH};
+    const ui::Rect rowPanel{compact ? body.x + railFolded + gap : catPanel.right() + gap, body.y, rowW, mainH};
+    const ui::Rect helpPanel = compact ? ui::Rect{body.x, body.bottom() - helpBarH, body.w, helpBarH}
+                                       : ui::Rect{rowPanel.right() + gap, body.y, body.right() - rowPanel.right() - gap, body.h};
     for (const ui::Rect &r : {catPanel, rowPanel, helpPanel})
-        ui::drawSurface(p, t, r, ui::SurfaceRole::Faint, t.px(ui::Radius::panel));
+        if (!(compact && &r == &catPanel)) ui::drawSurface(p, t, r, ui::SurfaceRole::Faint, t.px(ui::Radius::panel));
 
     // A caption over each pane (Title Case, small, bold, muted), all at the same inset as the row titles and the help
     // text; the middle one names the focused category, so the rows say what they belong to.
-    const int caption = t.px(34);
+    const int caption = compact ? 0 : t.px(34);
     const int capInset = t.px(28);
     SettingsCategory *focused = focusedCategory();
     const ui::Text rowsCaption = focused ? ui::Text::key((std::string("settings.cat.") + focused->id()).c_str())
                                          : ui::Text::data(std::string());
     const ui::Rect captions[3] = {catPanel, rowPanel, helpPanel};
     const ui::Text captionText[3] = {ui::Text::key("settings.col.categories"), rowsCaption, ui::Text::key("settings.col.help")};
-    for (int i = 0; i < 3; ++i)
+    for (int i = 0; i < (compact ? 0 : 3); ++i)
         ui::drawLabel(p, t, {captions[i].x + capInset, captions[i].y, captions[i].w - 2 * capInset, caption},
                       captionText[i].str(), ui::TextRole::Small, ui::TextTier::Muted, ui::Align::Left, true);
 
@@ -418,6 +426,39 @@ void SettingsTab::drawPanes(ui::Painter &p, const ui::Theme &t, const ui::Rect &
 
     // Categories: Nav rows (A, or Right, opens the category's rows).
     const std::vector<SettingsCategory *> cats = categories();
+    auto drawCategories = [&]() {
+    if (compact) {
+        // The rail: icons; unfolded (focus on the rail) it is a panel over the rows with the names beside the icons.
+        static std::map<std::string, ui::IconPtr> icons;
+        static const std::map<std::string, const char *> names = {
+            {"library", "collection"}, {"gamedata", "images"}, {"retroachievements", "trophy"}, {"interface", "palette"},
+            {"accessibility", "universal-access"}, {"controllers", "controller"}, {"system", "cpu"}, {"updates", "arrow-repeat"},
+            {"developer", "code-slash"}};
+        ui::drawSurface(p, t, catPanel, inRows_ ? ui::SurfaceRole::Faint : ui::SurfaceRole::Raised, t.px(ui::Radius::panel));
+        const int cell = 40, icon = 24;
+        const int fit = std::max(1, (catPanel.h - 8) / (cell + 4));   // the rail scrolls with the cursor when the icons do not all fit
+        const int first = std::max(0, std::min(catCursor_ - fit + 1, int(cats.size()) - fit));
+        for (int i = first; i < int(cats.size()); ++i) {
+            const std::string id = cats[size_t(i)]->id();
+            const ui::Rect r{catPanel.x + 6, catPanel.y + 6 + (i - first) * (cell + 4), catPanel.w - 12 - (int(cats.size()) > fit ? 10 : 0), cell};   // room for the scrollbar
+            if (r.bottom() > catPanel.bottom()) break;
+            if (i == catCursor_) {
+                ui::drawSurface(p, t, r, ui::SurfaceRole::Card, t.px(ui::Radius::chip));
+                if (!inRows_) p.strokeRoundedRect(r, t.px(ui::Radius::chip), 2, t.palette.focus);
+            }
+            auto it = names.find(id);
+            ui::IconPtr &ic = icons[id];
+            if (!ic) ic = ui::makeBootstrapIcon(it != names.end() ? it->second : "dot", icon, icon);
+            const ui::Rect box{r.x + 8, r.y + (r.h - icon) / 2, icon, icon};
+            if (ic) ic->drawIn(p, box, i == catCursor_ ? t.palette.textPrimary : t.palette.textMuted);
+            if (!inRows_)
+                ui::drawLabel(p, t, {box.right() + 10, r.y, r.right() - box.right() - 12, r.h},
+                              ui::Text::key((std::string("settings.cat.") + id).c_str()).str(), ui::TextRole::Body,
+                              i == catCursor_ ? ui::TextTier::Primary : ui::TextTier::Muted, ui::Align::Left, i == catCursor_);
+        }
+        if (int(cats.size()) > fit) ui::drawScrollbar(p, t, catPanel, int(cats.size()), fit, first);   // the rail scrolls: say so
+        return;
+    }
     const ui::Rect catArea{catPanel.x + pad, catPanel.y + caption, catPanel.w - 2 * pad, catPanel.h - caption - pad};
     catLayout_.configure(catArea, frame, pitch);
     // The scrollbar always has its own strip, so the values do not move when a category starts to scroll.
@@ -435,6 +476,8 @@ void SettingsTab::drawPanes(ui::Painter &p, const ui::Theme &t, const ui::Rect &
         ui::drawListItem(p, t, catLayout_.row(i), spec, st);
     }
     ui::drawScrollbar(p, t, catPanel, int(cats.size()), catLayout_.visibleRows(), catLayout_.scroll());
+    };
+    if (!compact) drawCategories();
 
     // Rows of the focused category.
     const std::vector<VisibleRow> list = rows();
@@ -465,14 +508,17 @@ void SettingsTab::drawPanes(ui::Painter &p, const ui::Theme &t, const ui::Rect &
         ui::drawListItem(p, t, rowLayout_.row(i), spec, st);
     }
     ui::drawScrollbar(p, t, rowPanel, int(list.size()), rowLayout_.visibleRows(), rowLayout_.scroll());
+    if (compact) drawCategories();   // after the rows: unfolded, the rail lies over them
 
     // What the focused row does: its label as the heading, then Classic's help text.
     if (rowCursor_ >= 0 && rowCursor_ < int(list.size())) {
         const VisibleRow &r = list[size_t(rowCursor_)];
-        const ui::Rect inner{helpPanel.x + t.px(24), helpPanel.y + caption + t.px(ui::Space::titleGap), helpPanel.w - t.px(48),
+        const ui::Rect inner = compact ? ui::Rect{helpPanel.x + 14, helpPanel.y + 6, helpPanel.w - 28, helpPanel.h - 12}
+            : ui::Rect{helpPanel.x + t.px(24), helpPanel.y + caption + t.px(ui::Space::titleGap), helpPanel.w - t.px(48),
                              helpPanel.h - caption - 2 * t.px(ui::Space::titleGap)};
-        const int used = ui::drawTextBlock(p, t, inner, label(r).str(), ui::TextRole::Heading, ui::TextTier::Primary, true);
-        int top = used + t.px(ui::Space::titleGap);
+        // Compact: no heading (the row is the focused one right above); the explanation alone, up to three lines.
+        const int used = compact ? 0 : ui::drawTextBlock(p, t, inner, label(r).str(), ui::TextRole::Heading, ui::TextTier::Primary, true);
+        int top = compact ? 0 : used + t.px(ui::Space::titleGap);
         if (r.row->help) {
             top += ui::drawTextBlock(p, t, {inner.x, inner.y + top, inner.w, std::max(0, inner.h - top)},
                                      ui::Text::key((std::string("settings.") + r.row->id + ".help").c_str()).str(),

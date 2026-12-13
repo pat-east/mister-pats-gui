@@ -5,6 +5,7 @@
 namespace ui {
 
 int listItemFrameHeight(const Theme &t, bool twoLine, Density d) {
+    if (t.compact() && twoLine) return 40;   // compact display: two lines of the larger type need real pixels, 62 design px are 27
     return t.px(twoLine ? 62 : d == Density::Dense ? 46 : 56);
 }
 int listItemPitch(const Theme &t, bool twoLine, Density d) {
@@ -12,10 +13,13 @@ int listItemPitch(const Theme &t, bool twoLine, Density d) {
     return listItemFrameHeight(t, twoLine, d) + t.px(dense ? Space::rowGapDense : Space::rowGapRoomy);
 }
 
+// The round button glyph: 26 design px, in the compact display big enough for its letter in the larger type.
+static int glyphSize(const Theme &t) { return t.compact() ? t.size(TextRole::Small) + 6 : t.px(26); }
+
 static void drawButtonGlyph(Painter &p, const Theme &t, int right, const Rect &frame, PadButton button) {
     // The confirm glyph in the user's layout (Theme::buttonLayout): a round outline with the button's name.
     const std::string letter = buttonName(t.buttonLayout(), button);
-    const int d = t.px(26);
+    const int d = glyphSize(t);
     const Rect box{right - d, frame.y + (frame.h - d) / 2, d, d};
     p.strokeRoundedRect(box, d / 2, std::max(1, t.px(2)), t.palette.textMuted);
     drawLabel(p, t, box, letter, TextRole::Small, TextTier::Primary, Align::Center, true);
@@ -48,7 +52,7 @@ void drawListItem(Painter &p, const Theme &t, const Rect &frame, const ListItemS
     if (state.cursor && state.paneActive) {
         p.fillRoundedRect(frame, radius, t.palette.surfaceHi);
         drawFocusMarker(p, t, frame);
-        drawFocusFrame(p, t, frame, radius);
+        if (t.headingShare() >= 100) drawFocusFrame(p, t, frame, radius);   // 240p: fill and marker only, no frame
     } else if (state.cursor) {
         p.fillRoundedRect(frame, radius, t.palette.surface.withAlpha(190));
     }
@@ -64,7 +68,7 @@ void drawListItem(Painter &p, const Theme &t, const Rect &frame, const ListItemS
         case ListItemKind::Nav:
         case ListItemKind::Action:
             drawButtonGlyph(p, t, right, frame, PadButton::A);
-            slotWidth = t.px(26);
+            slotWidth = glyphSize(t);
             if (spec.kind == ListItemKind::Nav && !spec.value.empty()) {   // Nav with a value: it shows where A leads
                 const std::string &v = spec.value.str();
                 const int w = labelWidth(p, t, v, TextRole::Body), at = right - slotWidth - t.px(12);
@@ -154,7 +158,7 @@ void drawCenteredRow(Painter &p, const Theme &t, const Rect &frame, const std::s
     // the cursor row 36 px, its neighbours 22, then two px smaller per row out to 16: six sizes in all. Color: glides with the distance.
     const int level = int(away + 0.5);
     const int design = level == 0 ? 36 : std::max(16, 24 - 2 * level);
-    const int size = t.textPx(design);
+    const int size = t.textPx(level == 0 ? design * t.headingShare() / 100 : design);   // the cursor row follows the titles' share
     const bool big = level == 0;
     const float focus = away >= 1.0 ? 0.0f : float(1.0 - away);
     const double fadeRows = 5.0;   // the last rows at each end fade out towards the background

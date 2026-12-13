@@ -101,12 +101,15 @@ void DetailView::draw(ui::Painter &p, const ui::Theme &t, const ui::Rect &area, 
     using namespace ui;
     const int bodyH = p.lineHeight(FontRole::Regular, t.size(TextRole::Body));
     const int smallH = p.lineHeight(FontRole::Bold, t.size(TextRole::Small));
+    const bool compact = t.compact();   // CRT: a narrower picture, the title and the overview in smaller type, so the text fits and can be read
     const int gap = t.px(Space::gap);
 
     // ---- Left: the picture and the preview's status line under it.
     const int statusH = bodyH;
-    const int pictureW = std::min(t.px(744), area.w * 2 / 5);
-    picture_ = {area.x, area.y, pictureW, std::max(0, area.h - statusH - t.px(8))};
+    const int pictureW = compact ? area.w * 3 / 10 : std::min(t.px(744), area.w * 2 / 5);
+    // CRT: the picture takes the upper part of the left column; the overview text stands below it (there is no room for it beside the facts).
+    const int pictureH = compact && !s.overview.empty() ? area.h * 11 / 20 : std::max(0, area.h - statusH - t.px(8));
+    picture_ = {area.x, area.y, pictureW, pictureH};
     drawSurface(p, t, picture_, SurfaceRole::Faint, t.px(Radius::row));
     if (s.picture && s.picture->valid()) {
         PreviewSlot::drawPicture(p, t, picture_, *s.picture, s.pictureIsVideo);   // the code redrawVideo() repeats per frame
@@ -122,14 +125,22 @@ void DetailView::draw(ui::Painter &p, const ui::Theme &t, const ui::Rect &area, 
         drawLabel(p, t, {picture_.x, picture_.bottom() + t.px(8), picture_.w, statusH}, s.pictureStatus, TextRole::Body,
                   TextTier::Muted);
 
+    if (compact && !s.overview.empty()) {
+        const int top = picture_.bottom() + (s.pictureStatus.empty() ? 6 : statusH + 10);
+        const int line = p.lineHeight(FontRole::Regular, t.size(TextRole::Small)) + t.px(Space::lineExtra);
+        const int room = area.bottom() - top;
+        if (room >= 2 * line)
+            drawTextBlock(p, t, {area.x, top, pictureW, room}, s.overview, TextRole::Small, TextTier::Muted, false, room / line);
+    }
+
     // ---- Right column, laid out from the bottom: the screenshot strip, then the Start button.
-    const int rx = picture_.right() + t.px(36);
+    const int rx = picture_.right() + (compact ? 14 : t.px(36));
     const Rect col{rx, area.y, std::max(0, area.right() - rx), area.h};
     int bottom = col.bottom();
 
     const int thumbGap = t.px(14);
     const int thumbW = (col.w - thumbGap * (kMaxShots - 1)) / kMaxShots;
-    const int thumbH = thumbW * 9 / 16;
+    const int thumbH = compact ? std::min(thumbW * 9 / 16, 34) : thumbW * 9 / 16;   // CRT: a low strip, the room goes to the text
     const int shots = shownShots(s);
     if (s.shotsPhase != ShotsPhase::None) {
         const int frameOut = std::max(2, t.px(3));
@@ -195,8 +206,9 @@ void DetailView::draw(ui::Painter &p, const ui::Theme &t, const ui::Rect &area, 
 
     // ---- From the top: title, facts, versions or overview.
     int y = col.y;
-    const int headingStep = p.lineHeight(FontRole::Bold, t.size(TextRole::Heading)) + t.px(Space::lineExtra);
-    y += drawTextBlock(p, t, {col.x, y, col.w, headingStep * 2}, s.title, TextRole::Heading, TextTier::Primary, true, 2);
+    const TextRole titleRole = compact ? TextRole::Body : TextRole::Heading;
+    const int headingStep = p.lineHeight(FontRole::Bold, t.size(titleRole)) + t.px(Space::lineExtra);
+    y += drawTextBlock(p, t, {col.x, y, col.w, headingStep * 2}, s.title, titleRole, TextTier::Primary, true, 2);
     y += t.px(Space::titleGap);
 
     std::vector<KeyValueEntry> facts;
@@ -249,15 +261,17 @@ void DetailView::draw(ui::Painter &p, const ui::Theme &t, const ui::Rect &area, 
         textLimit = limit - line - gap;
     }
 
-    if (!s.overview.empty() && textLimit - y >= 2 * bodyH) {
+    const TextRole overviewRole = compact ? TextRole::Small : TextRole::Body;
+    const int overviewH = compact ? p.lineHeight(FontRole::Regular, t.size(overviewRole)) : bodyH;
+    if (!compact && !s.overview.empty() && textLimit - y >= 2 * overviewH) {
         const int labelH = smallH + t.px(Space::lineExtra);
-        if (!s.overviewLabel.empty()) {
+        if (!s.overviewLabel.empty() && !compact) {   // CRT: the text speaks for itself
             drawLabel(p, t, {col.x, y, col.w, labelH}, s.overviewLabel.str(), TextRole::Small, TextTier::Muted, Align::Left, true);
             y += labelH;
         }
-        const int step = bodyH + t.px(Space::lineExtra);
+        const int step = overviewH + t.px(Space::lineExtra);
         const int lines = std::max(1, (textLimit - y) / step);
-        drawTextBlock(p, t, {col.x, y, std::min(col.w, t.px(900)), textLimit - y}, s.overview, TextRole::Body,
+        drawTextBlock(p, t, {col.x, y, std::min(col.w, t.px(900)), textLimit - y}, s.overview, overviewRole,
                       TextTier::Muted, false, lines);
     }
 }

@@ -661,8 +661,9 @@ namespace {
 
 void drawDataTab(Painter &p, const Theme &t, const State &state, const Rect &c) {
     const int gap = t.gap();
-    const int topH = (c.h - gap) * 11 / 20, botH = c.h - gap - topH;
-    const int leftW = (c.w - gap) * 3 / 5;
+    const bool compact = t.compact();   // CRT: a shorter top row, a wider table, the result list wider than the other two
+    const int topH = (c.h - gap) * (compact ? 9 : 11) / 20, botH = c.h - gap - topH;
+    const int leftW = (c.w - gap) * (compact ? 2 : 3) / (compact ? 3 : 5);
     auto key = [](const char *k) { return Text::key(k); };
 
     const Rect tab = card(p, t, {c.x, c.y, leftW, topH}, "demo.data.table");
@@ -698,8 +699,9 @@ void drawDataTab(Painter &p, const Theme &t, const State &state, const Rect &c) 
     drawKeyValueList(p, t, kvArea, kv);
 
     const int w3 = (c.w - 2 * gap) / 3;
+    const int resW = compact ? (c.w - 2 * gap) * 2 / 5 : w3, otherW = compact ? (c.w - 2 * gap - resW) / 2 : w3;
     const int by = c.y + topH + gap;
-    const Rect resArea = card(p, t, {c.x, by, w3, botH}, "demo.data.results");
+    const Rect resArea = card(p, t, {c.x, by, resW, botH}, "demo.data.results");
     ResultItemSpec items[4];
     items[0].label = key("demo.res.itemA"); items[0].tone = Tone::Done; items[0].status = key("demo.res.uptodate");
     items[1].label = key("demo.res.itemB"); items[1].tone = Tone::Action; items[1].status = key("demo.res.update");
@@ -714,13 +716,13 @@ void drawDataTab(Painter &p, const Theme &t, const State &state, const Rect &c) 
         y += h;
     }
 
-    const Rect progArea = card(p, t, {c.x + w3 + gap, by, w3, botH}, "demo.data.progress");
+    const Rect progArea = card(p, t, {c.x + resW + gap, by, otherW, botH}, "demo.data.progress");
     ProgressPanelSpec pp;
     pp.title = key("demo.prog.title"); pp.status = key("demo.prog.status"); pp.detail = key("demo.prog.detail");
     pp.fraction = 0.45f;
     drawProgressPanel(p, t, progArea, pp);
 
-    const Rect emptyArea = card(p, t, {c.x + 2 * (w3 + gap), by, c.w - 2 * (w3 + gap), botH}, "demo.data.empty");
+    const Rect emptyArea = card(p, t, {c.x + resW + otherW + 2 * gap, by, c.w - resW - otherW - 2 * gap, botH}, "demo.data.empty");
     drawEmptyState(p, t, emptyArea, key("demo.empty.title").str(), key("demo.empty.why").str(), key("demo.empty.next").str());
 }
 

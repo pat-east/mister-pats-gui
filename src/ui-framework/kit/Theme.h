@@ -1,5 +1,7 @@
 #pragma once
 
+#include <algorithm>
+
 #include "ui-framework/core/Color.h"
 #include "ui-framework/kit/Buttons.h"
 #include "ui-framework/kit/Palette.h"
@@ -61,12 +63,12 @@ public:
     int size(TextRole role) const {
         switch (role) {
             case TextRole::Title:   return fontPx(48);
-            case TextRole::Heading: return fontPx(36);
-            case TextRole::Clock:   return fontPx(33);
+            case TextRole::Heading: return fontPx(36 * headingShare_ / 100);
+            case TextRole::Clock:   return fontPx(headingShare_ < 100 ? 33 * 62 / 100 : 33);   // 240p: clearly smaller
             case TextRole::Tab:     return fontPx(27);
             case TextRole::Body:    return fontPx(21);
             case TextRole::Small:   return fontPx(17);
-            case TextRole::Hint:    return px(17 * textScale_ * hintScale_ / 10000);
+            case TextRole::Hint:    return px(17 * textScale_ * hintScale_ * fontFactor_ / 1000000);
         }
         return fontPx(21);
     }
@@ -97,7 +99,15 @@ public:
     int marginX() const { return px(72); }
     int marginY() const { return px(32); }
     int topBarHeight() const { return px(96); }
-    int bottomBarHeight() const { return px(72); }
+    // Compact display (CRT.md): a bottom bar of real pixels for two lines of Body text; the design 72 would be 32 px at 480 lines.
+    int bottomBarHeight() const { return compact_ ? 40 : px(72); }
+    // `factor`: the type of the compact display in percent of the Full HD size (a 240 line screen needs more than a 480 line one).
+    // A large type factor (the 240 line screen) takes the titles down a little: 80 % of the heading size, so a title fits in its column.
+    void setCompact(bool on, int factor = kCompactFontFactor) { compact_ = on; fontFactor_ = on ? factor : 100; headingShare_ = on && factor >= 180 ? 80 : 100; }
+    // The share of the heading size that titles in big type keep (100 normally). The centred list's cursor row uses it too.
+    int headingShare() const { return headingShare_; }
+    static constexpr int kCompactFontFactor = 160;
+    bool compact() const { return compact_; }
     int gap() const { return px(Space::gap); }
 
 private:
@@ -108,7 +118,9 @@ private:
         palette = highContrast_ ? makeHighContrastPalette(colors[h]) : makePalette(themes_[colorTheme_], dark_);
     }
 
-    int fontPx(int designPx) const { return px(designPx * textScale_ / 100); }
+    // The font size factor of the display mode (percent): FHD 100, compact 160 (the scaling alone gives 7 to 9 px at 480 lines). One factor per
+    // mode instead of sizes per mode: every text keeps its place in the scale, so nothing gets the wrong size by accident.
+    int fontPx(int designPx) const { return px(designPx * textScale_ * fontFactor_ / 10000); }
 
     const ColorTheme *themes_ = nullptr;
     int themeCount_ = 0;
@@ -121,6 +133,9 @@ private:
     int width_;
     int height_;
     int textScale_ = 100;
+    bool compact_ = false;
+    int headingShare_ = 100;
+    int fontFactor_ = 100;
     int hintScale_ = 100;
 };
 

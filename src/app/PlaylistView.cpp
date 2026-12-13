@@ -60,6 +60,7 @@ void PlaylistView::onShow() {
 }
 
 void PlaylistView::draw(ui::Painter &p, const ui::Theme &t, const ui::Rect &c) {
+    normalizeView(view_);
     const ui::Rect body = ui::drawPageHeader(p, t, c, headerSpec());   // always, also when empty (D12)
     if (all_.empty()) drawEmpty(p, t, body);
     else if (items_.empty()) drawNoMatch(p, t, body);

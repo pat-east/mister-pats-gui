@@ -41,8 +41,10 @@ Rect drawPageHeader(Painter &p, const Theme &t, const Rect &area, const PageHead
         infoArea.x = area.right() - infoW;
         titleArea.w = total - infoW - (infoW > 0 ? gap : 0);
     }
+    // The compact display: a title that does not fit in the heading size is drawn smaller rather than cut ("All gam...").
+    const TextRole titleRole = t.compact() && hasTitle && labelWidth(p, t, title, TextRole::Heading, true) > titleArea.w ? TextRole::Body : TextRole::Heading;
     if (hasTitle && titleArea.w > 0)
-        drawLabel(p, t, titleArea, title, TextRole::Heading, TextTier::Primary, Align::Left, true);
+        drawLabel(p, t, titleArea, title, titleRole, TextTier::Primary, Align::Left, true);
     if (hasInfo && infoArea.w > 0)
         drawLabel(p, t, infoArea, info, TextRole::Body, TextTier::Faint, Align::Right);
 

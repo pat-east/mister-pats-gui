@@ -25,6 +25,9 @@ void drawCoverPlaceholder(Painter &p, const Theme &t, const Rect &body, bool foc
 struct GridSpec {
     int artW = 245, artH = 245;
     Caption caption = Caption::Title;
+    // Compact display (CRT.md): the cell is the art's own pixel size plus 12, not scaled with the screen height. The art is never
+    // scaled, so on a small screen the cell must follow the art, not the other way round.
+    bool native = false;
 };
 
 // ---- Grid: layout and navigation of tiles (docs/components/Grid.md). A value type: the owner keeps
@@ -59,7 +62,7 @@ public:
 private:
     Rect area_;
     int columns_ = 1, visibleRows_ = 1, scrollRow_ = 0;
-    int cellW_ = 0, cellH_ = 0, bodyH_ = 0, labelH_ = 0, subH_ = 0, gap_ = 0, captionGap_ = 0;
+    int cellW_ = 0, cellH_ = 0, bodyH_ = 0, labelH_ = 0, subH_ = 0, gap_ = 0, gapX_ = 0, captionGap_ = 0;
 };
 
 void drawGridItem(Painter &p, const Theme &t, const GridLayout &layout, const Rect &cell, const GridSpec &spec,

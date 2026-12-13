@@ -5,6 +5,33 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.10.0] - 2026-12-12
+
+**CRT support (experimental).** On a CRT, or any screen of 600 lines or less, the GUI lays itself out for it. It recognizes the screen by itself and
+has every function of the Full HD layout on both. There is no CRT among the test devices: it was tried on a television through the analog output of a MiSTer, which shows
+the picture in black and white. Help from the community is needed; if you run a MiSTer on a CRT, please try it and report what you see.
+
+### Added
+
+- **Compact layout for a CRT.** The GUI reads the height of the framebuffer when it starts; at 600 lines or less it shows the compact layout. Set the video mode in
+  `MiSTer.ini` first (for example `video_mode=6` for 640×480). The tabs and the profile are icons, the clock shows the time, and the footer shows storage as name and percent.
+  Box art and videos are not scaled. Grids hold four covers in a row, and the Grid, List and Sliding views are there. Home is a list of sections you open and close with A,
+  the last open section stays open, and the details of the focused game fill the right side. Settings keep two columns: an icon rail for the categories that unfolds with the focus, and
+  the explanation of the focused row in a bar below. Game details and the Disc tab fit the screen, with the description below the picture. More in [docs/CRT.md](docs/CRT.md).
+- **240 lines at 15 kHz.** On a screen with 240 lines (composite on a CRT television) the compact layout is drawn for 480 lines and squeezed, inside a safe area so the edges that a CRT hides stay
+  empty, with larger type and icons. The splash screen follows. The `MiSTer.ini` settings for it are in [docs/CRT.md](docs/CRT.md).
+- A wizard, a dialog and the first start show their own keys (A, B, Start) in the bottom line also in the compact layout. While you browse, the line stays empty.
+- README: a CRT section with pictures at 640×480 and at 240 lines; `tools/screenshot.sh set-crt` makes them on a MiSTer running at such a size.
+
+### Changed
+
+- In the compact layout the circle with the button letter, the rows with two lines of text and the footer's address have room for the larger type. A scrollbar has its own strip
+  and no longer touches the tiles or the cursor frame.
+- The header of a list or grid no longer names the view (Grid, List, Small grid, Sliding view); it shows the position only, for example "12 of 298". The view is visible anyway.
+- In the compact layout the clock stands in the footer, at the right above the version, and the tab icons stand at the right edge of the header.
+- On a screen with 240 lines the tab icons are larger, the clock is smaller, the active tab has no underline and the cursor row of a list has no frame. The tiles of a grid spread over the full width.
+  The Profile gives the achievements more room, and the tiles at its left stand on a panel of their own, so their scrollbar does not look like it belongs to the achievements.
+
 ## [0.9.20] - 2026-12-12
 
 **LaunchBox game info with a rating, and more box art found.**

@@ -39,6 +39,7 @@ public:
 
     struct Options {
         bool favoriteMark = true;   // D7: off only where every row is a favorite
+        ui::Rect detailRect;        // compact display: where the detail goes (the caller owns the whole height); empty = beside the list
         bool sliding = false;       // the Sliding layout: the details on the left, the cover large at the bottom left, the following games rising to the top right
     };
     // Fills `out` with game `index`; false when it is not available yet (a window that is still loading).

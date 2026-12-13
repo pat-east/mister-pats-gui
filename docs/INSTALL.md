@@ -39,7 +39,8 @@ Follow these steps to install the GUI on a new MiSTer Fusion SD card:
 2. **Copy the installer.** Copy `tools/install-mister-pat.sh` from this project to the card's
    `/Scripts/` folder. The file should be `/Scripts/install-mister-pat.sh`.
 3. **Connect MiSTer.** Insert the card, connect MiSTer to the internet, and connect a controller.
-   A 1080p display is required in practice: the GUI is designed for 1920×1080 and deliberately not for CRT.
+   The GUI is designed for a 1920×1080 display. On a CRT or any screen of 600 lines or less it switches to its compact layout by itself
+   (see [CRT.md](CRT.md)); set the video mode in `MiSTer.ini` first, for example `video_mode=6` for 640×480.
 4. **Run MiSTer’s updater.** Start MiSTer and, from the Scripts menu, run `update.sh`. Let it
    finish and restart MiSTer if requested.
 5. **Install the GUI.** From the Scripts menu, run `install-mister-pat.sh`. It installs the latest

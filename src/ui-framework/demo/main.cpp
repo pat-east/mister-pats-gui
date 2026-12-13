@@ -1,6 +1,6 @@
 // Host runner of the UI Wireframes demo: renders the splash and every tab to PNG files.
 //
-//   ui-demo [--out DIR] [--height 1080] [--text 100|115|130] [--pseudo] [--warning] [--layout xbox|playstation|nintendo]
+//   ui-demo [--out DIR] [--height 1080] [--width W] [--text 100|115|130] [--pseudo] [--warning] [--layout xbox|playstation|nintendo]
 //
 // The same demo code runs on the device through the framebuffer presenter (a later step).
 
@@ -33,7 +33,7 @@ static bool loadFonts(Font &regular, Font &bold) {
 
 int main(int argc, char **argv) {
     std::string out = "build/out";
-    int height = 1080, textScale = 100;
+    int height = 1080, textScale = 100, widthArg = 0;
     bool pseudo = false;
     ButtonLayout layout = ButtonLayout::Xbox;
     bool contrastReport = false;
@@ -42,6 +42,7 @@ int main(int argc, char **argv) {
         const std::string a = argv[i];
         if (a == "--out" && i + 1 < argc) out = argv[++i];
         else if (a == "--height" && i + 1 < argc) height = std::atoi(argv[++i]);
+        else if (a == "--width" && i + 1 < argc) widthArg = std::atoi(argv[++i]);   // 640 with --height 480: a CRT
         else if (a == "--text" && i + 1 < argc) textScale = std::atoi(argv[++i]);
         else if (a == "--pseudo") pseudo = true;
         else if (a == "--layout" && i + 1 < argc) layout = buttonLayoutFromName(argv[++i]);
@@ -49,7 +50,7 @@ int main(int argc, char **argv) {
         else if (a == "--contrast") contrastReport = true;
         else { std::fprintf(stderr, "unknown argument: %s\n", a.c_str()); return 2; }
     }
-    const int width = height * 16 / 9;
+    const int width = widthArg > 0 ? widthArg : height * 16 / 9;
     mkdir(out.c_str(), 0755);
 
     if (contrastReport) {
@@ -97,6 +98,7 @@ int main(int argc, char **argv) {
     Catalog::get().setPseudo(pseudo);
 
     Theme theme(width, height);
+    theme.setCompact(height <= 600);
     theme.setTextScale(textScale);
     theme.setButtonLayout(layout);
 

@@ -32,6 +32,8 @@ struct State {
     Tab tab = Tab::Home;
     // How the tab row shows its tabs (names, icons or both): the user's setting, set by the host.
     ui::TabDisplay tabDisplay = ui::TabDisplay::Names;
+    // Compact display (CRT, later Pocket; CRT.md): icon tabs, time only, a footer without hints and bars. Prototype; the host sets it.
+    bool compact = false;
     std::vector<std::unique_ptr<TabView>> views;   // one slot per tab; empty slot = placeholder
 
     // Progress (0..1) of the X and B holds, set by the host every frame (0 = not held). The shell shows

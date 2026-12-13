@@ -546,10 +546,14 @@ void AppLibraryAdapter::setSystemHidden(const SystemId &id, bool hidden) {
 }
 
 Art AppLibraryAdapter::systemArt(const SystemId &id, ArtSize size) {
-    const ArtBounds b = artBounds(size);
+    // The prepared console icons are 163 px and the loader rejects a BMP larger than the bounds it is asked for, so the bounds are the
+    // Grid's own 245 even where the compact display's grid cover is smaller (artBounds() would say 128 there). Compact: the icon is scaled
+    // once, as it is loaded, to the cover size of that grid (never while drawing), and kept under its own key.
+    const ArtBounds b = size == ArtSize::Grid ? ArtBounds{245, 245} : artBounds(size);
+    const int fit = size == ArtSize::Grid && patsgui::compactDisplay() ? artBounds(ArtSize::Grid).width : 0;
     const std::string path = context_.icons.pathFor(id);
     if (path.empty()) return Art();
-    return artFor("sys|" + id + "|" + std::to_string(b.width), {path}, b.width, b.height, false);
+    return artFor("sys|" + id + "|" + std::to_string(fit ? fit : b.width), {path}, b.width, b.height, false, fit);
 }
 
 // ---- games
@@ -598,7 +602,7 @@ int AppLibraryAdapter::jumpLetter(const SystemId &id, int fromIndex, int directi
 // artworkVariantFor: Grid -> Small); the Home row (ArtSize::Home) and the detail size are not affected.
 Art AppLibraryAdapter::gameArt(const GameRef &ref, ArtSize size, bool priority) {
     if (!context_.preferences.showBoxArt()) return Art();
-    if (size == ArtSize::Grid && context_.preferences.loadSmallBoxartsInGridView()) size = ArtSize::Small;
+    if (size == ArtSize::Grid && (patsgui::compactDisplay() || context_.preferences.loadSmallBoxartsInGridView())) size = ArtSize::Small;
     return coverArt(ref, size, priority);
 }
 
@@ -654,7 +658,7 @@ std::vector<std::string> AppLibraryAdapter::coverCandidates(const GameSystem &sy
 ui::ImagePtr AppLibraryAdapter::convert(const Image &image) { return toUiImage(image); }
 
 Art AppLibraryAdapter::artFor(const std::string &key, const std::vector<std::string> &candidates, int w, int h,
-                              bool priority) {
+                              bool priority, int fit) {
     Art art;
     // The console icons (about 60, small) stay for good: browsing covers must never push them out, or the Consoles tab
     // would decode them again behind the cover queue. Covers are kept up to a limit and dropped as a whole when it is hit.
@@ -672,7 +676,14 @@ Art AppLibraryAdapter::artFor(const std::string &key, const std::vector<std::str
         // keeps a pointer to every image it drew until it is committed (RetainedFrame): clearing now freed covers the same frame still
         // had to paint, which crashed in Canvas::drawImage after a long run through the list.
         if (!systemIcon && converted_.size() >= kMaxConverted) convertedFull_ = true;
-        art.image = convert(*image);
+        if (fit > 0 && (image->width() > fit || image->height() > fit)) {   // once, at load: the prepared file is larger than this mode's cell
+            const int sw = image->width() >= image->height() ? fit : std::max(1, image->width() * fit / image->height());
+            const int sh = image->width() >= image->height() ? std::max(1, image->height() * fit / image->width()) : fit;
+            if (ImagePtr small = image->scaledTo(sw, sh)) art.image = convert(*small);
+            else art.image = convert(*image);
+        } else {
+            art.image = convert(*image);
+        }
         store[key] = art.image;
         return art;
     }

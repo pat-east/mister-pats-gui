@@ -16,8 +16,11 @@ public:
     bool open(const std::string &device = "/dev/fb0");
     void close();
 
-    int width() const { return int(var_.xres); }
-    int height() const { return int(var_.yres); }
+    // A size the GUI draws for instead of the framebuffer's own (screenshots of a CRT's screen on a Full HD device): nothing is then
+    // copied to the framebuffer, the television is left alone.
+    void setVirtualSize(int width, int height) { virtualWidth_ = width; virtualHeight_ = height; }
+    int width() const { return virtualWidth_ > 0 ? virtualWidth_ : int(var_.xres); }
+    int height() const { return virtualHeight_ > 0 ? virtualHeight_ : int(var_.yres); }
     int bitsPerPixel() const { return int(var_.bits_per_pixel); }
     std::string describe() const;
 
@@ -32,6 +35,7 @@ private:
     uint8_t *memory_ = nullptr;
     size_t size_ = 0;
     bool directCopy_ = false;
+    int virtualWidth_ = 0, virtualHeight_ = 0;
     fb_var_screeninfo var_{};
     fb_fix_screeninfo fix_{};
 };

@@ -143,7 +143,9 @@ public:
         const ui::Rect body = ui::drawPageHeader(p, t, area, header);
 
         const RaAccount account = service() ? service()->account() : RaAccount();
-        const int icon = t.px(72);
+        const int icon = compactDisplay()   // compact: tall enough for the name and the points beside it
+            ? p.lineHeight(ui::FontRole::Bold, t.size(ui::TextRole::Heading)) + t.px(4) + p.lineHeight(ui::FontRole::Regular, t.size(ui::TextRole::Small))
+            : t.px(72);
         drawWho(p, t, body, icon, account, profile);
         const ui::Rect lists{body.x, body.y + icon + t.px(24), body.w, body.h - icon - t.px(24)};
 
@@ -186,12 +188,17 @@ public:
             ui::drawLabelColor(p, t, {lists.x + iconBox + t.px(14), top, lists.w - iconBox - t.px(14), bannerH}, text, ui::TextRole::Body, tone);
             top += bannerH + t.px(16);
         }
-        const int gap = t.px(48);
-        const int leftW = (lists.w - gap) * 42 / 100;
+        const int gap = t.px(compactDisplay() ? 16 : 48);
+        const int leftW = (lists.w - gap) * (compactDisplay() ? 25 : 42) / 100;   // compact: the achievements get the room
         const ui::Rect left{lists.x, top, leftW, lists.bottom() - top};
         const ui::Rect right{lists.x + leftW + gap, top, lists.w - leftW - gap, lists.bottom() - top};
         clampCursor(profile);
-        drawTiles(p, t, left, profile);
+        if (compactDisplay()) {   // compact: a panel around the tiles, so their scrollbar belongs to them and not to the achievements
+            ui::drawSurface(p, t, left, ui::SurfaceRole::Faint, t.px(ui::Radius::panel));
+            drawTiles(p, t, left.inset(6), profile);
+        } else {
+            drawTiles(p, t, left, profile);
+        }
         drawDetail(p, t, right, profile);
     }
 
@@ -339,6 +346,7 @@ private:
         }
         GridPage::Options o;
         o.art = ArtSize::Home;      // three tiles in a row: room for the names
+        if (compactDisplay()) o.artPx = 96;   // compact: the tile is the size of an RA game icon
         o.secondLine = true;        // "2 / 30" under the name
         o.favoriteMark = false;
         const int side = t.px(64);

@@ -39,7 +39,8 @@ public:
     // (something else drew on the canvas or the framebuffer): everything is repainted (Whole).
     Presentation renderFull(int width, int height, bool fullRedraw, std::vector<ui::Rect> &regions);
     // The picture and what draws it, for the host's overlays (error dialog, screensaver). Valid after the first renderFull().
-    ui::Canvas &canvas() { return *canvas_; }
+    // (On a 15 kHz screen of 240 lines the GUI is drawn on 480 lines and squeezed to the framebuffer's 240: canvas() is then that smaller picture.)
+    ui::Canvas &canvas() { return half_ && out_ ? *out_ : *canvas_; }
     bool hasCanvas() const { return canvas_ != nullptr; }
     ui::Theme &theme() { return *theme_; }
     ui::Font &regularFont() { return *regular_; }
@@ -75,7 +76,12 @@ private:
 
     std::unique_ptr<ui::Font> regular_;
     std::unique_ptr<ui::Font> bold_;
-    std::unique_ptr<ui::Canvas> canvas_;
+    std::unique_ptr<ui::Canvas> canvas_;         // what the GUI draws on; twice the framebuffer's lines when half_
+    std::unique_ptr<ui::Canvas> out_;            // half_: the framebuffer-sized picture made from canvas_
+    bool half_ = false;                          // the framebuffer has 300 lines or less (a 15 kHz screen): draw on twice the lines, squeeze
+    std::vector<uint32_t> halfBuf_;
+    ui::Rect halve(const ui::Rect &logical);     // squeezes the lines of a region of canvas_ into out_; returns the region of out_
+    Presentation renderLogical(int width, int height, bool fullRedraw, std::vector<ui::Rect> &regions);
     std::unique_ptr<ui::RetainedFrame> frame_;   // the display list and tile hashes of what canvas_ shows
     std::unique_ptr<ui::Theme> theme_;
     uint64_t noticeSerial_ = 0;           // Context::messageSerial already shown as a toast

@@ -3,6 +3,13 @@
 #
 #   tools/screenshot.sh set [name ...]   render the standard set into screenshots/ and rewrite
 #                                        the gallery in README.md (tools/update-readme-screenshots.py)
+#   tools/screenshot.sh set-crt [name ...]   (on a device at 640x480: crt-*.png; at 240 lines, 15 kHz: crt240-*.png)
+#                                        the same for the compact (CRT) display, into screenshots/crt-*.png. The device must run
+#                                        a low resolution (video_mode=6, 640x480 in MiSTer.ini); the script checks and refuses
+#                                        otherwise (crt480 and crt240 below do not need that). "set" refuses on such a device in turn, so no picture ends up under the wrong name.
+#   tools/screenshot.sh crt480 [name ...]   the CRT pictures of a Full HD device: the copy of the GUI draws for a 640x480 (crt480) or a
+#   tools/screenshot.sh crt240 [name ...]   640x240 (crt240, 15 kHz) screen (mister-gui --size) and copies nothing to the television.
+#                                        No MiSTer.ini change, no restart. crt-*.png and crt240-*.png (every line written twice).
 #   tools/screenshot.sh one NAME FRAMES [gui arguments ...]
 #                                        render any one screen into build/shots/NAME.png
 #   tools/screenshot.sh live [NAME]      photograph what the running GUI shows right now
@@ -100,24 +107,52 @@ render() {
         fi ;;
     esac
 
+    # The CRT pictures of a device that runs Full HD: the copy draws for the screen size in CRT_SIZE (see crt480, crt240).
+    size_arg=""
+    case $name in crt-*) [ -z "${CRT_SIZE:-}" ] || size_arg="--size $CRT_SIZE" ;; esac
+
     # The copy writes its canvas and should then exit; on the device it can stay behind (and keep drawing to the television), so it is
     # watched and ended as soon as the picture exists (at most 5 minutes; more for the long Arcade list, see FRAMES).
-    $SSH "rm -f /tmp/shot.raw /tmp/shot.log; $REMOTE/$GUI --frames $frames --dump /tmp/shot.raw $* > /tmp/shot.log 2>&1 &
+    $SSH "rm -f /tmp/shot.raw /tmp/shot.log; $REMOTE/$GUI --frames $frames --dump /tmp/shot.raw $* $size_arg > /tmp/shot.log 2>&1 &
           pid=\$!; i=0
           while [ \$i -lt \${SHOT_WAIT:-300} ]; do grep -q 'canvas written' /tmp/shot.log 2>/dev/null && break; sleep 1; i=\$((i + 1)); done
           sleep 1; kill -9 \$pid 2>/dev/null; grep -q 'canvas written' /tmp/shot.log" > "$out/$name.log" 2>&1 \
         || { echo "  $name: the GUI failed or did not finish"; tail -5 "$out/$name.log"; return 1; }
 
     $SSH 'cat /tmp/shot.raw' > "$out/$name.raw" 2>/dev/null
-    python3 "$HERE/tools/fbshot.py" "$out/$name.raw" "$out/$name.png" > /dev/null
+    # The canvas has the size of the device's framebuffer; the GUI says it in its log line "canvas written to ... (WxH)".
+    size=$($SSH 'cat /tmp/shot.log' 2>/dev/null | sed -n 's/.*canvas written to .*(\([0-9]*\)x\([0-9]*\)).*/\1 \2/p' | tail -n 1)
+    set -- $size
+    width=${1:-1920}; height=${2:-1080}
+    # A crt-* picture comes from a low resolution: at 301 to 600 lines (640x480) it is crt-NAME, at 300 lines or fewer (15 kHz, 640x240)
+    # it is crt240-NAME with every line written twice, the proportions the television shows.
+    outname=$name; repeat=1
+    case $name in
+    crt-*)
+        [ "$height" -le 600 ] || { echo "  $name: refused, the device runs ${width}x${height}; the CRT pictures need a low resolution (see docs/CRT.md)"; rm -f "$out/$name.raw" "$out/$name.log"; return 1; }
+        if [ "$height" -le 300 ]; then outname=crt240-${name#crt-}; repeat=2; fi ;;
+    *)  [ "$height" -gt 600 ] || { echo "  $name: refused, the device runs ${width}x${height}, which is the compact display; this picture is the Full HD one"; rm -f "$out/$name.raw" "$out/$name.log"; return 1; } ;;
+    esac
+    python3 "$HERE/tools/fbshot.py" "$out/$name.raw" "$out/$outname.png" "$width" "$height" "$repeat" > /dev/null
     rm -f "$out/$name.raw" "$out/$name.log"
-    echo "  $out/$name.png"
+    echo "  $out/$outname.png"
 }
 
 # views TARGET -> the "view" presses that lead from the list's starting view (SHOT_START_VIEW) to TARGET (grid small list sliding).
 views() {
     idx() { case $1 in grid) echo 0 ;; small) echo 1 ;; list) echo 2 ;; sliding) echo 3 ;; *) echo 0 ;; esac; }
     n=$(( ( $(idx "$1") - $(idx "${SHOT_START_VIEW:-grid}") + 4 ) % 4 ))
+    s=""
+    while [ "$n" -gt 0 ]; do s="${s:+$s,}view"; n=$((n - 1)); done
+    echo "$s"
+}
+
+# crt_views TARGET -> the "view" presses on the compact display: only Grid and List exist; Small reads as Grid and Sliding as List.
+crt_views() {
+    idx() { case $1 in list) echo 1 ;; sliding) echo 2 ;; *) echo 0 ;; esac; }
+    start=$SHOT_START_VIEW
+    [ "$start" = small ] && start=grid
+    n=$(( ( $(idx "$1") - $(idx "$start") + 3 ) % 3 ))
     s=""
     while [ "$n" -gt 0 ]; do s="${s:+$s,}view"; n=$((n - 1)); done
     echo "$s"
@@ -165,6 +200,10 @@ navigate() {
 # disc is left out on purpose (owner rule 2026-12-10): no Disc and no Disc-backup screenshots. The recipe below stays for a manual "set disc".
 STANDARD="home favorites playlists playlist-add-to systems arcade games snes-grid snes-small snes-list snes-sliding snes-filter select-version profile game-achievements settings settings-game-data settings-retroachievements
 settings-interface settings-playlists settings-accessibility settings-system settings-updates controller-test"
+
+# The compact (CRT) pictures: the same screens on a device that runs 640x480. Y cycles Grid, List and Sliding there (a remembered Small grid reads as
+# Grid). The Systems grid has four columns there, so SNES (the last of the twelve) is three to the right and two down.
+CRT_STANDARD="crt-home crt-favorites crt-playlists crt-systems crt-arcade crt-games crt-snes-grid crt-snes-list crt-snes-sliding crt-profile crt-settings crt-settings-rows crt-settings-interface crt-settings-system"
 
 # The Playlists tab (after Favorites) is only in the row while the device has a playlist of the user's (Settings -> Library -> Game playlists); the
 # recipes below count it, so make a playlist first. The rows of tabs below read: Profile, Disc, Home, Favorites, Playlists, Systems, Arcade, Games, Settings.
@@ -256,8 +295,27 @@ shot_set() {
             # after ten idle seconds, hence the short run.
             render $name 100 "$SET_DIR" \
                 --press "next,next,next,next,next,next,down,down,down,right,confirm,wait:5$(downs "$CONTROLLER_ROW"),confirm,wait:20" ;;
+        crt-home)    render $name 120 "$SET_DIR" --no-grab --press "wait:10" ;;
+        crt-favorites) render $name 120 "$SET_DIR" --no-grab --press "next,wait:10" ;;
+        crt-playlists) render $name 150 "$SET_DIR" --no-grab --press "next,next,wait:20" ;;
+        crt-systems) render $name 500 "$SET_DIR" --no-grab --press "next,next,next,wait:400" ;;
+        crt-arcade)  render $name 400 "$SET_DIR" --no-grab --boxart-only --press "next,next,next,next,wait:100" ;;
+        crt-games)   render $name 150 "$SET_DIR" --no-grab --press "next,next,next,next,next,wait:30" ;;
+        crt-snes-grid) (SHOT_ALLOW_LAUNCH=1; render $name 300 "$SET_DIR" --no-grab \
+                         --press "next,next,next,right,right,right,down,down,confirm,wait:150$(pre "$(crt_views grid)"),$(navigate 1 3 3 1)") ;;
+        crt-snes-list) (SHOT_ALLOW_LAUNCH=1; render $name 300 "$SET_DIR" --no-grab \
+                         --press "next,next,next,right,right,right,down,down,confirm,wait:150$(pre "$(crt_views list)"),$(navigate 3 3 0)") ;;
+        crt-snes-sliding) (SHOT_ALLOW_LAUNCH=1; render $name 300 "$SET_DIR" --no-grab \
+                         --press "next,next,next,right,right,right,down,down,confirm,wait:150$(pre "$(crt_views sliding)"),$(steps down 5),wait:40") ;;
+        crt-profile) render $name 600 "$SET_DIR" --no-grab --press "prev,prev,wait:400" ;;
+        crt-settings) render $name 100 "$SET_DIR" --no-grab --press "next,next,next,next,next,next,wait:10" ;;            # the rail unfolded
+        crt-settings-rows) render $name 100 "$SET_DIR" --no-grab --press "next,next,next,next,next,next,right,down,wait:10" ;;
+        crt-settings-interface)
+            render $name 100 "$SET_DIR" --no-grab --press "next,next,next,next,next,next,down,down,down,down,right,wait:5" ;;
+        crt-settings-system)
+            render $name 100 "$SET_DIR" --no-grab --press "next,next,next,next,next,next,down,down,down,down,down,down,down,right,down,down,down,wait:5" ;;
         *)
-            echo "  unknown picture: $name (known: $STANDARD)" ; return 1 ;;
+            echo "  unknown picture: $name (known: $STANDARD $CRT_STANDARD)" ; return 1 ;;
         esac
     done
 
@@ -316,7 +374,13 @@ shot_live() {
 }
 
 case "${1:-}" in
+crt480) shift; CRT_SIZE=640x480; shot_set ${*:-$CRT_STANDARD} ;;   # the copy of the GUI draws for that screen size: no MiSTer.ini change, no restart
+crt240) shift; CRT_SIZE=640x240; shot_set ${*:-$CRT_STANDARD} ;;
 set)   shift; shot_set "$@" ;;
+set-crt) shift
+    SIZE=$($SSH 'cat /sys/class/graphics/fb0/virtual_size 2>/dev/null' | tr -d '\r')
+    [ "${SIZE##*,}" -le 600 ] 2>/dev/null || { echo "the device runs ${SIZE:-an unknown resolution}: set a low video mode in MiSTer.ini and restart first (docs/CRT.md)"; exit 1; }
+    shot_set ${*:-$CRT_STANDARD} ;;
 one)
     shift
     [ $# -ge 2 ] || { echo "usage: tools/screenshot.sh one NAME FRAMES [gui arguments ...]"; exit 1; }

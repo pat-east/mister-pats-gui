@@ -1,7 +1,5 @@
 # MiSTer Pat's GUI
 
-*Free and open source. If you like it, you can support its development on [Patreon](https://www.patreon.com/misterpatsgui).*
-
 MiSTer Pat's GUI is a friendlier way to use your [MiSTer](https://github.com/MiSTer-devel/Main_MiSTer).
 It helps you find something to play, make the system feel like your own, and take care of the
 usual setup without needing to learn MiSTer's inner workings first.
@@ -11,14 +9,17 @@ to maintain. Browse and start games, adjust settings, and handle common setup ta
 learning MiSTer's inner workings. When something needs attention, the GUI explains what to do.
 MiSTer still loads and runs the games; this project makes the experience around them easier.
 
-It is made for Full HD and the living-room experience: a big screen, a controller in hand, the
-couch a few metres away.
+> **CRT support is experimental.** The GUI recognizes by itself whether it runs on a CRT or on a
+> Full HD screen and lays itself out for it. Every function is there on both. I have no CRT and could only
+> try it on a television through the analog output of my MiSTer, which shows the picture in black and white.
+> Help from the community is needed: if you run a MiSTer on a CRT, please try it and tell me how it looks.
 
-> **This GUI is built for 1080p, and deliberately not for CRT.** Unlike other front ends, it does
-> not target 15 kHz CRT monitors or low-resolution output: every screen, text size and cover is
-> laid out for a 1920×1080 picture on a modern TV or monitor over HDMI. Other output resolutions
-> are not supported and not verified, and a CRT is not a target. If you play on a CRT, this front
-> end is not the right tool for you.
+---
+
+**Free and open source, and it stays that way.**
+Following the project on [Patreon](https://www.patreon.com/misterpatsgui) is free and already helps: it shows me that people use the GUI and that it is worth the time. If you want to do more, a pledge pays for the hours that go into it.
+
+---
 
 <!-- screenshots:start -->
 
@@ -35,6 +36,10 @@ Your own game playlists: hold X on any game and choose Favorites, one of your pl
 | Systems | Arcade |
 | --- | --- |
 | ![Systems](screenshots/systems.png) | ![Arcade](screenshots/arcade.png) |
+
+| Disc |
+| --- |
+| ![Disc tab](screenshots/disc.png) |
 
 Backup disc: back up the PlayStation and Sega Saturn discs you own once, and play them from your USB drive from then on. No more swapping discs, no wear on the disc or the drive, and a scratched disc is no longer the end of a game. Select on the Disc tab backs the disc up as cue/bin and adds it to your library. Unfortunately, RetroAchievements does not support the disc cores that play from the drive. But now you can simply back up your discs and load the games with the RetroAchievements-enabled cores to collect your achievements.
 
@@ -87,6 +92,48 @@ Settings, including Interface, Accessibility, System, the Changelog, the update 
 | Controller input test |
 | --- |
 | ![Controller input test](screenshots/controller-test.png) |
+
+### CRT support
+
+On a CRT, or any screen of 600 lines or less, the GUI shows its compact layout, with every function of the Full HD one. The tabs are icons, the grids hold four covers in a row, the lists show the details of the focused game beside them, and Settings keep two columns: an icon rail for the categories and the explanation of each setting in a bar below. At 640×480:
+
+| Home | Favorites |
+| --- | --- |
+| ![Home on a 640x480 screen: Recently played open as a list with the details of the focused game on the right, Favorites below it](screenshots/crt-home.png) | ![Favorites](screenshots/crt-favorites.png) |
+
+| Grid | List |
+| --- | --- |
+| ![SNES on a 640x480 screen, grid view with four small covers in a row](screenshots/crt-snes-grid.png) | ![SNES on a 640x480 screen, list view with the details of the focused game on the right](screenshots/crt-snes-list.png) |
+
+| Sliding view |
+| --- |
+| ![SNES on a 640x480 screen, sliding view: the details on the left, the cover and the next games on the right](screenshots/crt-snes-sliding.png) |
+
+| Systems | Playlists |
+| --- | --- |
+| ![Systems](screenshots/crt-systems.png) | ![Playlists](screenshots/crt-playlists.png) |
+
+| Profile | Arcade |
+| --- | --- |
+| ![Profile](screenshots/crt-profile.png) | ![Arcade](screenshots/crt-arcade.png) |
+
+| Settings, categories | Settings, rows |
+| --- | --- |
+| ![Settings on a 640x480 screen with the category rail unfolded](screenshots/crt-settings.png) | ![Settings on a 640x480 screen: the rows of a category and the explanation of the focused row below](screenshots/crt-settings-rows.png) |
+
+| Interface settings | System settings |
+| --- | --- |
+| ![Interface settings](screenshots/crt-settings-interface.png) | ![System settings](screenshots/crt-settings-system.png) |
+
+On a 15 kHz screen with 240 lines, over composite for example, the same layout is drawn inside a safe area, with larger type and icons. The pictures have the proportions the television shows:
+
+| Home | List |
+| --- | --- |
+| ![Home on a 15 kHz screen with 240 lines: Recently played open as a list with the details of the focused game on the right](screenshots/crt240-home.png) | ![A system's games on a 15 kHz screen with 240 lines, list view with the details of the focused game on the right](screenshots/crt240-snes-list.png) |
+
+| Systems | Settings |
+| --- | --- |
+| ![Systems on a 15 kHz screen with 240 lines, four tiles in a row](screenshots/crt240-systems.png) | ![Settings on a 15 kHz screen with 240 lines: the rows of a category and the explanation of the focused row below](screenshots/crt240-settings-rows.png) |
 
 <!-- screenshots:end -->
 
@@ -261,14 +308,14 @@ Everything the GUI does, including where to find each setting.
 - **Update safely:** check for releases, verify downloaded files, install a versioned GUI library
   and choose when to restart. Older installed versions remain available for recovery.
 - **Boot straight into the GUI and launch through MiSTer's own loader.** The FPGA and its core
-  loading remain unchanged. The interface is designed for 1080p and deliberately not for CRT; other
-  output resolutions are not supported.
+  loading remain unchanged. The interface is designed for 1080p, and it recognizes a CRT and lays itself
+  out for it.
 
 ## Requirements
 
 - A MiSTer (Terasic DE10-Nano) with a working SD card setup
-- A display connected at **1920×1080** (HDMI, a TV or a monitor). The interface is designed for exactly
-  that; a CRT or a low-resolution output is not a target of this project
+- A display connected at **1920×1080** (HDMI, a TV or a monitor) or a CRT; the GUI recognizes which and
+  adapts
 - SSH access for the existing-installation procedure; a new MiSTer Fusion card can use the
   guided first-install script in [INSTALL.md](docs/INSTALL.md)
 - Your game library on the SD card or one or more USB volumes, wherever the MiSTer finds it
@@ -404,6 +451,7 @@ third_party/      dependency sources; main/ holds the pinned MiSTer program that
 | [INSTALL.md](docs/INSTALL.md) | Installing, verifying and uninstalling |
 | [DESIGN.md](docs/DESIGN.md) | The shared design system: sizes, spacing, colors, box-art sizes, controls, dialogs and states |
 | [GUI.md](docs/GUI.md) | The interface design: layout, tiles, navigation, typography |
+| [CRT.md](docs/CRT.md) | The compact layout for a CRT: what it shows, how it switches, how to test it |
 | [PERFORMANCE.md](docs/PERFORMANCE.md) | What was measured, what it cost, and what made it fast |
 | [BOXART.md](docs/BOXART.md) | Artwork preparation, formats, scraper matching audit, and the fallback to TheGamesDB and ScreenScraper |
 | [WIFI.md](docs/WIFI.md) | Wi-Fi setup behavior and MiSTer configuration notes |
@@ -444,6 +492,9 @@ dated. Finished work is recorded in [CHANGELOG.md](CHANGELOG.md), not here.
       library roots, next to the SD card and USB drives.
 - [ ] **Zaparoo.** Work together with Zaparoo: launches started by Zaparoo (NFC tags and similar) must
       not conflict with the GUI, and the GUI must be reachable again afterwards.
+- [ ] **Pre-loading and scaling of videos.** Fetch the preview videos of the games in a list ahead of
+      time and convert them once, in the background, to a smaller size. Previews then start at
+      once and need less CPU and storage, and the GUI still scales nothing while it draws.
 - [ ] **Localisation.** Everything is English today, with the strings still inline; extracting
       them is the prerequisite.
 - [ ] **A web interface for managing the library** from a computer or phone, rather than with
