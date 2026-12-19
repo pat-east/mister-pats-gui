@@ -5,6 +5,43 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+## [0.10.2] - 2026-12-18
+
+### Added
+
+- **Start + Select together** ask "Return to MiSTer menu?" (A confirms, B closes). It does the same as Settings → System → Return to MiSTer menu. To get back, reboot from the MiSTer menu with a cold reboot (hold the confirm button).
+- **Settings for one core (Settings → System → MiSTer → All settings).** You choose between console cores and arcade cores (both alphabetical, L2/R1 jump by letter), then see the settings as a table:
+  setting, value, the default and a state (default, set in `MiSTer.ini`, or waiting to be saved). In a core the table also shows the global value. Arcade has two entries, all arcade games and vertical arcade games,
+  because the MiSTer reads the sections `[arcade]` and `[arcade_vertical]`.
+- **Left and Right page through lists** by the number of rows on screen (core lists, consoles, videos, missing covers, controllers, achievements and the other long lists).
+- **Disc cores update from the newest release.** Settings → System → "Install/update Disc cores" looks up the newest release of the USB CDROM Loader on GitHub, offers "Update to vX" when it is newer than what is installed, downloads it and checks it against the checksums GitHub publishes. No version is built into the GUI any more (v0.8.0 is the first one this installs).
+- **MiSTer.ini in plain words (Settings → System → MiSTer).** "Set up display" asks for Full HD or CRT and the video output (RGB SCART, VGA monitor, composite, S-Video or component, with sync on green for component), then writes the matching values. "All settings" shows the
+  other keys in groups, each with an explanation. Before anything is written you see what changes ("Review and save"). A backup of `MiSTer.ini` is always made first
+  (in `mister-pat/mister-ini-backups/`), the file is written in one step and read back, and the keys `main` and `gui` cannot be changed from here. After the save you can restart the MiSTer
+  at once or later. After the restart a page asks for your OK within 30 seconds; without it the old file comes back and the MiSTer restarts again. See [docs/MISTER-SETTINGS.md](docs/MISTER-SETTINGS.md).
+
+### Changed
+
+- **The version in the footer** now reads `v0.10.1 (261218)`: the GUI version and, in brackets, the build date of the installed MiSTer program, so you can see that an update of it arrived.
+- **The Systems tab has its icons ready.** They are loaded while the splash screen is shown (it stays up until they are there, at most 8 seconds longer).
+- **The warning before "Set up display" and "All settings"** is orange and says what happens: the MiSTer restarts after saving, you confirm within 30 seconds, otherwise the backup comes back.
+- "Return to MiSTer menu?" shows an icon.
+- **The MiSTer program is updated** (odelot's RetroAchievements fork `ecb68b7`, merged with upstream Main_MiSTer `985a386`, 2026-12-18). It brings the option to remember the last used core, the HDMI audio rate from the display's EDID, a fix of the HDR signalling, the SuperSNAC and LightGun fixes, and fewer glitches on CD-based consoles while RetroAchievements are on.
+- **Start tab** can be Playlists (while the Playlists tab is shown; otherwise the GUI opens on Home).
+- **Settings → System is sorted into groups:** Device, MiSTer (with Return to MiSTer menu and Reboot MiSTer), Clock, Network, Screensaver and This GUI.
+- **The game list in the compact display (480 and 240 lines) is a plain list.** The centred, gliding list stays in Full HD. In the compact display the list has one size for every row and the focused row is drawn like a row of Settings (fill and marker; a frame at 480 lines, none at 240).
+- At 240 lines the focused row of a list is lighter and its marker wider, so it stands out on a television. In the compact layout the list takes half the width, so titles are cut less.
+- `tools/screenshot.sh`: a terminal view with one line per picture, what it shows, a progress bar and the time left. The pictures are drawn with `--dry-run`, so none of them can start a game.
+  The picture of a game's achievements now picks a game from the history that has some (`SHOT_ACHIEVEMENT_GAME` overrides). The README gallery shows the System settings and the display wizard.
+
+### Fixed
+
+- **Settings → Interface → Game view** could not be set to "Individual": A on "Sliding" changed nothing.
+- **Screenshots in the game options.** A on a screenshot that was still loading did nothing until you pressed it again, and the viewer then showed only the pictures that had arrived ("1/1" with four in the strip,
+  no way to go right). The viewer now opens at once with all screenshots of the strip, shows the thumbnail where the large picture has not arrived yet, and sharpens it when it does.
+
 ## [0.10.0] - 2026-12-12
 
 **CRT support (experimental).** On a CRT, or any screen of 600 lines or less, the GUI lays itself out for it. It recognizes the screen by itself and

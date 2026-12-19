@@ -30,6 +30,7 @@ void GameOptionsView::registerStrings(ui::Catalog &c) {
     c.set("options.field.rating", "Rating");
     c.set("options.screenshots", "Screenshots");
     c.set("options.versions", "Available ROMs");   // sentence case is the framework rule
+    c.set("options.discs", "Available discs");
     c.set("options.standard", "Standard");
     c.set("options.achievements", "Achievements");
     c.set("options.achievements.none", "None for this game");
@@ -76,9 +77,32 @@ void GameOptionsView::close() {
     viewer_ = ui::ModalStack();
 }
 
-bool GameOptionsView::update(float) {
+bool GameOptionsView::update(float dt) {
     // The Achievements row appears (or changes) when RetroAchievements has answered: a redraw then, not at the next key press.
     bool changed = false;
+    // A was pressed while the screenshot was still loading: open the viewer as soon as a picture is there (not forever: ten seconds).
+    if (shotPending_) {
+        shotWait_ += dt;
+        if (!viewer_.empty() || shotWait_ > 10.f) shotPending_ = false;
+        else if (openViewer()) { shotPending_ = false; changed = true; }
+    }
+    // The viewer is open on thumbnails while the large pictures arrive (not for ever: half a minute).
+    if (!viewer_.empty() && !viewerComplete_) {
+        viewerWait_ += dt;
+        if (viewerWait_ > 30.f) viewerComplete_ = true;
+        else {
+            const int shot = viewerShots_.empty() ? 0 : viewerShots_[size_t(std::max(0, std::min(viewer_.topSelected(), int(viewerShots_.size()) - 1)))];
+            std::vector<ui::ImagePtr> images = viewerImages();
+            if (!images.empty()) {
+                int at = 0;
+                for (size_t i = 0; i < viewerShots_.size(); ++i)
+                    if (viewerShots_[i] <= shot) at = int(i);
+                viewer_.replaceTop(ui::Modal::viewer(images));
+                for (int i = 0; i < at; ++i) viewer_.handle(ui::ModalEvent::Right);
+                changed = true;
+            }
+        }
+    }
     if (open_) {
         const RaGameProgress ra = library_.gameAchievements(game_, selectedVersionId());
         if (ra.phase != seenPhase_ || ra.earned != seenEarned_ || ra.total != seenTotal_) {
@@ -137,7 +161,7 @@ DetailSubject GameOptionsView::subject() {
         s.versionSizes.push_back(sizeText(v.sizeBytes));
     }
     if (s.versions.empty()) { s.versions.push_back(Text::key("options.standard").str()); s.versionSizes.push_back(std::string()); }   // one ROM: one row, as in Classic
-    s.versionsLabel = Text::key("options.versions");
+    s.versionsLabel = Text::key(detail_.discBased ? "options.discs" : "options.versions");
     s.startLabel = Text::key("hint.startGame");
     // RetroAchievements: a row once the lookup has an answer. With a set: "1 / 32" and A opens the list. Without one: "None" (muted). When the lookup failed:
     // "Could not check" (muted; it is asked again later). While it is still working, and for a system the host cannot hash, there is no row.
@@ -175,24 +199,40 @@ void GameOptionsView::start() {
     library_.launch(game_, version);   // on failure the host shows the error and the panel stays
 }
 
-void GameOptionsView::openViewer() {
+std::vector<ui::ImagePtr> GameOptionsView::viewerImages() {
     std::vector<ui::ImagePtr> images;
-    int first = 0;
-    const int count = library_.gameScreenshots(game_).count;
-    const int focus = view_.shotFocus();
+    viewerShots_.clear();
+    viewerComplete_ = true;
+    const int count = std::min(library_.gameScreenshots(game_).count, DetailView::kMaxShots);
     for (int i = 0; i < count; ++i) {
-        const Art art = library_.gameScreenshot(game_, i, ArtSize::Detail, true);
+        Art art = library_.gameScreenshot(game_, i, ArtSize::Detail, true);
+        if (!art.image) {
+            viewerComplete_ = false;
+            art = library_.gameScreenshot(game_, i, ArtSize::Grid, true);   // the thumbnail of the strip until the large picture is there
+        }
         if (!art.image) continue;
-        if (i < focus) ++first;
+        viewerShots_.push_back(i);
         images.push_back(art.image);
     }
-    if (images.empty()) return;
+    return images;
+}
+
+bool GameOptionsView::openViewer() {
+    const int focus = view_.shotFocus();
+    std::vector<ui::ImagePtr> images = viewerImages();
+    if (images.empty()) return false;
     viewer_.push(ui::Modal::viewer(images));
-    for (int i = 0; i < first; ++i) viewer_.handle(ui::ModalEvent::Right);
+    viewerWait_ = 0;
+    int at = 0;
+    for (size_t i = 0; i < viewerShots_.size(); ++i)
+        if (viewerShots_[i] <= focus) at = int(i);
+    for (int i = 0; i < at; ++i) viewer_.handle(ui::ModalEvent::Right);
+    return true;
 }
 
 bool GameOptionsView::handle(Event event) {
     if (!open_) return false;
+    shotPending_ = false;   // any key ends the wait for a screenshot
     if (!viewer_.empty()) {
         ui::ModalEvent me;
         if (toModalEvent(event, me)) viewer_.handle(me);   // the viewer ignores Up and Down; the rest waits
@@ -202,7 +242,7 @@ bool GameOptionsView::handle(Event event) {
     if (event == Event::Back) { close(); return true; }
     const DetailView::Result r = view_.handle(event, subject());
     if (r.action == DetailView::Action::Start) start();
-    else if (r.action == DetailView::Action::ShowShot) openViewer();
+    else if (r.action == DetailView::Action::ShowShot) { if (!openViewer()) { shotPending_ = true; shotWait_ = 0; } }
     else if (r.action == DetailView::Action::Achievements) achievements_.open(library_.gameAchievements(game_, selectedVersionId()));
     return true;   // tabs, Select and the rest wait until the panel is closed
 }

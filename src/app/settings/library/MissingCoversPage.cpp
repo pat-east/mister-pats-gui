@@ -73,6 +73,8 @@ public:
         switch (event) {
             case Event::Up: cursor_ = ui::ListLayout::move(cursor_, count, -1); return true;
             case Event::Down: cursor_ = ui::ListLayout::move(cursor_, count, 1); return true;
+            case Event::Left: cursor_ = ui::ListLayout::move(cursor_, count, -layout_.pageStep()); return true;   // a page: the visible rows
+            case Event::Right: cursor_ = ui::ListLayout::move(cursor_, count, layout_.pageStep()); return true;
             case Event::Confirm:
                 if (cursor_ >= 0 && cursor_ < count && !running()) retry({covers_[size_t(cursor_)].path}, stack);
                 return true;

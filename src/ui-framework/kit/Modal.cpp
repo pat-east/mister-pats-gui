@@ -91,6 +91,8 @@ ModalResult Modal::handle(ModalEvent event) {
         case ModalKind::Choose:
             if (event == ModalEvent::Up) cursor_ = ListLayout::move(cursor_, int(choices_.size()), -1);
             else if (event == ModalEvent::Down) cursor_ = ListLayout::move(cursor_, int(choices_.size()), 1);
+            else if (event == ModalEvent::Left) cursor_ = ListLayout::move(cursor_, int(choices_.size()), -list_.pageStep());   // a page: the visible rows
+            else if (event == ModalEvent::Right) cursor_ = ListLayout::move(cursor_, int(choices_.size()), list_.pageStep());
             else if (event == ModalEvent::Confirm) return ModalResult::Confirmed;
             else if (event == ModalEvent::Back) return ModalResult::Cancelled;
             return ModalResult::Stay;
@@ -138,7 +140,17 @@ int Modal::paragraphsHeight(Painter &p, const Theme &t, int width) const {
     return total;
 }
 
+// The symbol needs room above the text; on a short screen (CRT 240p) the words come first and the symbol stays out.
+bool Modal::iconFits(Painter &p, const Theme &t, const Rect &canvas) const {
+    if (icon_ == IconId::None) return false;
+    const int pad = t.px(Space::pad), inner = std::min(t.px(760), canvas.w - 2 * t.px(Space::margin)) - 2 * pad;
+    const int h = 2 * pad + p.lineHeight(FontRole::Bold, t.size(TextRole::Heading)) + t.px(Space::titleGap) + paragraphsHeight(p, t, inner) +
+                  t.px(72) + t.px(20);
+    return h <= canvas.h - 2 * t.px(Space::margin);
+}
+
 Rect Modal::panelRect(Painter &p, const Theme &t, const Rect &canvas) const {
+    const bool iconShown = iconFits(p, t, canvas);
     const int margin = t.px(Space::margin);
     int w = t.px(760), h = 0;
     if (size_ == ModalSize::Medium) { w = t.px(1120); h = t.px(760); }
@@ -155,6 +167,7 @@ Rect Modal::panelRect(Painter &p, const Theme &t, const Rect &canvas) const {
             h += paragraphsHeight(p, t, inner);
         if (kind_ == ModalKind::Result) h += p.lineHeight(FontRole::Bold, t.size(TextRole::Body)) + t.px(12);
         if (!details_.empty()) h += t.px(14) + p.lineHeight(FontRole::Regular, t.size(TextRole::Small));
+        if (icon_ != IconId::None && iconShown) h += t.px(72) + t.px(20);
     }
     h = std::min(h, canvas.h - 2 * margin);
     return {canvas.x + (canvas.w - w) / 2, canvas.y + (canvas.h - h) / 2, w, h};
@@ -180,10 +193,18 @@ void Modal::draw(Painter &p, const Theme &t, const Rect &canvas) const {
     if (tone_ != Tone::Neutral)
         p.strokeRoundedRect(panel, t.px(Radius::panel), std::max(1, t.px(Stroke::focus)), t.tone(tone_));
 
+    const bool iconShown = iconFits(p, t, canvas);
     const int titleH = p.lineHeight(FontRole::Bold, t.size(TextRole::Heading));
-    drawLabel(p, t, {panel.x + pad, panel.y + pad, panel.w - 2 * pad, titleH}, title_.str(), TextRole::Heading,
-              TextTier::Primary, Align::Left, true);
-    Rect inner{panel.x + pad, panel.y + pad + titleH + t.px(Space::titleGap), panel.w - 2 * pad, 0};
+    int top = panel.y + pad;
+    if (iconShown) {
+        const int size = t.px(72);
+        drawIcon(p, icon_, {panel.x + (panel.w - size) / 2, top, size, size},
+                 tone_ == Tone::Action ? t.palette.accent : t.tone(tone_), std::max(3, t.px(4)));
+        top += size + t.px(20);
+    }
+    drawLabel(p, t, {panel.x + pad, top, panel.w - 2 * pad, titleH}, title_.str(), TextRole::Heading,
+              TextTier::Primary, iconShown ? Align::Center : Align::Left, true);
+    Rect inner{panel.x + pad, top + titleH + t.px(Space::titleGap), panel.w - 2 * pad, 0};
     inner.h = panel.bottom() - pad - inner.y;
     const int step = p.lineHeight(FontRole::Regular, t.size(TextRole::Body)) + t.px(Space::lineExtra);
 
@@ -193,8 +214,17 @@ void Modal::draw(Painter &p, const Theme &t, const Rect &canvas) const {
         y += p.lineHeight(FontRole::Bold, t.size(TextRole::Body)) + t.px(12);
     }
     for (size_t i = 0; i < paragraphs_.size(); ++i) {
-        const int used = drawTextBlock(p, t, {inner.x, y, inner.w, inner.bottom() - y}, paragraphs_[i].str(),
-                                       TextRole::Body, i == 0 ? TextTier::Primary : TextTier::Muted);
+        const TextTier tier = i == 0 ? TextTier::Primary : TextTier::Muted;
+        if (iconShown) {   // centered, line by line
+            const int lineH = p.lineHeight(FontRole::Regular, t.size(TextRole::Body));
+            for (const std::string &l : wrapText(p, t, paragraphs_[i].str(), TextRole::Body, false, inner.w)) {
+                drawLabel(p, t, {inner.x, y, inner.w, lineH}, l, TextRole::Body, tier, Align::Center);
+                y += lineH + t.px(Space::lineExtra);
+            }
+            y += t.px(10);
+            continue;
+        }
+        const int used = drawTextBlock(p, t, {inner.x, y, inner.w, inner.bottom() - y}, paragraphs_[i].str(), TextRole::Body, tier);
         y += used + t.px(10);
     }
     (void)step;

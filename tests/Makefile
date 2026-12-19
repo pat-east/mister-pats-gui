@@ -18,6 +18,8 @@ DAMAGE   := $(BUILDDIR)/canvas_damage_test
 ALPHABET := $(BUILDDIR)/alphabet_test
 GAMESDB  := $(BUILDDIR)/gamesdb_test
 MISTERINI := $(BUILDDIR)/mister_ini_test
+INIEDIT  := $(BUILDDIR)/ini_edit_test
+INIGUARD := $(BUILDDIR)/ini_guard_test
 CONTROLLERMAP := $(BUILDDIR)/controller_map_test
 ARCHIVE  := $(BUILDDIR)/archive_test
 LIBVERSIONS := $(BUILDDIR)/library_versions_test
@@ -75,10 +77,18 @@ $(LIBVERSIONS): library_versions_test.cpp ../src/device/Library.cpp ../src/devic
 	@mkdir -p $(BUILDDIR)
 	$(CXX) $(CXXFLAGS) library_versions_test.cpp ../src/device/Library.cpp ../src/device/DebugLog.cpp ../src/device/MraFile.cpp ../src/device/Archive.cpp ../src/device/SystemCatalog.cpp ../src/device/CoreIndex.cpp ../src/device/GameDatabase.cpp ../src/device/SafeFileWrite.cpp -o $@
 
-$(MISTERINI): mister_ini_test.cpp ../src/device/MisterIni.cpp ../src/device/SafeFileWrite.cpp \
+$(MISTERINI): mister_ini_test.cpp ../src/device/MisterIni.cpp ../src/device/IniEdit.cpp ../src/device/SafeFileWrite.cpp \
               ../src/device/MisterIni.h ../src/device/SafeFileWrite.h ../src/device/Paths.h
 	@mkdir -p $(BUILDDIR)
-	$(CXX) $(CXXFLAGS) mister_ini_test.cpp ../src/device/MisterIni.cpp ../src/device/SafeFileWrite.cpp -o $@
+	$(CXX) $(CXXFLAGS) mister_ini_test.cpp ../src/device/MisterIni.cpp ../src/device/IniEdit.cpp ../src/device/SafeFileWrite.cpp -o $@
+
+$(INIEDIT): ini_edit_test.cpp ../src/device/IniEdit.cpp ../src/device/IniEdit.h
+	@mkdir -p $(BUILDDIR)
+	$(CXX) $(CXXFLAGS) ini_edit_test.cpp ../src/device/IniEdit.cpp -o $@
+
+$(INIGUARD): ini_guard_test.cpp ../src/device/IniGuard.cpp ../src/device/IniGuard.h ../src/device/SafeFileWrite.cpp
+	@mkdir -p $(BUILDDIR)
+	$(CXX) $(CXXFLAGS) ini_guard_test.cpp ../src/device/IniGuard.cpp ../src/device/SafeFileWrite.cpp -o $@
 
 $(CONTROLLERMAP): controller_map_test.cpp ../src/device/ControllerMap.cpp ../src/device/SafeFileWrite.cpp \
                   ../src/device/ControllerMap.h ../src/device/ControllerId.h ../src/device/SafeFileWrite.h
@@ -210,7 +220,7 @@ $(DISCBACKUP): disc_backup_test.cpp ../src/device/DiscBackup.cpp ../src/device/D
 	@mkdir -p $(BUILDDIR)
 	$(CXX) $(CXXFLAGS) disc_backup_test.cpp ../src/device/DiscBackup.cpp -o $@
 
-run: $(PLAYLISTS) $(DISCBACKUP) $(KIOSKLOCK) $(ATTRACT) $(TRIGGERPROBE) $(KEYTEXT) $(APIKEYFILE) $(DIRLOCK) $(EXTRACHECKS) $(EXTRACORE) $(MAINBIN) $(RAFILES) $(BOXARTFB) $(UISOUNDS) $(DAMAGE) $(ALPHABET) $(GAMESDB) $(MISTERINI) $(CONTROLLERMAP) $(ARCHIVE) $(LIBVERSIONS) $(MSUCHEATS) $(MRAFILE) $(ARCADESCAN) $(LIBRETRO) $(LRMETA) $(LBMETA) $(RELEASEINFO) $(IMAGECACHE) $(SSNAMES) $(SSSTORE)
+run: $(PLAYLISTS) $(DISCBACKUP) $(KIOSKLOCK) $(ATTRACT) $(TRIGGERPROBE) $(KEYTEXT) $(APIKEYFILE) $(DIRLOCK) $(EXTRACHECKS) $(EXTRACORE) $(MAINBIN) $(RAFILES) $(BOXARTFB) $(UISOUNDS) $(DAMAGE) $(ALPHABET) $(GAMESDB) $(MISTERINI) $(INIEDIT) $(INIGUARD) $(CONTROLLERMAP) $(ARCHIVE) $(LIBVERSIONS) $(MSUCHEATS) $(MRAFILE) $(ARCADESCAN) $(LIBRETRO) $(LRMETA) $(LBMETA) $(RELEASEINFO) $(IMAGECACHE) $(SSNAMES) $(SSSTORE)
 	@$(PLAYLISTS)
 	@echo
 	@$(DISCBACKUP)
@@ -237,6 +247,8 @@ run: $(PLAYLISTS) $(DISCBACKUP) $(KIOSKLOCK) $(ATTRACT) $(TRIGGERPROBE) $(KEYTEX
 	@$(GAMESDB)
 	@echo
 	@$(MISTERINI)
+	@$(INIEDIT)
+	@$(INIGUARD)
 	@echo
 	@$(CONTROLLERMAP)
 	@echo

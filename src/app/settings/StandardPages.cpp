@@ -92,7 +92,37 @@ void ChoicePage::draw(ui::Painter &p, const ui::Theme &t, const ui::Rect &) {
     drawMessagePill(p, t, panel, canvas, message.str());
 }
 
+namespace {
+// The first letter of a title, upper case; every digit and sign counts as one group ('#').
+char letterOf(const std::string &title) {
+    const char c = title.empty() ? '#' : title[0];
+    if (c >= 'a' && c <= 'z') return char(c - 32);
+    return c >= 'A' && c <= 'Z' ? c : '#';
+}
+}  // namespace
+
 bool ChoicePage::handle(Event event, PageStack &stack) {
+    if (spec_.letterJump && (event == Event::LetterPrev || event == Event::LetterNext) && !spec_.items.empty()) {
+        // To the first row of the next letter; backwards: to the first row of this letter, or of the one before when already there.
+        auto letterAt = [&](int i) { return letterOf(spec_.items[size_t(i)].title.str()); };
+        int i = modal_.topSelected();
+        const int last = int(spec_.items.size()) - 1;
+        if (event == Event::LetterNext) {
+            const char here = letterAt(i);
+            while (i < last && letterAt(i) == here) ++i;
+            if (letterAt(i) == here) i = modal_.topSelected();   // no further letter
+        } else {
+            const int from = i;
+            while (i > 0 && letterAt(i - 1) == letterAt(i)) --i;
+            if (i == from && i > 0) {
+                --i;
+                while (i > 0 && letterAt(i - 1) == letterAt(i)) --i;
+            }
+        }
+        modal_.selectTop(i);
+        cursor_ = modal_.topSelected();
+        return true;
+    }
     ui::ModalEvent me;
     if (!toModalEvent(event, me, true) || spec_.items.empty()) return true;   // nothing else acts while it is open
     const int at = modal_.topSelected();

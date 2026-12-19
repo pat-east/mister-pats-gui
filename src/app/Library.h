@@ -124,6 +124,7 @@ struct GameDetail {
     GameInfo info;
     std::string file;        // file name of the representative ROM
     std::vector<GameVersion> versions;   // empty when there is only one
+    bool discBased = false;              // a disc system (PlayStation, Saturn, ...): the versions are the game's discs ("Disc 1", "Disc 2")
     // Metadata that exists today. Empty strings are unknown; nothing is invented.
     std::string year, players, rating, overview;
     // rating: the average of 1 to 5 stars from LaunchBox ("4.69"), only with enough votes behind it; ratingVotes: how many ("1036").
@@ -287,6 +288,9 @@ public:
     virtual bool showArcadeInSystems() { return false; }
     virtual void setSystemHidden(const SystemId &system, bool hidden) = 0;
     virtual Art systemArt(const SystemId &system, ArtSize size) = 0;
+    // The pictures the first screens need (the console icons of the Systems tab) are in memory: the splash screen waits for this, so the tab
+    // shows them at once. A library that has nothing to load is always ready.
+    virtual bool ready() { return true; }
 
     // ---- games of a system (window access; the title order is alphabetical and stable).
     // An EMPTY system id means all systems: every game of every system, sorted by title across systems

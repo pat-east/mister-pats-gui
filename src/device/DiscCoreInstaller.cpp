@@ -25,10 +25,6 @@
 
 namespace {
 
-const std::string kMainUrl = std::string("https://github.com/theshaneobrien/mister-disc-drive-support/releases/download/v") +
-                             DiscCorePackage::kVersion + "/MiSTer-disc";
-const std::string kMglUrl = std::string("https://github.com/theshaneobrien/mister-disc-drive-support/releases/download/v") +
-                            DiscCorePackage::kVersion + "/Disc-Cores-MGLs.zip";
 const char *kRoot = "/media/fat";
 const char *kData = "/media/fat/mister-pat";
 
@@ -520,6 +516,7 @@ DiscCoreInstaller::DiscCoreInstaller() {
         DebugLog::error("disc installer: startup recovery failed; package actions are disabled");
         snapshot_ = {State::Failed, "Disc package recovery needs attention: " + recoveryError, 0};
     }
+    lookupPending_ = !recoveryBlocked_;
     worker_ = std::thread(&DiscCoreInstaller::workerLoop, this);
 }
 
@@ -542,6 +539,16 @@ bool DiscCoreInstaller::start() {
     DebugLog::info("disc installer: package installation requested");
     wake_.notify_one();
     return true;
+}
+
+std::string DiscCoreInstaller::latestVersion() const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return latestVersion_;
+}
+
+void DiscCoreInstaller::lookupLatest() {
+    { std::lock_guard<std::mutex> lock(mutex_); lookupPending_ = true; }
+    wake_.notify_one();
 }
 
 void DiscCoreInstaller::cancel() {
@@ -568,8 +575,20 @@ void DiscCoreInstaller::workerLoop() {
     for (;;) {
         {
             std::unique_lock<std::mutex> lock(mutex_);
-            wake_.wait(lock, [this] { return stopping_ || pending_; });
+            wake_.wait(lock, [this] { return stopping_ || pending_ || lookupPending_; });
             if (stopping_) return;
+            if (!pending_) {
+                lookupPending_ = false;
+                lock.unlock();
+                DiscCorePackage::Latest latest;
+                std::string lookupError;
+                const bool found = DiscCorePackage::fetchLatest(latest, lookupError, cancel_);
+                lock.lock();
+                if (found) latestVersion_ = latest.version;
+                DebugLog::info(found ? "disc installer: latest release is v" + latest.version
+                                     : "disc installer: release lookup failed: " + safeLogDetail(lookupError));
+                continue;
+            }
             pending_ = false;
         }
         std::string error;
@@ -582,7 +601,7 @@ void DiscCoreInstaller::workerLoop() {
             failedDuring = snapshot_.state;
             finalState = ok ? State::Ready : cancel_.load() ? State::Cancelled : State::Failed;
             snapshot_.state = finalState;
-            snapshot_.message = ok ? std::string("Disc package v") + DiscCorePackage::kVersion + " installed" :
+            snapshot_.message = ok ? std::string("Disc package v") + latestVersion_ + " installed" :
                 cancel_.load() ? "Download cancelled; installed files unchanged" : error;
         }
         std::string logLine = std::string("disc installer: operation ") + stateName(finalState);
@@ -622,23 +641,33 @@ bool DiscCoreInstaller::installPackage(std::string &error) {
         if (changed)
             DebugLog::info(std::string("disc installer: state=") + stateName(state));
     };
-    DebugLog::info("disc installer: downloading pinned Physical-Disc Main binary");
-    DownloadResult result = downloader.fetch(kMainUrl, mainFile, 5u * 1024u * 1024u,
+    setState(State::Downloading, "Looking up the latest version…", 0);
+    DiscCorePackage::Latest latest;
+    if (!DiscCorePackage::fetchLatest(latest, error, cancel_)) {
+        if (!cancel_.load()) error = "download failed: " + error;
+        goto cleanup;
+    }
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        latestVersion_ = latest.version;
+    }
+    DebugLog::info("disc installer: downloading Physical-Disc Main binary v" + latest.version);
+    DownloadResult result = downloader.fetch(latest.mainUrl, mainFile, 5u * 1024u * 1024u,
         120, cancel_, [&](uint64_t bytes) { setState(State::Downloading, "Downloading MiSTer-disc…", bytes); });
     if (!result.ok()) { error = result.error; goto cleanup; }
-    DebugLog::info("disc installer: downloading pinned PlayStation/Saturn MGL archive");
-    result = downloader.fetch(kMglUrl, zipFile, 256u * 1024u, 60, cancel_,
+    DebugLog::info("disc installer: downloading PlayStation/Saturn MGL archive");
+    result = downloader.fetch(latest.zipUrl, zipFile, 256u * 1024u, 60, cancel_,
         [&](uint64_t bytes) { setState(State::Downloading, "Downloading Disc MGLs…", bytes); });
     if (!result.ok()) { error = result.error; goto cleanup; }
     setState(State::Verifying, "Verifying official package…", 0);
     if (cancel_.load()) { error = "cancelled"; goto cleanup; }
     if (!UpdateFiles::isElf(mainFile) ||
-        !UpdateFiles::sameHash(mainFile, DiscCorePackage::kMainHash, error, &cancel_) ||
-        !UpdateFiles::sameHash(zipFile, DiscCorePackage::kMglZipHash, error, &cancel_)) {
+        !UpdateFiles::sameHash(mainFile, latest.mainHash, error, &cancel_) ||
+        !UpdateFiles::sameHash(zipFile, latest.zipHash, error, &cancel_)) {
         if (error.empty()) error = "downloaded package verification failed";
         goto cleanup;
     }
-    DebugLog::info("disc installer: pinned hashes passed; extracting the two managed MGLs");
+    DebugLog::info("disc installer: release checksums passed; extracting the two managed MGLs");
     if (!extractEntry(zipFile, "_Disc_Cores/PlayStation.mgl", stage + "/PlayStation.mgl", 16384, error) ||
         !extractEntry(zipFile, "_Disc_Cores/Saturn.mgl", stage + "/Saturn.mgl", 16384, error)) goto cleanup;
     setState(State::Installing, "Saving backups and installing…", 0);
@@ -719,6 +748,17 @@ bool DiscCoreInstaller::installPackage(std::string &error) {
         goto cleanup;
     }
     sync();
+    {
+        DiscCorePackage::Record record;
+        record.version = latest.version;
+        std::string hashError;
+        if (UpdateFiles::sha256(sources[0], record.mainHash, hashError, nullptr) &&
+            UpdateFiles::sha256(sources[1], record.psxHash, hashError, nullptr) &&
+            UpdateFiles::sha256(sources[2], record.saturnHash, hashError, nullptr))
+            DiscCorePackage::saveRecord(record, hashError);
+        if (!hashError.empty())
+            DebugLog::warn("disc installer: package record not written: " + safeLogDetail(hashError));
+    }
     rmdir(stage.c_str());
     return true;
     }

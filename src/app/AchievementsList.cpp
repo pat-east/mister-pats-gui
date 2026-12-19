@@ -78,7 +78,9 @@ bool AchievementsList::handle(Event event) {
     switch (event) {
         case Event::Up: cursor_ = moveCursor(-1); break;
         case Event::Down: cursor_ = moveCursor(1); break;
+        case Event::Left:
         case Event::LetterPrev: for (int k = 0; k < std::max(1, visible_ - 1); ++k) cursor_ = moveCursor(-1); break;
+        case Event::Right:
         case Event::LetterNext: for (int k = 0; k < std::max(1, visible_ - 1); ++k) cursor_ = moveCursor(1); break;
         case Event::Back: close(); break;
         default: break;

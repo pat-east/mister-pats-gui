@@ -137,6 +137,8 @@ public:
         switch (event) {
             case Event::Up: if (flow_->cursor > 0) --flow_->cursor; break;
             case Event::Down: if (flow_->cursor + 1 < itemCount()) ++flow_->cursor; break;
+            case Event::Left: flow_->cursor = std::max(0, flow_->cursor - layout_.pageStep()); break;   // a page: the visible rows
+            case Event::Right: flow_->cursor = std::max(0, std::min(itemCount() - 1, flow_->cursor + layout_.pageStep())); break;
             case Event::Back: stack.pop(); break;      // onClose_(): back to Settings
             case Event::Confirm:
             case Event::Start:                          // Start acts like A (App::dispatch)

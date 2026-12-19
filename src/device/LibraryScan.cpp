@@ -41,22 +41,24 @@ bool folderHasGame(const std::string &path, const std::vector<std::string> &exte
 }
 
 // The folder that holds the disc image: `path` itself, or - when someone unpacked a download
-// into a folder of the same name, Game/Game/Game.cue - the single level below it. Empty when
-// neither holds one. Only one level, for the same reason the scan never recurses.
+// into a folder of the same name, Game/Game/Game.cue - the single level below it. A multi-disc game
+// kept as Game/Disc1/, Game/Disc2/ is `path` itself (the discs are found below it when it is
+// started). Empty when none holds one. Only one level, for the same reason the scan never recurses.
 std::string discFolder(const std::string &path, const std::vector<std::string> &extensions) {
     if (folderHasGame(path, extensions)) return path;
     DIR *d = opendir(path.c_str());
     if (!d) return std::string();
     std::string found;
+    int count = 0;
     while (dirent *entry = readdir(d)) {
         const std::string name = entry->d_name;
         if (name.empty() || name[0] == '.') continue;
         if (SystemCatalog::isIgnoredDirectory(name)) continue;
         const std::string inner = path + "/" + name;
-        if (isDirectory(inner) && folderHasGame(inner, extensions)) { found = inner; break; }
+        if (isDirectory(inner) && folderHasGame(inner, extensions)) { if (++count == 1) found = inner; }
     }
     closedir(d);
-    return found;
+    return count > 1 ? path : found;
 }
 
 } // namespace

@@ -31,7 +31,9 @@ void addConfirm(WizardFlowPage &flow, const FlowPtr &f) {
     page->onDraw = [f](ui::Painter &p, const ui::Theme &t, const ui::Rect &body) {
         ui::WizardCentered c;
         c.icon = ui::IconId::Drive;
-        c.headline = ui::Text::data(ui::format("settings.system.disccores.confirm.title", {f->svc->disc().packageVersion}));
+        const std::string v = f->svc->disc().packageVersion;
+        c.headline = v.empty() ? key("settings.system.disccores.confirm.titleany")
+                               : ui::Text::data(ui::format("settings.system.disccores.confirm.title", {v}));
         c.lines = {key("settings.system.disccores.confirm.line1"), key("settings.system.disccores.confirm.line2"),
                    key("settings.system.disccores.confirm.line3")};
         c.firstPrimary = true;
@@ -188,6 +190,7 @@ bool openDiscInstallStep(SystemService &service, PageStack &pages, const std::st
 void registerDiscInstallStrings(ui::Catalog &c) {
     c.set("settings.system.disccores.title", "Install Disc cores");
     c.set("settings.system.disccores.confirm.title", "Install USB CDROM Loader v{1}?");
+    c.set("settings.system.disccores.confirm.titleany", "Install the latest USB CDROM Loader?");
     c.set("settings.system.disccores.confirm.line1", "The official disc-drive package is downloaded and checked first.");
     c.set("settings.system.disccores.confirm.line2", "Your MiSTer.ini and the files it replaces are backed up. Only the [CD-*] settings change.");
     c.set("settings.system.disccores.confirm.line3", "Existing PlayStation and Saturn launch files at the managed paths are replaced.");

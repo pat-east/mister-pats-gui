@@ -15,6 +15,25 @@ void expectTone(Rig &r, ui::Tone tone, const char *what) {
     if (res) CHECK_MSG(res->tone == tone, std::string(what) + ": wrong tone");
 }
 
+// ================================================================================================ Start + Select
+TEST(start_and_select_together_ask_to_return_to_the_mister_menu) {
+    Rig r;
+    patsgui::State state;
+    patsgui::attach(state, r.services);
+    CHECK(state.leaveMenu.empty());
+    patsgui::handle(state, Event::MenuChord);
+    CHECK(!state.leaveMenu.empty());
+    patsgui::handle(state, Event::Start);               // Start does not answer it
+    CHECK(!state.leaveMenu.empty());
+    patsgui::handle(state, Event::Back);                // B closes it and leaves everything as it was
+    CHECK(state.leaveMenu.empty());
+    CHECK(!r.sys().leftToMenu);
+    patsgui::handle(state, Event::MenuChord);
+    patsgui::handle(state, Event::Confirm);             // A does what Settings > System > Return to MiSTer menu does
+    CHECK(state.leaveMenu.empty());
+    CHECK(r.sys().leftToMenu);
+}
+
 // ================================================================================================ Time zone
 enum { kRegion = 0, kCity = 1, kZoneFailed = 2 };
 
@@ -204,6 +223,18 @@ TEST(icons_failure_and_retry) {
 
 // ================================================================================================ Disc install
 enum { kDiscConfirm = 0, kDiscWork = 1, kDiscResult = 2 };
+
+TEST(discinstall_update_of_an_older_package_uses_the_same_flow) {
+    Rig r;
+    r.set("system.discpackage", "update");
+    CHECK_EQ(r.sys().disc().installedVersion, std::string("0.7.0"));
+    CHECK(r.sys().disc().updateAvailable);
+    r.open("system", "system.disccores");
+    CHECK_EQ(r.id(), int(kDiscConfirm));
+    r.keys("a");
+    CHECK_EQ(r.id(), int(kDiscWork));
+    CHECK_EQ(r.calls("disc.start"), 1);
+}
 
 TEST(discinstall_success) {
     Rig r;

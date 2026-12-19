@@ -66,7 +66,8 @@ public:
 
 private:
     void start();
-    void openViewer();
+    bool openViewer();   // false: no picture is loaded yet
+    std::vector<ui::ImagePtr> viewerImages();   // fills viewerShots_ and viewerComplete_
     DetailSubject subject();   // what the shared DetailView shows for this game
 
     Library &library_;
@@ -80,6 +81,13 @@ private:
     GameRef game_;
     GameDetail detail_;
     ui::ModalStack viewer_;  // the screenshot viewer
+    // The viewer holds every screenshot at once: a large picture that has not arrived yet stands in as its thumbnail, and while any is missing
+    // the viewer is rebuilt in place (update()), keeping the picture shown. viewerShots_: the screenshot number of each viewer position.
+    std::vector<int> viewerShots_;
+    bool viewerComplete_ = true;
+    float viewerWait_ = 0;
+    bool shotPending_ = false;   // A was pressed on a screenshot whose picture is still loading: the viewer opens when it arrives (any key cancels)
+    float shotWait_ = 0;
 };
 
 }  // namespace patsgui

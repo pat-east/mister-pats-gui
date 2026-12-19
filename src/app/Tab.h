@@ -24,12 +24,13 @@ enum class Tab { Disc, Home, Favorites, Playlists, Systems, Arcade, Games, Setti
 //   Select         the Select button: opens the Game options of the focused game (Classic does the same).
 //                  A tab with a keyboard open ignores it; Start is its own event.
 //   Profile        the controller's Home (Guide) button: jumps to the Profile tab while it is shown
+//   MenuChord      Start and Select pressed together (the host sends it instead of both): the shell asks "Return to MiSTer menu?"
 //   Search         the S key of a physical keyboard: the tab puts its cursor on its search field and opens the keyboard (a tab
 //                  without a search field ignores it)
 //   Text           a character typed on a physical keyboard, only while a keyboard is open (TabView::wantsText()). It carries its
 //                  character: textEvent() builds one, isTextEvent() reads it. Backspace arrives as X (delete), Enter as Start (Done).
 enum class Event { TabPrev, TabNext, Up, Down, Left, Right, Confirm, Back, X, Y, Start,
-                   XHold, BHold, LetterPrev, LetterNext, Select, Profile, Search };
+                   XHold, BHold, LetterPrev, LetterNext, Select, Profile, Search, MenuChord };
 
 constexpr int kTextEventBase = 1000;
 inline Event textEvent(char c) { return Event(kTextEventBase + (unsigned char)c); }

@@ -32,12 +32,18 @@ Layer: container. Status: **implemented in the wireframes.** Values marked (M0) 
 
 ## Variants
 
-Two **cell kinds**:
+Three **cell kinds** (the third is described below the drawing):
 
 ```
 Text   left-aligned, elided with an ellipsis at the column's right edge (16 px reserved)
 Flag   a glyph centered in the column: check (Done tone) or cross (Warning tone)
+State  a chip centered in the column: where a value comes from (see below)
 ```
+
+**State cell** (`CellKind::State`, `TableCell::state`): `Default` is a quiet outlined chip with the word in `text` ("default"), `Set` is a
+filled accent chip with a check mark (the user set it), `Pending` is an amber ring with a clock (changed, not saved yet). The shape and the
+word carry the state, never the colour alone. Text cells can be `bold` (set apart) or `dim` (muted). `drawTable` returns how many rows fit
+and draws a scroll bar when the rows do not all fit. Used by All settings (`src/app/settings/mister/AllSettings.cpp`).
 
 The two flag glyphs differ in **shape** (a check mark and an X), not only in color; a column header
 names what the flag means ("Works"). Columns declare their kind and weight; weights are relative and

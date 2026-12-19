@@ -243,7 +243,7 @@ void DiscCoreManager::workerLoop() {
     }
 }
 
-bool DiscCoreManager::matchesPinnedHash(const std::string &path, const char *expectedHash,
+bool DiscCoreManager::matchesPinnedHash(const std::string &path, const std::string &expectedHash,
                                         bool forceHash) {
     struct stat info {};
     if (lstat(path.c_str(), &info) != 0 || !S_ISREG(info.st_mode) || info.st_size <= 0) {
@@ -285,10 +285,12 @@ DiscCoreManager::Status DiscCoreManager::inspect(bool forceHashes) {
     const std::string fatRoot = "/media/fat";
     const std::string iniPath = "/media/fat/MiSTer.ini";
     Status status;
+    const DiscCorePackage::Record record = DiscCorePackage::loadRecord();
+    status.installedVersion = record.version;
     const std::string mainPath = fatRoot + "/MiSTer-disc";
     status.alternateMainInstalled = regularFile(mainPath);
     if (status.alternateMainInstalled) {
-        status.alternateMainVerified = matchesPinnedHash(mainPath, DiscCorePackage::kMainHash,
+        status.alternateMainVerified = matchesPinnedHash(mainPath, record.mainHash,
                                                          forceHashes);
     }
     status.scopedMainConfigured = hasScopedMain(iniPath);
@@ -307,7 +309,7 @@ DiscCoreManager::Status DiscCoreManager::inspect(bool forceHashes) {
             status.psxMglInstalled = true;
             const bool compatible = compatibleDiscMgl(path, "PSX");
             const bool verified = compatible &&
-                matchesPinnedHash(path, DiscCorePackage::kPlayStationMglHash, forceHashes);
+                matchesPinnedHash(path, record.psxHash, forceHashes);
             if (status.psxMgl.empty() || verified || (!status.psxMglVerified && compatible))
                 status.psxMgl = path;
             status.psxMglCompatible = status.psxMglCompatible || compatible;
@@ -317,7 +319,7 @@ DiscCoreManager::Status DiscCoreManager::inspect(bool forceHashes) {
             status.saturnMglInstalled = true;
             const bool compatible = compatibleDiscMgl(path, "Saturn");
             const bool verified = compatible &&
-                matchesPinnedHash(path, DiscCorePackage::kSaturnMglHash, forceHashes);
+                matchesPinnedHash(path, record.saturnHash, forceHashes);
             if (status.saturnMgl.empty() || verified || (!status.saturnMglVerified && compatible))
                 status.saturnMgl = path;
             status.saturnMglCompatible = status.saturnMglCompatible || compatible;
@@ -328,5 +330,5 @@ DiscCoreManager::Status DiscCoreManager::inspect(bool forceHashes) {
 }
 
 const char *DiscCoreManager::projectUrl() {
-    return "https://github.com/theshaneobrien/mister-disc-drive-support";
+    return DiscCorePackage::projectUrl();
 }

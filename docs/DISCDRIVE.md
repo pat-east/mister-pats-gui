@@ -149,12 +149,12 @@ Laufwerk vorhanden, öffnet sich eine Statusansicht mit getrennten Zeilen für:
   zugehöriger Saturn-RBF-Core: installiert, fehlt oder inkompatibel. MGL-RBF-Pfad und
   CD-Setname werden geprüft; die passenden RBFs werden nur erkannt, nicht durch den
   Disc-Paketinstaller verändert.
-- `Install/update Disc cores`: lädt das gepinnte v0.7.0-Paket, prüft beide SHA-256-Prüfsummen,
+- `Install/update Disc cores`: fragt bei GitHub das neueste Release ab, lädt dessen Paket, prüft beide SHA-256-Prüfsummen (die GitHub zu den Release-Dateien veröffentlicht),
   installiert nur `MiSTer-disc` und die PlayStation-/Saturn-MGLs, legt Backups an und schreibt
   ausschließlich `[CD-*] main=MiSTer-disc` in `MiSTer.ini`. Download und Prüfschritt lassen sich
   abbrechen; während der Installation wird ein begonnener Austausch sicher beendet.
 - Beim Prüfen der vorhandenen Installation verifiziert die GUI zusätzlich die SHA-256-Hashes von
-  `MiSTer-disc` und beiden MGLs gegen genau diese v0.7.0-Dateien. Strukturell passende, aber
+  `MiSTer-disc` und beiden MGLs gegen die Dateien der letzten Installation (Protokoll `mister-pat/disc-package.txt`; ältere Installationen gelten als v0.7.0). Ist ein neueres Release da, zeigt die Zeile „Update to vX“. Strukturell passende, aber
   unbekannte oder veränderte Dateien werden als **unverified** angezeigt und nicht gestartet.
   Unmittelbar vor einem Start wird für alle drei verwalteten Dateien eine neue SHA-256-Prüfung
   erzwungen; normale Status-Polls nutzen zur Begrenzung der SD-Karten-Lesezugriffe den

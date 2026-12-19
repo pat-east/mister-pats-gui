@@ -104,6 +104,7 @@ private:
     float usageTimer_ = 0.0f;     // developer mode: CPU and RAM every 2 s
     ResourceUsage usage_;
     int lastMinute_ = -1;
+    std::string mainStamp_;   // build stamp of the installed Main ("-": none found)
     bool lastUse24_ = true;       // the clock was last built with this Time format and time zone
     std::string lastZone_;
     std::atomic<bool> dirty_{true};   // also set from worker threads (a picture or an answer arrived: AdapterEnv::invalidate)

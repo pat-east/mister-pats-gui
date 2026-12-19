@@ -464,6 +464,7 @@ void App::runScript() {
             {"left", Action::Left},       {"right", Action::Right},
             {"confirm", Action::Confirm}, {"back", Action::Back},
             {"select", Action::Select},
+            {"menu", Action::MenuChord},
             {"start", Action::Start},
             {"fav", Action::ToggleFavorite}, {"view", Action::CycleView}, {"x", Action::FaceXPress},
             {"prev", Action::TabPrev},    {"next", Action::TabNext},

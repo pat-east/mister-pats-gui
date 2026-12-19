@@ -50,7 +50,8 @@ void drawListItem(Painter &p, const Theme &t, const Rect &frame, const ListItemS
     // Row chrome: raised fill on the cursor row of the active pane; a remembered position in an
     // inactive pane is a faint fill only.
     if (state.cursor && state.paneActive) {
-        p.fillRoundedRect(frame, radius, t.palette.surfaceHi);
+        // The 240 line screen draws no frame, so the fill is clearly lighter there than the Full HD one.
+        p.fillRoundedRect(frame, radius, t.headingShare() < 100 ? Color::lerp(t.palette.surfaceHi, t.palette.textPrimary, 0.2f) : t.palette.surfaceHi);
         drawFocusMarker(p, t, frame);
         if (t.headingShare() >= 100) drawFocusFrame(p, t, frame, radius);   // 240p: fill and marker only, no frame
     } else if (state.cursor) {

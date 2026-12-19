@@ -2,6 +2,7 @@
 
 #include <functional>
 #include <string>
+#include <vector>
 
 struct Game;
 struct GameSystem;
@@ -36,6 +37,10 @@ public:
         std::string value;
     };
     bool prepare(const GameSystem &system, const Game &game, Prepared &out);
+
+    // The disc images in a game's folder, in the order of a multi-disc set (Disc 1 first), as full paths. Only the best file type present
+    // counts (a .cue wins over the raw tracks beside it). Empty when `folder` is not a folder or holds none.
+    static std::vector<std::string> discImages(const std::string &folder);
 
     const std::string &lastError() const { return error_; }
     const std::string &lastMgl() const { return mgl_; }

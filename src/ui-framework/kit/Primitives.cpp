@@ -181,7 +181,8 @@ void drawFocusFrame(Painter &p, const Theme &t, const Rect &r, int radius) {
 }
 
 void drawFocusMarker(Painter &p, const Theme &t, const Rect &row) {
-    const int w = t.px(Space::marker);
+    int w = t.px(Space::marker);
+    if (t.headingShare() < 100) w = std::max(w, 6);   // the 240 line screen: no frame there, the bar and the fill carry the selection
     const int inset = std::max(1, t.px(2));
     p.fillRoundedRect({row.x + inset, row.y + inset, w, row.h - 2 * inset}, std::max(1, w / 2), t.palette.accent);
 }

@@ -35,6 +35,7 @@ public:
     bool showArcadeInSystems() override;   // Systems tab: the Classic "Show Arcade in Consoles" preference
     void setSystemHidden(const patsgui::SystemId &system, bool hidden) override;
     patsgui::Art systemArt(const patsgui::SystemId &system, patsgui::ArtSize size) override;
+    bool ready() override { return iconsWarm_; }
 
     int gameCount(const patsgui::SystemId &system, patsgui::Works filter = patsgui::Works::All) override;
     std::vector<patsgui::GameInfo> games(const patsgui::SystemId &system, int offset, int count,
@@ -136,6 +137,7 @@ private:
     const std::vector<Item> *itemsFor(const patsgui::SystemId &scope, patsgui::Works filter);
     const Game &gameAt(const Item &item) const;
     void dropCaches();
+    void warmSystemIcons(float deltaSeconds);
     // Game info: one small file per system and source (libretro facts, LaunchBox facts and rating), read the first time a game of the
     // system asks. metaOf() joins them: libretro's values first, LaunchBox fills what is empty and alone gives the rating.
     struct SystemMeta {
@@ -180,6 +182,9 @@ private:
     // System -> Download missing icons: when the set of installed system icons changes, the converted "sys|" pictures
     // (which may be a fallback icon) are dropped and the tabs ask again.
     float iconCheckTimer_ = 0.0f;
+    bool iconsWarm_ = false;      // every console icon of the Systems tab is decoded and kept (or waiting longer is no use)
+    float warmSeconds_ = 0.0f;
+    int warmFrames_ = 0;
     float discTabTimer_ = 0.0f;
     bool discTabAvailable_ = false;   // Classic's App::visibleTabs() rule, read once a second (see update())
     size_t iconsMissing_ = size_t(-1);

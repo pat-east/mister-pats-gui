@@ -288,6 +288,7 @@ Two columns: the list on the left, a large presentation of the focused game on t
   in all, because every size is a glyph set that has to be drawn once). The last five rows at each end fade out towards the background (the outermost keeps 20 % of the grey: a deliberate exception to
   the faint floor, they are scenery and the cursor row stays fully readable). No fill, no bar, no frame. The rows glide past the cursor (about
   100 ms, eased; a jump of more than four rows lands at once); the tab is redrawn while they move. Not yet measured on the device.
+- **Plain list.** In the compact display (480 and 240 lines) the list is plain: one size for every row, the focused row drawn like a row of Settings, with a raised fill and the accent marker (no frame at 240 lines, where fill and marker carry the selection). A favorite has a `*` at the right.
 - The selected cover is centered in the right panel. Behind it, very faint (about 17 % opacity), lies the game's own background picture (its `-BG` file)
   when it has one, covering the panel (`DetailSpec::background`, `Library::gameBackground`). It is asked for the focused game only, and only after the cursor has rested on it for 0.3 s (a run through the list loads and draws none), at half the panel's
   size and scaled up when drawn, so it does not fill the image cache; it fades in when it arrives and goes at once when the game changes; it follows "Show box art". If the cover is missing, the game title appears large and

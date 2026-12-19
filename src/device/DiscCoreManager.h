@@ -26,6 +26,7 @@ public:
         bool psxCoreInstalled = false;
         bool saturnCoreInstalled = false;
         bool scopedMainConfigured = false;
+        std::string installedVersion;   // from the install record
         std::string psxMgl;
         std::string saturnMgl;
 
@@ -72,7 +73,7 @@ private:
 
     void workerLoop();
     Status inspect(bool forceHashes);
-    bool matchesPinnedHash(const std::string &path, const char *expectedHash,
+    bool matchesPinnedHash(const std::string &path, const std::string &expectedHash,
                            bool forceHash);
 
     mutable std::mutex mutex_;

@@ -31,6 +31,12 @@ const MenuCategory &table() {
     static const MenuCategory category = [] {
         MenuCategory system{"system", "System", Cond::Always, {}};
         system.rows = {
+            heading("system.heading.device", "Device"),
+            action("system.info", "Info", "View details about this MiSTer, its hardware, storage, network and software.",
+                   "Classic: System information panel (machine, networking, storage, library, display)"),
+            status("system.main", "MiSTer Main",
+                   "The MiSTer Main is the program that starts this GUI and runs your games. Open this to see whether it is the newest one and to install the newest one from the latest release. A restart is needed afterwards.",
+                   "0.9.1: check against the newest release, then install"),
             [] {
                 // Owner decision (2026-11-23): the row reads "Disc drive status" with the A button, like the other
                 // action rows (Classic shows the value "A Status", which the framework cannot draw inside a value).
@@ -43,19 +49,41 @@ const MenuCategory &table() {
                 return r;
             }(),
             status("system.disccores", "Install/update Disc cores",
-                   "Download the pinned Physical Disc package, verify its checksums, back up managed files and MiSTer.ini, then configure only [CD-*]. Open it again during a download to see the progress or cancel.",
+                   "Download the newest Physical Disc package, verify its checksums, back up managed files and MiSTer.ini, then configure only [CD-*]. Open it again during a download to see the progress or cancel.",
                    "Classic: confirmation, then download/verify/install; value is the package state"),
-            status("system.main", "MiSTer Main",
-                   "The MiSTer Main is the program that starts this GUI and runs your games. Open this to see whether it is the newest one and to install the newest one from the latest release. A restart is needed afterwards.",
-                   "0.9.1: check against the newest release, then install"),
-            action("system.info", "Info", "View details about this MiSTer, its hardware, storage, network and software.",
-                   "Classic: System information panel (machine, networking, storage, library, display)"),
+            heading("system.heading.mister", "MiSTer"),
+            action("system.mister.display", "Set up display",
+                   "A few questions in plain words, then your MiSTer is set up for your screen: Full HD over HDMI, or a CRT. You see every change before it is saved, and you can undo it after the restart.",
+                   "New: wizard over the MiSTer.ini values"),
+            action("system.mister.all", "All settings",
+                   "Every setting of MiSTer.ini, in groups, with what it does and what is recommended. Changes are checked and saved together.",
+                   "New: all settings of MiSTer.ini"),
+            status("system.mister.review", "Review and save",
+                   "Shows every change you made, old value next to new value. Nothing is written until you confirm, a backup of MiSTer.ini is made first, and the changes work after a restart.",
+                   "New: the check, the save and the restart"),
+            action("system.mistermenu", "Return to MiSTer menu",
+                   "Close this GUI and return to the standard MiSTer menu.", "Classic: leaves the GUI at once"),
+            action("system.reboot", "Reboot MiSTer",
+                   "Restart the whole MiSTer system. You will leave this GUI until it starts again.",
+                   "Classic: confirmation (A restart, B cancel)"),
+            heading("system.heading.clock", "Clock"),
             cycle("system.timeformat", "Time format",
                   "Choose whether the clock uses 24-hour time or 12-hour time with AM and PM.", kTimeFormat,
                   PATSGUI_COUNT(kTimeFormat)),
             status("system.timezone", "Time zone",
                    "Choose the local time zone used by the clock and the MiSTer system.",
                    "Classic: two-step chooser, region then city; value is the zone or System default"),
+            heading("system.heading.network", "Network"),
+            [] {
+                MenuRow r = enabledWhen(action("system.wifi", "Connect to Wi-Fi\xE2\x80\xA6",
+                                               "Choose a wireless network and enter its password. The connection is tested before settings are saved.",
+                                               "Classic: Wi-Fi flow Scanning, Networks, name, password, country, test, review"),
+                                        Cond::WifiAdapter);
+                r.disabledValue = "settings.value.noAdapter";
+                r.reason = "No Wi-Fi adapter is connected.";
+                return r;
+            }(),
+            heading("system.heading.screensaver", "Screensaver"),
             cycle("system.screensaver", "Screensaver",
                   "Choose how long the GUI waits without controller input before the screensaver starts.",
                   kScreensaver, PATSGUI_COUNT(kScreensaver)),
@@ -76,6 +104,7 @@ const MenuCategory &table() {
                 r.show = Cond::AttractOn;
                 return r;
             }(),
+            heading("system.heading.gui", "This GUI"),
             status("system.kiosk", "Kiosk mode",
                    "Lock Settings with a 4-digit PIN, for a MiSTer that others use: children, guests, an arcade cabinet. Everything else stays usable. Without the PIN, Settings stay shut. This is a child lock, not security: the PIN is kept in a plain file on the card.",
                    "0.9.8: turn on with a new PIN (entered twice), turn off with a confirmation"),
@@ -85,20 +114,6 @@ const MenuCategory &table() {
             status("system.icons", "Download missing icons",
                    "Download missing console and navigation icons. Existing icons are left alone.",
                    "Classic: starts the icon download; value is the icon status"),
-            [] {
-                MenuRow r = enabledWhen(action("system.wifi", "Connect to Wi-Fi\xE2\x80\xA6",
-                                               "Choose a wireless network and enter its password. The connection is tested before settings are saved.",
-                                               "Classic: Wi-Fi flow Scanning, Networks, name, password, country, test, review"),
-                                        Cond::WifiAdapter);
-                r.disabledValue = "settings.value.noAdapter";
-                r.reason = "No Wi-Fi adapter is connected.";
-                return r;
-            }(),
-            action("system.mistermenu", "Return to MiSTer menu",
-                   "Close this GUI and return to the standard MiSTer menu.", "Classic: leaves the GUI at once"),
-            action("system.reboot", "Reboot MiSTer",
-                   "Restart the whole MiSTer system. You will leave this GUI until it starts again.",
-                   "Classic: confirmation (A restart, B cancel)"),
         };
         return system;
     }();
@@ -203,10 +218,13 @@ std::string discCoresText(const DiscInstallInfo &inst, const DiscDriveInfo &d) {
     if (inst.state == DiscInstallInfo::State::Downloading || inst.state == DiscInstallInfo::State::Verifying)
         return ui::format("settings.system.disccores.working", {std::to_string(inst.bytes / 1024)});
     if (!inst.message.empty()) return inst.message;
-    if (d.packageReady) return ui::format("settings.system.disccores.installed", {d.packageVersion});
+    if (d.packageReady && d.updateAvailable) return ui::format("settings.system.disccores.update", {d.packageVersion});
+    if (d.packageReady) return ui::format("settings.system.disccores.installed", {d.installedVersion.empty() ? d.packageVersion : d.installedVersion});
     if (d.alternateMainInstalled || d.psxMglInstalled || d.saturnMglInstalled)
-        return ui::format("settings.system.disccores.repair", {d.packageVersion});
-    return ui::format("settings.system.disccores.install", {d.packageVersion});
+        return d.packageVersion.empty() ? ui::Catalog::get().tr("settings.system.disccores.repairany")
+                                        : ui::format("settings.system.disccores.repair", {d.packageVersion});
+    return d.packageVersion.empty() ? ui::Catalog::get().tr("settings.system.disccores.installany")
+                                    : ui::format("settings.system.disccores.install", {d.packageVersion});
 }
 
 // App::assetDownloadStatus() returns one of four texts; they are shown through the catalog (the count is data).
@@ -272,6 +290,9 @@ void strings(ui::Catalog &c) {
     c.set("settings.system.disccores.working", "Working \xE2\x80\x94 {1} KB");
     c.set("settings.system.disccores.installed", "Installed v{1}");
     c.set("settings.system.disccores.repair", "Repair/update v{1}");
+    c.set("settings.system.disccores.update", "Update to v{1}");
+    c.set("settings.system.disccores.repairany", "Repair/update (latest version)");
+    c.set("settings.system.disccores.installany", "Install (latest version)");
     c.set("settings.system.disccores.install", "Install v{1}");
     // Info
     c.set("settings.system.info.title", "System information");
@@ -304,11 +325,18 @@ void strings(ui::Catalog &c) {
     c.set("settings.system.icons.status.missing", "{1} icons missing");
     registerSystemFlowStrings(c);
     registerWifiStrings(c);
+    MisterSettings::registerStrings(c);
 }
 
 }  // namespace
 
-std::vector<VisibleRow> SystemSettings::rows(const MenuState &state) const { return visibleRows(table(), state); }
+std::vector<VisibleRow> SystemSettings::rows(const MenuState &state) const {
+    std::vector<VisibleRow> out;
+    const bool waiting = misterBound_ && mister_.hasChanges();
+    for (const VisibleRow &r : visibleRows(table(), state))
+        if (waiting || std::string(r.row->id) != "system.mister.review") out.push_back(r);   // the review row only while changes wait
+    return out;
+}
 
 int SystemSettings::current(const std::string &rowId) const {
     SystemService *s = service();
@@ -332,7 +360,16 @@ void SystemSettings::changed(const std::string &rowId, int value) {
     else if (rowId == "system.attracttime") s->setAttractGameMinutes(kAttractMinutes[std::max(0, std::min(value, 3))]);
 }
 
+MisterSettings &SystemSettings::mister() const {
+    if (!misterBound_) { mister_.bind(env()); misterBound_ = true; }
+    return mister_;
+}
+
+bool SystemSettings::background(float dt) { return attached() && mister().background(dt); }
+bool SystemSettings::wantsAttention() const { return attached() && mister().wantsAttention(); }
+
 bool SystemSettings::activate(const std::string &rowId, PageStack &pages) {
+    if (rowId == "system.mister.display" || rowId == "system.mister.all" || rowId == "system.mister.review") return mister().activate(rowId.substr(7), pages);
     SystemService *s = service();
     if (!s) return false;
     if (rowId == "system.disc") { openDiscPage(pages); return true; }
@@ -384,16 +421,18 @@ bool SystemSettings::refresh(bool force) {
 }
 
 bool SystemSettings::update(float deltaSeconds) {
+    if (!attached()) return false;
+    const bool misterChanged = mister().update(deltaSeconds);   // also the 30 seconds after a restart, wherever the user is in Settings
     SystemService *s = service();
-    if (!s || !attached()) return false;
+    if (!s) return misterChanged;
     s->update(deltaSeconds);
     if (MainProgramService *m = usable(env().services.mainProgramService)) m->update(deltaSeconds);
     bool changed = refresh(false);
     reportBackup(s);
-    return changed;
+    return changed || misterChanged;
 }
 
-void SystemSettings::onShow() { refresh(true); }
+void SystemSettings::onShow() { refresh(true); if (attached()) mister().onShow(); }
 
 // Classic App::update(): the backup result is reported once. The backup flow reports its own run (it acknowledges the result),
 // so this only catches a result nobody showed (Complete: a notice of 10 s, Failed: the failed page).
@@ -434,10 +473,11 @@ std::vector<std::string> SystemSettings::pageIds() const {
             "discinstall.cancelled", "discinstall.blocked", "info", "timezone", "timezone.city", "timezone.failed", "timezone.nolist",
             "attractsource", "kiosk", "kiosk.repeat", "kiosk.failed", "kiosk.off", "kiosk.offfailed", "backup", "backup.done", "backup.failed", "icons", "icons.done", "icons.ready", "icons.failed",
             "wifi.scanning", "wifi.networks", "wifi.ssid", "wifi.password", "wifi.prompt", "wifi.testing", "wifi.review",
-            "wifi.country", "wifi.failed"};
+            "wifi.country", "wifi.failed", "mister.display", "mister.all", "mister.review", "mister.keep", "mister.undone"};
 }
 
 bool SystemSettings::openPage(const std::string &pageId, PageStack &pages) {
+    if (pageId.compare(0, 7, "mister.") == 0) return mister().openPage(pageId.substr(7), pages);
     SystemService *s = service();
     if (!s) return false;
     if (pageId == "disc") { openDiscPage(pages); return true; }

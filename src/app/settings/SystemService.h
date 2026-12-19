@@ -24,7 +24,9 @@ struct DiscDriveInfo {
     bool psxMglInstalled = false, psxMglCompatible = false, psxMglVerified = false, psxCoreInstalled = false;
     bool saturnMglInstalled = false, saturnMglCompatible = false, saturnMglVerified = false, saturnCoreInstalled = false;
     bool packageReady = false;                // DiscCoreManager::Status::packageReady()
-    std::string packageVersion, projectUrl;   // DiscCorePackage::kVersion, DiscCoreManager::projectUrl()
+    std::string packageVersion, projectUrl;   // newest release (empty while unknown); DiscCoreManager::projectUrl()
+    std::string installedVersion;             // what the install record says (empty: nothing installed)
+    bool updateAvailable = false;             // the newest release differs from the installed version
 };
 
 // System -> Install/update Disc cores (Classic: DiscCoreInstaller::Snapshot, busy(), recoveryBlocked()).

@@ -350,7 +350,7 @@ projects currently document a path for physical discs:
 - [MiSTer USB CDROM Loader](https://github.com/theshaneobrien/mister-disc-drive-support) is a
   separate Main fork with PSX and Saturn support. It documents both a menu Play row and a scoped
   mode in which only the physical-disc MGLs use its alternate Main. Its repository is GPL-3.0;
-  the installer downloads the upstream v0.7.0 release and does not redistribute a modified build.
+  the installer downloads the newest upstream release and does not redistribute a modified build.
   These are distinct projects;
   their binary names, INI sections and MGL layouts must not be mixed.
 

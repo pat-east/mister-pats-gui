@@ -19,6 +19,7 @@ enum class Action {
     Start,
     Back,
     Select,
+    MenuChord,  // Start and Select pressed together (instead of both): the new GUI asks to return to the MiSTer menu
     FaceXPress, // short X press for controller-management actions
     ToggleFavorite,
     RemoveRecent,   // B held for two seconds
@@ -215,6 +216,11 @@ private:
     int64_t heldSince_ = 0;
     int64_t lastRepeat_ = 0;
 
+    // Start and Select act when they are released, so that pressing both together can be told from either alone (a lone Start
+    // would already have launched a game). `dev` is the pad that holds the button (-1 = none); `used` = it belonged to a chord.
+    struct PadButtonHold { int dev = -1; bool used = false; };
+    PadButtonHold startHold_, selectHold_;
+    void handleStartSelect(const Device &device, uint16_t code, int32_t value, std::vector<Action> &out);
     int favoriteDeviceIndex_ = -1;
     int64_t favoriteSince_ = 0;
     bool favoriteTriggered_ = false;

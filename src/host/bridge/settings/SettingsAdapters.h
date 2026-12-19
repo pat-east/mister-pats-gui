@@ -16,6 +16,7 @@ class AppDeveloperSettings;
 class AppRetroAchievementsSettings;
 class AppOnboardingSettings;
 class AppExtraGamesSettings;
+class AppMisterSettings;
 
 // The host side of the Settings tab's services: one adapter per category on top of the Classic objects, and the
 // aggregate the tab receives (src/app/settings/SettingsServices.h). Created by PatsGuiScreen::open(). This file never
@@ -38,5 +39,6 @@ private:
     std::unique_ptr<AppMainProgramSettings> mainProgram_;
     std::unique_ptr<AppOnboardingSettings> onboarding_;
     std::unique_ptr<AppExtraGamesSettings> extraGames_;
+    std::unique_ptr<AppMisterSettings> mister_;
     patsgui::SettingsServices services_;
 };

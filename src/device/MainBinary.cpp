@@ -42,6 +42,32 @@ bool containsString(const std::string &path, const std::string &needle) {
 
 }  // namespace
 
+std::string stampOf(const std::string &path) {
+    std::ifstream in(path, std::ios::binary);
+    if (!in) return std::string();
+    const std::string needle = "$VER:";
+    std::string carry, data;
+    std::vector<char> buffer(256 * 1024);
+    while (in) {
+        in.read(buffer.data(), std::streamsize(buffer.size()));
+        const size_t got = size_t(in.gcount());
+        if (got == 0) break;
+        data = carry + std::string(buffer.data(), got);
+        const size_t at = data.find(needle);
+        if (at != std::string::npos) {
+            std::string stamp;
+            for (size_t i = at + needle.size(); i < data.size() && stamp.size() < 16; ++i) {
+                const char c = data[i];
+                if (!((c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c == '.' || c == '-' || c == '_')) break;
+                stamp += c;
+            }
+            return stamp;
+        }
+        carry = data.size() >= needle.size() + 15 ? data.substr(data.size() - needle.size() - 15) : data;
+    }
+    return std::string();
+}
+
 Compare compare(const Paths &paths, const std::string &expectedHash, std::string &error, const std::atomic<bool> *cancel) {
     error.clear();   // UpdateFiles treats a non-empty error as "failed"
     struct stat st {};

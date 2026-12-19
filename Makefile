@@ -2,6 +2,10 @@
 # the C++ GUI is a versioned shared library; an optional relative symlink pins a version.
 include release.mk
 
+# Compile in parallel: one job per core (JOBS=4 make to choose). Without this make compiles one file at a time.
+JOBS ?= $(shell sysctl -n hw.ncpu 2>/dev/null || nproc 2>/dev/null || echo 2)
+MAKEFLAGS += -j$(JOBS)
+
 CROSS   ?= arm-unknown-linux-gnueabihf
 CC      := $(CROSS)-gcc
 CXX     := $(CROSS)-g++

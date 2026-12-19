@@ -1,3 +1,4 @@
+#include "MainBinary.h"
 #include "bridge/PatsGuiScreen.h"
 #include "bridge/LineSqueeze.h"
 
@@ -168,7 +169,11 @@ void PatsGuiScreen::refreshSystemValues() {
     values_.clock = clock;
     values_.date = date;
     values_.disks = diskVolumes();
-    values_.version = kDisplayVersion;
+    if (mainStamp_.empty()) {
+        mainStamp_ = MainBinary::stampOf(MainBinary::Paths().installed());
+        if (mainStamp_.empty()) mainStamp_ = "-";
+    }
+    values_.version = std::string(kDisplayVersion) + (mainStamp_ == "-" ? std::string() : " (" + mainStamp_ + ")");
     networkState(values_.address, values_.link);
     lastMinute_ = local.tm_min;
 }
@@ -276,7 +281,8 @@ void PatsGuiScreen::update(float deltaSeconds) {
     }
     if (splash_) {
         splashSeconds_ += deltaSeconds;
-        if (splashSeconds_ >= kSplashSeconds) {
+        // The splash stays until the console icons are in memory (the library decodes them meanwhile), so the Systems tab has them at once.
+        if (splashSeconds_ >= kSplashSeconds && (!library_ || library_->ready())) {
             splash_ = false;
             patsgui::playStartSound(state_);   // Classic: after the splash; plays only when this GUI owns the sounds (it does not while hosted by App)
         }
@@ -415,7 +421,7 @@ const std::vector<ui::Rect> &PatsGuiScreen::paintFrame(bool everything) {
     const double t0 = nowSeconds();
     frame_->begin();
     if (splash_) {
-        ui::drawSplash(*frame_, *theme_, assets_.logo.get(), splashSeconds_ / kSplashSeconds, std::string());
+        ui::drawSplash(*frame_, *theme_, assets_.logo.get(), std::min(1.0f, splashSeconds_ / kSplashSeconds), std::string());
     } else {
         const ui::ShellSpec shell = patsgui::shellFor(state_, values_, assets_);
         const ui::Rect content = ui::drawShell(*frame_, *theme_, shell);
@@ -546,6 +552,7 @@ void PatsGuiScreen::handle(Action action) {
             break;
         case Action::Start:   event = patsgui::Event::Start; break;
         case Action::Select:  event = patsgui::Event::Select; break;
+        case Action::MenuChord: event = patsgui::Event::MenuChord; break;
         case Action::Search:  event = patsgui::Event::Search; break;
         case Action::Delete:  event = patsgui::Event::X; break;   // Backspace in a keyboard: the delete key of the dialog
         default: {

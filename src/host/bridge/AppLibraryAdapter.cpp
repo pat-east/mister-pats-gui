@@ -298,6 +298,8 @@ void AppLibraryAdapter::dropCaches() {
     listGames_.clear();
     converted_.clear();
     systemIcons_.clear();
+    iconsWarm_ = false;
+    warmSeconds_ = 0.0f;
     searches_.clear();
     previewKey_.clear();
 }
@@ -309,6 +311,21 @@ void AppLibraryAdapter::refresh() {
 }
 
 // ---- per frame
+
+// The console icons are asked for before the Systems tab is first drawn (the splash screen is still up), so the tab has them: a request
+// decodes on a worker, and an icon is kept (systemIcons_) once it is asked for again after it arrived. Called every frame until every icon of
+// a visible system is kept. It stops after 8 seconds in any case (an icon that cannot be read must not hold the splash).
+void AppLibraryAdapter::warmSystemIcons(float deltaSeconds) {
+    if (iconsWarm_) return;
+    if (++warmFrames_ < 3) return;   // the screen has set the display mode by now (the compact grid keeps its own icon size)
+    warmSeconds_ += deltaSeconds;
+    bool all = true;
+    for (const GameSystem &sys : context_.library.systems()) {
+        if (!context_.library.hasGames(sys) || context_.hiddenSystems.contains(sys.name) || context_.icons.pathFor(sys.name).empty()) continue;
+        if (!systemArt(sys.name, ArtSize::Grid).image) all = false;
+    }
+    if (all || warmSeconds_ > 8.0f) iconsWarm_ = true;
+}
 
 void AppLibraryAdapter::update(float deltaSeconds) {
     if (convertedFull_) {   // between two frames: nothing drawn is waiting to be committed
@@ -332,6 +349,7 @@ void AppLibraryAdapter::update(float deltaSeconds) {
         imageGeneration_ = context_.images.generation();
         ++revision_;
     }
+    warmSystemIcons(deltaSeconds);
     discTabTimer_ -= deltaSeconds;
     if (discTabTimer_ <= 0.0f) {   // once a second: two small mutex-guarded copies, no file access
         discTabTimer_ = 1.0f;
@@ -612,8 +630,16 @@ Art AppLibraryAdapter::gameArtFit(const GameRef &ref, int width, int height, boo
     if (!context_.preferences.showBoxArt() || width <= 0 || height <= 0) return Art();
     const GameSystem *sys = system(ref.system);
     if (!sys) return Art();
-    const std::string key = "gamefit|" + ref.system + "|" + ref.id + "|" + std::to_string(width) + "x" + std::to_string(height);
-    return artFor(key, coverCandidates(*sys, ref.id, variantFor(ArtSize::Detail)), width, height, priority);
+    // Compact display (CRT): the smaller prepared version, the "grid" cover (245 px), instead of the 689 x 624 detail cover that would be
+    // loaded in full and scaled down; the cover is never enlarged, so it may be smaller than the slot.
+    const bool small = compactDisplay();
+    if (small) {
+        const ArtBounds b = {245, 245};
+        width = std::min(width, b.width);
+        height = std::min(height, b.height);
+    }
+    const std::string key = std::string(small ? "gamefitc|" : "gamefit|") + ref.system + "|" + ref.id + "|" + std::to_string(width) + "x" + std::to_string(height);
+    return artFor(key, coverCandidates(*sys, ref.id, variantFor(small ? ArtSize::Grid : ArtSize::Detail)), width, height, priority);
 }
 
 // The game's "-BG" picture, for the faint backdrop of the List view's detail panel (Classic drew it there until 0.7.0). Loaded at the size given.
@@ -1233,6 +1259,40 @@ GameDetail AppLibraryAdapter::detail(const GameRef &ref) {
     }
     if (const ArcadeEntry *entry = arcadeFor(*game)) d.romFile = entry->romName;
     if (sys->isArcade) d.coreFile = coreFileOf(game->path);
+    if (sys->discBased) {
+        // A disc game has no ROM versions to pick from but discs: every disc image in the game's folder (in each region's folder when the
+        // versions are organized), "Disc 1" first. The disc's own file is the id that gets started.
+        d.discBased = true;
+        std::vector<std::pair<std::string, std::string>> folders;   // folder, region label
+        if (game->versions.empty()) folders.push_back({game->path, std::string()});
+        for (const Game::Variant &v : game->versions) folders.push_back({v.path, v.label});
+        for (const auto &folder : folders) {
+            std::vector<std::string> discs = Launcher::discImages(folder.first);
+            if (discs.empty()) discs.push_back(folder.first);   // a game that is a file itself, or a folder that could not be read: as it is
+            for (size_t i = 0; i < discs.size(); ++i) {
+                // The set's own numbering: "... (Disc 2).cue" or a folder "Disc2"/"Disc 2" holding the files; else the order.
+                std::string number = std::to_string(i + 1);
+                const std::string where = discs[i].substr(folder.first.size());
+                for (const std::string &text : {baseName(discs[i]), where}) {
+                    std::string lower = text;
+                    for (char &c : lower) c = char(std::tolower(static_cast<unsigned char>(c)));
+                    const size_t at = lower.find("disc");
+                    if (at == std::string::npos) continue;
+                    size_t from = at + 4;
+                    while (from < lower.size() && lower[from] == ' ') ++from;
+                    size_t end = from;
+                    while (end < lower.size() && lower[end] >= '0' && lower[end] <= '9') ++end;
+                    if (end > from) { number = lower.substr(from, end - from); break; }
+                }
+                // A folder per disc, grouped by "Organize game versions": its label already says "Disc 1 of 2, USA". Only a folder holding
+                // several discs needs the number added.
+                std::string label = folder.second;
+                if (discs.size() > 1 || label.empty()) label += std::string(label.empty() ? "" : " \xC2\xB7 ") + "Disc " + number;
+                d.versions.push_back({discs[i], label, folder.second, std::string(), 0});   // no size: a .cue is a few bytes, the tracks are elsewhere
+            }
+        }
+        return d;
+    }
     for (const Game::Variant &version : game->versions) {
         std::string label = version.label, date;
         // An arcade game's versions can differ in their core only (the same game in _Arcade and in _Extra): name the core's date
@@ -1311,7 +1371,8 @@ LaunchResult AppLibraryAdapter::launch(const GameRef &ref, const std::string &ve
         MsuCheats::link("/media/fat/cheats/SNES", selected.path, inner);
     }
     if (context_.launcher.launchGame(*sys, selected)) {
-        context_.history.remember(sys->name, selected.path, selected.name);
+        // A disc is remembered under its game folder, the id the library knows; the disc file chosen in Game options is only how it was started.
+        context_.history.remember(sys->name, sys->discBased ? ref.id : selected.path, selected.name);
         context_.standDown = true;
         result.status = LaunchStatus::Started;
         ++revision_;

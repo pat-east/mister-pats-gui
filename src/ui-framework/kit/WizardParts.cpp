@@ -217,6 +217,8 @@ ChooseOutcome ChooseList::handle(WizardEvent event) {
         case WizardEvent::Down:        next = ListLayout::move(cursor_, count, 1); break;
         case WizardEvent::TriggerPrev: next = jumpByLetter_ ? letterJump(-1) : ListLayout::move(cursor_, count, -page); break;
         case WizardEvent::TriggerNext: next = jumpByLetter_ ? letterJump(1) : ListLayout::move(cursor_, count, page); break;
+        case WizardEvent::Left:        next = ListLayout::move(cursor_, count, -page); break;   // a page: the visible rows, in every list
+        case WizardEvent::Right:       next = ListLayout::move(cursor_, count, page); break;
         case WizardEvent::Confirm: break;
         default: return ChooseOutcome::None;
     }

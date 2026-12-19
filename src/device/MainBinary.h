@@ -27,6 +27,9 @@ struct Paths {
     std::string incoming() const { return root + "/MiSTer_gui.new"; }
 };
 
+// The build stamp the Main carries ("$VER:261218" -> "261218"); empty if the file is missing or has none.
+std::string stampOf(const std::string &path);
+
 enum class Compare { Same, Different, Missing, Unreadable };
 
 // The installed file against the release's hash. No write.

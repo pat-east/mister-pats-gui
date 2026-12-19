@@ -31,7 +31,7 @@ bool eventNamed(const std::string &w, Event &e) {
     static const struct { const char *name; E event; } table[] = {
         {"up", E::Up}, {"down", E::Down}, {"left", E::Left}, {"right", E::Right}, {"a", E::Confirm}, {"b", E::Back},
         {"x", E::X}, {"y", E::Y}, {"start", E::Start}, {"xhold", E::XHold}, {"bhold", E::BHold}, {"lprev", E::LetterPrev},
-        {"lnext", E::LetterNext}, {"select", E::Select}, {"tabprev", E::TabPrev}, {"tabnext", E::TabNext}};
+        {"lnext", E::LetterNext}, {"select", E::Select}, {"menu", E::MenuChord}, {"tabprev", E::TabPrev}, {"tabnext", E::TabNext}};
     for (const auto &row : table)
         if (w == row.name) { e = row.event; return true; }
     return false;

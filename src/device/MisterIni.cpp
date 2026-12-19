@@ -8,6 +8,7 @@
 #include <sstream>
 #include <vector>
 
+#include "IniEdit.h"
 #include "SafeFileWrite.h"
 
 namespace {
@@ -146,6 +147,68 @@ bool writeDeadzone(uint32_t vidPid, int value, const std::string &iniPath,
     }
 
     return SafeFileWrite::atomicWrite(iniPath, joinLines(lines, trailingNewline));
+}
+
+bool readValues(std::map<std::string, std::string> &values, const std::string &iniPath) {
+    std::ifstream in(iniPath, std::ios::binary);
+    if (!in) return false;
+    std::ostringstream buffer;
+    buffer << in.rdbuf();
+    values = IniEdit::read(buffer.str());
+    return true;
+}
+
+bool writeChanges(const std::vector<IniEdit::Change> &changes, std::string &error, std::string *previous,
+                  const std::string &iniPath, const std::string &backupDir) {
+    std::ifstream in(iniPath, std::ios::binary);
+    if (!in) { error = "MiSTer.ini could not be read."; return false; }
+    std::ostringstream buffer;
+    buffer << in.rdbuf();
+    in.close();
+    const std::string before = buffer.str();
+    if (previous) *previous = before;
+
+    std::string after;
+    if (!IniEdit::apply(before, changes, after, error)) return false;
+    if (after == before) return true;   // nothing to do: no backup, no write
+
+    if (!SafeFileWrite::backupBeforeWrite(iniPath, backupDir, kMaxBackups)) {
+        error = "A backup of MiSTer.ini could not be made, so nothing was changed.";
+        return false;
+    }
+    if (!SafeFileWrite::atomicWrite(iniPath, after)) {
+        error = "MiSTer.ini could not be written, so nothing was changed.";
+        return false;
+    }
+
+    // Read it back: every change is there (in its own section), `main` and `gui` are as they were. If not, put the old file back.
+    std::string written;
+    bool good = false;
+    {
+        std::ifstream back(iniPath, std::ios::binary);
+        std::ostringstream buf;
+        buf << back.rdbuf();
+        written = buf.str();
+        good = bool(back) || !written.empty();
+    }
+    if (good) {
+        const std::map<std::string, std::string> was = IniEdit::read(before), now = IniEdit::read(written);
+        for (const IniEdit::Change &c : changes) {
+            const std::map<std::string, std::string> sec = IniEdit::read(written, c.section.empty() ? "MiSTer" : c.section);
+            const auto it = sec.find(c.key);
+            if (c.unset ? it != sec.end() : (it == sec.end() || it->second != c.value)) good = false;
+        }
+        for (const char *key : {"main", "gui"}) {
+            const auto a = was.find(key), b = now.find(key);
+            if ((a == was.end()) != (b == now.end()) || (a != was.end() && a->second != b->second)) good = false;
+        }
+    }
+    if (!good) {
+        SafeFileWrite::atomicWrite(iniPath, before);
+        error = "The written MiSTer.ini did not check out, so the old one was put back.";
+        return false;
+    }
+    return true;
 }
 
 } // namespace MisterIni

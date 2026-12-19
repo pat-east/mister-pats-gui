@@ -9,7 +9,7 @@ to maintain. Browse and start games, adjust settings, and handle common setup ta
 learning MiSTer's inner workings. When something needs attention, the GUI explains what to do.
 MiSTer still loads and runs the games; this project makes the experience around them easier.
 
-> **CRT support is experimental.** The GUI recognizes by itself whether it runs on a CRT or on a
+> **CRT support is experimental, in 480p as much as in 240p.** The GUI recognizes by itself whether it runs on a CRT or on a
 > Full HD screen and lays itself out for it. Every function is there on both. I have no CRT and could only
 > try it on a television through the analog output of my MiSTer, which shows the picture in black and white.
 > Help from the community is needed: if you run a MiSTer on a CRT, please try it and tell me how it looks.
@@ -85,13 +85,17 @@ Settings, including Interface, Accessibility, System, the Changelog, the update 
 | --- | --- |
 | ![Settings, Library, Game playlists: New playlist, the built-in lists and your playlists with the number of games](screenshots/settings-playlists.png) | ![Accessibility settings](screenshots/settings-accessibility.png) |
 
-| System settings | Updates |
+| System settings, with the MiSTer settings | Set up display |
 | --- | --- |
-| ![System settings](screenshots/settings-system.png) | ![Updates](screenshots/settings-updates.png) |
+| ![System settings, with the MiSTer settings](screenshots/settings-system.png) | ![Set up display](screenshots/settings-mister.png) |
 
-| Controller input test |
-| --- |
-| ![Controller input test](screenshots/controller-test.png) |
+| All MiSTer.ini settings | HDMI and refresh rate |
+| --- | --- |
+| ![All MiSTer.ini settings](screenshots/settings-mister-all.png) | ![HDMI and refresh rate](screenshots/settings-mister-hdmi.png) |
+
+| Updates | Controller input test |
+| --- | --- |
+| ![Updates](screenshots/settings-updates.png) | ![Controller input test](screenshots/controller-test.png) |
 
 ### CRT support
 
@@ -165,6 +169,8 @@ Since then, the project has grown beyond my own setup. I want it to help you spe
 figuring out MiSTer and more time playing: to make the whole system feel like a console, even if
 you don't want to learn every detail under the hood. That's the experience I'm working toward
 with MiSTer Pat's GUI.
+
+One decision came early: I want you to stay out of the MiSTer menu as far as possible. It is made for a keyboard, and a controller gets stuck there quickly. Setting up buttons is the example I ran into: if your pad has no L2/R2, you cannot skip those buttons without pressing the space bar. So the GUI takes over what it can. The options you would otherwise look for in the MiSTer menu or in MiSTer.ini belong in Settings, in plain words, with a controller as the only thing you need.
 
 ## Project principles
 
@@ -305,11 +311,26 @@ Everything the GUI does, including where to find each setting.
   Cores stays as it is, for cores the official updates do not (yet) include. Where both versions are installed, the newest core is offered first.
 - **Kiosk mode:** lock Settings with a 4-digit PIN, for a MiSTer that others use (children, guests, an arcade cabinet).
   Everything else stays usable. A child lock, not security; see [KIOSK.md](docs/KIOSK.md).
+- **MiSTer settings:** edit `MiSTer.ini` in plain words: a short wizard for Full HD or a CRT, and every setting in groups with an explanation.
+  You see each change before it is saved, a backup is made, and after the restart you have 30 seconds to keep the change; otherwise the
+  old file comes back. Settings → System → MiSTer, see [MISTER-SETTINGS.md](docs/MISTER-SETTINGS.md).
 - **Update safely:** check for releases, verify downloaded files, install a versioned GUI library
   and choose when to restart. Older installed versions remain available for recovery.
 - **Boot straight into the GUI and launch through MiSTer's own loader.** The FPGA and its core
   loading remain unchanged. The interface is designed for 1080p, and it recognizes a CRT and lays itself
   out for it.
+
+## FAQ
+
+**How do I open the MiSTer menu?**
+Press **Start + Select** together on your pad, or choose Settings → System → Return to MiSTer menu. Both close the GUI and show the standard MiSTer menu. To start the GUI again, choose "Reboot (hold > cold reboot)" there and hold the confirm button.
+In the MiSTer menu, F12 or the menu/guide button of your pad opens its on-screen display.
+
+**How do I open the MiSTer menu while a game is running?**
+MiSTer itself does that, not the GUI. On an Xbox 360 pad it is normally the Guide button.
+
+**Do I need a keyboard?**
+No. Everything the GUI offers works with a controller.
 
 ## Requirements
 
@@ -452,6 +473,7 @@ third_party/      dependency sources; main/ holds the pinned MiSTer program that
 | [DESIGN.md](docs/DESIGN.md) | The shared design system: sizes, spacing, colors, box-art sizes, controls, dialogs and states |
 | [GUI.md](docs/GUI.md) | The interface design: layout, tiles, navigation, typography |
 | [CRT.md](docs/CRT.md) | The compact layout for a CRT: what it shows, how it switches, how to test it |
+| [MISTER-SETTINGS.md](docs/MISTER-SETTINGS.md) | Settings → System → MiSTer: editing MiSTer.ini, the check, keep or undo |
 | [PERFORMANCE.md](docs/PERFORMANCE.md) | What was measured, what it cost, and what made it fast |
 | [BOXART.md](docs/BOXART.md) | Artwork preparation, formats, scraper matching audit, and the fallback to TheGamesDB and ScreenScraper |
 | [WIFI.md](docs/WIFI.md) | Wi-Fi setup behavior and MiSTer configuration notes |

@@ -54,7 +54,7 @@ public:
         driveInfo.device = "/dev/sr0";
         driveInfo.model = "Example drive";
         driveInfo.stateName = "Disc ready";
-        driveInfo.packageVersion = "0.7.0";
+        driveInfo.packageVersion = "0.8.0";
         driveInfo.projectUrl = "https://github.com/theshaneobrien/mister-disc-drive-support";
         setPackage("none");
         installInfo.message.clear();
@@ -331,7 +331,7 @@ public:
             else if (v == "downloading") { installInfo.state = S::Downloading; installInfo.busy = true; installInfo.bytes = 3355443; installInfo.message = "Downloading MiSTer-disc\xE2\x80\xA6"; }
             else if (v == "verifying") { installInfo.state = S::Verifying; installInfo.busy = true; installInfo.message = "Verifying official package\xE2\x80\xA6"; }
             else if (v == "installing") { installInfo.state = S::Installing; installInfo.busy = true; installInfo.message = "Saving backups and installing\xE2\x80\xA6"; }
-            else if (v == "ready") { installInfo.state = S::Ready; installInfo.message = "Disc package v0.7.0 installed"; }
+            else if (v == "ready") { installInfo.state = S::Ready; installInfo.message = "Disc package v0.8.0 installed"; }
             else if (v == "failed") { installInfo.state = S::Failed; installInfo.message = "downloaded package verification failed"; }
             else if (v == "cancelled") { installInfo.state = S::Cancelled; installInfo.message = "Download cancelled; installed files unchanged"; }
             else if (v == "blocked") {
@@ -398,18 +398,21 @@ public:
 
 private:
     void setPackage(const std::string &v) {
-        driveInfo.packageReady = v == "ready";
+        driveInfo.packageReady = v == "ready" || v == "update";
+        driveInfo.installedVersion = v == "update" ? "0.7.0" : v == "ready" ? "0.8.0" : "";
+        driveInfo.updateAvailable = v == "update";
         const bool any = v != "none";
         driveInfo.alternateMainInstalled = any;
-        driveInfo.alternateMainVerified = v == "ready";
-        driveInfo.scopedMainConfigured = v == "ready" || v == "unverified";
-        driveInfo.psxMglInstalled = driveInfo.psxMglCompatible = v == "ready" || v == "unverified" || v == "partial";
-        driveInfo.psxMglVerified = v == "ready";
-        driveInfo.psxCoreInstalled = v == "ready";
-        driveInfo.saturnMglInstalled = v == "ready" || v == "unverified";
-        driveInfo.saturnMglCompatible = v == "ready" || v == "unverified";
-        driveInfo.saturnMglVerified = v == "ready";
-        driveInfo.saturnCoreInstalled = v == "ready";
+        const bool ok = v == "ready" || v == "update";
+        driveInfo.alternateMainVerified = ok;
+        driveInfo.scopedMainConfigured = ok || v == "unverified";
+        driveInfo.psxMglInstalled = driveInfo.psxMglCompatible = ok || v == "unverified" || v == "partial";
+        driveInfo.psxMglVerified = ok;
+        driveInfo.psxCoreInstalled = ok;
+        driveInfo.saturnMglInstalled = ok || v == "unverified";
+        driveInfo.saturnMglCompatible = ok || v == "unverified";
+        driveInfo.saturnMglVerified = ok;
+        driveInfo.saturnCoreInstalled = ok;
     }
     // The installer's phases with Classic's messages (DiscCoreInstaller::installPackage): downloading the binary, the
     // MGL archive, verifying, installing, then Ready / Cancelled / Failed. The message is kept after the run.
@@ -434,7 +437,7 @@ private:
                 else if (installEnd_ == "cancelled") { installInfo.state = S::Cancelled; installInfo.message = "Download cancelled; installed files unchanged"; }
                 else {
                     installInfo.state = S::Ready;
-                    installInfo.message = "Disc package v0.7.0 installed";
+                    installInfo.message = "Disc package v0.8.0 installed";
                     setPackage("ready");
                 }
                 break;

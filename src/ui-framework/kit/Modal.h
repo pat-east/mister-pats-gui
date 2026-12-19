@@ -39,8 +39,16 @@ public:
     // Viewer: pictures at their own size on a darker scrim; Left/Right browse, A or B closes.
     static Modal viewer(std::vector<ImagePtr> images);
 
+    // A symbol above a centered title and centered text, in the tone's colour (the frame takes the tone too). For a Small modal that
+    // would be mostly words: Confirm and Info. The symbol is left out when the panel would not fit the screen (CRT 240p).
+    Modal &withIcon(IconId icon, Tone tone) { icon_ = icon; tone_ = tone; return *this; }
+
+    // A further, muted paragraph under the body.
+    Modal &andText(const Text &paragraph) { paragraphs_.push_back(paragraph); return *this; }
+
     ModalKind kind() const { return kind_; }
     int selected() const { return cursor_; }
+    void setSelected(int index) { if (kind_ == ModalKind::Choose && index >= 0 && index < int(choices_.size())) cursor_ = index; }
 
     ModalResult handle(ModalEvent event);
     std::vector<Hint> hints() const;
@@ -52,10 +60,12 @@ private:
     Modal() = default;
     Rect panelRect(Painter &p, const Theme &t, const Rect &canvas) const;
     int paragraphsHeight(Painter &p, const Theme &t, int width) const;
+    bool iconFits(Painter &p, const Theme &t, const Rect &canvas) const;
 
     ModalKind kind_ = ModalKind::Info;
     ModalSize size_ = ModalSize::Small;
     Tone tone_ = Tone::Neutral;
+    IconId icon_ = IconId::None;
     Text title_, status_, details_;
     std::vector<Text> paragraphs_;           // the first is primary text, the others muted
     bool retry_ = false;
@@ -74,6 +84,7 @@ public:
     bool empty() const { return stack_.empty(); }
     void replaceTop(const Modal &modal) { if (!stack_.empty()) stack_.back() = modal; }
     int topSelected() const { return stack_.empty() ? 0 : stack_.back().selected(); }
+    void selectTop(int index) { if (!stack_.empty()) stack_.back().setSelected(index); }
     size_t size() const { return stack_.size(); }
 
     // Routes the event to the top modal and pops it when it closes; returns what the modal did.

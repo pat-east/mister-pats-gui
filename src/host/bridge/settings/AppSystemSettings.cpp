@@ -1,3 +1,4 @@
+#include <chrono>
 #include "bridge/settings/AppSystemSettings.h"
 
 #include "bridge/LookBridge.h"
@@ -82,7 +83,18 @@ patsgui::DiscDriveInfo AppSystemSettings::disc() const {
     out.saturnMglVerified = cores.saturnMglVerified;
     out.saturnCoreInstalled = cores.saturnCoreInstalled;
     out.packageReady = cores.packageReady();
-    out.packageVersion = DiscCorePackage::kVersion;
+    // The settings page asks again now and then (every minute while unknown, else every 30 minutes).
+    static auto lastLookup = std::chrono::steady_clock::now();
+    const std::string latest = env_.context.discInstaller.latestVersion();
+    const auto now = std::chrono::steady_clock::now();
+    if (now - lastLookup > (latest.empty() ? std::chrono::minutes(1) : std::chrono::minutes(30)) &&
+        !env_.context.discInstaller.busy()) {
+        lastLookup = now;
+        env_.context.discInstaller.lookupLatest();
+    }
+    out.installedVersion = cores.alternateMainInstalled ? cores.installedVersion : std::string();
+    out.packageVersion = latest;   // empty while the newest release is unknown
+    out.updateAvailable = !latest.empty() && !out.installedVersion.empty() && latest != out.installedVersion;
     out.projectUrl = DiscCoreManager::projectUrl();
     return out;
 }

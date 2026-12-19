@@ -7,6 +7,7 @@
 #include "app/EmptyPages.h"
 #include "app/GameOptionsView.h"
 #include "app/GamesTab.h"
+#include "app/ModalInput.h"
 #include "app/PlaylistEditor.h"
 #include "app/PreviewSlot.h"
 #include "app/Strings.h"
@@ -36,7 +37,7 @@ void registerStrings() {
     c.set("nav.ethernet", "Ethernet");
     c.set("nav.wifi", "Wi-Fi");
     c.set("nav.offline", "Offline");
-    c.set("footer.version", "Version {1}");
+    c.set("footer.version", "v{1}");
     c.set("footer.cpu", "CPU");
     c.set("footer.ram", "RAM");
     c.set("shell.noTab.title", "Nothing to show here");
@@ -67,8 +68,9 @@ void sound(const State &state, UiSound which) {
 }
 }
 
-Tab resolveStartTab(const std::string &startTab, bool gamesVisible, bool arcadeVisible, bool favoritesVisible) {
+Tab resolveStartTab(const std::string &startTab, bool gamesVisible, bool arcadeVisible, bool favoritesVisible, bool playlistsVisible) {
     if (startTab == "favorites" && favoritesVisible) return Tab::Favorites;
+    if (startTab == "playlists" && playlistsVisible) return Tab::Playlists;
     if (startTab == "systems") return Tab::Systems;
     if (startTab == "games" && gamesVisible) return Tab::Games;
     if (startTab == "arcade" && arcadeVisible) return Tab::Arcade;
@@ -84,7 +86,7 @@ void attach(State &state, Services &services) {
     if (state.useStartTab)
         if (InterfaceService *i = interfaceOf(state))
             state.tab = resolveStartTab(i->startTab(), !state.hidden[int(Tab::Games)], !state.hidden[int(Tab::Arcade)],
-                                        !state.hidden[int(Tab::Favorites)]);
+                                        !state.hidden[int(Tab::Favorites)], !state.hidden[int(Tab::Playlists)]);
     services.notice = &state.notice;
     services.openArcadeStatus = [&state] { openArcadeStatusOf(state); };
     for (int i = 0; i < int(Tab::Count); ++i) {
@@ -102,7 +104,7 @@ TabView *activeView(const State &state) {
 // The toast is not shown, and its time does not run, while a dialog is open or a hold hint takes the help line.
 bool toastSuppressed(const State &state) {
     const TabView *view = activeView(state);
-    return state.firstRun.active() || (view && view->dialogOpen()) || state.favoriteHold > 0.0f || state.removeHold > 0.0f;
+    return state.firstRun.active() || !state.leaveMenu.empty() || (view && view->dialogOpen()) || state.favoriteHold > 0.0f || state.removeHold > 0.0f;
 }
 }  // namespace
 
@@ -288,6 +290,23 @@ bool handle(State &state, Event event) {
         state.firstRun.handle(event);
         return false;
     }
+    // Start + Select together: the question "Return to MiSTer menu?". Not over a dialog or a flow of a tab, and not twice.
+    if (!state.leaveMenu.empty()) {
+        ui::ModalEvent me;
+        if (toModalEvent(event, me) && state.leaveMenu.handle(me) == ui::ModalResult::Confirmed) {
+            if (state.services && state.services->settings && state.services->settings->systemService)
+                state.services->settings->systemService->returnToMisterMenu();
+        }
+        return false;
+    }
+    if (event == Event::MenuChord) {
+        const TabView *view = activeView(state);
+        if (!(view && view->locked())) {
+            state.leaveMenu.push(ui::Modal::confirm(ui::Text::key("leave.title"), ui::Text::key("leave.body")).andText(ui::Text::key("leave.body2")).withIcon(ui::IconId::Alert, ui::Tone::Action));
+            if (state.ownsSounds) sound(state, UiSound::Navigation);
+        }
+        return false;
+    }
     // Classic (App::dispatch): the navigation sound comes first, before anything is routed, for the six movement actions.
     if (state.ownsSounds && (event == Event::Up || event == Event::Down || event == Event::Left || event == Event::Right ||
                              event == Event::LetterPrev || event == Event::LetterNext))
@@ -434,7 +453,11 @@ ui::ShellSpec shellFor(const State &state, const SystemValues &values, const Ass
     }
 
     const TabView *view = activeView(state);
-    if (state.firstRun.active()) {
+    if (!state.leaveMenu.empty()) {
+        for (const ui::Hint &h : state.leaveMenu.hints()) spec.help.push_back(h);
+        spec.tabsLocked = true;
+        view = nullptr;
+    } else if (state.firstRun.active()) {
         for (const ui::Hint &h : state.firstRun.hints()) spec.help.push_back(h);   // the flow's own hints are the whole help
         spec.tabsLocked = true;
         view = nullptr;
@@ -444,10 +467,10 @@ ui::ShellSpec shellFor(const State &state, const SystemValues &values, const Ass
     if (state.compact) {
         // Compact display: no hints while browsing (CRT.md, owner 2026-12-12); a flow (a wizard, a dialog, the first run) shows its own
         // keys, A, B and Start included.
-        const bool inFlow = state.firstRun.active() || (view && view->locked());
+        const bool inFlow = state.firstRun.active() || !state.leaveMenu.empty() || (view && view->locked());
         if (!inFlow) spec.help.clear();
         if (view && view->locked()) spec.tabsLocked = true;
-    } else if (state.firstRun.active()) {
+    } else if (state.firstRun.active() || !state.leaveMenu.empty()) {
         // no shell hints: see above
     } else if (view && view->locked()) {
         spec.tabsLocked = true;   // an overlay is open: its own hints are the whole help
@@ -525,11 +548,12 @@ void drawTab(ui::Painter &p, const ui::Theme &t, State &state, const ui::Rect &c
     if (TabView *view = activeView(state)) view->draw(p, t, content);
     else ui::drawEmptyPage(p, t, content, emptyPage("shell.noTab.title", "shell.noTab.why"));   // a tab nobody registered
     state.firstRun.draw(p, t, content);   // the first start, over the tab (it dims the whole screen itself)
+    state.leaveMenu.draw(p, t, content);
 }
 
 bool redrawPreview(State &state, ui::Painter &p, const ui::Theme &t, ui::Rect &damage) {
     TabView *view = activeView(state);
-    if (state.firstRun.active() || !view || !view->redrawPreview(p, t, damage)) return false;
+    if (state.firstRun.active() || !state.leaveMenu.empty() || !view || !view->redrawPreview(p, t, damage)) return false;
     // A toast over the repainted picture would have to be drawn again on top of it: a full redraw does that.
     const ui::Toast &toast = state.notice.get();
     return !(toast.visible() && !toast.rect(p, t, p.bounds()).intersect(damage).empty());
@@ -538,7 +562,7 @@ bool redrawPreview(State &state, ui::Painter &p, const ui::Theme &t, ui::Rect &d
 void drawOverlays(ui::Painter &p, const ui::Theme &t, State &state, const ui::ShellSpec &spec) {
     const TabView *view = activeView(state);
     if (!toastSuppressed(state)) state.notice.get().draw(p, t, p.bounds());   // over the page, never over a dialog
-    if (!state.firstRun.active() && (!view || !view->locked())) return;
+    if (state.leaveMenu.empty() && !state.firstRun.active() && (!view || !view->locked())) return;
     // A dialog dims the screen; the help bar stays readable above it and shows the dialog's own help.
     const ui::Rect all = p.bounds();
     p.pushClip({0, all.h - t.bottomBarHeight(), all.w, t.bottomBarHeight()});

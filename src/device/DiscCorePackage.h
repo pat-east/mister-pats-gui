@@ -1,11 +1,35 @@
 #pragma once
 
+#include <atomic>
+#include <string>
+
+// The USB CDROM Loader package (theshaneobrien/mister-disc-drive-support). Nothing about a version is
+// built into the GUI: the newest GitHub release is looked up when it is needed, and what an install
+// wrote is remembered in a small record so the installed files can be recognised later.
 namespace DiscCorePackage {
 
-constexpr const char *kVersion = "0.7.0";
-constexpr const char *kMainHash = "67ba9761b08c362463805f41f18bb8d8cae34a7137893e3fd35b298988d9a909";
-constexpr const char *kMglZipHash = "df8542c705b1a764bd7eae6d859e5b0aee348a4fa73169909518f209ae5db4d7";
-constexpr const char *kPlayStationMglHash = "35af562e82ae04ac2c7d9d897f8cfc3ccfb61af4a04fbad6ca53f1952eb94b1a";
-constexpr const char *kSaturnMglHash = "2d034dee1ae4743dd55219548ca2893aeab0a1458c6cad9e31ad15e80a0a04e2";
+struct Latest {
+    std::string version;      // "0.8.0" (the tag without the leading v)
+    std::string mainUrl, mainHash;
+    std::string zipUrl, zipHash;
+    bool valid() const { return !version.empty() && !mainUrl.empty() && !mainHash.empty() &&
+                                !zipUrl.empty() && !zipHash.empty(); }
+};
+
+// What the last install put on the SD card (SHA-256 of the three managed files).
+struct Record {
+    std::string version, mainHash, psxHash, saturnHash;
+    bool valid() const { return !version.empty(); }
+};
+
+// Asks GitHub for the newest release. The checksums are the ones GitHub publishes with the assets.
+bool fetchLatest(Latest &out, std::string &error, const std::atomic<bool> &cancel);
+
+// The record of the last install; for an install from before the record existed (v0.7.0) the
+// known files of that version.
+Record loadRecord();
+bool saveRecord(const Record &record, std::string &error);
+
+const char *projectUrl();
 
 } // namespace DiscCorePackage

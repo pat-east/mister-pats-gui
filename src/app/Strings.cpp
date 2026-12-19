@@ -59,6 +59,11 @@ void registerSharedStrings(ui::Catalog &c) {
     c.set("empty.search.whySystem", "No games in {1} match \xE2\x80\x9C{2}\xE2\x80\x9D.");
     c.set("empty.search.next", "Go up to the search field to change or clear the search.");
 
+    // ---- Start + Select: leave for the MiSTer menu.
+    c.set("leave.title", "Return to MiSTer menu?");
+    c.set("leave.body", "This closes the GUI so you can use the MiSTer menu.");
+    c.set("leave.body2", "To get back, choose \"Reboot (hold > cold reboot)\" there. A cold reboot is needed, so hold the confirm button.");
+
     // ---- Removal questions (a favorite, a recently played game).
     c.set("confirm.favorite.title", "Remove from favorites?");
     c.set("confirm.favorite.body", "{1} stays in your library. You can mark it as a favorite again.");

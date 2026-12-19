@@ -266,6 +266,23 @@ void Input::emitDirection(Action action, bool pressed, std::vector<Action> &out)
     }
 }
 
+void Input::handleStartSelect(const Device &device, uint16_t code, int32_t value, std::vector<Action> &out) {
+    const bool isStart = code == BTN_START;
+    PadButtonHold &mine = isStart ? startHold_ : selectHold_;
+    PadButtonHold &other = isStart ? selectHold_ : startHold_;
+    if (value == 1) {
+        mine.dev = device.index;
+        mine.used = false;
+        if (other.dev == device.index) {   // the other one is down on the same pad: one chord, neither acts alone
+            mine.used = other.used = true;
+            out.push_back(Action::MenuChord);
+        }
+    } else if (value == 0 && mine.dev == device.index) {
+        if (!mine.used) out.push_back(isStart ? Action::Start : Action::Select);
+        mine.dev = -1;
+    }
+}
+
 void Input::handleKey(const Device &device, uint16_t code, int32_t value, std::vector<Action> &out) {
     const bool pressed = value != 0;
 
@@ -345,19 +362,18 @@ void Input::handleKey(const Device &device, uint16_t code, int32_t value, std::v
     default: break;
     }
 
+    if (code == BTN_START || code == BTN_SELECT) { handleStartSelect(device, code, value, out); return; }
+
     if (!pressed) return;
 
     switch (code) {
-    case BTN_START:
-        out.push_back(Action::Start);
-        break;
     case BTN_SOUTH: case KEY_ENTER: case KEY_KPENTER: case KEY_SPACE:
         out.push_back(Action::Confirm);
         break;
     case BTN_EAST: case KEY_ESC: case KEY_BACKSPACE:
         out.push_back(Action::Back);
         break;
-    case BTN_SELECT: case KEY_SELECT:
+    case KEY_SELECT:
         out.push_back(Action::Select);
         break;
     case BTN_WEST: case KEY_V:

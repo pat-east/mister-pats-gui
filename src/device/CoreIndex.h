@@ -26,6 +26,10 @@ public:
     // Uppercase letters and digits only, so "ATARI 2600", "Atari2600" and "atari-2600" match.
     static std::string normalise(const std::string &s);
 
+    // The names of the cores (the rbf name without the date: "SNES", "PSX"), sorted, each once. Arcade cores are left out (see
+    // [arcade] and [arcade_vertical], see AppMisterSettings). This is what a MiSTer.ini section for a core is called ("[SNES]").
+    static std::vector<std::string> coreNames(const std::vector<std::string> &roots);
+
     size_t size() const { return cores_.size(); }
     bool empty() const { return cores_.empty(); }
 

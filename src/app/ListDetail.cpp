@@ -261,17 +261,18 @@ void ListDetail::draw(ui::Painter &p, const ui::Theme &t, const ui::Rect &area, 
     if (o.sliding != sliding_) { sliding_ = o.sliding; detailValid_ = false; }
     if (sliding_) { drawSliding(p, t, area, count, cursor, paneActive, row, prepare); return; }
     ui::GridListRects split = ui::splitGridList(t, area);
+    // The centred, gliding list is for Full HD. The compact display (480p and 240 lines) draws a plain list, the cursor row like Settings.
+    const bool plainList = compactDisplay();
     if (compactDisplay()) {   // compact display: a narrower list (2/5), the rest for the detail
         if (o.detailRect.w > 0) {
             split.list = area;
             split.detail = o.detailRect;
         } else {
-            const int listW = area.w * 9 / 20, gap = t.gap();   // 45 %: the focused title of the centred list is large
+            const int listW = plainList ? area.w / 2 : area.w * 9 / 20, gap = t.gap();   // 45 %: the focused title of the centred list is large; a plain list takes half
             split.list = {area.x, area.y, listW, area.h};
             split.detail = {area.x + listW + gap, area.y, area.w - listW - gap, area.h};
         }
     }
-    const bool plainList = compactDisplay() && o.detailRect.w > 0;   // Home (compact): a plain list; the game lists keep the centred, gliding one
     const ui::Density density = ui::Density::Dense;
     const ui::Rect rows{split.list.x, split.list.y, split.list.w - ui::scrollbarGutter(t), split.list.h};
     const int pitch = ui::listItemPitch(t, false, density);

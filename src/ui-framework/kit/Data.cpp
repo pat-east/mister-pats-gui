@@ -8,9 +8,15 @@ namespace ui {
 
 int tableRowHeight(const Theme &t) { return t.px(44); }
 
-void drawTable(Painter &p, const Theme &t, const Rect &area, const std::vector<TableColumn> &columns,
-               const std::vector<TableRow> &rows, int cursor, int first) {
-    const int headerH = t.px(36), rowH = tableRowHeight(t), pad = t.px(10);
+int tableHeaderHeight(const Theme &t) { return t.px(36); }
+
+int drawTable(Painter &p, const Theme &t, const Rect &areaIn, const std::vector<TableColumn> &columns,
+              const std::vector<TableRow> &rows, int cursor, int first) {
+    const int headerH = tableHeaderHeight(t), rowH = tableRowHeight(t), pad = t.px(10);
+    const int fit = std::max(0, (areaIn.h - headerH - t.px(6)) / rowH);
+    const bool scrolls = int(rows.size()) > fit;
+    Rect area = areaIn;
+    if (scrolls) area.w = std::max(0, area.w - scrollbarGutter(t));
     int totalWeight = 0;
     for (const TableColumn &c : columns) totalWeight += c.weight;
     std::vector<int> xs, ws;
@@ -25,7 +31,7 @@ void drawTable(Painter &p, const Theme &t, const Rect &area, const std::vector<T
     p.fillRoundedRect({area.x, area.y, area.w, headerH}, t.px(8), t.palette.surfaceHi);
     for (size_t i = 0; i < columns.size(); ++i) {
         drawLabel(p, t, {xs[i] + pad, area.y, ws[i] - 2 * pad, headerH}, columns[i].header.str(), TextRole::Small,
-                  TextTier::Muted, columns[i].kind == CellKind::Flag ? Align::Center : Align::Left, true);
+                  TextTier::Muted, columns[i].kind != CellKind::Text ? Align::Center : Align::Left, true);
     }
 
     const int visible = std::max(0, (area.h - headerH - t.px(6)) / rowH);
@@ -43,15 +49,33 @@ void drawTable(Painter &p, const Theme &t, const Rect &area, const std::vector<T
         for (size_t c = 0; c < columns.size() && c < rows[size_t(r)].size(); ++c) {
             const TableCell &cell = rows[size_t(r)][c];
             const Rect box{xs[c] + pad, y, ws[c] - 2 * pad, rowH};
-            if (columns[c].kind == CellKind::Flag) {
+            if (columns[c].kind == CellKind::State) {
+                const int h = std::min(rowH - t.px(14), t.px(32)), w = cell.state == CellState::Default ? std::min(box.w, t.px(96)) : h * 3 / 2;
+                const Rect chip{box.x + (box.w - w) / 2, y + (rowH - h) / 2, w, h};
+                const int icon = h * 5 / 8;
+                const Rect mark{chip.x + (chip.w - icon) / 2, chip.y + (chip.h - icon) / 2, icon, icon};
+                if (cell.state == CellState::Set) {
+                    p.fillRoundedRect(chip, h / 2, t.palette.accent);
+                    drawIcon(p, IconId::Check, mark, t.palette.background, std::max(2, t.px(3)));
+                } else if (cell.state == CellState::Pending) {
+                    p.strokeRoundedRect(chip, h / 2, std::max(2, t.px(2)), t.tone(Tone::Warning));
+                    drawIcon(p, IconId::Clock, mark, t.tone(Tone::Warning), std::max(2, t.px(2)));
+                } else {
+                    p.strokeRoundedRect(chip, h / 2, std::max(1, t.px(1)), t.palette.textFaint);
+                    drawLabel(p, t, chip, cell.text, TextRole::Small, TextTier::Faint, Align::Center);
+                }
+            } else if (columns[c].kind == CellKind::Flag) {
                 const int icon = t.px(20);
                 drawIcon(p, cell.flag ? IconId::Check : IconId::Cross, {box.x + (box.w - icon) / 2, y + (rowH - icon) / 2, icon, icon},
                          cell.flag ? t.tone(Tone::Done) : t.tone(Tone::Warning), std::max(2, t.px(2)));
             } else {
-                drawLabel(p, t, {box.x, box.y, box.w - t.px(6), box.h}, cell.text, TextRole::Body, TextTier::Primary);
+                drawLabel(p, t, {box.x, box.y, box.w - t.px(6), box.h}, cell.text, TextRole::Body,
+                          cell.dim ? TextTier::Muted : TextTier::Primary, Align::Left, cell.bold);
             }
         }
     }
+    if (scrolls) drawScrollbar(p, t, {area.x, area.y + headerH + t.px(6), area.w, area.h - headerH - t.px(6)}, int(rows.size()), fit, first);
+    return fit;
 }
 
 int drawKeyValueList(Painter &p, const Theme &t, const Rect &areaIn, const std::vector<KeyValueEntry> &entries) {

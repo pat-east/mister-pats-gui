@@ -26,6 +26,9 @@ public:
     Snapshot snapshot() const;
     bool busy() const;
     bool recoveryBlocked() const;
+    // Newest release found on GitHub ("0.8.0"), empty until the lookup has worked.
+    std::string latestVersion() const;
+    void lookupLatest();
 
 private:
     void workerLoop();
@@ -38,5 +41,7 @@ private:
     bool pending_ = false;
     bool stopping_ = false;
     bool recoveryBlocked_ = false;
+    bool lookupPending_ = false;
+    std::string latestVersion_;
     std::thread worker_;
 };

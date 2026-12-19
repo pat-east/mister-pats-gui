@@ -6,6 +6,7 @@
 // The small flows (time zone, backup, icons, Disc cores, reboot) are in system/*Flow.cpp (SystemFlows.h).
 // The Wi-Fi flow is in system/WifiFlow.*.
 
+#include "app/settings/MisterSettings.h"
 #include "app/settings/SettingsCategory.h"
 
 namespace patsgui {
@@ -18,6 +19,8 @@ public:
     void changed(const std::string &rowId, int value) override;
     bool activate(const std::string &rowId, PageStack &pages) override;
     bool update(float deltaSeconds) override;
+    bool background(float deltaSeconds) override;
+    bool wantsAttention() const override;
     void onShow() override;
     std::vector<std::string> pageIds() const override;
     bool openPage(const std::string &pageId, PageStack &pages) override;
@@ -29,6 +32,9 @@ private:
     void openDiscPage(PageStack &pages);
     void openInfoPage(PageStack &pages);
 
+    MisterSettings &mister() const;   // Settings -> System -> MiSTer (mister/MisterPages.h), bound to this category's environment on first use
+    mutable MisterSettings mister_;
+    mutable bool misterBound_ = false;
     std::shared_ptr<bool> backupReporting_ = std::make_shared<bool>(false);   // the backup flow shows its own result
 };
 

@@ -68,7 +68,65 @@ HERE=$(cd "$(dirname "$0")/.." && pwd)
 SHOTS="$HERE/build/shots"
 SET_DIR="$HERE/screenshots"
 
-SSH="ssh -o BatchMode=yes $DEVICE"
+# LogLevel=ERROR hides the harmless "post-quantum key exchange" warning that every connection would print.
+SSH="ssh -o BatchMode=yes -o LogLevel=ERROR $DEVICE"
+
+# ---- Progress output ------------------------------------------------------------------------------------------------------
+# On a terminal: colours, symbols, a spinner and an overall progress bar. Without one (a pipe, a log file): plain lines.
+# NO_COLOR=1 switches the colours off; a terminal that is not UTF-8 gets ASCII symbols.
+T_START=$(date +%s)
+PIC_N=0; PIC_TOTAL=1; SPIN_I=0
+UI_TTY=0; [ -t 1 ] && UI_TTY=1
+c_ok=""; c_bad=""; c_dim=""; c_acc=""; c_b=""; c_0=""
+if [ $UI_TTY = 1 ] && [ -z "${NO_COLOR:-}" ]; then
+    c_ok=$(printf '\033[32m'); c_bad=$(printf '\033[31m'); c_dim=$(printf '\033[2m')
+    c_acc=$(printf '\033[36m'); c_b=$(printf '\033[1m'); c_0=$(printf '\033[0m')
+fi
+case ${LC_ALL:-${LC_CTYPE:-${LANG:-}}} in
+*UTF-8*|*utf8*|*UTF8*)
+    SYM_OK="✓"; SYM_BAD="✗"; B_FULL="█"; B_EMPTY="░"; SPIN="⠋ ⠙ ⠹ ⠸ ⠼ ⠴ ⠦ ⠧ ⠇ ⠏"
+    BX_TL="╭"; BX_TR="╮"; BX_BL="╰"; BX_BR="╯"; BX_H="─"; BX_V="│" ;;
+*)
+    SYM_OK="+"; SYM_BAD="x"; B_FULL="#"; B_EMPTY="-"; SPIN="| / - \\"
+    BX_TL="+"; BX_TR="+"; BX_BL="+"; BX_BR="+"; BX_H="-"; BX_V="|" ;;
+esac
+
+say() { printf '  %s[%s]%s %s\n' "$c_dim" "$(mmss $(( $(date +%s) - T_START )))" "$c_0" "$*"; }
+mmss() { printf '%d:%02d' $(($1 / 60)) $(($1 % 60)); }
+spin_char() { set -- $SPIN; shift $((SPIN_I % $#)); printf '%s' "$1"; }
+bar() {    # DONE TOTAL WIDTH
+    f=$(( $1 * $3 / $2 )); k=0; out=""
+    while [ $k -lt $3 ]; do
+        if [ $k -lt $f ]; then out="$out$B_FULL"; else out="$out$B_EMPTY"; fi
+        k=$((k + 1))
+    done
+    printf '%s' "$out"
+}
+box() {    # lines in a rounded frame
+    w=0; for l in "$@"; do [ ${#l} -le $w ] || w=${#l}; done
+    h=""; k=0; while [ $k -lt $((w + 4)) ]; do h="$h$BX_H"; k=$((k + 1)); done
+    printf '  %s%s%s%s%s\n' "$c_acc" "$BX_TL" "$h" "$BX_TR" "$c_0"
+    for l in "$@"; do printf '  %s%s%s  %-*s  %s%s%s\n' "$c_acc" "$BX_V" "$c_0" "$w" "$l" "$c_acc" "$BX_V" "$c_0"; done
+    printf '  %s%s%s%s%s\n' "$c_acc" "$BX_BL" "$h" "$BX_BR" "$c_0"
+}
+# Two lines while a picture is made: the picture (spinner, what it is, what the script waits for) and the overall bar below it.
+pic_live() {    # PHASE
+    [ $UI_TTY = 1 ] || return 0
+    SPIN_I=$((SPIN_I + 1))
+    el=$(( $(date +%s) - T_START )); done_n=$((PIC_N - 1))
+    eta=""; [ "$done_n" -gt 0 ] && eta="   about $(mmss $(( (PIC_TOTAL - done_n) * el / done_n ))) to go"
+    printf '\r\033[K  %s%s%s  %2d/%d  %-26s %s%-26s%s %s%s%s\n' \
+        "$c_acc" "$(spin_char)" "$c_0" "$PIC_N" "$PIC_TOTAL" "$what" "$c_dim" "$name" "$c_0" "$c_b" "$1" "$c_0"
+    printf '\033[K  %s%s%s %3d%%%s%s\033[1A\r' \
+        "$c_acc" "$(bar $done_n $PIC_TOTAL 30)" "$c_0" $((done_n * 100 / PIC_TOTAL)) "$c_dim" "$eta$c_0"
+}
+pic_end() {    # ok|bad TEXT
+    [ $UI_TTY = 1 ] && printf '\r\033[K'
+    if [ "$1" = ok ]; then mark="$c_ok$SYM_OK$c_0"; col=$c_dim; else mark="$c_bad$SYM_BAD$c_0"; col=$c_bad; fi
+    printf '  %s  %2d/%d  %-26s %s%-26s%s %s%s%s\n' "$mark" "$PIC_N" "$PIC_TOTAL" "$what" "$c_dim" "$name" "$c_0" "$col" "$2" "$c_0"
+    [ $UI_TTY = 1 ] && printf '\033[K'
+    return 0
+}
 
 # The view a console's game list opens with comes from the device's Settings -> Interface -> Game view. Unless SHOT_START_VIEW says otherwise,
 # read it from the device (read only): the one view for every area, or in Individual mode the consoles' own.
@@ -87,38 +145,71 @@ fi
 # ---------------------------------------------------------------------------------------
 # one: render a screen on the device and fetch it
 # ---------------------------------------------------------------------------------------
+# What a picture shows, in a few words (for the progress line).
+describe() {
+    case ${1#crt-} in
+    home) echo "Home tab" ;; favorites) echo "Favorites tab" ;; playlists) echo "Playlists tab" ;;
+    playlist-add-to) echo "Add to list dialog" ;; systems) echo "Systems tab" ;; arcade) echo "Arcade tab" ;;
+    games) echo "Games tab" ;; snes-grid) echo "SNES games, grid view" ;; snes-small) echo "SNES games, small grid" ;;
+    snes-list) echo "SNES games, list view" ;; snes-sliding) echo "SNES games, sliding view" ;; snes-filter) echo "SNES games, filter" ;;
+    select-version) echo "Select version dialog" ;; profile) echo "Profile tab" ;; game-achievements) echo "Achievements of a game" ;;
+    settings) echo "Settings, categories" ;; settings-rows) echo "Settings, rows" ;; settings-game-data) echo "Settings, Game data" ;;
+    settings-retroachievements) echo "RetroAchievements settings" ;; settings-interface) echo "Settings, Interface" ;;
+    settings-playlists) echo "Settings, Playlists" ;; settings-accessibility) echo "Settings, Accessibility" ;;
+    settings-system) echo "Settings, System + MiSTer" ;; settings-mister) echo "Settings, Set up display" ;; settings-mister-all) echo "Settings, All MiSTer.ini settings" ;; settings-mister-hdmi) echo "Settings, All settings, HDMI and refresh rate" ;;
+    settings-updates) echo "Settings, Updates" ;; controller-test) echo "Controller input test" ;; disc) echo "Disc tab" ;;
+    *) echo "" ;;
+    esac
+}
+
 render() {
     name=$1; frames=$2; out=$3; shift 3
     mkdir -p "$out"
 
-    # Safety: the copy of the GUI that draws the picture is a real GUI. A "confirm" on a game
-    # starts it, through the real MiSTer launch file, and takes the television away from whatever
-    # is running. That happened once (the select-version picture, whose key list no longer
-    # matched the library). So confirm is only allowed in Settings, where it opens rows; any
-    # other screen needs SHOT_ALLOW_LAUNCH=1, said on purpose.
-    case " $* " in
-    *" --tab settings "*) ;;
-    *" --press next,next,next,next,next,next,"*) ;;   # the new GUI's Settings tab (six LB/RB from Home): confirm opens rows there
-    *confirm*)
-        if [ "${SHOT_ALLOW_LAUNCH:-0}" != 1 ]; then
-            echo "  $name: refused, its key list contains confirm outside Settings and could start a game"
-            echo "  (set SHOT_ALLOW_LAUNCH=1 only if you mean it)"
-            return 1
-        fi ;;
-    esac
+    # Safety: the copy of the GUI that draws the picture is a real GUI, so it runs with --dry-run: a "confirm" on a game builds the launch file
+    # but never sends the command that loads the core, whatever the key list does on this device's library. (A picture once started a
+    # game on the television because the library did not match its key list.)
 
     # The CRT pictures of a device that runs Full HD: the copy draws for the screen size in CRT_SIZE (see crt480, crt240).
     size_arg=""
     case $name in crt-*) [ -z "${CRT_SIZE:-}" ] || size_arg="--size $CRT_SIZE" ;; esac
 
     # The copy writes its canvas and should then exit; on the device it can stay behind (and keep drawing to the television), so it is
-    # watched and ended as soon as the picture exists (at most 5 minutes; more for the long Arcade list, see FRAMES).
-    $SSH "rm -f /tmp/shot.raw /tmp/shot.log; $REMOTE/$GUI --frames $frames --dump /tmp/shot.raw $* $size_arg > /tmp/shot.log 2>&1 &
-          pid=\$!; i=0
-          while [ \$i -lt \${SHOT_WAIT:-300} ]; do grep -q 'canvas written' /tmp/shot.log 2>/dev/null && break; sleep 1; i=\$((i + 1)); done
-          sleep 1; kill -9 \$pid 2>/dev/null; grep -q 'canvas written' /tmp/shot.log" > "$out/$name.log" 2>&1 \
-        || { echo "  $name: the GUI failed or did not finish"; tail -5 "$out/$name.log"; return 1; }
+    # watched and ended as soon as the picture exists (at most SHOT_WAIT seconds, default 300; more for the long Arcade list, see FRAMES).
+    maxwait=${SHOT_WAIT:-300}
+    t0=$(date +%s)
+    what=$(describe "$name")
+    if [ -n "${SHOT_VERBOSE:-}" ]; then
+        keys=$(printf '%s' "$*" | sed -n 's/.*--press "\{0,1\}\([^"]*\).*/\1/p')
+        echo "         keys: ${keys:-(none)}   frames: $frames"
+    fi
 
+    pic_live "starting"
+    $SSH "rm -f /tmp/shot.raw /tmp/shot.log /tmp/shot.pid
+          $REMOTE/$GUI --frames $frames --dry-run --dump /tmp/shot.raw $* $size_arg > /tmp/shot.log 2>&1 < /dev/null &
+          echo \$! > /tmp/shot.pid" > "$out/$name.log" 2>&1 \
+        || { pic_end bad "could not start the GUI on the device"; tail -5 "$out/$name.log"; return 1; }
+
+    i=0; state=run; nextplain=0
+    while [ "$i" -lt "$maxwait" ]; do
+        poll=$($SSH 'if grep -q "canvas written" /tmp/shot.log 2>/dev/null; then echo done; elif kill -0 $(cat /tmp/shot.pid) 2>/dev/null; then echo run; else echo dead; fi' 2>/dev/null) || poll=run
+        state=$poll
+        [ "$state" = run ] || break
+        i=$(( $(date +%s) - t0 ))
+        pic_live "drawing ${i}s of max ${maxwait}s"
+        sleep 1
+    done
+    $SSH 'sleep 1; kill -9 $(cat /tmp/shot.pid) 2>/dev/null; true' > /dev/null 2>&1
+    if [ "$state" != done ]; then
+        case $state in
+        dead) pic_end bad "the GUI ended without writing a picture" ;;
+        *)    pic_end bad "no picture after ${maxwait}s (SHOT_WAIT raises the limit)" ;;
+        esac
+        $SSH 'tail -5 /tmp/shot.log' 2>/dev/null
+        return 1
+    fi
+
+    pic_live "fetching"
     $SSH 'cat /tmp/shot.raw' > "$out/$name.raw" 2>/dev/null
     # The canvas has the size of the device's framebuffer; the GUI says it in its log line "canvas written to ... (WxH)".
     size=$($SSH 'cat /tmp/shot.log' 2>/dev/null | sed -n 's/.*canvas written to .*(\([0-9]*\)x\([0-9]*\)).*/\1 \2/p' | tail -n 1)
@@ -129,13 +220,15 @@ render() {
     outname=$name; repeat=1
     case $name in
     crt-*)
-        [ "$height" -le 600 ] || { echo "  $name: refused, the device runs ${width}x${height}; the CRT pictures need a low resolution (see docs/CRT.md)"; rm -f "$out/$name.raw" "$out/$name.log"; return 1; }
+        [ "$height" -le 600 ] || { pic_end bad "refused, the device runs ${width}x${height}; the CRT pictures need a low resolution (see docs/CRT.md)"; rm -f "$out/$name.raw" "$out/$name.log"; return 1; }
         if [ "$height" -le 300 ]; then outname=crt240-${name#crt-}; repeat=2; fi ;;
-    *)  [ "$height" -gt 600 ] || { echo "  $name: refused, the device runs ${width}x${height}, which is the compact display; this picture is the Full HD one"; rm -f "$out/$name.raw" "$out/$name.log"; return 1; } ;;
+    *)  [ "$height" -gt 600 ] || { pic_end bad "refused, the device runs ${width}x${height}, which is the compact display; this picture is the Full HD one"; rm -f "$out/$name.raw" "$out/$name.log"; return 1; } ;;
     esac
+    pic_live "converting"
     python3 "$HERE/tools/fbshot.py" "$out/$name.raw" "$out/$outname.png" "$width" "$height" "$repeat" > /dev/null
     rm -f "$out/$name.raw" "$out/$name.log"
-    echo "  $out/$outname.png"
+    took=$(( $(date +%s) - t0 ))
+    pic_end ok "${took}s"
 }
 
 # views TARGET -> the "view" presses that lead from the list's starting view (SHOT_START_VIEW) to TARGET (grid small list sliding).
@@ -187,7 +280,7 @@ pre() {   # pre LIST -> ",LIST" (nothing for an empty list), to append to a pres
 # navigate SALT MAXDOWN MAXRIGHT [MINRIGHT] -> a --press list, and says what it picked
 navigate() {
     d=$(pick 2 "$2" "$1"); r=$(pick "${4:-0}" "$3" $(($1 + 7)))
-    echo "  navigation: $d down, $r right (seed $SEED)" >&2
+    [ -z "${SHOT_VERBOSE:-}" ] || echo "         navigation: $d down, $r right (seed $SEED)" >&2
     list=$(steps down "$d"); right=$(steps right "$r")
     echo "${list}${list:+${right:+,}}${right}"
 }
@@ -199,7 +292,7 @@ navigate() {
 # README does not show it. Ask for it by name.
 # disc is left out on purpose (owner rule 2026-12-10): no Disc and no Disc-backup screenshots. The recipe below stays for a manual "set disc".
 STANDARD="home favorites playlists playlist-add-to systems arcade games snes-grid snes-small snes-list snes-sliding snes-filter select-version profile game-achievements settings settings-game-data settings-retroachievements
-settings-interface settings-playlists settings-accessibility settings-system settings-updates controller-test"
+settings-interface settings-playlists settings-accessibility settings-system settings-mister settings-mister-all settings-mister-hdmi settings-updates controller-test"
 
 # The compact (CRT) pictures: the same screens on a device that runs 640x480. Y cycles Grid, List and Sliding there (a remembered Small grid reads as
 # Grid). The Systems grid has four columns there, so SNES (the last of the twelve) is three to the right and two down.
@@ -229,6 +322,10 @@ state_restore() {
 
 shot_set() {
     wanted=${*:-$STANDARD}
+    PIC_TOTAL=$(set -- $wanted; echo $#)
+    echo ""
+    box "MiSTer screenshots" "$PIC_TOTAL pictures from $DEVICE" "Game lists start in the $SHOT_START_VIEW view, saved in screenshots/"
+    echo ""
 
     # The copies of the GUI that draw the pictures are real GUIs: a key press that lands on a toggle, a view change or a Hold X
     # changes the device's own files (preferences.txt, favorites, history, playlists). A recipe that missed a row once switched
@@ -238,6 +335,7 @@ shot_set() {
     trap state_restore EXIT INT TERM
 
     for name in $wanted; do
+        PIC_N=$((PIC_N + 1))   # counted here: some recipes run render in a subshell
         case $name in
         home)        render $name 120 "$SET_DIR" --no-grab ;;
         favorites)   render $name 120 "$SET_DIR" --no-grab --press "next" ;;
@@ -248,27 +346,32 @@ shot_set() {
         arcade)      render $name 400 "$SET_DIR" --no-grab --boxart-only --press "next,next,next,next,wait:100,$(navigate 4 3 4)" ;;
         games)       render $name 150 "$SET_DIR" --no-grab --press "next,next,next,next,next" ;;
         # Systems -> SNES (the confirm opens that system's games and only that), then the view the picture is about.
-        snes-grid)   (SHOT_ALLOW_LAUNCH=1; render $name 300 "$SET_DIR" --no-grab \
+        snes-grid)   (render $name 300 "$SET_DIR" --no-grab \
                          --press "next,next,next,right,right,right,right,right,down,confirm,wait:150$(pre "$(views grid)"),$(navigate 1 3 3 1)") ;;
-        snes-small)  (SHOT_ALLOW_LAUNCH=1; render $name 300 "$SET_DIR" --no-grab \
+        snes-small)  (render $name 300 "$SET_DIR" --no-grab \
                          --press "next,next,next,right,right,right,right,right,down,confirm,wait:150$(pre "$(views small)"),$(navigate 2 3 3 1)") ;;
-        snes-list)   (SHOT_ALLOW_LAUNCH=1; render $name 300 "$SET_DIR" --no-grab \
+        snes-list)   (render $name 300 "$SET_DIR" --no-grab \
                          --press "next,next,next,right,right,right,right,right,down,confirm,wait:150$(pre "$(views list)"),$(navigate 3 3 0)") ;;
-        snes-sliding) (SHOT_ALLOW_LAUNCH=1; render $name 250 "$SET_DIR" --no-grab \
+        snes-sliding) (render $name 250 "$SET_DIR" --no-grab \
                          --press "next,next,next,right,right,right,right,right,down,confirm,wait:150$(pre "$(views sliding)"),$(steps down 5),wait:40") ;;
-        snes-filter) (SHOT_ALLOW_LAUNCH=1; render $name 400 "$SET_DIR" --no-grab \
+        snes-filter) (render $name 400 "$SET_DIR" --no-grab \
                          --press "next,next,next,right,right,right,right,right,down,confirm,wait:150$(pre "$(views grid)"),start,x,right,down,confirm,wait:20") ;;
         game-achievements)
-            # From Home: the third game of "Recently played" is Street Fighter II Turbo (SNES) while it was the last one played; Select opens its
-            # options, which start on "Start game"; one "up" focuses Achievements (checked on the picture before "confirm" was added: a "confirm"
-            # that missed would START the game), A opens the list.
-            (SHOT_ALLOW_LAUNCH=1; render $name 600 "$SET_DIR" --no-grab \
-                --press "right,right,select,wait:300,up,confirm,wait:300") ;;
+            # From Home: the first game of "Recently played" (history.txt, newest first) whose title matches SHOT_ACHIEVEMENT_GAME (a regex,
+            # default: SNES games the device's RetroAchievements list gives achievements). Select opens its options, which start on
+            # "Start game"; one "up" focuses Achievements, A opens the list. (The position used to be fixed; after playing something else
+            # the picture showed another game without any achievements.)
+            ach_title=${SHOT_ACHIEVEMENT_GAME:-Street Fighter|Killer Instinct|ActRaiser|Batman Returns}
+            ach_n=$($SSH "awk -F'\t' -v re='$ach_title' '\$3 ~ re { print NR - 1; exit }' $REMOTE/history.txt" 2>/dev/null)
+            [ -n "$ach_n" ] || { pic_end bad "no game of the history matches '$ach_title' (SHOT_ACHIEVEMENT_GAME)"; return 1; }
+            ach_keys=$(steps right $ach_n)
+            (render $name 600 "$SET_DIR" --no-grab \
+                --press "${ach_keys:+$ach_keys,}select,wait:300,up,confirm,wait:300") ;;
         select-version)
             # Systems -> Game Gear (third "right" from the first system... fourth tile) -> Adventures of Batman & Robin (third game) -> Select. The
             # "confirm" opens a system and only that; no confirm follows on a game. The long wait lets the video check settle. The Grid view first: there Right
             # moves one game, in the List and Sliding views ten.
-            (SHOT_ALLOW_LAUNCH=1; render $name 900 "$SET_DIR" --no-grab \
+            (render $name 900 "$SET_DIR" --no-grab \
                 --press "next,next,next,right,right,right,confirm,wait:150$(pre "$(views grid)"),right,right,select,wait:700") ;;
         profile)     render $name 600 "$SET_DIR" --no-grab --press "prev,prev,wait:400" ;;
         settings)    render $name 100 "$SET_DIR" --no-grab --press "next,next,next,next,next,next,right,wait:5" ;;
@@ -285,7 +388,18 @@ shot_set() {
         settings-accessibility)
             render $name 100 "$SET_DIR" --no-grab --press "next,next,next,next,next,next,down,down,down,down,down,right,down,down,wait:5" ;;
         settings-system)
-            render $name 100 "$SET_DIR" --no-grab --press "next,next,next,next,next,next,down,down,down,down,down,down,down,right,down,down,down,wait:5" ;;
+            # The cursor on "Set up display", the first row under the heading MiSTer: Device (Info, MiSTer Main, Disc drive status, Disc cores) above it.
+            render $name 100 "$SET_DIR" --no-grab --press "next,next,next,next,next,next,down,down,down,down,down,down,down,right,down,down,down,down,wait:5" ;;
+        settings-mister)
+            # Set up display opens the wizard, first the warning (one confirm), then its first page (what the MiSTer is connected to). It only reads MiSTer.ini; nothing is written.
+            render $name 100 "$SET_DIR" --no-grab --press "next,next,next,next,next,next,down,down,down,down,down,down,down,right,down,down,down,down,confirm,wait:5,confirm,wait:10" ;;
+        settings-mister-all)
+            # All settings is the row under Set up display; after the warning and "Global MiSTer settings" it opens the list of every MiSTer.ini setting, in groups. Only reads MiSTer.ini; nothing is written.
+            render $name 100 "$SET_DIR" --no-grab --press "next,next,next,next,next,next,down,down,down,down,down,down,down,right,down,down,down,down,down,confirm,wait:5,confirm,wait:5,confirm,wait:10" ;;
+        settings-mister-hdmi)
+            # The second group of All settings (Video output and scaling, HDMI and refresh rate, ...). The group list skips a group the Main offers nothing in,
+            # so look at the picture. Only reads MiSTer.ini; nothing is written.
+            render $name 100 "$SET_DIR" --no-grab --press "next,next,next,next,next,next,down,down,down,down,down,down,down,right,down,down,down,down,down,confirm,wait:5,confirm,wait:5,confirm,wait:10,down,confirm,wait:10" ;;
         settings-updates)
             # Offline or not, the page shows the running and selected versions and the check state; "wait" gives the update service time.
             render $name 120 "$SET_DIR" --no-grab --press "next,next,next,next,next,next,down,down,down,down,down,down,right,wait:30" ;;
@@ -301,11 +415,11 @@ shot_set() {
         crt-systems) render $name 500 "$SET_DIR" --no-grab --press "next,next,next,wait:400" ;;
         crt-arcade)  render $name 400 "$SET_DIR" --no-grab --boxart-only --press "next,next,next,next,wait:100" ;;
         crt-games)   render $name 150 "$SET_DIR" --no-grab --press "next,next,next,next,next,wait:30" ;;
-        crt-snes-grid) (SHOT_ALLOW_LAUNCH=1; render $name 300 "$SET_DIR" --no-grab \
+        crt-snes-grid) (render $name 300 "$SET_DIR" --no-grab \
                          --press "next,next,next,right,right,right,down,down,confirm,wait:150$(pre "$(crt_views grid)"),$(navigate 1 3 3 1)") ;;
-        crt-snes-list) (SHOT_ALLOW_LAUNCH=1; render $name 300 "$SET_DIR" --no-grab \
+        crt-snes-list) (render $name 300 "$SET_DIR" --no-grab \
                          --press "next,next,next,right,right,right,down,down,confirm,wait:150$(pre "$(crt_views list)"),$(navigate 3 3 0)") ;;
-        crt-snes-sliding) (SHOT_ALLOW_LAUNCH=1; render $name 300 "$SET_DIR" --no-grab \
+        crt-snes-sliding) (render $name 300 "$SET_DIR" --no-grab \
                          --press "next,next,next,right,right,right,down,down,confirm,wait:150$(pre "$(crt_views sliding)"),$(steps down 5),wait:40") ;;
         crt-profile) render $name 600 "$SET_DIR" --no-grab --press "prev,prev,wait:400" ;;
         crt-settings) render $name 100 "$SET_DIR" --no-grab --press "next,next,next,next,next,next,wait:10" ;;            # the rail unfolded
@@ -313,13 +427,16 @@ shot_set() {
         crt-settings-interface)
             render $name 100 "$SET_DIR" --no-grab --press "next,next,next,next,next,next,down,down,down,down,right,wait:5" ;;
         crt-settings-system)
-            render $name 100 "$SET_DIR" --no-grab --press "next,next,next,next,next,next,down,down,down,down,down,down,down,right,down,down,down,wait:5" ;;
+            render $name 100 "$SET_DIR" --no-grab --press "next,next,next,next,next,next,down,down,down,down,down,down,down,right,down,down,down,down,wait:5" ;;
         *)
             echo "  unknown picture: $name (known: $STANDARD $CRT_STANDARD)" ; return 1 ;;
         esac
     done
 
+    echo ""
+    printf '  %s%s%s  %s%d pictures%s in %s, saved in screenshots/\n' "$c_ok" "$SYM_OK" "$c_0" "$c_b" "$PIC_TOTAL" "$c_0" "$(mmss $(( $(date +%s) - T_START )))"
     if [ "${MISTER_SCREENSHOTS_GALLERY_ONLY:-0}" != 1 ]; then
+        say "updating the gallery in README.md"
         MISTER_SCREENSHOTS_GALLERY_ONLY=1 python3 "$HERE/tools/update-readme-screenshots.py"
     fi
 }

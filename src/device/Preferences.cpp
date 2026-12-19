@@ -154,7 +154,7 @@ bool Preferences::load(const std::string &file) {
         else if (line == "showArcadeInConsoles=1") showArcadeInConsoles_ = true;
         else if (line == "organizeGameVersions=0") organizeGameVersions_ = false;
         else if (line == "startTab=favorites" || line == "startTab=systems" ||
-                 line == "startTab=games" || line == "startTab=arcade")
+                 line == "startTab=games" || line == "startTab=arcade" || line == "startTab=playlists")
             startTab_ = line.substr(9);
         else if (line == "tabDisplay=icons") tabDisplay_ = TabDisplay::Icons;
         else if (line == "tabDisplay=both") tabDisplay_ = TabDisplay::Both;

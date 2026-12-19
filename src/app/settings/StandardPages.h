@@ -62,6 +62,7 @@ struct ChoiceSpec {
     int current = -1;                   // the option in use: marked, and where the cursor starts
     int cursor = -1;                    // where the cursor starts when it differs from `current` (-1 = at `current`)
     bool closeOnChoose = true;
+    bool letterJump = false;            // a long list sorted by title: the trigger buttons jump to the previous / next first letter
     std::function<void(int index, PageStack &)> onChosen;
     PageCallback onCancel;
     ui::Text chooseHint, cancelHint;    // replace "Select" / "Cancel" (empty = the framework words)

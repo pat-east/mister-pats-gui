@@ -6,7 +6,7 @@ reads the height of the framebuffer when it starts and picks the layout.
 
 ## Status
 
-CRT support is experimental and needs the community. The author has no CRT. It was tried at 640×480 over HDMI and on a television
+CRT support is experimental and needs the community, CRT 480p as much as CRT 240p. The author has no CRT. It was tried at 640×480 over HDMI and on a television
 through the analog output at 240 lines, where MiSTer shows the picture in black and white. Safe area, type size and the
 `video_mode` for 15 kHz come from that one television and may need other values on yours. Reports and pictures from a real CRT are welcome.
 
@@ -47,7 +47,7 @@ A fourth display for a handheld is planned for the day the Retro Remake handheld
   because a 480 line screen shows little of the design size.
 - **Covers.** Box art and video are never scaled while drawing. A grid holds four covers of 128 px in a row; the cell is the cover plus 8 px.
   Systems and Playlists are grids as well. A scrollbar has its own strip next to the tiles.
-- **Views.** Grid, List and Sliding. The list is the centred one; its details stand on the right. The small grid does not exist here.
+- **Views.** Grid, List and Sliding. The list is a plain one, drawn as in Settings; its details stand on the right. The small grid does not exist here.
 - **Home.** The sections are a list with headers. A on a header opens or closes it, the last open section stays open, the details of
   the focused game fill the right side.
 - **Settings.** Two columns: a rail of icons for the categories, which unfolds with the focus, and the rows beside it. The explanation

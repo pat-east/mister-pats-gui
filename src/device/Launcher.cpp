@@ -145,6 +145,45 @@ std::string xmlEscape(const std::string &text) {
 
 } // namespace
 
+namespace {
+// The best disc file type in one folder, sorted ("Disc 1" first); `subfolders` collects its folders when asked.
+std::vector<std::string> discFilesIn(const std::string &folder, std::vector<std::string> *subfolders) {
+    std::vector<std::string> found[sizeof(kDiscExtensions) / sizeof(kDiscExtensions[0])];
+    DIR *dir = opendir(folder.c_str());
+    if (!dir) return std::vector<std::string>();
+    // One folder, so a handful of entries, nothing like walking the library.
+    while (dirent *entry = readdir(dir)) {
+        const std::string name = entry->d_name;
+        if (name.empty() || name[0] == '.') continue;
+        if (subfolders && entry->d_type == DT_DIR) subfolders->push_back(folder + "/" + name);
+        const std::string ext = extensionOf(name);
+        for (size_t i = 0; i < sizeof(found) / sizeof(found[0]); ++i)
+            if (ext == kDiscExtensions[i]) found[i].push_back(folder + "/" + name);
+    }
+    closedir(dir);
+    for (std::vector<std::string> &files : found) {
+        if (files.empty()) continue;
+        // Multi-disc sets name their files "... (Disc 1)", "... (Disc 2)"; sorting starts at one.
+        std::sort(files.begin(), files.end());
+        return files;
+    }
+    return std::vector<std::string>();
+}
+}  // namespace
+
+std::vector<std::string> Launcher::discImages(const std::string &folder) {
+    std::vector<std::string> subfolders;
+    std::vector<std::string> discs = discFilesIn(folder, &subfolders);
+    if (!discs.empty()) return discs;
+    // No disc here: a multi-disc game kept as Game/Disc1/, Game/Disc2/. One level, like the scan.
+    std::sort(subfolders.begin(), subfolders.end());
+    for (const std::string &sub : subfolders) {
+        const std::vector<std::string> inner = discFilesIn(sub, nullptr);
+        if (!inner.empty()) discs.push_back(inner.front());
+    }
+    return discs;
+}
+
 std::string Launcher::resolveDisc(const std::string &path) {
     struct stat info {};
     int attempt = 0;
@@ -160,25 +199,10 @@ std::string Launcher::resolveDisc(const std::string &path) {
         if (++attempt >= kResolveAttempts) return std::string();
         usleep(kResolveDelayUs);
     }
-
-    // One folder, so a handful of entries — nothing like walking the library.
-    std::vector<std::string> candidates[sizeof(kDiscExtensions) / sizeof(kDiscExtensions[0])];
-    while (dirent *entry = readdir(dir)) {
-        const std::string name = entry->d_name;
-        if (name.empty() || name[0] == '.') continue;
-
-        const std::string ext = extensionOf(name);
-        for (size_t i = 0; i < sizeof(candidates) / sizeof(candidates[0]); ++i)
-            if (ext == kDiscExtensions[i]) candidates[i].push_back(name);
-    }
     closedir(dir);
 
-    for (std::vector<std::string> &found : candidates) {
-        if (found.empty()) continue;
-        // Multi-disc sets name their files "… (Disc 1)", "… (Disc 2)"; sorting starts at one.
-        std::sort(found.begin(), found.end());
-        return path + "/" + found.front();
-    }
+    const std::vector<std::string> discs = discImages(path);
+    if (!discs.empty()) return discs.front();
 
     return path;
 }

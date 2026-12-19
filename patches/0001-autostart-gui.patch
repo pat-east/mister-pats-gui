@@ -1,5 +1,5 @@
 diff --git a/Makefile b/Makefile
-index 233c5e5..c83032c 100644
+index da0ca8e..964cc93 100644
 --- a/Makefile
 +++ b/Makefile
 @@ -7,6 +7,9 @@ MAKEFLAGS += "-j $(shell nproc)"
@@ -23,18 +23,18 @@ index 233c5e5..c83032c 100644
  INCLUDE	= -I./
  INCLUDE	+= -I./lib/libco
  INCLUDE	+= -I./lib/miniz
-@@ -50,8 +57,8 @@ OBJ	= $(C_SRC:%.c=$(BUILDDIR)/%.c.o) $(CPP_SRC:%.cpp=$(BUILDDIR)/%.cpp.o) $(IMG:
+@@ -96,8 +103,8 @@ OBJ	= $(C_SRC:%.c=$(BUILDDIR)/%.c.o) $(CPP_SRC:%.cpp=$(BUILDDIR)/%.cpp.o) $(IMG:
  DEP	= $(C_SRC:%.c=$(BUILDDIR)/%.c.d) $(CPP_SRC:%.cpp=$(BUILDDIR)/%.cpp.d)
  
- DFLAGS	= $(INCLUDE) -D_7ZIP_ST -DPACKAGE_VERSION=\"1.3.3\" -DHAVE_LROUND -DHAVE_STDINT_H -DHAVE_STDLIB_H -DHAVE_SYS_PARAM_H -DENABLE_64_BIT_WORDS=0 -D_FILE_OFFSET_BITS=64 -D_LARGEFILE64_SOURCE -DVDATE=\"`date +"%y%m%d"`\"
+ DFLAGS	= $(INCLUDE) $(RCHEEVOS_DFLAGS) -D_7ZIP_ST -DPACKAGE_VERSION=\"1.3.3\" -DHAVE_LROUND -DHAVE_STDINT_H -DHAVE_STDLIB_H -DHAVE_SYS_PARAM_H -DENABLE_64_BIT_WORDS=0 -D_FILE_OFFSET_BITS=64 -D_LARGEFILE64_SOURCE -DVDATE=\"`date +"%y%m%d"`\"
 -CFLAGS	= $(DFLAGS) -Wall -Wextra -Wno-strict-aliasing -Wno-stringop-overflow -Wno-stringop-truncation -Wno-format-truncation -Wno-psabi -Wno-restrict -c
--LFLAGS	= -lc -lstdc++ -lm -lrt $(IMLIB2_LIB) -Llib/bluetooth -lbluetooth -lpthread
+-LFLAGS	= -lc -lstdc++ -lm -lrt $(IMLIB2_LIB) -Llib/bluetooth -lbluetooth -lpthread -rdynamic $(RCHEEVOS_LFLAGS)
 +CFLAGS	= $(ARCH_FLAGS) $(DFLAGS) -Wall -Wextra -Wno-strict-aliasing -Wno-stringop-overflow -Wno-stringop-truncation -Wno-format-truncation -Wno-psabi -Wno-restrict -c
-+LFLAGS	= $(ARCH_FLAGS) -static-libstdc++ -static-libgcc -lc -lm -lrt $(IMLIB2_LIB) -Llib/bluetooth -lbluetooth -lpthread
++LFLAGS	= $(ARCH_FLAGS) -static-libstdc++ -static-libgcc -lc -lm -lrt $(IMLIB2_LIB) -Llib/bluetooth -lbluetooth -lpthread -rdynamic $(RCHEEVOS_LFLAGS)
  
  OUTPUT_FILTER = sed -e 's/\(.[a-zA-Z]\+\):\([0-9]\+\):\([0-9]\+\):/\1(\2,\ \3):/g'
  
-@@ -67,7 +74,7 @@ endif
+@@ -113,7 +120,7 @@ endif
  
  $(BUILDDIR)/$(PRJ): $(OBJ)
  	$(Q)$(info $@)
@@ -44,7 +44,7 @@ index 233c5e5..c83032c 100644
  ifneq ($(DEBUG),1)
  	$(Q)$(STRIP) $@
 diff --git a/cfg.cpp b/cfg.cpp
-index d192471..3c4b795 100644
+index fe370e2..a2d2cfd 100644
 --- a/cfg.cpp
 +++ b/cfg.cpp
 @@ -139,6 +139,7 @@ static const ini_var_t ini_vars[] =
@@ -56,10 +56,10 @@ index d192471..3c4b795 100644
  	{ "AUTOFIRE_RATES", (void *)(&(cfg.autofire_rates)), STRING, 0, sizeof(cfg.autofire_rates) - 1 },
  	{ "AUTOFIRE_ON_DIRECTIONS", (void *)(&(cfg.autofire_on_directions)), UINT8, 0, 1 },
 diff --git a/cfg.h b/cfg.h
-index 640929d..0739bc8 100644
+index 6702046..657f37b 100644
 --- a/cfg.h
 +++ b/cfg.h
-@@ -106,6 +106,7 @@ typedef struct {
+@@ -108,6 +108,7 @@ typedef struct {
  	char debug;
  	uint8_t lookahead;
  	char main[1024];
@@ -68,7 +68,7 @@ index 640929d..0739bc8 100644
  	char autofire_rates[3072];
  	uint8_t autofire_on_directions;
 diff --git a/menu.cpp b/menu.cpp
-index 10d367b..beb8b3f 100644
+index 01fb4b2..76bf67e 100644
 --- a/menu.cpp
 +++ b/menu.cpp
 @@ -1355,6 +1355,87 @@ void HandleUI(void)
@@ -160,10 +160,10 @@ index 10d367b..beb8b3f 100644
  	static int flash_state = 0;
  	static uint32_t dip_submenu;
 diff --git a/video.cpp b/video.cpp
-index 5f974ae..4cfb9b8 100644
+index 4ab0228..c565ab7 100644
 --- a/video.cpp
 +++ b/video.cpp
-@@ -1974,6 +1974,32 @@ int video_get_edid(uint8_t **buf, int *size)
+@@ -2040,6 +2040,32 @@ int video_get_edid(uint8_t **buf, int *size)
  	return edid_version;
  }
  
@@ -186,9 +186,9 @@ index 5f974ae..4cfb9b8 100644
 +		return false;
 +	}
 +
-+	// A CEA-861 extension block advertising basic audio is what makes a sink HDMI.
-+	// A display with no extension block at all - a DVI monitor - fails this and is DVI.
-+	cfg.dvi_mode = (edid[0x80] == 2 && edid[0x81] == 3 && (edid[0x83] & 0x40)) ? 0 : 1;
++	// A CEA-861 extension block advertising basic audio is what makes a sink HDMI (edid_has_basic_audio, upstream).
++	// A display with no such block - a DVI monitor - is DVI.
++	cfg.dvi_mode = edid_has_basic_audio() ? 0 : 1;
 +	printf("EDID: %s display detected.\n", cfg.dvi_mode == 1 ? "DVI" : "HDMI");
 +	return cfg.dvi_mode == 1;
 +}
@@ -196,20 +196,20 @@ index 5f974ae..4cfb9b8 100644
  static int get_edid_vmode(vmode_custom_t *v)
  {
  	read_edid();
-@@ -1991,11 +2017,7 @@ static int get_edid_vmode(vmode_custom_t *v)
+@@ -2057,11 +2083,7 @@ static int get_edid_vmode(vmode_custom_t *v)
  		return 0;
  	}
  
 -	if (cfg.dvi_mode == 2)
 -	{
--		cfg.dvi_mode = (edid[0x80] == 2 && edid[0x81] == 3 && (edid[0x83] & 0x40)) ? 0 : 1;
+-		cfg.dvi_mode = edid_has_basic_audio() ? 0 : 1;
 -		if (cfg.dvi_mode == 1) printf("EDID: using DVI mode.\n");
 -	}
 +	detect_dvi_mode();
  
  	unsigned char flags = x[17];
  	if (flags & 0x80)
-@@ -2733,6 +2755,10 @@ void video_init()
+@@ -2795,6 +2817,10 @@ void video_init()
  	hdmi_config_init();
  	read_edid(true);
  
@@ -219,8 +219,8 @@ index 5f974ae..4cfb9b8 100644
 +
  	hdmi_config_set_hdr();
  	video_mode_load();
- 
-@@ -2761,6 +2787,9 @@ void video_reinit()
+ 	hdmi_config_audio();
+@@ -2830,6 +2856,9 @@ void video_reinit()
  
  	printf("*** Video re-initialization.\n");
  
@@ -230,7 +230,7 @@ index 5f974ae..4cfb9b8 100644
  	hdmi_config_init();
  	// re-init resets 0x17/0x3B/0x3C - re-apply, or video stays black if any of them changed
  	hdmi_invalidate_mode_cache();
-@@ -3664,10 +3693,21 @@ int video_fb_state()
+@@ -3738,10 +3767,21 @@ int video_fb_state()
  }
  
  
@@ -253,10 +253,10 @@ index 5f974ae..4cfb9b8 100644
  
  	if (fb_scale <= 1)
 diff --git a/video.h b/video.h
-index 987dfbc..8096a18 100644
+index b41f92b..93a0f06 100644
 --- a/video.h
 +++ b/video.h
-@@ -68,6 +68,8 @@ int   hasAPI1_5();
+@@ -69,6 +69,8 @@ int   hasAPI1_5();
  
  void video_fb_enable(int enable, int n = 0);
  int video_fb_state();

@@ -8,6 +8,7 @@
 #include "app/Library.h"
 #include "app/Tab.h"
 #include "ui-framework/kit/Components.h"
+#include "ui-framework/kit/Modal.h"
 #include "ui-framework/kit/Toast.h"
 
 namespace patsgui {
@@ -72,6 +73,8 @@ struct State {
     // closes with the GUI (the destructor).
     FirstRun firstRun;
     Services *services = nullptr;   // set by attach(): what startFirstRun() hands to the flow
+    // Start + Select together: "Return to MiSTer menu?" over any tab (src/app/PatsGui.cpp). While it is open it owns every event.
+    ui::ModalStack leaveMenu;
 };
 
 // One mounted volume for the Disk usage item: "fat", "usb0", ... (in that order), how full it is and its size.
@@ -102,9 +105,9 @@ struct Assets {
 void registerStrings();
 Assets makeAssets(const ui::Theme &t, ui::ImagePtr logo);
 
-// The tab Classic opens on at start for a Start tab value (App::init): "favorites" and "systems" always, "games" only
+// The tab Classic opens on at start for a Start tab value (App::init): "favorites" and "systems" always, "playlists" only while the Playlists tab is shown, "games" only
 // while the Games tab is shown, "arcade" only while the Arcade tab is shown, anything else (and a hidden tab): Home.
-Tab resolveStartTab(const std::string &startTab, bool gamesVisible, bool arcadeVisible, bool favoritesVisible = true);
+Tab resolveStartTab(const std::string &startTab, bool gamesVisible, bool arcadeVisible, bool favoritesVisible = true, bool playlistsVisible = true);
 // The tabs of the tab row now, in order (Classic: App::visibleTabs()), and the one the row highlights: the active tab,
 // or, when the active tab is not in the row (the Games list opened from Consoles, the Arcade game status opened from
 // Settings), the tab it was opened from.

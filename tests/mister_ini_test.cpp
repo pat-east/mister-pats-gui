@@ -16,6 +16,7 @@
 #include <sys/stat.h>
 #include <dirent.h>
 
+#include <map>
 #include "../src/device/MisterIni.h"
 
 namespace {
@@ -149,6 +150,37 @@ int main() {
                                    kBackupDir),
           "write refuses when the ini file does not exist");
     check(countEntries(kBackupDir) == 0, "no backup directory created for a failed write");
+
+    // 7. writeChanges: the settings editor's writer.
+    resetFixtures();
+    const std::string real =
+        "[MiSTer]\nmain=mister-pat/MiSTer_gui\ngui=mister-pat/mister-gui\nvga_mode=rgb\n\n[Saturn]\nvsync_adjust=0\n";
+    writeFile(kIni, real);
+    std::string error, previous;
+    IniEdit::Change a; a.key = "video_mode"; a.value = "8";
+    IniEdit::Change b; b.key = "vga_mode"; b.unset = true;
+    check(MisterIni::writeChanges({a, b}, error, &previous, kIni, kBackupDir), "writeChanges: succeeds");
+    check(previous == real, "writeChanges: hands back the content from before");
+    content = readFile(kIni);
+    check(content == "[MiSTer]\nmain=mister-pat/MiSTer_gui\ngui=mister-pat/mister-gui\n;vga_mode=rgb\nvideo_mode=8\n\n[Saturn]\nvsync_adjust=0\n",
+          "writeChanges: only the changed lines differ");
+    check(countEntries(kBackupDir) == 1, "writeChanges: one backup before the write");
+    std::map<std::string, std::string> values;
+    check(MisterIni::readValues(values, kIni) && values["video_mode"] == "8" && values.count("vga_mode") == 0, "readValues: sees the new state");
+
+    // Nothing would change: no backup, no write.
+    IniEdit::Change same; same.key = "video_mode"; same.value = "8";
+    check(MisterIni::writeChanges({same}, error, nullptr, kIni, kBackupDir) && countEntries(kBackupDir) == 1, "writeChanges: no change means no backup");
+
+    // A refused key leaves file and backups alone.
+    IniEdit::Change bad; bad.key = "main"; bad.value = "x";
+    check(!MisterIni::writeChanges({bad}, error, nullptr, kIni, kBackupDir) && !error.empty(), "writeChanges: refuses main");
+    check(readFile(kIni) == content && countEntries(kBackupDir) == 1, "writeChanges: ... and changes nothing");
+
+    // No file, no backup directory.
+    resetFixtures();
+    check(!MisterIni::writeChanges({a}, error, nullptr, "/tmp/mister_ini_test_missing.ini", kBackupDir) && countEntries(kBackupDir) == 0,
+          "writeChanges: a missing file is refused without a backup");
 
     resetFixtures();
     std::remove(kIni);

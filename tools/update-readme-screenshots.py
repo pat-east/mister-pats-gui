@@ -53,8 +53,9 @@ GALLERY = [
     ("text", "Settings, including Interface, Accessibility, System, the Changelog, the update page and controller input test:"),
     ("pair", [("settings", "Settings"), ("settings-interface", "Interface settings")]),
     ("pair", [("settings-playlists", "Game playlists"), ("settings-accessibility", "Accessibility settings")]),
-    ("pair", [("settings-system", "System settings"), ("settings-updates", "Updates")]),
-    ("single", ("controller-test", "Controller input test")),
+    ("pair", [("settings-system", "System settings, with the MiSTer settings"), ("settings-mister", "Set up display")]),
+    ("pair", [("settings-mister-all", "All MiSTer.ini settings"), ("settings-mister-hdmi", "HDMI and refresh rate")]),
+    ("pair", [("settings-updates", "Updates"), ("controller-test", "Controller input test")]),
     ("heading", "CRT support"),
     ("text", "On a CRT, or any screen of 600 lines or less, the GUI shows its compact layout, with every function of the Full HD one. The tabs are icons, the grids "
              "hold four covers in a row, the lists show the details of the focused game beside them, and Settings keep two columns: an icon "

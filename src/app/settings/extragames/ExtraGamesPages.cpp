@@ -444,7 +444,9 @@ public:
         switch (event) {
             case Event::Up: cursor_ = std::max(0, cursor_ - 1); return true;
             case Event::Down: cursor_ = std::min(std::max(0, count - 1), cursor_ + 1); return true;
+            case Event::Left:
             case Event::LetterPrev: cursor_ = std::max(0, cursor_ - std::max(1, visible_ - 1)); return true;
+            case Event::Right:
             case Event::LetterNext: cursor_ = std::min(std::max(0, count - 1), cursor_ + std::max(1, visible_ - 1)); return true;
             case Event::Confirm: act(stack); return true;
             case Event::Y: if (const ExtraGame *g = current()) openDetails(svc_, stack, g->id); return true;

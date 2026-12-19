@@ -1,8 +1,11 @@
 #pragma once
 
 #include <cstdint>
+#include <map>
 #include <string>
+#include <vector>
 
+#include "IniEdit.h"
 #include "Paths.h"
 
 // The one small corner of `/media/fat/MiSTer.ini` this project's controller-management
@@ -28,5 +31,16 @@ bool readDeadzone(uint32_t vidPid, int &value, const std::string &iniPath = kDef
 // could not be made, or if `iniPath` cannot be read at all.
 bool writeDeadzone(uint32_t vidPid, int value, const std::string &iniPath = kDefaultPath,
                   const std::string &backupDir = kDefaultBackupDir);
+
+// The active keys of the [MiSTer] section (IniEdit::read). False if the file cannot be read.
+bool readValues(std::map<std::string, std::string> &values, const std::string &iniPath = kDefaultPath);
+
+// Applies setting changes to the [MiSTer] section (IniEdit::apply for the rules: only the changed lines differ, `main` and `gui`
+// are refused). Order of work: read, compute the new text, return at once if nothing would change (no backup, no write), back up
+// (mandatory), write atomically, read the file back and check that every change is there and that `main` and `gui` are exactly
+// as before; if the check fails the old content is written back. `previous` (optional) receives the content before the write, for a
+// caller that keeps its own copy (the keep-or-undo step). On failure `error` says what went wrong in a sentence and the file is as it was.
+bool writeChanges(const std::vector<IniEdit::Change> &changes, std::string &error, std::string *previous = nullptr,
+                  const std::string &iniPath = kDefaultPath, const std::string &backupDir = kDefaultBackupDir);
 
 } // namespace MisterIni

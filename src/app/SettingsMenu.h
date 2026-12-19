@@ -106,7 +106,7 @@ struct MenuState {
         {"library.ss.user", "Not set"},
         {"library.ss.password", "Not set"},
         {"accessibility.grotesk", "Download font"},
-        {"system.disccores", "Install v0.7.0"},
+        {"system.disccores", "Install v0.8.0"},
         {"system.icons", "All icons ready"},
         {"system.timezone", "System default"},
         {"system.attractsource", "All games"},

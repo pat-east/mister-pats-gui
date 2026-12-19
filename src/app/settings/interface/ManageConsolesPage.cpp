@@ -59,13 +59,15 @@ public:
         p.popClip();
     }
 
-    // Classic (SystemVisibilityScreen::handle): Up and Down move without wrapping, A toggles, B closes; nothing else
-    // does anything (Left and Right are not page keys here).
+    // Classic (SystemVisibilityScreen::handle): Up and Down move without wrapping, A toggles, B closes; Left and Right
+    // page, as in every list (owner, 2026-12-18).
     bool handle(Event event, PageStack &stack) override {
         const int count = int(systems_.size());
         switch (event) {
             case Event::Up: cursor_ = ui::ListLayout::move(cursor_, count, -1); return true;
             case Event::Down: cursor_ = ui::ListLayout::move(cursor_, count, 1); return true;
+            case Event::Left: cursor_ = ui::ListLayout::move(cursor_, count, -layout_.pageStep()); return true;   // a page: the visible rows
+            case Event::Right: cursor_ = ui::ListLayout::move(cursor_, count, layout_.pageStep()); return true;
             case Event::Confirm:
                 if (cursor_ >= 0 && cursor_ < count) {
                     InterfaceService::SystemRow &row = systems_[size_t(cursor_)];

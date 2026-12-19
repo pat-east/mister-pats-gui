@@ -11,14 +11,14 @@ namespace {
 using namespace menu;
 
 PATSGUI_OPTIONS(kStartTab, {"settings.opt.home", "Home"}, {"settings.opt.favorites", "Favorites"},
-     {"settings.opt.consoles", "Consoles"}, {"settings.opt.games", "Games"}, {"settings.opt.arcade", "Arcade"});
+     {"settings.opt.playlists", "Playlists"}, {"settings.opt.consoles", "Consoles"}, {"settings.opt.games", "Games"}, {"settings.opt.arcade", "Arcade"});
 PATSGUI_OPTIONS(kTabDisplay, {"settings.opt.names", "Names"}, {"settings.opt.icons", "Icons"}, {"settings.opt.both", "Both"});
 // Classic's words (displayNameForGameView, src/legacy/GamesScreen.cpp): the tabs keep their own names for the three views.
 PATSGUI_OPTIONS(kGameView, {"settings.opt.view.grid", "Grid"}, {"settings.opt.view.small", "Boxart small"},
      {"settings.opt.view.list", "List"}, {"settings.opt.view.sliding", "Sliding"}, {"settings.opt.individual", "Individual"});
 
 // The stored strings, in the order of the option lists (Classic's cycle code: SettingsScreen.cpp Start tab, App::cycleDefaultView).
-const char *const kStartTabValues[] = {"home", "favorites", "systems", "games", "arcade"};
+const char *const kStartTabValues[] = {"home", "favorites", "playlists", "systems", "games", "arcade"};
 const char *const kGameViewValues[] = {"grid", "small", "list", "sliding", "individual"};
 
 template <size_t N>
@@ -49,7 +49,7 @@ const MenuCategory &table() {
             toggle("interface.arcadetab", "Show Arcade tab",
                    "Show or hide the tab that lists playable Arcade games.", true),
             cycle("interface.starttab", "Start tab",
-                  "Choose the tab the GUI opens on when it starts. A tab that is turned off or has no games falls back to Home.",
+                  "Choose the tab the GUI opens on when it starts. A tab that is turned off, has no games or (Playlists) no playlist falls back to Home.",
                   kStartTab, PATSGUI_COUNT(kStartTab)),
             cycle("interface.tabdisplay", "Tab display",
                   "Choose whether the top navigation shows tab names, icons, or both.", kTabDisplay, PATSGUI_COUNT(kTabDisplay)),
@@ -126,7 +126,7 @@ void InterfaceSettings::changed(const std::string &id, int value) {
     else if (id == "interface.gamestab") s->setShowGamesTab(on);                  // App::toggleGamesTab
     else if (id == "interface.arcadetab") s->setShowArcadeTab(on);           // App::toggleArcadeTab
     else if (id == "interface.arcadeconsoles") s->setShowArcadeInConsoles(on);
-    else if (id == "interface.starttab") s->setStartTab(kStartTabValues[std::max(0, std::min(value, 4))]);
+    else if (id == "interface.starttab") s->setStartTab(kStartTabValues[std::max(0, std::min(value, 5))]);
     else if (id == "interface.tabdisplay") s->setTabDisplay(std::max(0, std::min(value, 2)));
     else if (id == "interface.theme") s->setColorTheme(value);
     else if (id == "interface.dark") s->setDarkMode(on);
@@ -134,7 +134,7 @@ void InterfaceSettings::changed(const std::string &id, int value) {
     else if (id == "interface.smallgrid") s->setLoadSmallBoxartsInGridView(on);
     else if (id == "interface.startsound") s->setStartSound(on);
     else if (id == "interface.gameview") {                                   // App::cycleDefaultView
-        const int index = std::max(0, std::min(value, 3));
+        const int index = std::max(0, std::min(value, 4));   // five choices, "Individual" last
         s->setGameView(kGameViewValues[index]);
         env().pages.toast(ui::Text::data(ui::format("settings.interface.gameview.toast", {ui::Catalog::get().tr(kGameView[index].key)})));
     }

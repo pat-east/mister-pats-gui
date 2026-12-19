@@ -9,21 +9,30 @@
 namespace ui {
 
 // ---- Table: weighted columns, a header, text and flag cells (docs/components/Table.md)
-enum class CellKind { Text, Flag };
+enum class CellKind { Text, Flag, State };
 struct TableColumn {
     Text header;
     int weight = 10;             // relative; the weights of all columns add up to 100
     CellKind kind = CellKind::Text;
 };
+// State cells: where a value comes from. Default = a quiet outlined chip with the word in `text`; Set = a filled chip with a check mark
+// (the user set it); Pending = an amber ring with a clock (changed, not saved yet). The shape carries it, never the colour alone.
+enum class CellState { Default, Set, Pending };
 struct TableCell {
-    std::string text;            // Text cells
+    std::string text;            // Text cells; the word of a Default state chip
     bool flag = false;           // Flag cells: check (true) or cross (false)
+    CellState state = CellState::Default;   // State cells
+    bool bold = false;           // Text cells: set apart (a value the user set)
+    bool dim = false;            // Text cells: quiet, muted (a value that is only the default)
 };
 using TableRow = std::vector<TableCell>;
-// `cursor` is the focused row, or -1 for none; rows are drawn from `first`.
-void drawTable(Painter &p, const Theme &t, const Rect &area, const std::vector<TableColumn> &columns,
+// `cursor` is the focused row, or -1 for none; rows are drawn from `first`. Returns how many rows fit (a page). A scroll bar is drawn when
+// the rows do not all fit.
+int drawTable(Painter &p, const Theme &t, const Rect &area, const std::vector<TableColumn> &columns,
                const std::vector<TableRow> &rows, int cursor, int first = 0);
 int tableRowHeight(const Theme &t);
+// The header's height; a table with `rows` rows needs tableHeaderHeight() + 6 px + rows * tableRowHeight().
+int tableHeaderHeight(const Theme &t);
 
 // ---- KeyValueList: label/value rows with headings and spacers (docs/components/KeyValueList.md)
 enum class KeyValueKind { Row, Heading, Spacer };

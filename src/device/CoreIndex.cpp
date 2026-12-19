@@ -1,8 +1,10 @@
 #include "CoreIndex.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <dirent.h>
+#include <strings.h>
 
 namespace {
 
@@ -66,6 +68,38 @@ std::string CoreIndex::groupOf(const std::string &relPath) {
         if (dir == group.dir) return group.label;
 
     return std::string();
+}
+
+namespace {
+// The rbf cores of the given directories (relative to each root), by name without the date, sorted, each once.
+std::vector<std::string> rbfNames(const std::vector<std::string> &roots, const std::vector<std::string> &dirs) {
+    std::vector<std::string> names;
+    for (const std::string &root : roots) {
+        for (const std::string &dirName : dirs) {
+            DIR *d = opendir((root + "/" + dirName).c_str());
+            if (!d) continue;
+            while (dirent *entry = readdir(d)) {
+                const std::string filename = entry->d_name;
+                if (filename.empty() || filename[0] == '.' || !hasSuffix(filename, ".rbf")) continue;   // .mgl files only point at an rbf
+                const std::string name = coreNameOf(filename);
+                if (name.empty() || name.find(']') != std::string::npos) continue;
+                bool seen = false;
+                for (const std::string &n : names) seen = seen || strcasecmp(n.c_str(), name.c_str()) == 0;
+                if (!seen) names.push_back(name);
+            }
+            closedir(d);
+        }
+    }
+    std::sort(names.begin(), names.end(), [](const std::string &a, const std::string &b) { return strcasecmp(a.c_str(), b.c_str()) < 0; });
+    return names;
+}
+}  // namespace
+
+std::vector<std::string> CoreIndex::coreNames(const std::vector<std::string> &roots) {
+    std::vector<std::string> dirs;
+    for (const char *dirName : kCoreDirs)
+        if (std::strcmp(dirName, "_Arcade") != 0 && std::strcmp(dirName, "_Utility") != 0) dirs.push_back(dirName);
+    return rbfNames(roots, dirs);
 }
 
 void CoreIndex::scan(const std::vector<std::string> &roots) {
