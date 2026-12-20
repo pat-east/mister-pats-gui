@@ -436,7 +436,7 @@ paths:
       tags: [Library]
       operationId: getSystemArt
       summary: The system's icon
-      description: The GUI draws system icons itself, so there is no file to serve and this answers `404` for now.
+      description: The GUI draws system icons itself, so there is no file to serve and this answers `404`.
       parameters:
         - $ref: "#/components/parameters/SystemId"
         - $ref: "#/components/parameters/ArtSize"
