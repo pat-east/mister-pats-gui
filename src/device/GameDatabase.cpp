@@ -541,6 +541,65 @@ bool GameDatabase::amendSystem(const std::string &systemKey, const std::string &
     return true;
 }
 
+bool GameDatabase::removeSystemGame(const std::string &systemKey, const std::string &gamePath, bool *removedOut) {
+    error_.clear();
+    if (removedOut) *removedOut = false;
+    if (roots_.empty()) { error_ = "no database is loaded"; return false; }
+    const DatabaseSystem *system = nullptr;
+    for (const DatabaseSystem &candidate : systems_)
+        if (strcasecmp(candidate.key.c_str(), systemKey.c_str()) == 0) { system = &candidate; break; }
+    if (!system) return true;
+
+    int id = -1;
+    size_t bestLength = 0;
+    for (size_t i = 0; i < roots_.size(); ++i) {
+        const std::string &root = roots_[i];
+        if (root.empty() || gamePath.size() <= root.size() || gamePath.compare(0, root.size(), root) != 0 || gamePath[root.size()] != '/') continue;
+        if (root.size() > bestLength) { id = int(i); bestLength = root.size(); }
+    }
+    if (id < 0) return true;
+    const std::string row = std::to_string(id) + "\t" + gamePath.substr(roots_[size_t(id)].size() + 1);
+
+    std::vector<std::string> rows;
+    bool found = false;
+    {
+        std::ifstream in(pathOf(system->key + ".tsv"));
+        std::string line;
+        while (std::getline(in, line)) {
+            if (line.empty() || line[0] == '#') continue;
+            const std::vector<std::string> field = splitTabs(line);
+            if (field.size() < 2) continue;
+            const std::string current = field[0] + "\t" + field[1];
+            if (strcasecmp(current.c_str(), row.c_str()) == 0) { found = true; continue; }
+            rows.push_back(current);
+        }
+    }
+    if (!found) return true;
+    std::string text;
+    for (const std::string &r : rows) text += r + "\n";
+    if (!SafeFileWrite::atomicWrite(pathOf(system->key + ".tsv"), text)) { error_ = "cannot write " + pathOf(system->key + ".tsv"); return false; }
+
+    std::vector<std::string> lines;
+    {
+        std::ifstream in(pathOf(kCatalogFile));
+        std::string line;
+        while (std::getline(in, line)) lines.push_back(line);
+    }
+    for (std::string &line : lines) {
+        std::vector<std::string> field = splitTabs(line);
+        if (field.size() < 8 || strcasecmp(field[0].c_str(), system->key.c_str()) != 0) continue;
+        field[5] = std::to_string(rows.size());
+        line.clear();
+        for (size_t i = 0; i < field.size(); ++i) line += (i ? "\t" : "") + field[i];
+    }
+    std::string catalogue;
+    for (const std::string &line : lines) catalogue += line + "\n";
+    if (!SafeFileWrite::atomicWrite(pathOf(kCatalogFile), catalogue)) { error_ = "cannot write " + pathOf(kCatalogFile); return false; }
+    if (removedOut) *removedOut = true;
+    load();
+    return true;
+}
+
 bool GameDatabase::amendArcade(const ArcadeChange &change, bool *changedOut) {
     using arcadegroups::bucketKey;
     using arcadegroups::groupKey;

@@ -19,6 +19,7 @@ Sources: `src/legacy/SystemsScreen.*`, `src/legacy/SystemVisibilityScreen.*`, `s
 | Visibility empty: "No systems yet" | X is not offered when there are no systems | done |
 | Hints "A Open console / D-pad Move / LB RB tab" | Move, Open, X Show or hide systems (list: Move, Page, Show or hide, Back) | done |
 | Name only under the tile | name only; a second line only on tiles without a core: "No core" (D17; the grid gets the second line only when a shown system has no core) | done |
+| (none in Classic) | a tile whose system lacks a required BIOS file says "BIOS missing" in the second line ("No core" wins when both apply); the answer comes from the BIOS check (Settings > System > BIOS files) in the background, `Library::systemsMissingBios()` | new |
 | Placeholder while the icon loads | letter tile | intentionally different (framework look) |
 | Paced scan with "Searching for games" progress (live-scan mode only, 3 s settle) | none: `Library::systems()` answers at once | intentionally different (Library has no scan state; if live scanning returns, the adapter needs a progress API) |
 | Missing system icons: download | not in the tab; Settings > System (icon download row, `SystemSettings`) | done (Settings) |

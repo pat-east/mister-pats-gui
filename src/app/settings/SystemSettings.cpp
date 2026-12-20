@@ -51,6 +51,9 @@ const MenuCategory &table() {
             status("system.disccores", "Install/update Disc cores",
                    "Download the newest Physical Disc package, verify its checksums, back up managed files and MiSTer.ini, then configure only [CD-*]. Open it again during a download to see the progress or cancel.",
                    "Classic: confirmation, then download/verify/install; value is the package state"),
+            shown(status("system.bios", "BIOS files",
+                         "Checks the BIOS and boot files your cores need and says which ones are missing or are another version. It only checks: copy the files yourself into the folder shown, with a card reader, FTP or SSH.",
+                         "docs/API.md: the check, no download"), Cond::BiosAvailable),
             heading("system.heading.mister", "MiSTer"),
             action("system.mister.display", "Set up display",
                    "A few questions in plain words, then your MiSTer is set up for your screen: Full HD over HDMI, or a CRT. You see every change before it is saved, and you can undo it after the restart.",
@@ -104,6 +107,28 @@ const MenuCategory &table() {
                 r.show = Cond::AttractOn;
                 return r;
             }(),
+            shown(heading("system.heading.api", "API"), Cond::ApiAvailable),
+            shown(toggle("system.api", "Enable API",
+                         "Lets other programs and AI assistants on your network browse your game list and, if you allow it, start games. It is off until you turn it on. Each time you turn it on it gets a new access token.",
+                         false), Cond::ApiAvailable),
+            shown(info("system.api.state", "Status",
+                       "Whether the API is answering. If it stopped, the reason is shown here; turn the API off and on to start it again."), Cond::ApiOn),
+            shown(status("system.api.port", "Port",
+                         "The port the API listens on. 8080 is the default. Change it if another program uses 8080. Pick a number from 1024 to 65535.",
+                         nullptr), Cond::ApiAvailable),
+            shown(toggle("system.api.control", "Allow control",
+                         "Off: programs can only look (browse, search, status). On: they can also start games, return to the menu, change playlists and settings, and update this GUI.",
+                         false), Cond::ApiOn),
+            shown(toggle("system.api.manage", "Allow managing games",
+                         "Lets programs install, rename and delete game and BIOS files on your storage. Deleting is final. Keep it off unless you are copying games over.",
+                         false), Cond::ApiOn),
+            shown(info("system.api.address", "Address",
+                       "Where other programs reach this MiSTer. Enter it with the token in the program that connects."), Cond::ApiOn),
+            shown(info("system.api.token", "Access token",
+                       "The password for the API. It changes every time you turn the API on. Anyone on your network who has it can use the API."), Cond::ApiOn),
+            shown(toggle("system.api.mcp", "MCP for AI assistants",
+                         "Lets an AI assistant connect to your game list (Model Context Protocol). It needs the same address and token.",
+                         true), Cond::ApiOn),
             heading("system.heading.gui", "This GUI"),
             status("system.kiosk", "Kiosk mode",
                    "Lock Settings with a 4-digit PIN, for a MiSTer that others use: children, guests, an arcade cabinet. Everything else stays usable. Without the PIN, Settings stay shut. This is a child lock, not security: the PIN is kept in a plain file on the card.",
@@ -323,6 +348,20 @@ void strings(ui::Catalog &c) {
     c.set("settings.system.icons.status.retry", "Try download again");
     c.set("settings.system.icons.status.ready", "All icons ready");
     c.set("settings.system.icons.status.missing", "{1} icons missing");
+    c.set("settings.system.api.noNetwork", "No network");
+    c.set("settings.system.api.port.title", "API port");
+    c.set("settings.system.api.port.placeholder", "1024 to 65535");
+    c.set("settings.system.api.port.invalid", "Enter a number from 1024 to 65535.");
+    c.set("settings.system.api.port.invalidTitle", "Check the port");
+    c.set("settings.system.api.running", "Running");
+    c.set("settings.system.api.stopped", "Stopped: {1}");
+    c.set("settings.system.bios.error.title", "BIOS check failed");
+    c.set("settings.system.bios.error.body", "The files on your card and drives could not be read. Nothing was changed.");
+    c.set("settings.system.bios.error.next", "Check that the SD card and your drives are connected, then try again.");
+    c.set("settings.system.api.failed.title", "The API could not start");
+    c.set("settings.system.api.failed.body", "Another program on this MiSTer is using the port. The API is still off and nothing was changed.");
+    c.set("settings.system.api.failed.next", "Try again after the other program has stopped, or choose another port in the row Port.");
+    registerBiosStrings(c);
     registerSystemFlowStrings(c);
     registerWifiStrings(c);
     MisterSettings::registerStrings(c);
@@ -345,7 +384,20 @@ int SystemSettings::current(const std::string &rowId) const {
     if (rowId == "system.screensaver") return indexOfDelay(s->screensaverDelay());
     if (rowId == "system.saverstyle") return indexOfStyle(s->screensaverStyle());
     if (rowId == "system.attracttime") return indexOfAttractMinutes(s->attractGameMinutes());
+    if (rowId == "system.api") return s->api().on ? 1 : 0;
+    if (rowId == "system.api.control") return s->api().allowControl ? 1 : 0;
+    if (rowId == "system.api.manage") return s->api().allowManageGames ? 1 : 0;
+    if (rowId == "system.api.mcp") return s->api().mcp ? 1 : 0;
     return kNoValue;
+}
+
+ui::Text SystemSettings::valueOf(const VisibleRow &r, const MenuState &state, int current) const {
+    const std::string id = r.row->id;
+    if (id == "system.api.address" || id == "system.api.token" || id == "system.api.state" || id == "system.api.port") {   // the value is shown as text
+        const auto it = state.status.find(id);
+        return ui::Text::data(it == state.status.end() ? std::string() : it->second);
+    }
+    return SettingsCategory::valueOf(r, state, current);
 }
 
 void SystemSettings::changed(const std::string &rowId, int value) {
@@ -358,6 +410,23 @@ void SystemSettings::changed(const std::string &rowId, int value) {
         refresh(true);   // the attract rows appear or go with the style
     }
     else if (rowId == "system.attracttime") s->setAttractGameMinutes(kAttractMinutes[std::max(0, std::min(value, 3))]);
+    else if (rowId == "system.api") {
+        std::string error;
+        if (!s->setApiEnabled(value != 0, error) && value != 0) {
+            ResultSpec spec;
+            spec.kind = ResultSpec::Error;
+            spec.title = ui::Text::key("settings.system.api.failed.title");
+            spec.body = ui::Text::key("settings.system.api.failed.body");
+            spec.whatToDo = ui::Text::key("settings.system.api.failed.next");
+            spec.details = ui::Text::data(error);
+            spec.onRetry = [s](PageStack &stack) { std::string again; if (s->setApiEnabled(true, again)) stack.pop(); };
+            env().pages.push(std::unique_ptr<SettingsPage>(new ResultPage(spec)));
+        }
+        refresh(true);   // the rows of the API appear or go
+    }
+    else if (rowId == "system.api.control") s->setApiAllowControl(value != 0);
+    else if (rowId == "system.api.manage") s->setApiAllowManageGames(value != 0);
+    else if (rowId == "system.api.mcp") s->setApiMcp(value != 0);
 }
 
 MisterSettings &SystemSettings::mister() const {
@@ -367,6 +436,37 @@ MisterSettings &SystemSettings::mister() const {
 
 bool SystemSettings::background(float dt) { return attached() && mister().background(dt); }
 bool SystemSettings::wantsAttention() const { return attached() && mister().wantsAttention(); }
+
+// The port row: a number pad. A value outside 1024..65535 stays in the pad with a notice; a port that is taken (while the API is on) says so in words.
+static void openApiPortEntry(SystemService &svc, PageStack &pages, std::function<void()> done) {
+    TextInputSpec spec;
+    spec.entry.title = ui::Text::key("settings.system.api.port.title");
+    spec.entry.placeholder = ui::Text::key("settings.system.api.port.placeholder");
+    spec.entry.numeric = true;
+    spec.entry.maxLength = 5;
+    spec.entry.value = std::to_string(svc.api().port);
+    spec.invalidTitle = ui::Text::key("settings.system.api.port.invalidTitle");
+    spec.validate = [](const std::string &v) {
+        const int n = std::atoi(v.c_str());
+        return v.empty() || n < 1024 || n > 65535 ? ui::Text::key("settings.system.api.port.invalid") : ui::Text();
+    };
+    SystemService *s = &svc;
+    spec.onSubmit = [s, done](const std::string &v, PageStack &stack) {
+        std::string error;
+        const bool ok = s->setApiPort(std::atoi(v.c_str()), error);
+        done();
+        if (ok) return;
+        ResultSpec r;
+        r.kind = ResultSpec::Error;
+        r.title = ui::Text::key("settings.system.api.failed.title");
+        r.body = ui::Text::key("settings.system.api.failed.body");
+        r.whatToDo = ui::Text::key("settings.system.api.failed.next");
+        r.details = ui::Text::data(error);
+        r.onRetry = [](PageStack &) {};
+        stack.push(std::unique_ptr<SettingsPage>(new ResultPage(r)));
+    };
+    pages.push(std::unique_ptr<SettingsPage>(new TextInputPage(spec)));
+}
 
 bool SystemSettings::activate(const std::string &rowId, PageStack &pages) {
     if (rowId == "system.mister.display" || rowId == "system.mister.all" || rowId == "system.mister.review") return mister().activate(rowId.substr(7), pages);
@@ -379,6 +479,8 @@ bool SystemSettings::activate(const std::string &rowId, PageStack &pages) {
         return true;
     }
     if (rowId == "system.info") { openInfoPage(pages); return true; }
+    if (rowId == "system.bios") { openBiosPage(*s, pages); return true; }
+    if (rowId == "system.api.port") { openApiPortEntry(*s, pages, [this] { refresh(true); }); return true; }
     if (rowId == "system.timezone") { openTimeZoneFlow(*s, pages); return true; }
     if (rowId == "system.attractsource") { openAttractSourceFlow(*s, pages); return true; }
     if (rowId == "system.kiosk") { openKioskFlow(*s, pages); return true; }
@@ -414,6 +516,23 @@ bool SystemSettings::refresh(bool force) {
     if (st.attract != attract) { st.attract = attract; changed = true; }
     setStatus("system.attractsource", attractSourceLabel(s->attractSource(), s));
     setStatus("system.kiosk", ui::Catalog::get().tr(s->kioskEnabled() ? "settings.system.kiosk.on" : "settings.system.kiosk.off"));
+    {
+        const ApiInfo a = s->api();
+        if (st.apiAvailable != a.available) { st.apiAvailable = a.available; changed = true; }
+        const bool apiOn = a.available && a.on;
+        if (st.apiOn != apiOn) { st.apiOn = apiOn; changed = true; }
+        std::string token = a.token;
+        if (token.size() == 8) token.insert(4, " ");   // two groups of four
+        setStatus("system.api.address", a.address.empty() ? ui::Catalog::get().tr("settings.system.api.noNetwork") : a.address);
+        setStatus("system.api.token", token);
+        setStatus("system.api.port", std::to_string(a.port));
+        setStatus("system.api.state", a.state == ApiInfo::State::Stopped
+                                          ? ui::format("settings.system.api.stopped", {a.stoppedReason})
+                                          : ui::Catalog::get().tr("settings.system.api.running"));
+        const BiosReport b = s->biosReport();
+        if (st.biosAvailable != b.available) { st.biosAvailable = b.available; changed = true; }
+        setStatus("system.bios", biosRowText(b));
+    }
     if (MainProgramService *m = usable(env().services.mainProgramService)) {
         setStatus("system.main", mainprogram::valueText(m->state()));
     }
@@ -469,7 +588,7 @@ void SystemSettings::openInfoPage(PageStack &pages) {
 }
 
 std::vector<std::string> SystemSettings::pageIds() const {
-    return {"main", "reboot", "reboot.failed", "disc", "discinstall", "discinstall.working", "discinstall.done", "discinstall.failed",
+    return {"api.failed", "bios", "bios.checking", "bios.ok", "bios.empty", "bios.error", "main", "reboot", "reboot.failed", "disc", "discinstall", "discinstall.working", "discinstall.done", "discinstall.failed",
             "discinstall.cancelled", "discinstall.blocked", "info", "timezone", "timezone.city", "timezone.failed", "timezone.nolist",
             "attractsource", "kiosk", "kiosk.repeat", "kiosk.failed", "kiosk.off", "kiosk.offfailed", "backup", "backup.done", "backup.failed", "icons", "icons.done", "icons.ready", "icons.failed",
             "wifi.scanning", "wifi.networks", "wifi.ssid", "wifi.password", "wifi.prompt", "wifi.testing", "wifi.review",
@@ -482,6 +601,30 @@ bool SystemSettings::openPage(const std::string &pageId, PageStack &pages) {
     if (!s) return false;
     if (pageId == "disc") { openDiscPage(pages); return true; }
     if (pageId == "info") { openInfoPage(pages); return true; }
+    if (pageId == "api.failed") {
+        ResultSpec spec;
+        spec.kind = ResultSpec::Error;
+        spec.title = ui::Text::key("settings.system.api.failed.title");
+        spec.body = ui::Text::key("settings.system.api.failed.body");
+        spec.whatToDo = ui::Text::key("settings.system.api.failed.next");
+        const ApiInfo a = s->api();
+        spec.details = ui::Text::data("Port " + std::to_string(a.port) + " is in use by another program.");
+        spec.onRetry = [](PageStack &) {};
+        pages.push(std::unique_ptr<SettingsPage>(new ResultPage(spec)));
+        return true;
+    }
+    if (pageId == "bios.error") {
+        ResultSpec spec;
+        spec.kind = ResultSpec::Error;
+        spec.title = ui::Text::key("settings.system.bios.error.title");
+        spec.body = ui::Text::key("settings.system.bios.error.body");
+        spec.whatToDo = ui::Text::key("settings.system.bios.error.next");
+        spec.details = ui::Text::data("Read error on /dev/mmcblk0p1");
+        spec.onRetry = [](PageStack &) {};
+        pages.push(std::unique_ptr<SettingsPage>(new ResultPage(spec)));
+        return true;
+    }
+    if (pageId.compare(0, 4, "bios") == 0) { openBiosPage(*s, pages); return true; }
     if (pageId == "main") { if (MainProgramService *m = usable(env().services.mainProgramService)) { mainprogram::openMainProgram(*m, pages); return true; } return false; }
     if (pageId.compare(0, 5, "wifi.") == 0) return openWifiStepForTest(*s, pages, pageId.substr(5));
     return openSystemFlowStepForTest(*s, pages, pageId, backupReporting_);

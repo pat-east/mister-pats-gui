@@ -85,6 +85,8 @@ public:
     // False: the continue hint is removed, A and Start are ignored and `reason` is shown as one line at the bottom of
     // the frame ("Select at least one system."). Step and Capture pages only.
     virtual bool canContinue(Text &reason) const { (void)reason; return true; }
+    // Step and Capture pages keep a line under the body for the reason Continue is not possible; a page that never has one gives the line back.
+    virtual bool reservesReasonStrip() const { return true; }
     // The key that moves a Step or Capture page on: A (default) or Start where A is overloaded (a checklist: A selects,
     // Start continues). While canContinue is false the wizard swallows this key and removes its hint.
     virtual HintKey continueKey() const { return HintKey::A; }

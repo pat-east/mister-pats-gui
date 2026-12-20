@@ -1,0 +1,2886 @@
+openapi: 3.1.0
+info:
+  title: MiSTer Pat's GUI API
+  version: 1.0.0
+  summary: Browse the game library, start games and manage playlists on a MiSTer over HTTP.
+  description: |
+    The interface of the API and MCP server built into MiSTer Pat's GUI, as described in `docs/API.md`. This file is embedded in the GUI and served at
+    `GET /api/v1/openapi.yaml`, so a client reads the contract of the build it talks to.
+
+    - Off by default; switched on in Settings → System → API.
+    - Every request except `GET /api/v1` and `GET /api/v1/openapi.yaml` needs `Authorization: Bearer <token>`. The token has 8 characters, is shown
+      in Settings → System → API and is new each time the API is switched on.
+    - Operations marked "Needs Allow control" answer `403 forbidden_read_only` while that setting is off. Operations marked "Needs Allow managing games"
+      (install, rename, delete of game and BIOS files) need the separate switch of that name.
+    - Games are addressed by opaque ids. No endpoint returns a file path, a ROM, a disc image or a save file. Files only go in, through the
+      Install operations, and only to a game folder the GUI chose.
+    - The MCP server is `POST /mcp` on the same port (JSON-RPC 2.0, Streamable HTTP); its tools map onto the operations below.
+  license:
+    name: GPL-3.0-only
+    identifier: GPL-3.0-only
+servers:
+  - url: http://{host}:{port}
+    description: The MiSTer on the home network.
+    variables:
+      host:
+        default: mister.local
+        description: The address shown in Settings → System → API.
+      port:
+        default: "8080"
+        description: The port set in Settings → System → API → Port (1024 to 65535).
+tags:
+  - name: Meta
+    description: Discovery, status and events.
+  - name: Library
+    description: Systems, games, search and pictures. Read only.
+  - name: Play
+    description: Start a game or leave to the menu.
+  - name: Playlists
+    description: Favorites, recently played and the user's lists.
+  - name: Disc
+    description: The disc drive, and backing up the user's own disc.
+  - name: Install
+    description: "Putting the user's own game and BIOS files on a storage device. Resumable uploads."
+  - name: BIOS
+    description: "BIOS and boot ROM files the cores need: what is there, whether it is the right one, and the upload."
+  - name: Library jobs
+    description: "Updating the library: rebuild the game list, fetch box art, fetch game facts. One job at a time."
+  - name: Taste
+    description: Compact summaries of the library for recommendations and conversations.
+  - name: MiSTer
+    description: "The device itself: facts, menu, reboot, MiSTer.ini and the MiSTer settings."
+  - name: GUI
+    description: "This GUI: its version, settings, API keys, updates and the settings backup."
+  - name: Help
+    description: "How-to guides that ship with the GUI (plain Markdown), for people and for assistants that are asked to help with a setup."
+  - name: MCP
+    description: Model Context Protocol endpoint.
+security:
+  - bearerAuth: []
+
+paths:
+  /api/v1:
+    get:
+      tags: [Meta]
+      operationId: getInfo
+      summary: Discover the API
+      description: Answers without a token, so a client can tell that this is the API and that a token is needed.
+      security: []
+      responses:
+        "200":
+          description: The API's name and versions.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Info"
+
+  /api/v1/openapi.yaml:
+    get:
+      tags: [Meta]
+      operationId: getOpenApi
+      summary: This document
+      description: The contract of the running build.
+      security: []
+      responses:
+        "200":
+          description: The OpenAPI document.
+          content:
+            application/yaml:
+              schema:
+                type: string
+
+  /api/v1/status:
+    get:
+      tags: [Meta]
+      operationId: getStatus
+      summary: What the MiSTer is doing now
+      description: The running core and game (when MiSTer Main publishes them), whether the GUI is showing, and running jobs.
+      responses:
+        "200":
+          description: The current state.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Status"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/events:
+    get:
+      tags: [Meta]
+      operationId: streamEvents
+      summary: Changes as Server-Sent Events
+      description: |
+        One event per change, so clients do not poll. Event names: `status` (a `Status`), `scan` (a `LibraryScan`),
+        `backup` (a `DiscBackup`), `playlists`, `uploads` and `bios` (the data is `{}`: read the list again). A comment line is sent every 20 seconds.
+        No history is replayed. At most two streams are open at once; a third gets `429`.
+      responses:
+        "200":
+          description: An event stream.
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooMany"
+
+  /api/v1/systems:
+    get:
+      tags: [Library]
+      operationId: listSystems
+      summary: List the systems that have games
+      description: "Sorted by name. Hidden systems are included with `hidden: true`."
+      parameters:
+        - name: includeHidden
+          in: query
+          schema: { type: boolean, default: true }
+      responses:
+        "200":
+          description: The systems.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/System" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/systems/{systemId}:
+    get:
+      tags: [Library]
+      operationId: getSystem
+      summary: One system
+      parameters:
+        - $ref: "#/components/parameters/SystemId"
+      responses:
+        "200":
+          description: The system.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/System" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/systems/{systemId}/games:
+    get:
+      tags: [Library]
+      operationId: listSystemGames
+      summary: The games of one system
+      description: In title order, as the GUI shows them.
+      parameters:
+        - $ref: "#/components/parameters/SystemId"
+        - $ref: "#/components/parameters/Offset"
+        - $ref: "#/components/parameters/Limit"
+        - name: works
+          in: query
+          description: >-
+            Arcade only (`400` for any other system). Narrow by the arcade check the user ran in the GUI: `working` are the games that might work,
+            `broken` the ones the check found wanting; a game the check has not seen is in neither. `409 arcade_check_missing` while the check has
+            not finished once since the GUI started; the check reads the drives, so it only runs when the user asks.
+          schema:
+            type: string
+            enum: [all, working, broken]
+            default: all
+      responses:
+        "200":
+          description: A page of games.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GamePage" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/games:
+    get:
+      tags: [Library]
+      operationId: searchGames
+      summary: Search and filter games
+      description: |
+        Search uses the GUI's rule: every word of `q` starts a word of the title or the system name. At most 500 matches are found;
+        `more` says there are further matches. Filters need the game facts from Settings → Game data → Game info; a game without
+        facts never matches a filter. Without any parameter this lists every game in title order.
+      parameters:
+        - name: q
+          in: query
+          schema: { type: string, maxLength: 100 }
+        - name: system
+          in: query
+          description: A `systemId`. Omit to search every visible system.
+          schema: { type: string }
+        - name: favorite
+          in: query
+          description: "`true`: only favorites. `false`: leave the favorites out (for suggestions)."
+          schema: { type: boolean }
+        - name: recent
+          in: query
+          description: "`false`: leave out the games in Recently played (what the user has not played lately)."
+          schema: { type: boolean }
+        - name: genre
+          in: query
+          schema: { type: string }
+        - name: players
+          in: query
+          description: "`1`, `2+`, `3+` or `4+`."
+          schema: { type: string, enum: ["1", "2+", "3+", "4+"] }
+        - name: decade
+          in: query
+          description: For example `1990s`.
+          schema: { type: string, pattern: "^[0-9]{3}0s$" }
+        - name: developer
+          in: query
+          schema: { type: string }
+        - name: publisher
+          in: query
+          schema: { type: string }
+        - name: rating
+          in: query
+          description: Stars and up, from LaunchBox.
+          schema: { type: string, enum: ["3+", "4+"] }
+        - $ref: "#/components/parameters/Offset"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: A page of matches.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GamePage" }
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/filters/{field}:
+    get:
+      tags: [Library]
+      operationId: listFilterValues
+      summary: The values a filter offers
+      description: Each value comes with the number of games that have it (within `system`, if given). Empty without game info.
+      parameters:
+        - name: field
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [genre, players, decade, developer, publisher, rating]
+        - name: system
+          in: query
+          schema: { type: string }
+      responses:
+        "200":
+          description: The values.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [value, games]
+                      properties:
+                        value: { type: string }
+                        games: { type: integer, minimum: 0 }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/games/{systemId}/{gameId}:
+    get:
+      tags: [Library]
+      operationId: getGame
+      summary: One game with its facts and versions
+      parameters:
+        - $ref: "#/components/parameters/SystemId"
+        - $ref: "#/components/parameters/GameId"
+      responses:
+        "200":
+          description: The game.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GameDetail" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+    patch:
+      tags: [Install]
+      operationId: renameGame
+      summary: Rename a game's file
+      description: |
+        Needs Allow managing games and is refused while Kiosk mode is on. Renames one version's file (for a disc game the folder). The same name
+        rules as an upload apply and the extension is kept. **The game's id changes**: the answer carries the new reference, and favorites and playlist
+        entries are moved to it (the entry in Recently played is dropped). `409 exists` when the name is taken, `409 in_use` while this game runs or a job uses the device.
+      parameters:
+        - $ref: "#/components/parameters/SystemId"
+        - $ref: "#/components/parameters/GameId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                versionId: { type: string, description: Which version to rename; leave out when there is one. }
+                name: { type: string, minLength: 1, maxLength: 200, description: The new file name without the extension. }
+      responses:
+        "200":
+          description: The renamed game, with its new reference.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Game" }
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/ReadOnly"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: "`exists` or `in_use`."
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+    delete:
+      tags: [Install]
+      operationId: deleteGame
+      summary: Delete a game's files
+      description: |
+        Needs Allow managing games and is refused while Kiosk mode is on. **Final: there is no trash folder.** Deletes the files of the chosen version, or of
+        every version without `versionId`. For a disc game that is the cue sheet and the tracks it names (or the image), then the folder only if it is empty;
+        nothing is deleted recursively and no file that was not listed is touched. Saves and save states are not touched. The game leaves the library and its
+        favorites, playlists and history. `confirm=true` is required. `409 in_use` while the game runs or an upload, backup or scan uses the same device.
+      parameters:
+        - $ref: "#/components/parameters/SystemId"
+        - $ref: "#/components/parameters/GameId"
+        - name: versionId
+          in: query
+          schema: { type: string }
+        - name: confirm
+          in: query
+          required: true
+          schema: { type: boolean, const: true }
+      responses:
+        "204":
+          description: The files are deleted.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/ReadOnly"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: "`in_use`."
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+
+  /api/v1/games/{systemId}/{gameId}/art:
+    get:
+      tags: [Library]
+      operationId: getGameArt
+      summary: The cover
+      description: |
+        The JPEG or PNG cover already on the card, served as it is (the GUI's prepared `.bmp` sizes are its own format and are not served; `size` picks the small `-sm` JPEG or the full one). `404` when the game has none.
+      parameters:
+        - $ref: "#/components/parameters/SystemId"
+        - $ref: "#/components/parameters/GameId"
+        - $ref: "#/components/parameters/ArtSize"
+      responses:
+        "200":
+          $ref: "#/components/responses/Picture"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/games/{systemId}/{gameId}/screenshots/{index}:
+    get:
+      tags: [Library]
+      operationId: getGameScreenshot
+      summary: A screenshot of the game
+      description: Only for screenshots already on the card (the ones the game's options panel cached, else the game's own background picture as number 0); nothing is fetched online for this call.
+      parameters:
+        - $ref: "#/components/parameters/SystemId"
+        - $ref: "#/components/parameters/GameId"
+        - name: index
+          in: path
+          required: true
+          schema: { type: integer, minimum: 0 }
+        - $ref: "#/components/parameters/ArtSize"
+      responses:
+        "200":
+          $ref: "#/components/responses/Picture"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/systems/{systemId}/art:
+    get:
+      tags: [Library]
+      operationId: getSystemArt
+      summary: The system's icon
+      description: The GUI draws system icons itself, so there is no file to serve and this answers `404` for now.
+      parameters:
+        - $ref: "#/components/parameters/SystemId"
+        - $ref: "#/components/parameters/ArtSize"
+      responses:
+        "200":
+          $ref: "#/components/responses/Picture"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/games/{systemId}/{gameId}/launch:
+    post:
+      tags: [Play]
+      operationId: launchGame
+      summary: Start a game
+      description: |
+        Needs Allow control. Leaves the menu: a running game ends, and the GUI stops (if it is showing) before the core starts.
+        With several versions and no recent choice, the answer is `409 needs_version` with the versions; send the call again with
+        `versionId`. Returns `202` once the command is handed to MiSTer; whether the core then runs is visible in `/status`.
+      parameters:
+        - $ref: "#/components/parameters/SystemId"
+        - $ref: "#/components/parameters/GameId"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                versionId:
+                  type: string
+                  description: One of the ids in the game's `versions`.
+      responses:
+        "202":
+          description: The start was handed to MiSTer.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [started]
+                properties:
+                  started: { type: boolean, const: true }
+                  versionId: { type: string, description: The version that was started. }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/ReadOnly"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: |
+            `needs_version` (the body lists `versions`), `busy` (a disc backup is using the drive or a start is under way) or `gui_busy`
+            (the GUI did not release the screen in time).
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+
+  /api/v1/mister/menu:
+    post:
+      tags: [Play]
+      operationId: returnToMenu
+      summary: Leave the running game and go to the MiSTer menu
+      description: Needs Allow control. Loads the menu core (no hardware reboot). The GUI comes back by itself.
+      responses:
+        "202":
+          description: The menu core is being loaded.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/ReadOnly"
+
+  /api/v1/playlists:
+    get:
+      tags: [Playlists]
+      operationId: listPlaylists
+      summary: Favorites, Recently played and the user's lists
+      description: The two built-in lists come first (ids `favorites` and `recent`), then the user's lists by name.
+      responses:
+        "200":
+          description: The lists.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/Playlist" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    post:
+      tags: [Playlists]
+      operationId: createPlaylist
+      summary: Create a list
+      description: Needs Allow control. Names are 1 to 32 characters, unique, and not a built-in name.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 32 }
+                icon:
+                  type: string
+                  description: A Bootstrap icon name from the GUI's icon list.
+                games:
+                  type: array
+                  description: Optional. Games to put in the new list, in the same call (at most 100).
+                  maxItems: 100
+                  items: { $ref: "#/components/schemas/GameRef" }
+      responses:
+        "201":
+          description: The list.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Playlist" }
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/ReadOnly"
+        "409":
+          description: The name is taken or reserved.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+
+  /api/v1/playlists/{playlistId}:
+    get:
+      tags: [Playlists]
+      operationId: getPlaylist
+      summary: A list and its games
+      description: Favorites and user lists by title, Recently played newest first.
+      parameters:
+        - $ref: "#/components/parameters/PlaylistId"
+        - $ref: "#/components/parameters/Offset"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: The list with a page of its games.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Playlist"
+                  - type: object
+                    required: [games]
+                    properties:
+                      games: { $ref: "#/components/schemas/GamePage" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      tags: [Playlists]
+      operationId: updatePlaylist
+      summary: Rename a list or change its icon
+      description: Needs Allow control. Built-in lists cannot be changed.
+      parameters:
+        - $ref: "#/components/parameters/PlaylistId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              properties:
+                name: { type: string, minLength: 1, maxLength: 32 }
+                icon: { type: string, description: "One of `GET /icons` (the curated set); an unknown name is `400`." }
+      responses:
+        "200":
+          description: The list.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Playlist" }
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/ReadOnly"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: The name is taken or reserved, or the list is built in.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+    delete:
+      tags: [Playlists]
+      operationId: deletePlaylist
+      summary: Delete a list
+      description: Needs Allow control. Deletes the list only; the games stay. Built-in lists cannot be deleted.
+      parameters:
+        - $ref: "#/components/parameters/PlaylistId"
+      responses:
+        "204":
+          description: Deleted.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/ReadOnly"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: The list is built in.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+
+  /api/v1/icons:
+    get:
+      tags: [Playlists]
+      operationId: listIcons
+      summary: The icons a playlist can have
+      description: |
+        The curated set the GUI's playlist editor offers (216 Bootstrap icons in picker order, ending with the basic shapes: triangle, circle, square, diamond, pentagon, hexagon, heptagon and octagon, each plain, filled and half). `set=all` lists the whole Bootstrap set; only icons with
+        `playlist: true` are accepted for a playlist. The picture of an icon is `GET /icons/{name}`.
+      parameters:
+        - name: set
+          in: query
+          schema: { type: string, enum: [playlist, all], default: playlist }
+        - name: q
+          in: query
+          description: Part of a name, case ignored.
+          schema: { type: string, maxLength: 40 }
+      responses:
+        "200":
+          description: The names.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, total]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [name, playlist]
+                      properties:
+                        name: { type: string }
+                        playlist: { type: boolean }
+                  total: { type: integer, minimum: 0 }
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/icons/{name}:
+    get:
+      tags: [Playlists]
+      operationId: getIcon
+      summary: One icon as SVG
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema: { type: string }
+        - name: color
+          in: query
+          description: A hex colour without `#`, for example `ffcc00`. Default `currentColor`.
+          schema: { type: string }
+        - name: size
+          in: query
+          description: Width and height in pixels, 16 to 512. Default 16.
+          schema: { type: integer, minimum: 16, maximum: 512 }
+      responses:
+        "200":
+          description: The SVG.
+          content:
+            image/svg+xml:
+              schema: { type: string }
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/playlists/{playlistId}/games/{systemId}/{gameId}:
+    put:
+      tags: [Playlists]
+      operationId: addGameToPlaylist
+      summary: Put a game in a list
+      description: |
+        Needs Allow control. Idempotent. For `favorites` this marks the game as a favorite. `recent` cannot be added to.
+      parameters:
+        - $ref: "#/components/parameters/PlaylistId"
+        - $ref: "#/components/parameters/SystemId"
+        - $ref: "#/components/parameters/GameId"
+      responses:
+        "204":
+          description: The game is in the list.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/ReadOnly"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: The list is Recently played.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+    delete:
+      tags: [Playlists]
+      operationId: removeGameFromPlaylist
+      summary: Take a game out of a list
+      description: Needs Allow control. Idempotent. Removes every version of the game.
+      parameters:
+        - $ref: "#/components/parameters/PlaylistId"
+        - $ref: "#/components/parameters/SystemId"
+        - $ref: "#/components/parameters/GameId"
+      responses:
+        "204":
+          description: The game is not in the list.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/ReadOnly"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/disc:
+    get:
+      tags: [Disc]
+      operationId: getDisc
+      summary: The drive and the disc in it
+      responses:
+        "200":
+          description: The disc state.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Disc" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/disc/start:
+    post:
+      tags: [Disc]
+      operationId: startDisc
+      summary: Start the inserted disc
+      description: Needs Allow control. Re-checks the disc first. Leaves the menu like a game launch.
+      responses:
+        "202":
+          description: The start was handed to MiSTer.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/ReadOnly"
+        "409":
+          description: No readable disc, the core is not installed, or a backup is running.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+
+  /api/v1/disc/backup:
+    get:
+      tags: [Disc]
+      operationId: getDiscBackup
+      summary: What a backup would do, and how a running one is going
+      responses:
+        "200":
+          description: The plan and the state.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DiscBackup" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    post:
+      tags: [Disc]
+      operationId: startDiscBackup
+      summary: Back up the user's own disc to a USB device
+      description: |
+        Needs Allow control and is refused while Kiosk mode is on. Copies a PlayStation or Saturn disc as cue/bin to
+        `/games/<system>/` on the chosen USB device; takes about 5 to 10 minutes. Nothing is overwritten and nothing is deleted.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [targetId]
+              properties:
+                targetId:
+                  type: string
+                  description: One of the `targets[].id` of `GET /disc/backup`.
+      responses:
+        "202":
+          description: The backup started.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/ReadOnly"
+        "409":
+          description: A backup is running, there is no readable disc, or this disc is already on the device.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+    delete:
+      tags: [Disc]
+      operationId: cancelDiscBackup
+      summary: Cancel the running backup
+      description: Needs Allow control. Does nothing when no backup runs.
+      responses:
+        "204":
+          description: No backup is running now.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/ReadOnly"
+
+  /api/v1/storage:
+    get:
+      tags: [Install]
+      operationId: listStorage
+      summary: Where games can be installed
+      description: |
+        The SD card and each mounted, writable USB or network device that can hold games, with free space. Ids are opaque; no paths.
+        Check `freeBytes` before an upload: a disc image of 700 MB or more needs room for the whole file.
+      responses:
+        "200":
+          description: The devices.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/Storage" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/uploads:
+    get:
+      tags: [Install]
+      operationId: listUploads
+      summary: Uploads that are running or can be resumed
+      responses:
+        "200":
+          description: The uploads.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/Upload" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    post:
+      tags: [Install]
+      operationId: createUpload
+      summary: Announce a game file or a BIOS file to install
+      description: |
+        `kind: game` (the default) installs a game file; `kind: bios` installs a BIOS file into the slot the catalog names (see `POST /bios`
+        rules below). Both use the same resumable transfer.
+
+        Needs Allow managing games and is refused while Kiosk mode is on. Nothing is written yet except an empty temporary file
+        (`<name>.part`) in the system's game folder on the chosen device. The server checks everything it can before the first byte:
+
+        - the system exists and has a game folder on that device (never an arbitrary path); for a BIOS the `biosId` exists and the catalog gives the name and folder;
+        - the file name is a plain name (no slash, no `..`, no characters the file system cannot take) and has an extension the system uses;
+        - the file is not there already (`409 exists`; nothing is ever overwritten; a BIOS can be replaced with `replace: true`, which first keeps the old file in a backup folder);
+        - the device has room for `sizeBytes` plus a reserve (`507 no_space`);
+        - no more than one upload runs at a time (`409 busy`).
+
+        Send the content with `PATCH /uploads/{uploadId}`. A game of several files (a cue sheet and its tracks, a multi-disc set) is one upload
+        per file with the same `folder`; the folder is created under the system's game folder.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - $ref: "#/components/schemas/GameUploadRequest"
+                - $ref: "#/components/schemas/BiosUploadRequest"
+      responses:
+        "201":
+          description: The upload is open.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Upload" }
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/ReadOnly"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: "`exists` (the file is already there) or `busy` (another upload, a disc backup or a library scan is running)."
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "507":
+          description: "`no_space`: the device is too full. The body says how much is needed and free."
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+
+  /api/v1/uploads/{uploadId}:
+    parameters:
+      - name: uploadId
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: [Install]
+      operationId: getUpload
+      summary: How far an upload is
+      description: "Also the way to resume: read `offset`, then send the rest from there. The same value is in the `Upload-Offset` header of `HEAD`."
+      responses:
+        "200":
+          description: The upload.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Upload" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    head:
+      tags: [Install]
+      operationId: headUpload
+      summary: The offset of an upload, in a header
+      responses:
+        "200":
+          description: The offset.
+          headers:
+            Upload-Offset:
+              schema: { type: integer, minimum: 0 }
+            Upload-Length:
+              schema: { type: integer, minimum: 1 }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      tags: [Install]
+      operationId: sendUploadChunk
+      summary: Send the next part of the file
+      description: |
+        Needs Allow managing games. The body is raw bytes, up to 64 MiB per request (the 64 KB body limit of other routes does not apply here). `Upload-Offset`
+        must equal the server's offset (`409 offset_mismatch` otherwise, with the right value, so a client can resume after a broken connection).
+        The server streams to the `.part` file in small blocks and never holds a chunk in memory. When the last byte arrives it checks the size and the
+        `sha256` if one was given, renames the file to its name in one step and adds the game to the library (`phase: done`). A file that fails the
+        check is deleted and the upload ends as `failed`.
+
+        An upload with no request for 15 minutes is paused, not discarded; it is removed after 24 hours or when the GUI is switched to the API off.
+      parameters:
+        - name: Upload-Offset
+          in: header
+          required: true
+          schema: { type: integer, minimum: 0 }
+        - name: Content-Length
+          in: header
+          required: true
+          schema: { type: integer, minimum: 1 }
+      requestBody:
+        required: true
+        content:
+          application/offset+octet-stream:
+            schema: { type: string, format: binary }
+      responses:
+        "200":
+          description: The part is stored. `phase` is `receiving`, or `done` after the last part.
+          headers:
+            Upload-Offset:
+              schema: { type: integer, minimum: 0 }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Upload" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/ReadOnly"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: "`offset_mismatch`, or the upload is not open any more."
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "413":
+          description: The part is larger than 64 MiB, or goes past `sizeBytes`.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "422":
+          description: "`checksum_mismatch` (the finished file is not the one announced) or `bios_unknown` (a BIOS whose hash is not in the catalog and `acceptUnknown` was not set). The file was deleted."
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "507":
+          description: The device ran out of space while writing. The `.part` file was deleted.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+    delete:
+      tags: [Install]
+      operationId: cancelUpload
+      summary: Give up an upload
+      description: Needs Allow managing games. Deletes the `.part` file. A finished upload is deleted with the delete call of the game or the BIOS.
+      responses:
+        "204":
+          description: The upload is gone.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/ReadOnly"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/bios:
+    get:
+      tags: [BIOS]
+      operationId: listBios
+      summary: The BIOS files the cores need, and their state
+      description: |
+        From the catalog shipped with the GUI (names, sizes and MD5 hashes only). Each entry says whether the file is there and whether it is a
+        known-good version. Status is cached by file size and modification time; this call hashes only files that are new or changed.
+        No paths and no file content are returned. The catalog is built into the program, so an update brings the one that belongs to its version.
+      parameters:
+        - name: systemId
+          in: query
+          schema: { type: string }
+        - name: status
+          in: query
+          description: Only entries with this status. `problem` is everything that is not `ok`.
+          schema:
+            type: string
+            enum: [ok, missing, unknownVersion, wrongSize, unreadable, problem]
+        - name: required
+          in: query
+          description: Only entries a core cannot start without.
+          schema: { type: boolean }
+      responses:
+        "200":
+          description: The entries and a summary per system.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, systems]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/BiosEntry" }
+                  systems:
+                    type: array
+                    items:
+                      type: object
+                      required: [systemId, required, ok, missing]
+                      properties:
+                        systemId: { type: string }
+                        required: { type: integer, minimum: 0 }
+                        ok: { type: integer, minimum: 0 }
+                        missing: { type: integer, minimum: 0 }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/bios/{biosId}:
+    get:
+      tags: [BIOS]
+      operationId: getBios
+      summary: One BIOS entry
+      description: Adds the known versions (label, size, MD5) and which storage devices have a slot for it.
+      parameters:
+        - name: biosId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: The entry.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BiosEntry" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+    delete:
+      tags: [BIOS]
+      operationId: deleteBios
+      summary: Delete a BIOS file
+      description: |
+        Needs Allow managing games and is refused while Kiosk mode is on. The file is first copied to the backup folder (as a replaced BIOS is), so this is the one
+        deletion that can be undone, by hand. `confirm=true` is required.
+      parameters:
+        - name: biosId
+          in: path
+          required: true
+          schema: { type: string }
+        - name: confirm
+          in: query
+          required: true
+          schema: { type: boolean, const: true }
+      responses:
+        "204":
+          description: The file is deleted (a backup was kept).
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/ReadOnly"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/bios/check:
+    get:
+      tags: [BIOS]
+      operationId: getBiosCheck
+      summary: Progress of a full BIOS re-check
+      responses:
+        "200":
+          description: The state.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [phase]
+                properties:
+                  phase: { type: string, enum: [idle, running, done] }
+                  checked: { type: integer, minimum: 0 }
+                  total: { type: integer, minimum: 0 }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    post:
+      tags: [BIOS]
+      operationId: startBiosCheck
+      summary: Re-check every BIOS file
+      description: |
+        Needs Allow control and is refused while Kiosk mode is on. Re-hashes all BIOS files, ignoring the cache; a few seconds. Zips of
+        Neo Geo style sets are checked by the CRCs in the zip's directory, without unpacking. Read the result with `GET /bios`.
+      responses:
+        "202":
+          description: The check started.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/ReadOnly"
+        "409":
+          $ref: "#/components/responses/Busy"
+
+  /api/v1/help:
+    get:
+      tags: [Help]
+      operationId: listHelp
+      summary: The help topics
+      description: |
+        The guides that ship with the GUI, for example how to set up the disc drive. Each topic has a short summary so a client can pick one
+        without reading them all. Fetch the text with `GET /help/{topic}`.
+      responses:
+        "200":
+          description: The topics.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/HelpTopic" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/help/{topic}:
+    get:
+      tags: [Help]
+      operationId: getHelp
+      summary: One help topic as Markdown
+      description: "The guide is the text of the release that runs on the device, so it matches the features the user has. `Link` carries the same page on GitHub."
+      parameters:
+        - name: topic
+          in: path
+          required: true
+          schema: { type: string, pattern: "^[a-z0-9-]+$" }
+      responses:
+        "200":
+          description: The guide.
+          content:
+            text/markdown:
+              schema: { type: string }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/library:
+    get:
+      tags: [Library jobs]
+      operationId: getLibrary
+      summary: The library at a glance
+      description: |
+        Sizes, how complete the extra data is, and which update job runs. The coverage numbers matter for clients that reason about games:
+        genre, players and rating exist only for games that have game facts.
+      responses:
+        "200":
+          description: The overview.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LibraryOverview" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/library/artwork:
+    get:
+      tags: [Library jobs]
+      operationId: getArtworkJob
+      summary: Progress of the box art download
+      responses:
+        "200":
+          description: The state.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LibraryJob" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    post:
+      tags: [Library jobs]
+      operationId: startArtworkJob
+      summary: Fetch missing box art
+      description: |
+        Needs Allow control and is refused while Kiosk mode is on. The same job as Settings → Game data → Prepare box art, with the same sources
+        (libretro, then TheGamesDB and ScreenScraper when their keys are set). Games that already have a cover are skipped. Online and
+        slow with a large library; the card is written to once per picture.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                systems:
+                  type: array
+                  description: Only these systems (`systemId`s).
+                  items: { type: string }
+                  minItems: 1
+      responses:
+        "202":
+          description: The job started.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/ReadOnly"
+        "409":
+          $ref: "#/components/responses/Busy"
+    delete:
+      tags: [Library jobs]
+      operationId: cancelArtworkJob
+      summary: Stop the box art download
+      description: Needs Allow control. Does nothing when it is not running.
+      responses:
+        "204":
+          description: It is not running now.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/ReadOnly"
+
+  /api/v1/library/gameinfo:
+    get:
+      tags: [Library jobs]
+      operationId: getGameInfoJob
+      summary: Progress of the game facts download
+      responses:
+        "200":
+          description: The state.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LibraryJob" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    post:
+      tags: [Library jobs]
+      operationId: startGameInfoJob
+      summary: Fetch game facts (genre, players, year, rating)
+      description: |
+        Needs Allow control and is refused while Kiosk mode is on. The same job as Settings → Game data → Game info (libretro and LaunchBox).
+        Run it once so that filters, recommendations and the taste summary have something to work with.
+      responses:
+        "202":
+          description: The job started.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/ReadOnly"
+        "409":
+          $ref: "#/components/responses/Busy"
+    delete:
+      tags: [Library jobs]
+      operationId: cancelGameInfoJob
+      summary: Stop the game facts download
+      description: Needs Allow control. Does nothing when it is not running.
+      responses:
+        "204":
+          description: It is not running now.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/ReadOnly"
+
+  /api/v1/library/taste:
+    get:
+      tags: [Taste]
+      operationId: getTaste
+      summary: What the favorites and the recently played say about the user's taste
+      description: |
+        Counted on the device from Favorites and Recently played, so a client does not have to read every game. Each list is the top entries with
+        counts. Only games that have game facts count towards genre, decade, players and developer; `coverage` says how many that is.
+      parameters:
+        - name: top
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 20, default: 8 }
+      responses:
+        "200":
+          description: The summary.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Taste" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/games/resolve:
+    post:
+      tags: [Library]
+      operationId: resolveGames
+      summary: Find the library games for a list of titles
+      description: |
+        For a client that has a list of titles in mind (a model's idea of "classic shoot 'em ups") and needs the user's matching games.
+        Each title gets its best matches in the library, or an empty list. Matching ignores case, punctuation, articles and region tags and
+        uses the GUI's word rule; it never invents a game. At most 50 titles per call, 5 matches per title.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [titles]
+              properties:
+                titles:
+                  type: array
+                  minItems: 1
+                  maxItems: 50
+                  items: { type: string, maxLength: 120 }
+                system:
+                  type: string
+                  description: Narrow to one `systemId`, or leave out to look in every visible system.
+      responses:
+        "200":
+          description: One entry per title, in the order sent.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [title, matches]
+                      properties:
+                        title: { type: string }
+                        total: { type: integer, minimum: 0, description: "How many games match, also those beyond the 5 returned." }
+                        more: { type: boolean, description: "There are more matches than the ones listed; use `GET /games?q=` to list them all." }
+                        matches:
+                          type: array
+                          items: { $ref: "#/components/schemas/Game" }
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/playlists/{playlistId}/games:
+    post:
+      tags: [Playlists]
+      operationId: addGamesToPlaylist
+      summary: Put many games in a list at once
+      description: |
+        Needs Allow control. Idempotent: games already in the list stay. At most 100 games per call; the whole call is one atomic write.
+        A game that does not exist is reported in `notFound` and does not stop the others.
+      parameters:
+        - $ref: "#/components/parameters/PlaylistId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [games]
+              properties:
+                games:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  items: { $ref: "#/components/schemas/GameRef" }
+      responses:
+        "200":
+          description: What was done.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [added, alreadyIn, notFound]
+                properties:
+                  added: { type: integer, minimum: 0 }
+                  alreadyIn: { type: integer, minimum: 0 }
+                  notFound:
+                    type: array
+                    items: { $ref: "#/components/schemas/GameRef" }
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/ReadOnly"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: The list is Recently played.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+
+  /api/v1/library/scan:
+    get:
+      tags: [Library jobs]
+      operationId: getLibraryScan
+      summary: Progress of the game list rebuild
+      responses:
+        "200":
+          description: The state.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LibraryScan" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    post:
+      tags: [Library jobs]
+      operationId: startLibraryScan
+      summary: Rebuild the game list
+      description: |
+        Needs Allow control and is refused while Kiosk mode is on. Reads the game folders on the card and the drives, which takes
+        minutes with a large collection. Does not change any game file. Without a body every system is rebuilt.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                systems:
+                  type: array
+                  description: Rebuild only these systems (`systemId`s).
+                  items: { type: string }
+                  minItems: 1
+      responses:
+        "202":
+          description: The scan started.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/ReadOnly"
+        "409":
+          $ref: "#/components/responses/Busy"
+    delete:
+      tags: [Library jobs]
+      operationId: cancelLibraryScan
+      summary: Stop a running rebuild
+      description: Needs Allow control. Does nothing when no scan runs.
+      responses:
+        "204":
+          description: No scan is running now.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/ReadOnly"
+
+  /api/v1/mister:
+    get:
+      tags: [MiSTer]
+      operationId: getMister
+      summary: Facts about this MiSTer
+      responses:
+        "200":
+          description: The device facts.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Mister" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/mister/reboot:
+    post:
+      tags: [MiSTer]
+      operationId: rebootDevice
+      summary: Reboot the MiSTer
+      description: |
+        Needs Allow control and is refused while Kiosk mode is on. Syncs the card, then restarts the hardware. The API is
+        unreachable for about a minute afterwards. The body must say `confirm: true`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [confirm]
+              properties:
+                confirm: { type: boolean, const: true }
+      responses:
+        "202":
+          description: The MiSTer is rebooting.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/ReadOnly"
+
+  /api/v1/mister/ini:
+    get:
+      tags: [MiSTer]
+      operationId: getMisterIni
+      summary: MiSTer.ini as text
+      description: |
+        The file as it is, with its `sha256` (send it back as `expectedSha256` when you write), the sections it has, and whether a change waits for the user's
+        keep-or-undo (`pending`). Needs no Allow control.
+      responses:
+        "200":
+          description: The file.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MisterIni" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    put:
+      tags: [MiSTer]
+      operationId: putMisterIni
+      summary: Replace MiSTer.ini
+      description: |
+        Writes the whole file. Needs Allow control; refused in Kiosk mode. The text must be at most about 60 KB, must have a `[MiSTer]` section and must keep `main`
+        and `gui` as they are (they start this GUI). A backup of the old file goes to `mister-pat/mister-ini-backups/` first, the file is read back and compared, and the
+        old file is kept: after the **next restart** the user has 30 seconds on the MiSTer screen to keep the change (A), or the old file comes back (B or no answer).
+        Nothing restarts the MiSTer here; use the reboot call. A text equal to the file changes nothing (`changed: false`, no backup).
+        With `expectedSha256` a change made since you read the file is refused (`409 conflict`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [content]
+              properties:
+                content: { type: string, description: The complete new file. }
+                expectedSha256: { type: string, description: "The `sha256` from the read." }
+      responses:
+        "200":
+          description: Written, or unchanged.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MisterIniWritten" }
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/ReadOnly"
+        "409":
+          description: "`conflict` (the file changed since `expectedSha256`) or `refused` (the text is not acceptable; the detail says why)."
+
+  /api/v1/mister/settings:
+    get:
+      tags: [MiSTer]
+      operationId: getMisterSettings
+      summary: The MiSTer settings the GUI offers, with their explanations
+      description: |
+        The settings of Settings → System → MiSTer as data: a plain name, what it does, the recommended value, the kind (`choice`, `switch`, `number`, `text`),
+        range or choices, whether a wrong value can leave the screen black (`risky`), the current `value` (null when the key is not in the file) and its `state`
+        (`default` or `set`). `knownToMain` says whether the installed Main lists the key in its own example file. Without `section` these are the `[MiSTer]`
+        settings that apply to every core, plus `sections`: the cores that can have their own (installed cores, `arcade`, `arcade_vertical`, the other sections the
+        file has). With `section` (for example `SNES`) the items of one core: only the groups that make sense per core, `value` from that section, `globalValue` next to it.
+        Needs no Allow control.
+      parameters:
+        - name: section
+          in: query
+          schema: { type: string }
+      responses:
+        "200":
+          description: The settings.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MisterSettings" }
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    patch:
+      tags: [MiSTer]
+      operationId: patchMisterSettings
+      summary: Change settings by name
+      description: |
+        Needs Allow control; refused in Kiosk mode. Every change is checked first, as the GUI does (a key of the list above, a choice from its values, a switch is `0`
+        or `1`, a number inside its range, one line without `;` or `#`); one bad change writes nothing. `unset: true` comments the line out, so MiSTer's default
+        applies again. A change can name its own `section` (a core), or `section` at the top applies to all that do not. Settings with free text and anything
+        else in the file go through `PUT /mister/ini`. The write is the GUI's: backup, read back, and the 30 seconds to keep it after the next restart.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [changes]
+              properties:
+                section: { type: string, description: A core section for the changes that name none. }
+                changes:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  items:
+                    type: object
+                    required: [key]
+                    properties:
+                      key: { type: string }
+                      value: { type: string }
+                      unset: { type: boolean }
+                      section: { type: string }
+      parameters:
+        - name: section
+          in: query
+          description: Same as `section` in the body.
+          schema: { type: string }
+      responses:
+        "200":
+          description: Applied, or nothing to change.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MisterIniWritten" }
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/ReadOnly"
+        "409":
+          description: "`refused`: the file could not be written or did not check out; it is as it was."
+
+  /api/v1/games/random:
+    get:
+      tags: [Library]
+      operationId: randomGame
+      summary: A random game
+      description: Picks one game from the filtered set, for "surprise me". It is not started; use the launch call for that.
+      parameters:
+        - name: system
+          in: query
+          schema: { type: string }
+        - name: favorite
+          in: query
+          schema: { type: boolean }
+        - name: playlist
+          in: query
+          description: A `playlistId`; the game is picked from that list (`404` for an unknown one).
+          schema: { type: string }
+        - name: players
+          in: query
+          description: Only games with this many players (needs the game facts; a game without facts is never picked).
+          schema: { type: string, enum: ["1", "2+", "3+", "4+"] }
+      responses:
+        "200":
+          description: The game.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Game" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/games/{systemId}/{gameId}/achievements:
+    get:
+      tags: [Library]
+      operationId: getGameAchievements
+      summary: RetroAchievements of a game
+      description: |
+        Found by the ROM's hash and asked at RetroAchievements, so the first call can take a moment (`phase: searching`; ask again).
+        `unsupported` when RetroAchievements is not set up or the system has none. The service asks the menu GUI (it owns the lookup), so the call
+        answers `409 gui_not_showing` while a game runs and `409 gui_busy` when the GUI does not answer within 3 seconds. Earned ones come first
+        (newest first), then the open ones, easiest first.
+      parameters:
+        - $ref: "#/components/parameters/SystemId"
+        - $ref: "#/components/parameters/GameId"
+        - name: versionId
+          in: query
+          schema: { type: string }
+      responses:
+        "200":
+          description: The achievements.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Achievements" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: The menu GUI is not on screen (`gui_not_showing`) or did not answer (`gui_busy`).
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+
+  /api/v1/gui:
+    get:
+      tags: [GUI]
+      operationId: getGui
+      summary: Version and state of this GUI
+      description: The version, the library's size, and which optional parts are set up. Never a key or a password.
+      responses:
+        "200":
+          description: The GUI facts.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Gui" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/gui/settings:
+    get:
+      tags: [GUI]
+      operationId: getSettings
+      summary: The settings the API can reach
+      responses:
+        "200":
+          description: The settings.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Settings" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    patch:
+      tags: [GUI]
+      operationId: updateSettings
+      summary: Change some settings
+      description: |
+        Needs Allow control and is refused while Kiosk mode is on. Only the fields sent change. All fields are checked first; one bad value (or an
+        unknown field) is `400` and changes nothing. The menu GUI does the change (like the Settings page), so `409 gui_not_showing` while a game runs and
+        `409 gui_busy` when it does not answer. A time zone is set the way Settings does it (it also writes `/media/fat/linux/timezone`) and cannot be empty.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/Settings"
+                - minProperties: 1
+      responses:
+        "200":
+          description: The settings now.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Settings" }
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/ReadOnly"
+
+  /api/v1/gui/backup:
+    get:
+      tags: [GUI]
+      operationId: downloadGuiBackup
+      summary: Download the GUI's settings as a tar.gz
+      description: |
+        Favorites, history, preferences, hidden consoles and system overrides (the files Settings → System → Back up GUI settings saves). The files with
+        the online services' keys are left out; `includeKeys=true` adds them, needs Allow control, is refused in Kiosk mode, and the keys travel in clear text.
+      parameters:
+        - { name: includeKeys, in: query, schema: { type: boolean, default: false } }
+      responses:
+        "200":
+          description: The archive.
+          content:
+            application/gzip:
+              schema: { type: string, format: binary }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/ReadOnly"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      tags: [GUI]
+      operationId: backupGuiSettingsToUsb
+      summary: Save the GUI's settings to the connected USB drive
+      description: |
+        The same backup as Settings → System, written to the one connected writable USB drive (`mister-pat-backups/`). Needs Allow control, refused in
+        Kiosk mode. `409 backup_failed` says in plain words why (no drive, two drives).
+      responses:
+        "200":
+          description: Where the archive is.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  path: { type: string }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/ReadOnly"
+        "409":
+          $ref: "#/components/responses/Busy"
+  /api/v1/gui/restore:
+    post:
+      tags: [GUI]
+      operationId: restoreGuiBackup
+      summary: Restore the GUI's settings from an archive
+      description: |
+        The raw body is a tar.gz from `GET /gui/backup` or Settings → System, up to 1 MB. It may hold only the files a backup holds, each once; anything else
+        is `400` and nothing changes. Needs Allow control, `confirm=true`, refused in Kiosk mode. The menu GUI restores (every file is checked first, then
+        replaced), loads favorites, history and hidden consoles again and says `restartRequired` when preferences or system overrides were in it.
+      parameters:
+        - { name: confirm, in: query, required: true, schema: { type: boolean } }
+      requestBody:
+        required: true
+        content:
+          application/gzip:
+            schema: { type: string, format: binary }
+      responses:
+        "200":
+          description: Done.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  restored: { type: array, items: { type: string } }
+                  restartRequired: { type: boolean }
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/ReadOnly"
+        "409":
+          $ref: "#/components/responses/Busy"
+
+  /api/v1/gui/credentials:
+    get:
+      tags: [GUI]
+      operationId: listCredentials
+      summary: Which online services have their key or login set
+      description: |
+        TheGamesDB, ScreenScraper and RetroAchievements. A secret is never returned, only whether it is set. Needs Allow control,
+        because a key is private even when it is only read about.
+      responses:
+        "200":
+          description: The services.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/CredentialProvider" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/ReadOnly"
+
+  /api/v1/gui/credentials/{providerId}:
+    put:
+      tags: [GUI]
+      operationId: setCredentials
+      summary: Save the key or login of a service
+      description: |
+        Fields: `thegamesdb` {apiKey}; `screenscraper` {user, password}; `retroachievements` {user, password} (sent together; RetroAchievements checks
+        them online, so the answer shows the sign-in under way: read `GET …/check`) and {apiKey} (the Web API key for profile and achievements).
+        A value is a text of at most 256 characters without line breaks. All fields are checked before anything is saved. The menu GUI does the
+        saving, so `409 gui_not_showing` while a game runs and `409 gui_busy` when it does not answer.
+        Needs Allow control and is refused while Kiosk mode is on. Write only: the values are stored where the GUI keeps them (the same
+        files Settings → Game data uses) and never come back in any response. Fields not sent are left as they are. Also an MCP tool
+        (`set_api_key`), so a user can tell an assistant their key; the server never echoes it, logs it or sends it in an event.
+      parameters:
+        - $ref: "#/components/parameters/ProviderId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [values]
+              properties:
+                values:
+                  type: object
+                  description: Field id to value; the ids come from `GET /gui/credentials`.
+                  additionalProperties: { type: string, maxLength: 256 }
+                  minProperties: 1
+      responses:
+        "200":
+          description: The service as `GET` shows it now.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CredentialProvider" }
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/ReadOnly"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      tags: [GUI]
+      operationId: clearCredentials
+      summary: Remove the key or login of a service
+      description: Needs Allow control and is refused while Kiosk mode is on.
+      parameters:
+        - $ref: "#/components/parameters/ProviderId"
+      responses:
+        "204":
+          description: Nothing is stored for the service now.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/ReadOnly"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/gui/credentials/{providerId}/check:
+    get:
+      tags: [GUI]
+      operationId: getCredentialCheck
+      summary: The result of the last check
+      parameters:
+        - $ref: "#/components/parameters/ProviderId"
+      responses:
+        "200":
+          description: The check.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CredentialCheck" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/ReadOnly"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      tags: [GUI]
+      operationId: startCredentialCheck
+      summary: Test the saved key against the service
+      description: Needs Allow control. Makes one online request, like the check in Settings → Game data. Read the result with `GET`.
+      parameters:
+        - $ref: "#/components/parameters/ProviderId"
+      responses:
+        "202":
+          description: The check started.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/ReadOnly"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Busy"
+
+  /api/v1/gui/update:
+    get:
+      tags: [GUI]
+      operationId: getGuiUpdate
+      summary: Is a newer GUI release available, and how is an update going
+      responses:
+        "200":
+          description: The update state.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GuiUpdate" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    delete:
+      tags: [GUI]
+      operationId: cancelGuiUpdate
+      summary: Cancel an update that has not been installed yet
+      description: Needs Allow control. Does nothing once the install has begun (`installing`, `ready`).
+      responses:
+        "204":
+          description: No update is running now.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/ReadOnly"
+
+  /api/v1/gui/update/check:
+    post:
+      tags: [GUI]
+      operationId: checkGuiUpdate
+      summary: Look for a newer release
+      description: Needs Allow control. One online request to the release page. Read the result with `GET /gui/update`.
+      responses:
+        "202":
+          description: The check started.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/ReadOnly"
+        "409":
+          $ref: "#/components/responses/Busy"
+
+  /api/v1/gui/update/install:
+    post:
+      tags: [GUI]
+      operationId: installGuiUpdate
+      summary: Download, verify and install the newer release
+      description: |
+        Needs Allow control and is refused while Kiosk mode is on. The same verified update as Settings → Updates. It installs the files
+        and stops at `ready`; the new version runs after `POST /mister/reboot`. Refused with `409 busy` while a game is running or a
+        disc backup is under way. The menu GUI runs the update, so a running game gives `409 gui_not_showing`.
+      responses:
+        "202":
+          description: The update started.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/ReadOnly"
+        "409":
+          description: Nothing newer is known (`not_found`), or another job is running (`busy`).
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+
+  /mcp:
+    post:
+      tags: [MCP]
+      operationId: mcp
+      summary: Model Context Protocol (Streamable HTTP, stateless)
+      description: |
+        One JSON-RPC 2.0 message in, one JSON response out (`initialize`, `ping`, `tools/list`, `tools/call`, `resources/list`,
+        `resources/read`). No sessions and no server-initiated messages; `GET /mcp` is `405`. Same token as the HTTP API. Present only
+        while MCP is on in Settings → System → API. Tool names and arguments are listed in `docs/API.md`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [jsonrpc, method]
+              properties:
+                jsonrpc: { type: string, const: "2.0" }
+                id:
+                  oneOf:
+                    - type: string
+                    - type: integer
+                method: { type: string }
+                params: { type: object }
+      responses:
+        "200":
+          description: The JSON-RPC response.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [jsonrpc]
+                properties:
+                  jsonrpc: { type: string, const: "2.0" }
+                  id:
+                    oneOf:
+                      - type: string
+                      - type: integer
+                  result: {}
+                  error:
+                    type: object
+                    required: [code, message]
+                    properties:
+                      code: { type: integer }
+                      message: { type: string }
+                      data: {}
+        "202":
+          description: A notification was accepted; there is no body.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: The 8-character access token shown in Settings → System → API. New at every switch-on; case, spaces and hyphens are ignored. Never accepted in the URL.
+
+  parameters:
+    SystemId:
+      name: systemId
+      in: path
+      required: true
+      description: An opaque id from `GET /systems`. Percent-encode it.
+      schema: { type: string }
+    GameId:
+      name: gameId
+      in: path
+      required: true
+      description: An opaque id from a game list. Unique inside its system. Percent-encode it; never parse it.
+      schema: { type: string }
+    PlaylistId:
+      name: playlistId
+      in: path
+      required: true
+      description: "`favorites`, `recent`, or the id of a user's list."
+      schema: { type: string }
+    ProviderId:
+      name: providerId
+      in: path
+      required: true
+      schema:
+        type: string
+        enum: [thegamesdb, screenscraper, retroachievements]
+    Offset:
+      name: offset
+      in: query
+      schema: { type: integer, minimum: 0, default: 0 }
+    Limit:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+    ArtSize:
+      name: size
+      in: query
+      description: One of the GUI's prepared sizes; the picture keeps its proportions and is never enlarged.
+      schema:
+        type: string
+        enum: [small, grid, home, detail]
+        default: grid
+
+  responses:
+    Picture:
+      description: The picture file, as prepared on the card.
+      headers:
+        Cache-Control:
+          schema: { type: string }
+      content:
+        image/png:
+          schema: { type: string, format: binary }
+        image/jpeg:
+          schema: { type: string, format: binary }
+    Unauthorized:
+      description: The token is missing or wrong (`unauthorized`).
+      headers:
+        WWW-Authenticate:
+          schema: { type: string }
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    ReadOnly:
+      description: |
+        Allow control is off (`forbidden_read_only`), or the action equals a Settings action and Kiosk mode is on (`kiosk_locked`).
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    NotFound:
+      description: There is no such system, game, list or picture (`not_found`).
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    BadRequest:
+      description: The request is not valid (`invalid_request`). `errors` names the fields.
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    Busy:
+      description: Another job is running (`busy`).
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    TooMany:
+      description: Too many streams or too many wrong tokens (`rate_limited`).
+      headers:
+        Retry-After:
+          schema: { type: integer }
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+
+  schemas:
+    HelpTopic:
+      type: object
+      required: [id, title, summary]
+      properties:
+        id: { type: string, description: "For example `disc-drive`." }
+        title: { type: string }
+        summary: { type: string, description: One or two sentences on what the guide helps with. }
+        url: { type: string, description: The same guide on GitHub. }
+
+    Problem:
+      type: object
+      description: RFC 9457 problem details. `title` is plain words for a person; `detail` is the technical reason.
+      required: [type, title, status, code]
+      properties:
+        type:
+          type: string
+          description: A URI reference; `about:blank` when `code` says it all.
+          default: about:blank
+        title: { type: string }
+        status: { type: integer }
+        code:
+          type: string
+          enum:
+            - unauthorized
+            - forbidden_read_only
+            - kiosk_locked
+            - not_found
+            - needs_version
+            - busy
+            - gui_busy
+            - exists
+            - in_use
+            - no_space
+            - offset_mismatch
+            - checksum_mismatch
+            - bios_unknown
+            - no_network
+            - invalid_request
+            - rate_limited
+            - internal
+        detail: { type: string }
+        errors:
+          type: array
+          description: Invalid fields (`invalid_request`).
+          items:
+            type: object
+            required: [field, message]
+            properties:
+              field: { type: string }
+              message: { type: string }
+        versions:
+          type: array
+          description: "With `needs_version`: the versions to choose from."
+          items: { $ref: "#/components/schemas/GameVersion" }
+
+    Info:
+      type: object
+      required: [name, apiVersion, version, authRequired]
+      properties:
+        name: { type: string, const: "MiSTer Pat's GUI" }
+        apiVersion: { type: string, examples: ["1"] }
+        version: { type: string, description: "The GUI release, `X.Y.Z`.", examples: ["0.10.4"] }
+        authRequired: { type: boolean, const: true }
+        mcp: { type: boolean, description: Whether `/mcp` is served. }
+        control: { type: boolean, description: Whether Allow control is on. }
+        manageGames: { type: boolean, description: Whether Allow managing games is on. }
+
+    Status:
+      type: object
+      required: [gui, core, jobs]
+      properties:
+        gui:
+          type: string
+          enum: [showing, away]
+          description: "`showing`: the menu GUI is on screen. `away`: a core runs and the GUI has exited."
+        core:
+          type: object
+          description: What MiSTer Main publishes about the running core. Fields are empty when it does not say.
+          required: [name]
+          properties:
+            name: { type: string, description: "The core's name, for example `SNES` or `MENU`." }
+            game: { type: string, description: "The game's title, from the launch record the GUI or the service wrote; empty for a game started in Main's own OSD or when the core is the menu." }
+            system: { type: [string, "null"], description: The `systemId` when the game is in the library. }
+            gameId: { type: [string, "null"], description: The `gameId` when the game is in the library. }
+        jobs:
+          type: object
+          required: [libraryScan, discBackup]
+          properties:
+            libraryScan: { type: string, enum: [idle, running] }
+            discBackup: { type: string, enum: [idle, running] }
+        kiosk: { type: boolean, description: Kiosk mode is on. }
+
+    System:
+      type: object
+      required: [id, name, hidden]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        group: { type: string, description: "`Consoles`, `Computers`, ... May be empty." }
+        gameCount: { type: integer, minimum: 0 }
+        hidden: { type: boolean }
+        arcade: { type: boolean }
+        hasCore: { type: boolean, description: False when no core is installed for the system. }
+
+    Game:
+      type: object
+      required: [systemId, gameId, title]
+      properties:
+        systemId: { type: string }
+        gameId: { type: string }
+        title: { type: string }
+        systemName: { type: string }
+        favorite: { type: boolean }
+        versionCount: { type: integer, minimum: 1 }
+        year: { type: string }
+        manufacturer: { type: string, description: Arcade. }
+        category: { type: string, description: Arcade. }
+        arcadeCheck:
+          type: [object, "null"]
+          description: Null when the arcade check has not seen the game.
+          properties:
+            works: { type: boolean, description: Might work. }
+            coreFound: { type: boolean }
+            romFound: { type: boolean }
+            romCrcOk: { type: boolean }
+
+    MisterIni:
+      type: object
+      required: [content, sha256, sizeBytes, sections, pending]
+      properties:
+        content: { type: string }
+        sha256: { type: string }
+        sizeBytes: { type: integer }
+        sections: { type: array, items: { type: string } }
+        pending: { $ref: "#/components/schemas/MisterIniPending" }
+
+    MisterIniPending:
+      type: object
+      description: |
+        Whether a change waits for the user. `savedNotRestarted`: written, the MiSTer has not restarted yet. `confirming`: restarted, the user has `secondsLeft`
+        seconds to keep it. `expired`: the time ran out and the old file comes back.
+      required: [state]
+      properties:
+        state: { type: string, enum: [none, savedNotRestarted, confirming, expired] }
+        secondsLeft: { type: integer }
+
+    MisterIniWritten:
+      type: object
+      required: [changed, restartRequired, pending]
+      properties:
+        applied: { type: integer, description: Settings changes only; how many were in the request. }
+        changed: { type: boolean, description: Whether the file differs now. }
+        sha256: { type: string, description: The file's hash after a PUT. }
+        restartRequired: { type: boolean }
+        pending: { $ref: "#/components/schemas/MisterIniPending" }
+
+    MisterSettings:
+      type: object
+      required: [section, scope, pending, groups, items]
+      properties:
+        section: { type: string }
+        scope: { type: string, enum: [global, core] }
+        inFile: { type: boolean, description: Core scope; the file already has this section. }
+        pending: { $ref: "#/components/schemas/MisterIniPending" }
+        groups:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string }
+              name: { type: string }
+              help: { type: string }
+        items:
+          type: array
+          items:
+            type: object
+            required: [key, group, name, help, advice, kind, default, risky, knownToMain, editable, state, value]
+            properties:
+              key: { type: string }
+              group: { type: string }
+              name: { type: string }
+              help: { type: string }
+              advice: { type: string, description: What is recommended. }
+              kind: { type: string, enum: [choice, switch, number, text] }
+              default: { type: string, description: MiSTer's own default in words. }
+              min: { type: integer }
+              max: { type: integer }
+              unit: { type: string }
+              choices:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    value: { type: string }
+                    label: { type: string }
+              risky: { type: boolean }
+              warning: { type: string }
+              knownToMain: { type: boolean }
+              editable: { type: boolean, description: False for free text; change it with `PUT /mister/ini`. }
+              state: { type: string, enum: [default, set] }
+              value: { type: [string, "null"] }
+              globalValue: { type: [string, "null"], description: Core scope only. }
+        sections:
+          type: array
+          description: Global scope only; the cores that can have their own settings.
+          items:
+            type: object
+            properties:
+              name: { type: string }
+              arcade: { type: boolean }
+              inFile: { type: boolean }
+
+    GamePage:
+      type: object
+      required: [items, total, offset, limit]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/Game" }
+        total: { type: integer, minimum: 0 }
+        offset: { type: integer, minimum: 0 }
+        limit: { type: integer, minimum: 1 }
+        more:
+          type: boolean
+          description: Search only. More than 500 games match; `total` is capped at 500.
+
+    GameVersion:
+      type: object
+      required: [id, label]
+      properties:
+        id: { type: string }
+        label: { type: string, description: "For example `Europe`. May be empty." }
+        sizeBytes: { type: integer, minimum: 0, description: The ROM's size; 0 when not known. }
+
+    GameDetail:
+      allOf:
+        - $ref: "#/components/schemas/Game"
+        - type: object
+          properties:
+            versions:
+              type: array
+              description: Empty when there is only one. For a disc system these are the game's discs.
+              items: { $ref: "#/components/schemas/GameVersion" }
+            discBased: { type: boolean }
+            players: { type: string }
+            rating: { type: string, description: "Average of 1 to 5 stars from LaunchBox, only with enough votes." }
+            ratingVotes: { type: string }
+            overview: { type: string }
+            developer: { type: string }
+            publisher: { type: string }
+            genre: { type: string }
+            screenshotCount: { type: integer, minimum: 0, description: Screenshots already stored on the card. }
+
+    Playlist:
+      type: object
+      required: [id, name, builtIn, count]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        icon: { type: string, description: A Bootstrap icon name. }
+        builtIn: { type: boolean, description: Favorites and Recently played. }
+        count: { type: integer, minimum: 0 }
+
+    Disc:
+      type: object
+      required: [media]
+      properties:
+        media:
+          type: string
+          enum: [noDrive, noDisc, checking, readable, unsupported, unreadable]
+        console: { type: string, enum: [unknown, playStation, saturn] }
+        model: { type: string, description: The drive's model. }
+        title: { type: string }
+        identifier: { type: string }
+        region: { type: string }
+        coreReady: { type: boolean }
+        canStart: { type: boolean }
+        blocker:
+          type: string
+          enum: [none, coreMissing, packageMissing]
+
+    DiscBackup:
+      type: object
+      required: [phase]
+      properties:
+        phase:
+          type: string
+          enum: [idle, running, finishing, done, cancelled, failed]
+        failure:
+          type: string
+          enum: [none, exists, noSpace, unreadable, write, drive]
+        available: { type: boolean, description: A backup could start now. }
+        name: { type: string, description: The folder and file name the backup has. }
+        alreadyBackedUp: { type: boolean, description: This disc is already on a connected USB device. }
+        targets:
+          type: array
+          items:
+            type: object
+            required: [id, name]
+            properties:
+              id: { type: string }
+              name: { type: string }
+              freeBytes: { type: integer, minimum: 0 }
+              totalBytes: { type: integer, minimum: 0 }
+        progress:
+          type: object
+          properties:
+            doneBytes: { type: integer, minimum: 0 }
+            totalBytes: { type: integer, minimum: 0 }
+            secondsLeft: { type: integer, description: "-1 while not known." }
+            verifiedSectors: { type: integer, minimum: 0 }
+        detail: { type: string, description: The technical sentence for a failure. }
+
+    LibraryScan:
+      type: object
+      required: [phase]
+      properties:
+        phase: { type: string, enum: [idle, running, done, cancelled, failed] }
+        systemsFound: { type: integer, minimum: 0 }
+        gamesFound: { type: integer, minimum: 0 }
+        detail: { type: string }
+    Mister:
+      type: object
+      description: What Settings → System → Info shows, as data. `facts` keeps that page's grouping; the named fields are for programs.
+      required: [facts]
+      properties:
+        hostname: { type: string }
+        addresses:
+          type: array
+          items: { type: string, description: An IPv4 address. }
+        uptimeSeconds: { type: integer, minimum: 0 }
+        mainVersion: { type: string, description: The pinned MiSTer Main build. }
+        memory:
+          type: object
+          properties:
+            totalBytes: { type: integer, minimum: 0 }
+            freeBytes: { type: integer, minimum: 0 }
+        storage:
+          type: array
+          description: The SD card and each mounted USB or network device. No paths.
+          items:
+            type: object
+            required: [name]
+            properties:
+              name: { type: string }
+              totalBytes: { type: integer, minimum: 0 }
+              freeBytes: { type: integer, minimum: 0 }
+        facts:
+          type: array
+          description: A label with an empty value is a group heading.
+          items:
+            type: object
+            required: [label, value]
+            properties:
+              label: { type: string }
+              value: { type: string }
+
+    Gui:
+      type: object
+      required: [version, apiVersion]
+      properties:
+        version: { type: string, description: "The GUI release, `X.Y.Z`." }
+        apiVersion: { type: string }
+        pinnedVersion: { type: [string, "null"], description: A version the user pinned; null when none. }
+        library:
+          type: object
+          properties:
+            systems: { type: integer, minimum: 0 }
+            games: { type: integer, minimum: 0 }
+            gameInfoAvailable: { type: boolean, description: Game facts (genre, players, rating) are on the card. }
+        features:
+          type: object
+          description: Which optional parts are set up. Never a key or a password.
+          properties:
+            theGamesDb: { type: boolean }
+            screenScraper: { type: boolean }
+            retroAchievements: { type: boolean }
+            discDrive: { type: boolean }
+            kiosk: { type: boolean }
+
+    Settings:
+      type: object
+      description: |
+        A short list of GUI settings, each with the same values as its Settings page. Nothing else is reachable; see `docs/API.md`.
+      properties:
+        startTab: { type: string, enum: [home, favorites, playlists, systems, games, arcade] }
+        use24HourClock: { type: boolean }
+        timeZone: { type: string, description: 'Region/City; empty follows the MiSTer.' }
+        screensaverDelay:
+          type: integer
+          enum: [0, 30, 300, 600, 1200, 1800, 3600]
+          description: Seconds; 0 is off.
+        screensaverStyle: { type: string, enum: [dimmed, boxart, boxart-collage, attract] }
+        attractSource:
+          type: string
+          description: "`all`, `favorites`, `recent`, `playlist:<id>` or `system:<systemId>`."
+        attractGameMinutes: { type: integer, enum: [3, 5, 10, 20] }
+        checkForUpdatesAutomatically: { type: boolean }
+
+    CredentialProvider:
+      type: object
+      required: [id, name, configured, fields]
+      properties:
+        id: { type: string, enum: [thegamesdb, screenscraper, retroachievements] }
+        name: { type: string }
+        configured: { type: boolean, description: All required fields are set. }
+        fields:
+          type: array
+          items:
+            type: object
+            required: [id, label, secret, set]
+            properties:
+              id: { type: string, description: "For example `apiKey`, `user`, `password`." }
+              label: { type: string }
+              secret: { type: boolean, description: Never returned; only `set` says whether it has a value. }
+              set: { type: boolean }
+              value: { type: string, description: Only for fields that are not secret, such as a user name. }
+
+    CredentialCheck:
+      type: object
+      required: [phase]
+      properties:
+        phase: { type: string, enum: [idle, checking, valid, invalid, failed] }
+        detail: { type: string, description: Plain words for a person, for example why the check could not run. }
+
+    GuiUpdate:
+      type: object
+      required: [phase, currentVersion]
+      properties:
+        phase:
+          type: string
+          enum: [idle, checking, upToDate, available, blocked, downloading, verifying, installing, ready, failed]
+          description: "`ready`: installed, a restart makes it run."
+        currentVersion: { type: string }
+        latestVersion: { type: [string, "null"] }
+        canInstall: { type: boolean, description: A newer version is known and can be installed now. }
+        pinned: { type: boolean, description: The user pinned a version on the card. }
+        releaseNotes: { type: string, description: The changelog of the newer release; empty until known. }
+        downloadedBytes: { type: integer, minimum: 0 }
+        totalBytes: { type: integer, minimum: 0 }
+        detail: { type: string }
+
+    Achievements:
+      type: object
+      required: [phase]
+      properties:
+        phase: { type: string, enum: [unsupported, searching, ready, notFound, failed] }
+        title: { type: string, description: The game's name at RetroAchievements. }
+        earned: { type: integer, minimum: 0 }
+        total: { type: integer, minimum: 0 }
+        pointsEarned: { type: integer, minimum: 0 }
+        pointsTotal: { type: integer, minimum: 0 }
+        items:
+          type: array
+          items:
+            type: object
+            required: [title, earned]
+            properties:
+              title: { type: string }
+              description: { type: string }
+              points: { type: integer, minimum: 0 }
+              earned: { type: boolean }
+              earnedOn: { type: string, description: The date it was earned, as the GUI shows it. }
+              hardcore: { type: boolean, description: Earned in hardcore mode (only for earned ones). }
+
+    Storage:
+      type: object
+      required: [id, name, writable]
+      properties:
+        id: { type: string }
+        name: { type: string, description: "For example `SD card`, `usb0`." }
+        kind: { type: string, enum: [sd, usb, network] }
+        writable: { type: boolean }
+        freeBytes: { type: integer, minimum: 0 }
+        totalBytes: { type: integer, minimum: 0 }
+
+    Upload:
+      type: object
+      required: [id, phase, name, sizeBytes, offset]
+      properties:
+        id: { type: string }
+        phase: { type: string, enum: [receiving, paused, verifying, done, failed] }
+        systemId: { type: string }
+        storageId: { type: string }
+        kind: { type: string, enum: [game, bios] }
+        biosId: { type: [string, "null"] }
+        folder: { type: string }
+        name: { type: string }
+        sizeBytes: { type: integer, minimum: 1 }
+        offset: { type: integer, minimum: 0, description: Bytes stored so far; send the next part from here. }
+        game:
+          type: [object, "null"]
+          description: The library entry, when `phase` is `done`.
+          properties:
+            systemId: { type: string }
+            gameId: { type: string }
+        detail: { type: string, description: Plain words for a `failed` upload. }
+
+    GameUploadRequest:
+      type: object
+      required: [systemId, storageId, name, sizeBytes]
+      properties:
+        kind: { type: string, const: game, default: game }
+        systemId: { type: string }
+        storageId: { type: string, description: One of the ids from `GET /storage`. }
+        folder:
+          type: string
+          description: A plain folder name below the system's game folder. For disc games, one folder per game.
+          maxLength: 120
+        name: { type: string, description: "The file name, with extension.", maxLength: 200 }
+        sizeBytes: { type: integer, minimum: 1, description: The whole file's size. }
+        sha256:
+          type: string
+          pattern: "^[0-9a-f]{64}$"
+          description: Optional. When given, the finished file is checked against it before it gets its name.
+
+    BiosUploadRequest:
+      type: object
+      required: [kind, biosId, sizeBytes]
+      description: |
+        The client names the slot, not the file: the catalog decides the file name and folder. The finished file is hashed (MD5) and must match a
+        known version unless `acceptUnknown` is true.
+      properties:
+        kind: { type: string, const: bios }
+        biosId: { type: string, description: An id from `GET /bios`. }
+        storageId: { type: string, description: Optional. Default is the device that holds the system's games, else the SD card. }
+        sizeBytes: { type: integer, minimum: 1 }
+        replace:
+          type: boolean
+          default: false
+          description: Replace a BIOS that is already there. The old file is kept first in a backup folder outside the games folders.
+        acceptUnknown:
+          type: boolean
+          default: false
+          description: Accept a file whose hash is not a known version (an open-source or patched BIOS).
+
+    BiosEntry:
+      type: object
+      required: [id, systemId, name, required, status]
+      properties:
+        id: { type: string }
+        systemId: { type: string }
+        name: { type: string, description: The file name the core looks for. }
+        folder: { type: string, description: "A logical folder, for example `games/PSX`. Never a full path." }
+        description: { type: string, description: Plain words about what it is for, including the core's behavior without it. }
+        hint: { type: string, description: "Where the file belongs and how it can get there, in words. Never a download place or a link. Empty when the file is ok." }
+        required: { type: boolean }
+        status: { type: string, enum: [ok, missing, unknownVersion, wrongSize, unreadable] }
+        matched: { type: [string, "null"], description: The known version it matched, for example `SCPH-1001 (NTSC-U)`. }
+        sizeBytes: { type: integer, minimum: 0, description: The size found; 0 when missing. }
+        storageId: { type: [string, "null"], description: The device it was found on. }
+        slots:
+          type: array
+          description: Only in the single-entry call. The ids of the storage devices that can hold the file.
+          items: { type: string }
+        versions:
+          type: array
+          description: Only in the single-entry call. The known-good versions.
+          items:
+            type: object
+            required: [label, sizeBytes]
+            properties:
+              label: { type: string }
+              sizeBytes: { type: integer, minimum: 0 }
+              md5: { type: string, pattern: "^[0-9a-f]{32}$" }
+
+    GameRef:
+      type: object
+      required: [systemId, gameId]
+      properties:
+        systemId: { type: string }
+        gameId: { type: string }
+
+    LibraryJob:
+      type: object
+      required: [phase]
+      properties:
+        phase: { type: string, enum: [idle, running, done, cancelled, failed] }
+        done: { type: integer, minimum: 0 }
+        total: { type: integer, minimum: 0, description: 0 while not known. }
+        detail: { type: string, description: Plain words for a failure. }
+
+    LibraryOverview:
+      type: object
+      required: [systems, games, jobs]
+      properties:
+        systems: { type: integer, minimum: 0 }
+        games: { type: integer, minimum: 0, description: "The titles as the lists show them: the versions of one title count once. The coverage numbers are out of this." }
+        files: { type: integer, minimum: 0, description: "The game files on the card. At least `games`." }
+        bySystem:
+          type: array
+          items:
+            type: object
+            required: [systemId, name, games]
+            properties:
+              systemId: { type: string }
+              name: { type: string }
+              games: { type: integer, minimum: 0, description: Titles as listed. }
+              files: { type: integer, minimum: 0 }
+        coverage:
+          type: object
+          description: How complete the extra data is, as counts of games.
+          properties:
+            withCover: { type: integer, minimum: 0 }
+            withFacts: { type: integer, minimum: 0, description: Games with genre, players or year from the game facts. }
+            withRating: { type: integer, minimum: 0 }
+        gameInfoAvailable: { type: boolean }
+        jobs:
+          type: object
+          required: [scan, artwork, gameinfo]
+          properties:
+            scan: { type: string, enum: [idle, running] }
+            artwork: { type: string, enum: [idle, running] }
+            gameinfo: { type: string, enum: [idle, running] }
+
+    Taste:
+      type: object
+      required: [basedOn, coverage]
+      properties:
+        basedOn:
+          type: object
+          properties:
+            favorites: { type: integer, minimum: 0 }
+            recent: { type: integer, minimum: 0 }
+        coverage:
+          type: object
+          properties:
+            withFacts: { type: integer, minimum: 0, description: Of those games, how many have game facts. }
+        systems: { $ref: "#/components/schemas/CountList" }
+        genres: { $ref: "#/components/schemas/CountList" }
+        decades: { $ref: "#/components/schemas/CountList" }
+        players: { $ref: "#/components/schemas/CountList" }
+        developers: { $ref: "#/components/schemas/CountList" }
+
+    CountList:
+      type: array
+      items:
+        type: object
+        required: [value, count]
+        properties:
+          value: { type: string }
+          count: { type: integer, minimum: 1 }

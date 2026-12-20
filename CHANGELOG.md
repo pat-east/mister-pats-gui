@@ -7,6 +7,27 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.10.4] - 2026-12-20
+
+### Added
+
+- **An API and an MCP server** (Settings → System → API; off by default). With the token shown there, a phone, a script or an AI assistant can browse the library, start a game and return to the menu,
+  edit favourites and playlists, start library jobs, read and change the GUI settings, read and change `MiSTer.ini`, install, rename and delete game files you send, check and replace BIOS files,
+  back up and restore the GUI settings and update the GUI. Changing things needs "Allow control", and managing game files needs "Allow managing games"; both are off after switching the API on.
+  Kiosk mode refuses every change. The contract is in [docs/openapi.yaml](docs/openapi.yaml), the rest in [docs/API.md](docs/API.md), and a small helper, `tools/mister-upload.sh`, sends files.
+- **BIOS files (Settings → System).** A page lists every BIOS file the cores need, system by system, and says whether it is there and the right one. The Systems tab marks a console that lacks a required file with "BIOS missing". The page has a help text.
+  L2 and R2 jump to the previous or next system. The GUI only checks; it never provides BIOS files.
+- **The version you start is remembered.** If you start a specific version of a game from Game → Select → Details, the next plain start of that game uses it.
+
+### Changed
+
+- The hint on the first step of the button mapping now says "Start Continue" instead of showing nothing.
+- If the GUI closes while box art is being prepared, the covers fetched so far are added to the library right away.
+
+### Fixed
+
+- The scroll bar of a table no longer draws over the rows.
+
 ## [0.10.2] - 2026-12-18
 
 ### Added

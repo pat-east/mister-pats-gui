@@ -160,7 +160,8 @@ void addArtworkWorking(WizardFlowPage &flow, LibraryService *svc, VisitPtr visit
             w.go(doneId);
         }
     };
-    pg->onLeave = [svc](bool) { if (artworkRunning(svc->artwork())) svc->cancelArtwork(); };
+    // The GUI closing while the job runs ends it here: covers fetched so far must reach the image cache, as after B on the result page.
+    pg->onLeave = [svc](bool) { if (artworkRunning(svc->artwork())) { svc->cancelArtwork(); svc->libraryTaskClosed(); } };
     flow.add(id, std::move(pg));
 }
 

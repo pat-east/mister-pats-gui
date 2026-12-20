@@ -32,7 +32,9 @@ public:
     void refresh() override;
 
     std::vector<patsgui::SystemInfo> systems() override;
-    bool showArcadeInSystems() override;   // Systems tab: the Classic "Show Arcade in Consoles" preference
+    bool showArcadeInSystems() override;
+    bool arcadeVerdicts(std::vector<std::string> &working, std::vector<std::string> &broken) override;
+    std::vector<patsgui::SystemId> systemsMissingBios() override;   // Systems tab: tiles of systems whose BIOS check found a gap   // Systems tab: the Classic "Show Arcade in Consoles" preference
     void setSystemHidden(const patsgui::SystemId &system, bool hidden) override;
     patsgui::Art systemArt(const patsgui::SystemId &system, patsgui::ArtSize size) override;
     bool ready() override { return iconsWarm_; }

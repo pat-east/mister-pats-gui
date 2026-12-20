@@ -286,6 +286,9 @@ public:
     // ---- Systems tab: the "Show Arcade in Consoles" preference. When true the Systems tab also lists
     // arcade systems (hidden flags still apply). Default false.
     virtual bool showArcadeInSystems() { return false; }
+    // ---- Systems tab: the systems that need a BIOS file the check did not find (a required file that is missing, the wrong size or unreadable).
+    // Empty until the check has run. Cheap: called every frame. Default none.
+    virtual std::vector<SystemId> systemsMissingBios() { return std::vector<SystemId>(); }
     virtual void setSystemHidden(const SystemId &system, bool hidden) = 0;
     virtual Art systemArt(const SystemId &system, ArtSize size) = 0;
     // The pictures the first screens need (the console icons of the Systems tab) are in memory: the splash screen waits for this, so the tab
@@ -443,6 +446,8 @@ public:
     // Stops a running check at the user's request (Classic: B on the status screen cancels the scan).
     // arcadeScan() then reports Idle; a later startArcadeScan() starts over.
     virtual void cancelArcadeScan() {}
+    // The check's verdicts for the API: the .mra paths that might work and those that do not. False while the check has not finished (none ran, or one is running).
+    virtual bool arcadeVerdicts(std::vector<std::string> &working, std::vector<std::string> &broken) { (void)working; (void)broken; return false; }
 
     // ---- disc
     virtual DiscStatus disc() = 0;

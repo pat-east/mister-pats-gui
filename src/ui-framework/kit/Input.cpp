@@ -310,11 +310,22 @@ void Keyboard::clear() { wipe(value_); }
 
 namespace {
 struct Metrics { int pad, gap, keyH, unit, width, x; };
+int keyboardRows(bool numeric) { return numeric ? 4 : 5; }
+// The key height that makes the rows fit `height` (a floor keeps a key usable); the natural one when it fits or when `height` is 0.
+int fittedKeyHeight(const Theme &t, bool numeric, int height) {
+    const int natural = t.px(numeric ? 68 : 46);
+    if (height <= 0) return natural;
+    const int rows = keyboardRows(numeric), gap = std::max(1, t.px(numeric ? 8 : 4));
+    const int fit = (height - 2 * t.px(12) - (rows - 1) * gap) / rows;
+    // The floor: a number pad key can go low (digits are short); a letter key carries larger type on a 240 line screen and keeps most of its height.
+    const int floor = numeric ? t.px(24) : t.px(40);
+    return std::max(std::min(natural, fit), std::min(natural, floor));
+}
 Metrics metrics(const Theme &t, const Rect &area, bool numeric) {
     Metrics m;
     m.pad = t.px(12);
     m.gap = std::max(1, t.px(numeric ? 8 : 4));
-    m.keyH = t.px(numeric ? 68 : 46);
+    m.keyH = fittedKeyHeight(t, numeric, area.h);
     const int columns = numeric ? 3 : kUnits;
     m.unit = std::max(1, std::min(t.px(numeric ? 150 : 70), (area.w - 2 * m.pad - m.gap * (columns - 1)) / columns));
     m.width = m.unit * columns + m.gap * (columns - 1);
@@ -323,16 +334,15 @@ Metrics metrics(const Theme &t, const Rect &area, bool numeric) {
 }
 }  // namespace
 
-int Keyboard::height(const Theme &t) const {
-    if (numeric_) return 2 * t.px(12) + 4 * t.px(68) + 3 * std::max(1, t.px(8));
-    const int gap = std::max(1, t.px(4));
-    return 2 * t.px(12) + 5 * t.px(46) + 4 * gap;
+int Keyboard::height(const Theme &t, int maxHeight) const {
+    const int rows = keyboardRows(numeric_), gap = std::max(1, t.px(numeric_ ? 8 : 4));
+    return 2 * t.px(12) + rows * fittedKeyHeight(t, numeric_, maxHeight) + (rows - 1) * gap;
 }
 
 void Keyboard::draw(Painter &p, const Theme &t, const Rect &area) const {
     const std::vector<Key> all = keys();
     const Metrics m = metrics(t, area, numeric_);
-    const Rect panel{m.x - m.pad, area.y, m.width + 2 * m.pad, height(t)};
+    const Rect panel{m.x - m.pad, area.y, m.width + 2 * m.pad, height(t, area.h)};
     p.fillRoundedRect(panel, t.px(Radius::panel), t.palette.surface);
     if (t.borders()) p.strokeRoundedRect(panel, t.px(Radius::panel), std::max(1, t.px(2)), Color::rgb(0xFFFFFF));
     const int radius = t.px(Radius::chip);

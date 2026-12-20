@@ -118,6 +118,11 @@ bool AppMisterSettings::save(const std::vector<patsgui::SettingChange> &changes,
     bool ok = false;
     const std::string now = readAll(MisterIni::kDefaultPath, ok);
     if (!ok || now == previous) return true;   // nothing changed on disk: nothing to check after a restart
+    {   // The change put the file back as the user last confirmed it: nothing is left to keep or undo, so no countdown after the restart.
+        bool haveCopy = false;
+        const std::string kept = readAll(IniGuard::defaultPaths().before, haveCopy);
+        if (haveCopy && kept == now) { guard_.keep(); statusRead_ = false; return true; }
+    }
     if (!guard_.arm(previous, error)) {
         // Without the copy there is no way back, so the write is not left standing.
         SafeFileWrite::atomicWrite(MisterIni::kDefaultPath, previous);

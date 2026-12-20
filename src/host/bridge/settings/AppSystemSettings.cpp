@@ -198,6 +198,54 @@ std::string AppSystemSettings::attractSource() const { return env_.context.prefe
 void AppSystemSettings::setAttractSource(const std::string &source) { env_.context.preferences.setAttractSource(source); }
 int AppSystemSettings::attractGameMinutes() const { return env_.context.preferences.attractGameMinutes(); }
 void AppSystemSettings::setAttractGameMinutes(int minutes) { env_.context.preferences.setAttractGameMinutes(minutes); }
+patsgui::ApiInfo AppSystemSettings::api() const {
+    const auto now = std::chrono::steady_clock::now();
+    if (apiRead_ && now - apiAt_ < std::chrono::seconds(1)) return apiCache_;
+    const api::ControlInfo c = apiControl_.info();
+    patsgui::ApiInfo a;
+    a.available = true;
+    a.on = c.on;
+    a.state = !c.on ? patsgui::ApiInfo::State::Off
+              : c.state == api::ControlInfo::State::Running ? patsgui::ApiInfo::State::Running : patsgui::ApiInfo::State::Stopped;
+    a.stoppedReason = c.stoppedReason;
+    a.allowControl = c.config.allowControl;
+    a.allowManageGames = c.config.allowManageGames;
+    a.mcp = c.config.mcp;
+    a.port = c.port;
+    a.address = c.address;
+    a.token = c.config.token;
+    apiCache_ = a;
+    apiAt_ = now;
+    apiRead_ = true;
+    return a;
+}
+
+patsgui::BiosReport AppSystemSettings::biosReport() const {
+    return BiosReportAdapter::shared().report();
+}
+
+void AppSystemSettings::biosCheckNow() {
+    BiosReportAdapter::shared().checkNow();
+}
+
+// The calls below wait for the service (a second or two): the Settings row shows the result at once, so the cache is dropped.
+bool AppSystemSettings::setApiEnabled(bool on, std::string &error) {
+    apiRead_ = false;
+    if (!on) { apiControl_.disable(); DebugLog::info("api: switched off"); return true; }
+    const bool ok = apiControl_.enable(error);
+    DebugLog::info(ok ? "api: switched on" : "api: could not be switched on: " + error);
+    return ok;
+}
+void AppSystemSettings::setApiAllowControl(bool on) { apiRead_ = false; apiControl_.setAllowControl(on); }
+void AppSystemSettings::setApiAllowManageGames(bool on) { apiRead_ = false; apiControl_.setAllowManageGames(on); }
+void AppSystemSettings::setApiMcp(bool on) { apiRead_ = false; apiControl_.setMcp(on); }
+bool AppSystemSettings::setApiPort(int port, std::string &error) {
+    apiRead_ = false;
+    const bool ok = apiControl_.setPort(port, error);
+    DebugLog::info(ok ? "api: port is now " + std::to_string(port) : "api: port change refused: " + error);
+    return ok;
+}
+
 bool AppSystemSettings::kioskEnabled() const { return kiosk_.enabled(); }
 bool AppSystemSettings::kioskCheckPin(const std::string &pin) const { return kiosk_.check(pin); }
 bool AppSystemSettings::kioskEnable(const std::string &pin) {

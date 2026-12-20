@@ -1589,10 +1589,6 @@ DiscArtworkService::Snapshot DiscArtworkService::fetch(const Request &request,
     return out;
 }
 
-namespace {
-
-const char *gamePlatformName(const std::string &key) { return theGamesDbPlatformName(key); }
-
 std::string gameScreenshotKey(const std::string &system, const std::string &title) {
     uint64_t hash = 14695981039346656037ull;
     for (unsigned char ch : system + ":" + title) {
@@ -1603,6 +1599,10 @@ std::string gameScreenshotKey(const std::string &system, const std::string &titl
     std::snprintf(value, sizeof(value), "g-%016llx", static_cast<unsigned long long>(hash));
     return value;
 }
+
+namespace {
+
+const char *gamePlatformName(const std::string &key) { return theGamesDbPlatformName(key); }
 
 struct PruneGameScreenshotCache {
     const std::string &root;

@@ -47,6 +47,9 @@ enum class Cond {
     PhaseBlocked,          // Blocked (lists the paths to repair)
     PhaseCurrent,          // Current
     FontAvailable,         // the Space Grotesk files are installed (the row is then a switch)
+    ApiAvailable,          // the host offers the API (docs/API.md): the API switch is shown
+    ApiOn,                 // the API is switched on: its other rows are shown
+    BiosAvailable,         // the host knows the BIOS catalog: the BIOS files row is shown
 };
 
 // A label that is not a catalog entry but text the update service supplies.
@@ -91,6 +94,7 @@ struct MenuState {
     bool wifiAdapter = true;
     bool highContrast = false;             // kept in step with the High contrast switch
     bool attract = false;                  // the screensaver style is the attract mode (kept in step by System settings)
+    bool apiAvailable = false, apiOn = false, biosAvailable = false;   // kept in step by System settings (docs/API.md)
     UpdatePhase phase = UpdatePhase::Current;
     bool pinned = false;
     bool canInstall = false;
@@ -111,6 +115,10 @@ struct MenuState {
         {"system.timezone", "System default"},
         {"system.attractsource", "All games"},
         {"system.kiosk", "Off"},
+        {"system.api.address", ""},
+        {"system.api.token", ""},
+        {"system.api.state", "Running"},
+        {"system.bios", "Not checked yet"},
     };
 };
 

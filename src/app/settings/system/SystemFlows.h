@@ -20,6 +20,7 @@
 namespace patsgui {
 
 class SystemService;
+struct BiosReport;
 
 // A on the row. Time zone: with no region list the flow opens on its Result page (Classic toasted).
 void openTimeZoneFlow(SystemService &service, PageStack &pages);
@@ -39,6 +40,12 @@ std::string attractSourceLabel(const std::string &source, const SystemService *s
 // discinstall.blocked, discinstall.done, reboot, reboot.failed. False for an unknown id.
 bool openSystemFlowStepForTest(SystemService &service, PageStack &pages, const std::string &id,
                                const std::shared_ptr<bool> &backupReporting);
+
+// BIOS files (BiosPage.cpp): Settings -> System -> BIOS files. Check only: the master list of systems and, for the focused one, a row per file
+// with its state and a hint in words. `biosRowText` is the row's value ("All present", "3 missing", "Not checked yet").
+void openBiosPage(SystemService &service, PageStack &pages);
+std::string biosRowText(const BiosReport &report);
+void registerBiosStrings(ui::Catalog &c);
 
 void registerSystemFlowStrings(ui::Catalog &c);
 

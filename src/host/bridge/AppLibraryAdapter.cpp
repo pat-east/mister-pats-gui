@@ -1,4 +1,6 @@
+#include "GameFacts.h"
 #include "bridge/AppLibraryAdapter.h"
+#include "bridge/settings/BiosReportAdapter.h"
 
 #include <algorithm>
 #include <cstdlib>
@@ -10,6 +12,7 @@
 #include <unistd.h>
 
 #include "Alphabet.h"
+#include "VersionChoice.h"
 #include "Archive.h"
 #include "DebugLog.h"
 #include "DiscBackup.h"
@@ -139,40 +142,16 @@ const AppLibraryAdapter::SystemMeta &AppLibraryAdapter::metaFor(const GameSystem
     return found->second;
 }
 
-namespace {
-// A rating of a handful of votes says little: it is shown from this many votes on.
-const long kMinRatingVotes = 20;
-}  // namespace
-
 bool AppLibraryAdapter::metaOf(const GameSystem &sys, const Game &game, GameMeta &out) const {
     const SystemMeta &meta = metaFor(sys);
     GameMeta libretro, launchBox;
     const bool fromLibretro = meta.libretro.lookup(game.name, libretro);
     const bool fromLaunchBox = meta.launchBox.lookup(game.name, launchBox);
-    if (!fromLibretro && !fromLaunchBox) return false;
-    out = fromLibretro ? libretro : GameMeta();
-    if (fromLaunchBox) {
-        auto fill = [](std::string &to, const std::string &from) { if (to.empty()) to = from; };
-        fill(out.developer, launchBox.developer);
-        fill(out.publisher, launchBox.publisher);
-        fill(out.genre, launchBox.genre);
-        fill(out.year, launchBox.year);
-        fill(out.players, launchBox.players);
-        if (std::atol(launchBox.ratingVotes.c_str()) >= kMinRatingVotes) {
-            out.rating = launchBox.rating;
-            out.ratingVotes = launchBox.ratingVotes;
-        }
-    }
-    return !out.empty();
+    return gamefacts::merge(fromLibretro, libretro, fromLaunchBox, launchBox, out);
 }
 
-namespace {
-int firstNumber(const std::string &text) { return text.empty() ? 0 : std::atoi(text.c_str()); }
-std::string decadeOf(const std::string &year) {
-    const int y = firstNumber(year);
-    return y >= 1900 ? std::to_string(y / 10 * 10) + "s" : std::string();
-}
-}  // namespace
+using gamefacts::decadeOf;
+using gamefacts::firstNumber;
 
 // Does the game pass the filter? `skip`: leave that one filter out (the counts of its values are about the games the other filters let by).
 bool AppLibraryAdapter::matches(const GameSystem &sys, const Game &game, const FilterField *skip) const {
@@ -550,6 +529,16 @@ std::vector<SystemInfo> AppLibraryAdapter::systems() {
         return strcasecmp(a.name.c_str(), b.name.c_str()) < 0;
     });
     return out;
+}
+
+bool AppLibraryAdapter::arcadeVerdicts(std::vector<std::string> &working, std::vector<std::string> &broken) {
+    if (!arcadeCollected_ || arcadeEntries_.empty()) return false;
+    for (const ArcadeEntry &e : arcadeEntries_) (e.mightWork() ? working : broken).push_back(e.mraPath);
+    return true;
+}
+
+std::vector<patsgui::SystemId> AppLibraryAdapter::systemsMissingBios() {
+    return BiosReportAdapter::shared().systemsMissingBios();   // the system id is its name, as the catalog's system names are display names
 }
 
 bool AppLibraryAdapter::showArcadeInSystems() {
@@ -1338,8 +1327,10 @@ LaunchResult AppLibraryAdapter::launch(const GameRef &ref, const std::string &ve
     const GameSystem *sys = system(ref.system);
     if (!sys) { result.error = "The system is not in the library."; return result; }
     Game selected = ::Library::makeGame(*sys, ref.id);
+    bool severalVersions = false;   // a version the user names is remembered for the next plain start (VersionChoice)
     if (const Game *game = findGame(*sys, ref.id)) {
         selected.name = game->name;
+        severalVersions = game->versions.size() > 1;
         if (!versionId.empty()) {
             selected.path = versionId;
         } else if (organize() && game->versions.size() > 1) {
@@ -1351,7 +1342,10 @@ LaunchResult AppLibraryAdapter::launch(const GameRef &ref, const std::string &ve
             } else {
                 std::vector<std::string> candidates;
                 for (const Game::Variant &v : game->versions) candidates.push_back(v.path);
-                const std::string recent = context_.history.mostRecentVersion(sys->name, game->name, candidates);
+                VersionChoice choice;
+                choice.load();
+                std::string recent = choice.lookup(sys->name, game->name, candidates);   // the version the user chose last, then the last one played
+                if (recent.empty()) recent = context_.history.mostRecentVersion(sys->name, game->name, candidates);
                 if (recent.empty()) { result.status = LaunchStatus::NeedsVersion; return result; }
                 selected.path = recent;
             }
@@ -1373,6 +1367,11 @@ LaunchResult AppLibraryAdapter::launch(const GameRef &ref, const std::string &ve
     if (context_.launcher.launchGame(*sys, selected)) {
         // A disc is remembered under its game folder, the id the library knows; the disc file chosen in Game options is only how it was started.
         context_.history.remember(sys->name, sys->discBased ? ref.id : selected.path, selected.name);
+        if (severalVersions && !versionId.empty()) {
+            VersionChoice choice;
+            choice.load();
+            choice.remember(sys->name, selected.name, selected.path);
+        }
         context_.standDown = true;
         result.status = LaunchStatus::Started;
         ++revision_;

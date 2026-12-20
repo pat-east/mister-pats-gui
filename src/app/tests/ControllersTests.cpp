@@ -348,7 +348,8 @@ TEST(mapping_hold_start_cancels_from_the_second_step_on) {
     r.mapping();
     r.keys("a");
     CHECK_EQ(r.id(), int(kCapture));
-    CHECK(r.hintLine().empty());                    // the first step: Start is what it captures (see the known bug in the generic tests)
+    CHECK(r.hasHint(K::Start));                     // the first step: Start is what it captures, so it is only the way on (no skip, no hold hint yet)
+    CHECK_EQ(r.hintWord(K::Start), std::string("Continue"));
     r.tap("start");                                 // answers step 0
     CHECK(r.hasHint(K::Start));
     bool hold = false;

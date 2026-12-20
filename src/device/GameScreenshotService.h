@@ -13,6 +13,9 @@
 
 // Looks up screenshots only for the game whose options panel was opened.
 // Network and cache work stay on one worker, never in the input or render path.
+// The name of a game's folder under game-screenshots/ (the system's database key, or its name, and the game's title).
+std::string gameScreenshotKey(const std::string &system, const std::string &title);
+
 class GameScreenshotService {
 public:
     enum class State { Idle, Searching, Ready, Missing };

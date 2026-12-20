@@ -46,6 +46,9 @@ APIKEYFILE := $(BUILDDIR)/api_key_file_test
 ATTRACT := $(BUILDDIR)/attract_test
 PLAYLISTS := $(BUILDDIR)/playlists_test
 KIOSKLOCK := $(BUILDDIR)/kiosk_lock_test
+APITEST := $(BUILDDIR)/api_test
+APICONTROL := $(BUILDDIR)/api_control_test
+APISERVICE := ../src/api/build/api-service
 DISCBACKUP := $(BUILDDIR)/disc_backup_test
 IMAGE_LIBS := $(shell pkg-config --libs libpng libjpeg)
 IMAGE_CFLAGS := $(shell pkg-config --cflags libpng libjpeg)
@@ -73,9 +76,9 @@ $(GAMESDB): gamesdb_test.cpp ../src/device/GameDatabase.cpp ../src/device/System
 	    ../src/device/CoreIndex.cpp ../src/device/Library.cpp ../src/device/DebugLog.cpp ../src/device/MraFile.cpp ../src/device/Archive.cpp \
 	    ../src/device/SafeFileWrite.cpp -o $@
 
-$(LIBVERSIONS): library_versions_test.cpp ../src/device/Library.cpp ../src/device/Library.h
+$(LIBVERSIONS): library_versions_test.cpp ../src/device/Library.cpp ../src/device/Library.h ../src/device/VersionChoice.cpp ../src/device/VersionChoice.h
 	@mkdir -p $(BUILDDIR)
-	$(CXX) $(CXXFLAGS) library_versions_test.cpp ../src/device/Library.cpp ../src/device/DebugLog.cpp ../src/device/MraFile.cpp ../src/device/Archive.cpp ../src/device/SystemCatalog.cpp ../src/device/CoreIndex.cpp ../src/device/GameDatabase.cpp ../src/device/SafeFileWrite.cpp -o $@
+	$(CXX) $(CXXFLAGS) library_versions_test.cpp ../src/device/Library.cpp ../src/device/DebugLog.cpp ../src/device/MraFile.cpp ../src/device/Archive.cpp ../src/device/SystemCatalog.cpp ../src/device/CoreIndex.cpp ../src/device/GameDatabase.cpp ../src/device/SafeFileWrite.cpp ../src/device/VersionChoice.cpp -o $@
 
 $(MISTERINI): mister_ini_test.cpp ../src/device/MisterIni.cpp ../src/device/IniEdit.cpp ../src/device/SafeFileWrite.cpp \
               ../src/device/MisterIni.h ../src/device/SafeFileWrite.h ../src/device/Paths.h
@@ -212,6 +215,19 @@ $(KIOSKLOCK): kiosk_lock_test.cpp ../src/device/KioskLock.cpp ../src/device/Kios
 	@mkdir -p $(BUILDDIR)
 	$(CXX) $(CXXFLAGS) kiosk_lock_test.cpp ../src/device/KioskLock.cpp -o $@
 
+API_SOURCES := $(filter-out ../src/api/ApiServer.cpp ../src/api/ApiService.cpp ../src/api/ApiMain.cpp ../src/api/OpenApiData.cpp ../src/api/HelpData.cpp ../src/api/DeviceLibrary.cpp ../src/api/DevicePlaylists.cpp ../src/api/DeviceFacts.cpp ../src/api/DeviceIcons.cpp ../src/api/DeviceInstall.cpp ../src/api/DeviceIni.cpp,$(wildcard ../src/api/*.cpp)) ../src/app/settings/mister/IniCatalog.cpp ../src/device/IniEdit.cpp ../src/device/MisterIni.cpp ../src/device/IniGuard.cpp ../src/device/SafeFileWrite.cpp ../src/device/KioskLock.cpp ../src/device/GameSearch.cpp ../src/device/MiniJson.cpp
+
+$(APITEST): api_test.cpp $(API_SOURCES) $(wildcard ../src/api/*.h) | $(CONFIG_HEADER)
+	@mkdir -p $(BUILDDIR)
+	$(CXX) $(CXXFLAGS) -I../src api_test.cpp $(API_SOURCES) -o $@
+
+$(APISERVICE): $(wildcard ../src/api/*.cpp ../src/api/*.h ../src/api/host/*.cpp) ../docs/openapi.yaml
+	$(MAKE) -C ../src/api
+
+$(APICONTROL): api_control_test.cpp ../src/api/ApiControl.cpp ../src/api/ApiConfig.cpp ../src/api/ApiToken.cpp $(wildcard ../src/api/*.h) $(APISERVICE)
+	@mkdir -p $(BUILDDIR)
+	$(CXX) $(CXXFLAGS) -I../src -DSERVICE_BINARY='"$(abspath $(APISERVICE))"' -pthread api_control_test.cpp ../src/api/ApiControl.cpp ../src/api/ApiConfig.cpp ../src/api/ApiToken.cpp -o $@
+
 $(PLAYLISTS): playlists_test.cpp ../src/device/Playlists.cpp ../src/device/Playlists.h
 	@mkdir -p $(BUILDDIR)
 	$(CXX) $(CXXFLAGS) playlists_test.cpp ../src/device/Playlists.cpp -o $@
@@ -220,7 +236,11 @@ $(DISCBACKUP): disc_backup_test.cpp ../src/device/DiscBackup.cpp ../src/device/D
 	@mkdir -p $(BUILDDIR)
 	$(CXX) $(CXXFLAGS) disc_backup_test.cpp ../src/device/DiscBackup.cpp -o $@
 
-run: $(PLAYLISTS) $(DISCBACKUP) $(KIOSKLOCK) $(ATTRACT) $(TRIGGERPROBE) $(KEYTEXT) $(APIKEYFILE) $(DIRLOCK) $(EXTRACHECKS) $(EXTRACORE) $(MAINBIN) $(RAFILES) $(BOXARTFB) $(UISOUNDS) $(DAMAGE) $(ALPHABET) $(GAMESDB) $(MISTERINI) $(INIEDIT) $(INIGUARD) $(CONTROLLERMAP) $(ARCHIVE) $(LIBVERSIONS) $(MSUCHEATS) $(MRAFILE) $(ARCADESCAN) $(LIBRETRO) $(LRMETA) $(LBMETA) $(RELEASEINFO) $(IMAGECACHE) $(SSNAMES) $(SSSTORE)
+run: $(APITEST) $(APICONTROL) $(PLAYLISTS) $(DISCBACKUP) $(KIOSKLOCK) $(ATTRACT) $(TRIGGERPROBE) $(KEYTEXT) $(APIKEYFILE) $(DIRLOCK) $(EXTRACHECKS) $(EXTRACORE) $(MAINBIN) $(RAFILES) $(BOXARTFB) $(UISOUNDS) $(DAMAGE) $(ALPHABET) $(GAMESDB) $(MISTERINI) $(INIEDIT) $(INIGUARD) $(CONTROLLERMAP) $(ARCHIVE) $(LIBVERSIONS) $(MSUCHEATS) $(MRAFILE) $(ARCADESCAN) $(LIBRETRO) $(LRMETA) $(LBMETA) $(RELEASEINFO) $(IMAGECACHE) $(SSNAMES) $(SSSTORE)
+	@$(APITEST)
+	@echo
+	@$(APICONTROL)
+	@echo
 	@$(PLAYLISTS)
 	@echo
 	@$(DISCBACKUP)

@@ -15,6 +15,7 @@
 #include <ucontext.h>
 #include <unistd.h>
 
+#include "api/ApiMain.h"
 #include "attract/AttractMain.h"
 #include "App.h"
 #include "CoreMraUpdater.h"
@@ -540,6 +541,8 @@ int mister_gui_main_v1(int argc, char **argv) noexcept {
     // The attract mode's helper (`mister-gui --attract`) is decided before anything else: it must not set up logging, the crash log,
     // assets or the GUI. See src/host/attract/ and _vnext/ATTRACT-MODE.md.
     if (argc >= 2 && std::strcmp(argv[1], "--attract") == 0) return attract::attractMain(argc, argv);
+    // The API as a second process of this binary (docs/API.md): started by the GUI, it outlives it. Decided here, before the GUI's own set-up.
+    if (argc >= 2 && std::strcmp(argv[1], "--api-service") == 0) return api::apiServiceMain(argc, argv);
     try {
         return runGui(argc, argv);
     } catch (const std::exception &error) {

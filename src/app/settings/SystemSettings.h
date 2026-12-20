@@ -16,6 +16,7 @@ public:
     const char *id() const override { return "system"; }
     std::vector<VisibleRow> rows(const MenuState &state) const override;
     int current(const std::string &rowId) const override;
+    ui::Text valueOf(const VisibleRow &row, const MenuState &state, int current) const override;
     void changed(const std::string &rowId, int value) override;
     bool activate(const std::string &rowId, PageStack &pages) override;
     bool update(float deltaSeconds) override;

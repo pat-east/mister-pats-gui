@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <cctype>
-#include <cstdio>
 
 namespace ui {
 
@@ -521,12 +520,21 @@ void EntryPage::draw(Painter &p, const Theme &t, const Rect &body) {
     const int fieldH = dialog_.fieldHeight(t);
     const int statusH = wizardStatusHeight(p, t);
     int y = body.y;
-    dialog_.drawField(p, t, {body.x, y, body.w, fieldH});
-    y += fieldH + t.px(8);
-    if (!invalid_.empty()) drawWizardStatus(p, t, {body.x, y, body.w, statusH}, Tone::Warning, Text::key("wizard.entry.check"), invalid_);
-    else drawWizardStatus(p, t, {body.x, y, body.w, statusH}, statusTone, statusWord, statusLine);
-    y += statusH + t.px(8);
-    dialog_.drawKeyboard(p, t, {body.x, y, body.w, dialog_.keyboardHeight(t)});
+    // A 240 line screen has no room for the field, a status line and the keyboard: the status line goes (the title says what it is for), and a
+    // warning about the entry takes the place of the field until the next key.
+    const bool tiny = t.compact() && fieldH + t.px(8) + statusH + t.px(8) + dialog_.keyboardHeight(t) > body.h;
+    if (tiny) {
+        if (!invalid_.empty()) drawWizardStatus(p, t, {body.x, y, body.w, fieldH}, Tone::Warning, Text::key("wizard.entry.check"), invalid_);
+        else dialog_.drawField(p, t, {body.x, y, body.w, fieldH});
+        y += fieldH + t.px(4);
+    } else {
+        dialog_.drawField(p, t, {body.x, y, body.w, fieldH});
+        y += fieldH + t.px(8);
+        if (!invalid_.empty()) drawWizardStatus(p, t, {body.x, y, body.w, statusH}, Tone::Warning, Text::key("wizard.entry.check"), invalid_);
+        else drawWizardStatus(p, t, {body.x, y, body.w, statusH}, statusTone, statusWord, statusLine);
+        y += statusH + t.px(8);
+    }
+    dialog_.drawKeyboard(p, t, {body.x, y, body.w, dialog_.keyboardHeight(t, body.bottom() - y)});
 }
 
 void EntryPage::handle(WizardEvent event, Wizard &w) {

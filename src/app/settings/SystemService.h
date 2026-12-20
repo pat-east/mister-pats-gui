@@ -74,6 +74,39 @@ struct IconStart {                             // what App::startAssetDownload()
     std::string error;                         // Failed: the error Classic notifies (8 s)
 };
 
+// System -> API (docs/API.md). The host answers `available` only when the API exists; until then no row is shown.
+struct ApiInfo {
+    bool available = false;
+    bool on = false;                           // the user's switch (api.txt exists)
+    enum class State { Off, Running, Stopped } state = State::Off;
+    std::string stoppedReason;                 // Stopped: a few plain words for the Status row ("Port 8080 in use")
+    bool allowControl = false, allowManageGames = false, mcp = true;
+    int port = 8080;                           // the port it listens on (api.txt `port=`), 1024..65535
+    std::string address;                       // "http://192.168.1.20:8080", empty: no network
+    std::string token;                         // eight characters, shown as typed ("K7M29QXA")
+};
+
+// System -> BIOS files (docs/API.md "BIOS files: list, check, upload"). Check only: no download, no link.
+struct BiosFileInfo {
+    enum class Status { Ok, Missing, UnknownVersion, WrongSize, Unreadable };
+    std::string name;                          // the file name the core looks for ("boot.rom")
+    std::string folder;                        // a logical folder, never a full path ("games/PSX")
+    bool required = true;
+    Status status = Status::Missing;
+    std::string matched;                       // Ok: the version it matched ("SCPH-1001, NTSC-U")
+};
+struct BiosSystemInfo {
+    std::string system;                        // display name
+    bool relevant = true;                      // the user has games or a core for it
+    std::vector<BiosFileInfo> files;
+};
+struct BiosReport {
+    bool available = false;                    // the catalog is known
+    bool checking = false;
+    std::string checkedAgo;                    // "2 minutes ago"; empty: never checked
+    std::vector<BiosSystemInfo> systems;
+};
+
 class SystemService {
 public:
     virtual ~SystemService() = default;
@@ -144,6 +177,19 @@ public:
     // ---- Leaving (Classic: App::startMisterCore(), App::rebootMister())
     virtual void returnToMisterMenu() = 0;                    // leaves the GUI
     virtual bool reboot(std::string &error) = 0;              // sync + reboot; false with the reason
+
+    // ---- API (additive: the defaults mean "no API", so the rows stay hidden)
+    virtual ApiInfo api() const { return ApiInfo(); }
+    virtual bool setApiEnabled(bool on, std::string &error) { (void)on; error.clear(); return false; }   // switching on makes a new token
+    virtual void setApiAllowControl(bool on) { (void)on; }
+    virtual void setApiAllowManageGames(bool on) { (void)on; }
+    virtual void setApiMcp(bool on) { (void)on; }
+    // A new port (1024..65535). While the API is on it restarts on the new port with the same token; false: refused (port taken), `error` says why in words.
+    virtual bool setApiPort(int port, std::string &error) { (void)port; error.clear(); return false; }
+
+    // ---- BIOS files (additive)
+    virtual BiosReport biosReport() const { return BiosReport(); }
+    virtual void biosCheckNow() {}
 };
 
 }  // namespace patsgui

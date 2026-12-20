@@ -137,7 +137,9 @@ One wording per action; new words are added here first.
 | | **Done** | finish entry or a flow |
 | | **Save** | keep a tested or reviewed setup (A on a review page; its consequence is in the body) |
 | | **Try again** | retry after a failure only |
-| Movement | **Move**, **Scroll**, **Change <noun>**, **Jump** | |
+| | **Check again** | look at the card or the drive again; nothing failed (a rescan) |
+| | **Select needed** | select everything that needs an update (A toggles one row, this takes all of them) |
+| Movement | **Move**, **Scroll**, **Change <noun>**, **Jump**, **Jump to letter** | **Jump to letter** where L2/R2 go to the next first letter of a long list |
 
 ## Measurements
 

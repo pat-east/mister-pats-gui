@@ -281,6 +281,7 @@ public:
     void draw(Painter &p, const Theme &t, const Rect &body) override;
     void handle(WizardEvent event, Wizard &w) override;
     bool wantsText() const override { return true; }
+    bool reservesReasonStrip() const override { return false; }   // it never has a reason; the keyboard needs the room
     void handleText(char c, Wizard &) override { dialog_.type(c); invalid_ = Text(); }
     std::vector<Hint> hints() const override { return dialog_.hints(); }
     PageId back() const override { return backTo; }

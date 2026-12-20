@@ -74,7 +74,8 @@ int drawTable(Painter &p, const Theme &t, const Rect &areaIn, const std::vector<
             }
         }
     }
-    if (scrolls) drawScrollbar(p, t, {area.x, area.y + headerH + t.px(6), area.w, area.h - headerH - t.px(6)}, int(rows.size()), fit, first);
+    // The scrollbar gets the full width: its track sits in the gutter the rows left free at the right edge (List.h).
+    if (scrolls) drawScrollbar(p, t, {areaIn.x, area.y + headerH + t.px(6), areaIn.w, area.h - headerH - t.px(6)}, int(rows.size()), fit, first);
     return fit;
 }
 

@@ -73,7 +73,10 @@ static void drawMessagePill(ui::Painter &p, const ui::Theme &t, const ui::Rect &
     const int maxW = std::max(t.px(160), canvas.w - 2 * t.px(ui::Space::margin));
     const int w = std::min(maxW, ui::labelWidth(p, t, line, ui::TextRole::Body) + t.px(32));
     int y = panel.bottom() + gap;
-    if (y + h > canvas.bottom() - t.px(96)) y = std::max(canvas.y + t.px(8), panel.y - gap - h);   // not enough room below
+    if (y + h > canvas.bottom() - t.px(96)) {   // not enough room below: above
+        y = panel.y - gap - h;
+        if (y < canvas.y + t.px(8)) return;   // and none above (a 240 line screen): the title says what it is, so the pill stays away from it
+    }
     const ui::Rect pill{canvas.x + (canvas.w - w) / 2, y, w, h};
     ui::drawSurface(p, t, pill, ui::SurfaceRole::Raised, h / 2);
     ui::drawLabel(p, t, {pill.x + t.px(16), pill.y, pill.w - t.px(32), h}, line, ui::TextRole::Body, ui::TextTier::Primary,

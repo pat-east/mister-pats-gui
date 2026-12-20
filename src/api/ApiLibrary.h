@@ -1,0 +1,42 @@
+#pragma once
+
+// The library read endpoints: /systems, /systems/{id}, /systems/{id}/games, /games, /games/{systemId}/{gameId} (docs/openapi.yaml, tag Library).
+// Ids are opaque. A system's id is its name as a lower-case slug, a game's id is "g" and 12 hex digits of a hash of its path, a version's id is
+// "v" and the same of the version's path. No file path leaves the device.
+
+#include <map>
+#include <functional>
+#include <set>
+#include <string>
+#include <vector>
+
+#include "api/ApiCore.h"
+#include "api/JsonWriter.h"
+#include "api/LibrarySource.h"
+
+namespace api {
+
+std::string systemIdOf(const std::string &name);
+std::string gameIdOf(const std::string &path);
+std::string versionIdOf(const std::string &path);
+
+constexpr long kSearchCap = 500;
+
+// One game as the list calls write it (the answer of a rename).
+void writeGameJson(JsonWriter &j, const LibSystem &system, const LibGame &game, const std::set<std::string> &favorites);
+
+// GET /library: sizes per system and the running jobs (what the status says about them).
+Response libraryOverview(LibrarySource &source, bool scanRunning);
+
+// Two answers only the rest of the service has. Each returns false with the problem in `error`.
+struct LibraryHooks {
+    // The arcade check's verdicts, as the .mra paths that might work and those that do not (the GUI holds them; none before the user ran the check).
+    std::function<bool(std::set<std::string> &working, std::set<std::string> &broken, Response &error)> arcade;
+    // The game files and the system names of one playlist.
+    std::function<bool(const std::string &id, std::set<std::string> &paths, std::set<std::string> &systems, Response &error)> playlist;
+};
+
+// True when the path is one of the library routes (the answer is then in `out`).
+bool libraryRoute(LibrarySource &source, const Request &request, Response &out, const LibraryHooks *hooks = nullptr);
+
+}  // namespace api

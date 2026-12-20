@@ -39,7 +39,8 @@ void type(PlaylistEditor &e, const std::string &text) {
 }
 
 TEST(playlists_icon_set_is_complete_and_every_icon_exists) {
-    CHECK_EQ(kPlaylistIconCount, 192);
+    CHECK_EQ(kPlaylistIconCount, 216);
+    CHECK(playlistIconIndex("triangle") >= 0);
     CHECK_EQ(std::string(playlistIcons()[0]), std::string(kDefaultPlaylistIcon));
     for (int i = 0; i < kPlaylistIconCount; ++i) {
         CHECK_MSG(ui::BootstrapIcon(playlistIcons()[i], 24, 24).valid(), playlistIcons()[i]);

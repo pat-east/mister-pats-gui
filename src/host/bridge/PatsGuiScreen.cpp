@@ -9,6 +9,12 @@
 #include "bridge/AppLibraryAdapter.h"
 #include "bridge/LookBridge.h"
 #include "app/SampleLibrary.h"
+#include "bridge/ApiGuiCalls.h"
+#include "api/GuiCall.h"
+#include "api/JsonWriter.h"
+#include "api/LaunchInbox.h"
+#include "MiniJson.h"
+#include "api/Refresh.h"
 
 #include <arpa/inet.h>
 #include <ctime>
@@ -226,8 +232,124 @@ void PatsGuiScreen::syncLook() {
     dirty_ = true;
 }
 
+// What the API service asks the GUI (api/GuiCall.h): one operation per call, answered with a status and a JSON body.
+void PatsGuiScreen::answerApiCalls() {
+    auto *adapter = dynamic_cast<AppLibraryAdapter *>(library_.get());
+    for (const api::GuiCallRequest &call : api::takeGuiCalls(api::kInboxDir)) {
+        int status = 404;
+        std::string body = "{\"type\":\"about:blank\",\"title\":\"The GUI does not know this\",\"status\":404,\"code\":\"not_found\"}";
+        JsonValue args;
+        std::string error;
+        const bool parsed = parseJson(call.args, args, error);
+        if (call.op == "achievements" && adapter && parsed) {
+            patsgui::GameRef ref;
+            ref.system = args["system"].asString();
+            ref.id = args["game"].asString();
+            const patsgui::RaGameProgress progress = adapter->gameAchievements(ref, args["version"].asString());
+            using Phase = patsgui::RaGameProgress::Phase;
+            api::JsonWriter j;
+            j.beginObject().key("phase").value(progress.phase == Phase::Working ? "searching" : progress.phase == Phase::Ready ? "ready"
+                                                  : progress.phase == Phase::NoSet ? "notFound" : progress.phase == Phase::Failed ? "failed" : "unsupported");
+            if (progress.phase == Phase::Ready) {
+                j.key("title").value(progress.title).key("earned").value(long(progress.earned)).key("total").value(long(progress.total))
+                    .key("pointsEarned").value(long(progress.pointsEarned)).key("pointsTotal").value(long(progress.pointsTotal)).key("items").beginArray();
+                auto item = [&](const patsgui::RaGameAchievement &a, bool earned) {
+                    j.beginObject().key("title").value(a.title).key("description").value(a.description).key("points").value(long(a.points)).key("earned").value(earned);
+                    if (earned && !a.earned.empty()) j.key("earnedOn").value(a.earned);
+                    if (earned) j.key("hardcore").value(a.hardcore);
+                    j.endObject();
+                };
+                for (const auto &a : progress.achieved) item(a, true);
+                for (const auto &a : progress.notAchieved) item(a, false);
+                j.endArray();
+            }
+            j.endObject();
+            status = 200;
+            body = j.str();
+        }
+        else if (call.op.compare(0, 11, "credentials") == 0 && parsed) {
+            patsgui::RetroAchievementsService *ra = settingsAdapters_ ? settingsAdapters_->services().retroAchievementsService : nullptr;
+            const std::string provider = args["provider"].asString();
+            if (call.op == "credentials.list") status = apigui::credentialsList(context_, ra, body);
+            else if (call.op == "credentials.put") status = apigui::credentialsPut(context_, ra, provider, call.args, body);
+            else if (call.op == "credentials.delete") status = apigui::credentialsDelete(context_, ra, provider, body);
+            else if (call.op == "credentials.check") status = apigui::credentialCheckGet(context_, ra, provider, body);
+            else if (call.op == "credentials.checkstart") status = apigui::credentialCheckStart(context_, ra, provider, body);
+        }
+        else if (call.op.compare(0, 4, "job.") == 0 && parsed) {
+            patsgui::LibraryService *service = settingsAdapters_ ? settingsAdapters_->services().libraryService : nullptr;
+            const std::string job = args["job"].asString();
+            if (call.op == "job.get") status = apigui::jobGet(service, job, body);
+            else if (call.op == "job.start") { status = apigui::jobStart(service, job, call.args, body); apiJobsWatch_ = true; }
+            else if (call.op == "job.cancel") status = apigui::jobCancel(service, job, body);
+        }
+        else if (call.op == "arcade.verdicts") status = apigui::arcadeVerdicts(library_.get(), body);
+        else if (call.op.compare(0, 5, "disc.") == 0 && parsed) {
+            if (call.op == "disc.get") status = apigui::discGet(library_.get(), body);
+            else if (call.op == "disc.start") status = apigui::discStart(library_.get(), body);
+            else if (call.op == "disc.backup.get") status = apigui::discBackupGet(library_.get(), body);
+            else if (call.op == "disc.backup.start") status = apigui::discBackupStart(library_.get(), call.args, body);
+            else if (call.op == "disc.backup.cancel") status = apigui::discBackupCancel(library_.get(), body);
+        }
+        else if (call.op == "update.get") status = apigui::updateGet(context_, body);
+        else if (call.op == "update.check") status = apigui::updateCheck(context_, body);
+        else if (call.op == "update.install") status = apigui::updateInstall(context_, body);
+        else if (call.op == "update.cancel") status = apigui::updateCancel(context_, body);
+        else if (call.op == "settings.get") status = apigui::settingsGet(context_, body);
+        else if (call.op == "backup.restore") {
+            bool changed = false;
+            status = apigui::backupRestore(context_, call.args, body, changed);
+            if (changed) { if (library_) library_->refresh(); dirty_ = true; }
+        }
+        else if (call.op == "settings.patch" && parsed) {
+            bool changed = false;
+            status = apigui::settingsPatch(context_, call.args, body, changed);
+            if (changed) dirty_ = true;
+        }
+        api::writeGuiReply(api::kInboxDir, call.id, status, body);
+    }
+}
+
 void PatsGuiScreen::update(float deltaSeconds) {
     if (input_.start != 0) logInputStats(false);
+    // A game started through the API (docs/API.md): the service leaves a request, the GUI starts the game as if it had been chosen here (the
+    // RetroAchievements core, MSU-1 cheats, Recently played and the hand-over of the screen are all part of that) and answers.
+    inboxSeconds_ += deltaSeconds;
+    if (inboxSeconds_ >= 0.4f) {
+        inboxSeconds_ = 0.0f;
+        // The API changed a list the GUI shows (a favorite, a playlist): read the files again and show the views anew.
+        if (api::refreshChanged(api::kInboxDir, refreshSeen_)) {
+            context_.favorites.load();
+            context_.history.load();
+            context_.playlists.load();
+            if (library_) library_->refresh();
+            dirty_ = true;
+        }
+        if (api::hasGuiCalls(api::kInboxDir)) answerApiCalls();
+        if (apiJobsWatch_ && settingsAdapters_) {
+            // The end of a scan or a job is handled in the service's update() (it reloads the game list); nobody calls it while another tab is shown.
+            patsgui::LibraryService *service = settingsAdapters_->services().libraryService;
+            if (service) service->update(0.4f);
+            if (!apigui::jobsRunning(service)) { apiJobsWatch_ = false; if (library_) library_->refresh(); dirty_ = true; }
+        }
+        if (api::hasLaunchRequest(api::kInboxDir)) {
+            api::LaunchRequest request;
+            auto *adapter = dynamic_cast<AppLibraryAdapter *>(library_.get());
+            if (adapter && !context_.standDown && api::takeLaunchRequest(api::kInboxDir, request)) {
+                patsgui::GameRef ref;
+                ref.system = request.system;
+                ref.id = request.game;
+                const patsgui::LaunchResult launched = adapter->launch(ref, request.version);
+                api::LaunchResult answer;
+                answer.kind = launched.status == patsgui::LaunchStatus::Started ? api::LaunchResult::Started
+                              : launched.status == patsgui::LaunchStatus::NeedsVersion ? api::LaunchResult::NeedsVersion : api::LaunchResult::Failed;
+                answer.error = launched.error;
+                api::writeLaunchResult(api::kInboxDir, request.id, answer);
+                DebugLog::info("api: launch of " + request.title + (launched.status == patsgui::LaunchStatus::Started ? " started" : " failed"));
+                dirty_ = true;
+            }
+        }
+    }
     // The first-start guide ended (not because the GUI closes): the library it built replaces the sample data the screen was opened
     // with (open() chooses the real library when it is ready), and the user lands on the start tab without a second splash.
     if (firstRunSeen_ && !patsgui::firstRunActive(state_)) {

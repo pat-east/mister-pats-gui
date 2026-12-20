@@ -104,6 +104,10 @@ private:
     float usageTimer_ = 0.0f;     // developer mode: CPU and RAM every 2 s
     ResourceUsage usage_;
     int lastMinute_ = -1;
+    std::string refreshSeen_;      // the last value of the API's refresh signal
+    void answerApiCalls();
+    bool apiJobsWatch_ = false;   // a library job was started through the API: the service is stepped until it ends
+    float inboxSeconds_ = 0.0f;   // since the API's launch inbox was looked at
     std::string mainStamp_;   // build stamp of the installed Main ("-": none found)
     bool lastUse24_ = true;       // the clock was last built with this Time format and time zone
     std::string lastZone_;

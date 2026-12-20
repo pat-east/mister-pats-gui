@@ -44,6 +44,9 @@ public:
     // (saved, not restarted yet), the older copy stays: undo goes back to what the user last confirmed.
     bool arm(const std::string &previousContent, std::string &error);
     Status status();
+    // The same answer without changing anything: a look from another process (the API) must not start the 30 seconds before the GUI shows them.
+    // While the countdown has not begun it says Confirming with the full time.
+    Status peek();
     bool keep();
     bool revert(std::string &error);
     // True once after a revert (and clears the note): the GUI then tells the user their changes were undone.

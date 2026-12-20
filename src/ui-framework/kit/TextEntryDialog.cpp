@@ -68,13 +68,27 @@ std::vector<Hint> TextEntryDialog::hints() const {
     return h;
 }
 
+// The part of the canvas the panel may use: on a compact display the bottom bar (keys, storage) is drawn over the canvas' last lines.
+static Rect usableArea(const Theme &t, const Rect &canvas) {
+    Rect r = canvas;
+    if (t.compact()) r.h = std::max(0, canvas.h - t.bottomBarHeight());
+    return r;
+}
+
 Rect TextEntryDialog::panelRect(const Theme &t, const Rect &canvas) const {
     const int pad = t.px(Space::pad);
     const int w = std::min(t.px(spec_.numeric ? 640 : 1200), canvas.w - 2 * t.px(Space::margin));
     const int titleH = t.px(60);           // fixed: does not follow the text size
     const int fieldH = t.px(kFieldH);
-    const int h = 2 * pad + titleH + fieldH + t.px(Space::titleGap) + keyboard_.height(t);
-    return {canvas.x + (canvas.w - w) / 2, canvas.y + (canvas.h - h) / 2, w, h};
+    const int h = 2 * pad + titleH + fieldH + t.px(Space::titleGap) + keyboardHeightIn(t, canvas);
+    const Rect use = usableArea(t, canvas);
+    return {use.x + (use.w - w) / 2, use.y + std::max(0, (use.h - h) / 2), w, h};
+}
+
+// The keyboard's height in the panel: natural, or lower when the usable area is too small for the panel (a 240 line screen).
+int TextEntryDialog::keyboardHeightIn(const Theme &t, const Rect &canvas) const {
+    const int fixed = 2 * t.px(Space::pad) + t.px(60) + t.px(kFieldH) + t.px(Space::titleGap);
+    return keyboard_.height(t, usableArea(t, canvas).h - 2 * t.px(8) - fixed);
 }
 
 int TextEntryDialog::fieldHeight(const Theme &t) const { return t.px(kFieldH); }
@@ -108,7 +122,7 @@ void TextEntryDialog::draw(Painter &p, const Theme &t, const Rect &canvas) const
     const int fieldH = t.px(kFieldH);
     drawTextField(p, t, {panel.x + pad, y, panel.w - 2 * pad, fieldH}, f);
     y += fieldH + t.px(Space::titleGap);
-    keyboard_.draw(p, t, {panel.x + pad, y, panel.w - 2 * pad, keyboard_.height(t)});
+    keyboard_.draw(p, t, {panel.x + pad, y, panel.w - 2 * pad, keyboardHeightIn(t, canvas)});
 }
 
 }  // namespace ui

@@ -1,11 +1,12 @@
 # Source layout
 
-All sources live in four trees below `src/`.
+All sources live in five trees below `src/`.
 
 ```
 src/
   device/            the MiSTer's services, flat, one class per file: library and game database, scanning, artwork and
                      scrapers, disc drive, updates, Wi-Fi, Bluetooth, launcher, preferences, helpers
+  api/               the HTTP API and MCP server (docs/API.md): `mister-gui --api-service`, a second process of the same binary
   host/              the process around the new GUI: App (frame loop), main, Loader.c, framebuffer, input, console, sounds
     bridge/          adapters that connect the new GUI to the services
       settings/      one adapter per Settings category
@@ -29,6 +30,9 @@ new GUI needs, `host/` runs it. The host draws its own few screens (splash, erro
   sample data without a device.
 - **`src/device/` knows no GUI** (no `app/`, no framework, no `host/` classes; it may use `Preferences`' enums and
   the shared helpers it already includes). New services go here.
+- **`src/api/` includes the standard library, `third_party/httplib` and `src/device/`** (bare names, plus its own headers as `"api/..."`). It
+  knows no GUI and no framework. The GUI only starts and stops it and reads its state file (`host/bridge/`). Host build: `make -C src/api [run]`
+  (`build/api-service`, tried with curl); checks: `tests/api_test.cpp`.
 - **`src/host/bridge/` implements the app's interfaces on top of the services**
   (`AppLibraryAdapter`, `LookBridge`, the settings adapters, and the hosting screens `PatsGuiScreen` and
   `WireframesScreen`). It is the only place that includes both device and app/framework headers.
@@ -51,6 +55,7 @@ The ARM build compiles with `-Isrc -Isrc/device -Isrc/host` (device and host hea
 | Target | What it builds |
 | --- | --- |
 | `make` (repository root) | the ARM library and loader: `src/device`, `src/host` (with `bridge/`), `src/ui-framework` (without `demo/main.cpp` and `platform/host`) and `src/app` (without `host/`); objects in `build/obj/release/<tree>/...` |
+| `make -C src/api [run]` | the host build of the API service (`build/api-service`); `run` serves port 8080 with a throw-away token |
 | `make -C src/ui-framework [run]` | the host library and the UI Wireframes demo (`build/ui-demo`), PNGs in `src/ui-framework/build/out` |
 | `make -C src/app [run]` | the host runner of the new GUI (`build/app-render`), PNGs in `src/app/build/out` |
 | `make -C tests` | host-side checks of device code |

@@ -55,13 +55,14 @@ public:
     // The same field and keyboard without the panel, scrim or title, for a host that has its own frame (a Wizard page,
     // see EntryPage in WizardParts.h): draw the field in a rect of fieldHeight(), the keyboard in one of keyboardHeight().
     int fieldHeight(const Theme &t) const;
-    int keyboardHeight(const Theme &t) const { return keyboard_.height(t); }
+    int keyboardHeight(const Theme &t, int maxHeight = 0) const { return keyboard_.height(t, maxHeight); }   // maxHeight: what the host has left (keys get lower)
     void drawField(Painter &p, const Theme &t, const Rect &r) const;
     void drawKeyboard(Painter &p, const Theme &t, const Rect &r) const { keyboard_.draw(p, t, r); }
     // Wipes the typed text (a password) and the starting value.
     void clear() { keyboard_.clear(); spec_.value.clear(); }
 
 private:
+    int keyboardHeightIn(const Theme &t, const Rect &canvas) const;
     TextEntrySpec spec_;
     Keyboard keyboard_;
 };

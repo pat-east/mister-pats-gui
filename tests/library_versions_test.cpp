@@ -5,7 +5,11 @@
 #include <string>
 #include <vector>
 
+#include <cstdio>
+#include <unistd.h>
+
 #include "../src/device/Library.h"
+#include "../src/device/VersionChoice.h"
 
 namespace {
 int failures = 0;
@@ -47,6 +51,27 @@ int main() {
         check(out2.size() == 2, "a short title that has files of its own is not merged");
         const std::vector<Game> out3 = Library::organizeGames(snes, {game("Mega Man (USA) (MSU1)"), game("Mega Man - A (USA)"), game("Mega Man - B (USA)")});
         check(out3.size() == 3, "two possible games: nothing is guessed");
+    }
+
+    {   // The version the user chose last is what a plain start takes next time (VersionChoice).
+        const std::string file = "/tmp/version-choice-test-" + std::to_string(getpid()) + ".txt";
+        std::remove(file.c_str());
+        const std::vector<std::string> both = {"/usb0/games/PSX/Disruptor/Disruptor.cue", "/usb0/games/PSX/Disruptor (USA)/Disruptor.cue"};
+        VersionChoice a;
+        a.load(file);
+        check(a.lookup("PlayStation", "Disruptor", both).empty(), "no choice made yet: nothing remembered");
+        check(a.remember("PlayStation", "Disruptor", both[1]), "a chosen version is written");
+        VersionChoice b;   // another start of the program reads it again
+        b.load(file);
+        check(b.lookup("PlayStation", "Disruptor", both) == both[1], "the choice survives a restart");
+        check(b.lookup("PlayStation", "Doom", both).empty() && b.lookup("Saturn", "Disruptor", both).empty(), "it belongs to this game on this system only");
+        b.remember("PlayStation", "Disruptor", both[0]);
+        VersionChoice c;
+        c.load(file);
+        check(c.lookup("PlayStation", "Disruptor", both) == both[0], "a later choice replaces the earlier one");
+        check(c.lookup("PlayStation", "Disruptor", {both[1]}).empty(), "a file that is gone or renamed no longer matches");
+        check(!c.remember("PlayStation", "Bad\ttitle", both[0]) && !c.remember("", "T", both[0]), "a field with a tab or nothing in it is refused");
+        std::remove(file.c_str());
     }
 
     std::printf("\n%s\n", failures ? "FAILURES" : "all good");

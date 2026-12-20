@@ -141,10 +141,10 @@ void addCapturePage(WizardFlowPage &flow, const MapPtr &d) {
             if (diagram.h > t.px(200)) drawWizardDiagram(p, t, diagram, step.highlight);
         }
     };
-    // Classic: "Press Start to skip this button   Hold Start 5s to cancel setup". The first step has neither (Start is what
-    // it captures); its page says so and what the way out is afterwards.
+    // Classic: "Press Start to skip this button   Hold Start 5s to cancel setup". The first step cannot skip (Start is what it
+    // captures), so it lists only Start as the way on; the way out (hold Start) is explained in the body from the second step.
     page->onHints = [d] {
-        if (d->wiz.index() == 0) return std::vector<ui::Hint>();
+        if (d->wiz.index() == 0) return std::vector<ui::Hint>{ui::hint(ui::HintKey::Start, "settings.controllers.hint.first", true)};
         return std::vector<ui::Hint>{ui::hint(ui::HintKey::Start, "settings.controllers.hint.skip", true),
                                      ui::hint(ui::HintKey::Start, "settings.controllers.hint.cancelSetup", true, true)};
     };
@@ -450,6 +450,7 @@ void registerFlowStrings(ui::Catalog &c) {
     c.set("settings.controllers.wizard.leave", "Hold {START} for 5 seconds to cancel.");
     c.set("settings.controllers.wizard.progress", "{1} / {2}");
     c.set("settings.controllers.hint.skip", "Skip");
+    c.set("settings.controllers.hint.first", "Continue");
     c.set("settings.controllers.hint.cancelSetup", "to cancel");   // "Hold Start to cancel"
     c.set("settings.controllers.map.saving", "Saving the button mapping");
     c.set("settings.controllers.map.saved", "Button mapping saved");

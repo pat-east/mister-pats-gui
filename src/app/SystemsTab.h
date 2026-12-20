@@ -37,6 +37,7 @@ public:
 private:
     void reload();
     int visibleIndex(const SystemId &id) const;
+    bool lacksBios(const SystemId &id) const;
     void drawGrid(ui::Painter &p, const ui::Theme &t, const ui::Rect &content);
     void drawVisibility(ui::Painter &p, const ui::Theme &t, const ui::Rect &content);
 
@@ -46,6 +47,7 @@ private:
     std::vector<SystemInfo> shown_;    // the ones the grid shows
     int cursor_ = 0;                   // in shown_
     int manageCursor_ = 0;             // in all_
+    std::vector<SystemId> noBios_;     // the systems whose BIOS check found a required file missing (the tile's second line)
     bool showArcade_ = false;          // the "Show Arcade in Consoles" preference as last read
     bool managing_ = false;            // the visibility list is open
     GridPage grid_;

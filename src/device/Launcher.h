@@ -47,6 +47,8 @@ public:
 
     static constexpr const char *kMglPath = "/tmp/mister-gui.mgl";
     static constexpr const char *kCommandFifo = "/dev/MiSTer_cmd";
+    // What was started last: three lines, the system's name, the file and the title. The API reads it for /status (valid only while that core runs).
+    static constexpr const char *kPlayingFile = "/tmp/mister-pat-playing";
 
 private:
     // CD games live as a folder of tracks. The library points at the folder; the core has to
@@ -57,6 +59,7 @@ private:
     bool writeMgl(const std::string &core, const std::string &romPath, int fileIndex,
                   char fileType);
     bool sendCommand(const std::string &command);
+    void rememberStarted(const std::string &system, const std::string &path, const std::string &title) const;
 
     std::string error_;
     std::string mgl_;

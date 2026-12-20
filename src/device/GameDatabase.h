@@ -125,6 +125,10 @@ public:
     // when the system or the drive is not in the database (a scan will find it). Already listed: true, nothing written.
     bool amendSystem(const std::string &systemKey, const std::string &gamePath, bool *listed = nullptr);
 
+    // The opposite: takes a game (a file or a folder) out of the saved list of the console system `systemKey` and lowers the count in the catalogue.
+    // For a game whose files were just deleted or renamed. `removed` says whether a row went. False (lastError()) when a file could not be written.
+    bool removeSystemGame(const std::string &systemKey, const std::string &gamePath, bool *removed = nullptr);
+
     static constexpr const char *kArcadeManufacturers = "arcade-manufacturers.tsv";
     static constexpr const char *kArcadeCategories = "arcade-categories.tsv";
 

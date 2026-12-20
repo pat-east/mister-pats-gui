@@ -28,6 +28,9 @@ const char *const kIcons[kPlaylistIconCount] = {
     "pin-map-fill", "geo-alt", "compass-fill", "signpost", "map-fill", "rulers", "vector-pen", "pen",
     "brush-fill", "palette2", "easel", "image", "image-fill", "camera-reels", "camera-video", "headset",
     "speaker-fill", "music-note", "music-note-list", "vinyl-fill", "cassette-fill", "disc-fill", "usb-drive-fill", "hdd",
+    "triangle", "circle", "square", "diamond", "pentagon", "hexagon", "heptagon", "octagon",
+    "triangle-fill", "circle-fill", "square-fill", "diamond-fill", "pentagon-fill", "hexagon-fill", "heptagon-fill", "octagon-fill",
+    "triangle-half", "circle-half", "square-half", "diamond-half", "pentagon-half", "hexagon-half", "heptagon-half", "octagon-half",
 };
 }  // namespace
 

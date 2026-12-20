@@ -150,17 +150,19 @@ std::vector<Hint> Wizard::hints() const {
 // ---------------------------------------------------------------- drawing
 
 Rect Wizard::panelRect(const Theme &t, const Rect &canvas, WizardFrame frame) {
-    const int margin = t.px(Space::margin);
+    // A compact display draws its bottom bar over the canvas' last lines: the panel stays above it, with a smaller margin.
+    const int margin = t.compact() ? t.px(12) : t.px(Space::margin);
+    const Rect use{canvas.x, canvas.y, canvas.w, t.compact() ? std::max(0, canvas.h - t.bottomBarHeight()) : canvas.h};
     int w = t.px(1120), h = t.px(760);
     if (frame == WizardFrame::Large) { w = t.px(1812); h = t.px(860); }
     w = std::min(w, canvas.w - 2 * margin);
-    h = std::min(h, canvas.h - 2 * margin);
-    return {canvas.x + (canvas.w - w) / 2, canvas.y + (canvas.h - h) / 2, w, h};
+    h = std::min(h, use.h - 2 * margin);
+    return {use.x + (use.w - w) / 2, use.y + (use.h - h) / 2, w, h};
 }
 
 int Wizard::reasonStrip(Painter &p, const Theme &t) const {
     const WizardPage *pg = current();
-    if (!pg || !(pg->kind() == WizardPage::Kind::Step || pg->kind() == WizardPage::Kind::Capture)) return 0;
+    if (!pg || !(pg->kind() == WizardPage::Kind::Step || pg->kind() == WizardPage::Kind::Capture) || !pg->reservesReasonStrip()) return 0;
     return p.lineHeight(FontRole::Regular, t.size(TextRole::Body)) + t.px(12);
 }
 

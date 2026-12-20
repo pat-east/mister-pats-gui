@@ -1,3 +1,4 @@
+#include "api/ApiControl.h"
 #include "App.h"
 #include "AttractStarter.h"
 #include "ArtworkIndex.h"
@@ -129,6 +130,7 @@ bool App::initialize(const Options &options) {
     favorites_.load();
     history_.load();
     AttractStarter::importPlayed(history_, library_);   // a game kept with Start in the attract mode joins the history
+    api::ApiControl().ensureRunning();   // api.txt says on (a reboot, or a service that ended): the API comes back
     hiddenSystems_.load();
     updateService_.initializeLocalState();
     updateSnapshot_ = updateService_.snapshot();

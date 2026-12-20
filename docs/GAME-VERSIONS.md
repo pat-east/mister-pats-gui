@@ -40,3 +40,11 @@ Grouping should continue to happen while preparing the library index, not during
 each button press. Views, search, favorites, Home and console lists should all consume the same
 grouped entries. See [GUI.md](GUI.md) for the interface design and [ARCADE.md](ARCADE.md) for
 Arcade library behavior.
+
+## Which version starts
+
+A plain start of a game with several versions (A on the game, or a launch call without a version) takes, in this order: an MSU-1 version
+(SNES), the version the user started on purpose last, the version played last. The second one is `mister-pat/version-choice.txt`: a version
+started from Game options, or named in a launch call, replaces the earlier choice for that game on that system. It is kept apart from Recently played,
+which holds 40 games and can be emptied. A game with no choice and no history asks which version to start. A file that was renamed or deleted
+no longer matches, so the next version in the order is used.

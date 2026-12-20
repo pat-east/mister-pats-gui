@@ -72,7 +72,8 @@ public:
     KeyResult type(char c);
 
     // The panel's height, and drawing it into `area` (the panel is as wide as `area` allows, centered).
-    int height(const Theme &t) const;
+    // `maxHeight` > 0: when the natural height does not fit (a 240 line screen), the keys get lower, down to a floor, so every row stays reachable (the letter keys keep most of their height: their labels need it).
+    int height(const Theme &t, int maxHeight = 0) const;
     void draw(Painter &p, const Theme &t, const Rect &area) const;
 
 private:

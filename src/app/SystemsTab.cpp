@@ -16,6 +16,7 @@ using namespace ui;
 
 void strings(Catalog &c) {
     c.set("systems.noCore", "No core");
+    c.set("systems.noBios", "BIOS missing");
     c.set("systems.manage.title", "Show or hide systems");
     c.set("systems.hint.toggle", "Show or hide");
     c.set("systems.empty.title", "No systems yet");
@@ -39,6 +40,8 @@ SystemId SystemsTab::takeOpenRequest() {
     out.swap(request_);
     return out;
 }
+
+bool SystemsTab::lacksBios(const SystemId &id) const { return std::find(noBios_.begin(), noBios_.end(), id) != noBios_.end(); }
 
 int SystemsTab::visibleIndex(const SystemId &id) const {
     for (size_t i = 0; i < shown_.size(); ++i)
@@ -76,7 +79,11 @@ void SystemsTab::reload() {
 }
 
 bool SystemsTab::update(float) {
-    if (library_.revision() == revision_ && library_.showArcadeInSystems() == showArcade_) return false;
+    // The BIOS check runs in the background; its result comes in a few seconds after the first look at this tab.
+    std::vector<SystemId> noBios = library_.systemsMissingBios();
+    const bool biosChanged = noBios != noBios_;
+    if (biosChanged) noBios_ = std::move(noBios);
+    if (library_.revision() == revision_ && library_.showArcadeInSystems() == showArcade_) return biosChanged;
     reload();
     return true;
 }
@@ -172,11 +179,12 @@ void SystemsTab::drawGrid(Painter &p, const Theme &t, const Rect &area) {
 
     GridPage::Options o;
     if (compactDisplay()) o.artPx = 128;   // the console icons are scaled once, when they are loaded, to the compact grid's cover size (four per row)
-    for (const SystemInfo &s : shown_) o.secondLine = o.secondLine || s.noCore;   // the second line only says "No core" (D17)
+    for (const SystemInfo &s : shown_) o.secondLine = o.secondLine || s.noCore || lacksBios(s.id);   // the second line says "No core" (D17) or "BIOS missing"
     grid_.draw(p, t, area, false, int(shown_.size()), cursor_, true, o, [&](int i, bool, GridTile &tile) {
         const SystemInfo &s = shown_[size_t(i)];
         tile.label = s.name;                               // the name only, as Classic; "No core" where it applies
-        if (s.noCore) tile.sublabel = Text::key("systems.noCore").str();
+        if (s.noCore) tile.sublabel = Text::key("systems.noCore").str();                 // without a core nothing starts, so that says more
+        else if (lacksBios(s.id)) tile.sublabel = Text::key("systems.noBios").str();
         tile.art = library_.systemArt(s.id, ArtSize::Grid);   // the icon, centered in the standard tile
         return true;
     });

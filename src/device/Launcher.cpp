@@ -284,10 +284,25 @@ std::string Launcher::coreFor(const GameSystem &system) const {
     return chosen.empty() ? system.core : chosen;
 }
 
+void Launcher::rememberStarted(const std::string &system, const std::string &path, const std::string &title) const {
+    if (dryRun_) return;
+    auto oneLine = [](std::string text) { for (char &c : text) if (c == '\n' || c == '\r') c = ' '; return text; };
+    const std::string temporary = std::string(kPlayingFile) + ".new";
+    if (FILE *f = std::fopen(temporary.c_str(), "w")) {
+        std::fprintf(f, "%s\n%s\n%s\n", oneLine(system).c_str(), oneLine(path).c_str(), oneLine(title).c_str());
+        std::fclose(f);
+        if (std::rename(temporary.c_str(), kPlayingFile) != 0) std::remove(temporary.c_str());
+    }
+}
+
 bool Launcher::launchGame(const GameSystem &system, const Game &game) {
     error_.clear();
 
-    if (system.isArcade) return launchArcade(game.path, game.name);
+    if (system.isArcade) {
+        if (!launchArcade(game.path, game.name)) return false;
+        rememberStarted(system.name, game.path, game.name);
+        return true;
+    }
 
     if (!system.launchable()) {
         error_ = "no core found for " + system.name;
@@ -311,7 +326,9 @@ bool Launcher::launchGame(const GameSystem &system, const Game &game) {
     }
 
     if (!writeMgl(coreFor(system), romPath, system.fileIndex, system.fileType)) return false;
-    return sendCommand(std::string("load_core ") + kMglPath);
+    if (!sendCommand(std::string("load_core ") + kMglPath)) return false;
+    rememberStarted(system.name, game.path, game.name);
+    return true;
 }
 
 bool Launcher::launchArcade(const std::string &mraPath, const std::string &name) {

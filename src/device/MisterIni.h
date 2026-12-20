@@ -43,4 +43,12 @@ bool readValues(std::map<std::string, std::string> &values, const std::string &i
 bool writeChanges(const std::vector<IniEdit::Change> &changes, std::string &error, std::string *previous = nullptr,
                   const std::string &iniPath = kDefaultPath, const std::string &backupDir = kDefaultBackupDir);
 
+// Replaces the whole file with `content` (the API's raw write). The same care as writeChanges: refused (file untouched) when the text is empty, over 256 KB, has a
+// NUL byte, has no [MiSTer] section, or when `main` or `gui` of [MiSTer] differ from the file as it is (they start this GUI). Nothing is written when the text equals
+// the file. Then: back up (mandatory), write atomically, read it back and compare; a mismatch puts the old file back. `previous` as for writeChanges.
+bool writeContent(const std::string &content, std::string &error, std::string *previous = nullptr,
+                  const std::string &iniPath = kDefaultPath, const std::string &backupDir = kDefaultBackupDir);
+
+constexpr size_t kMaxContent = 256 * 1024;
+
 } // namespace MisterIni

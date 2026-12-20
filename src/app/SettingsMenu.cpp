@@ -44,6 +44,9 @@ bool holds(Cond cond, const MenuState &s) {
         case Cond::PhaseBlocked: return s.phase == P::Blocked;
         case Cond::PhaseCurrent: return s.phase == P::Current;
         case Cond::FontAvailable: return s.fontAvailable;
+        case Cond::ApiAvailable: return s.apiAvailable;
+        case Cond::ApiOn: return s.apiAvailable && s.apiOn;
+        case Cond::BiosAvailable: return s.biosAvailable;
     }
     return true;
 }

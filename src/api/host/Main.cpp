@@ -1,0 +1,121 @@
+// Host runner of the API service, for development: `build/api-service --api-service --config /tmp/x/api.txt --state-dir /tmp/x/state`.
+// On the device the same code runs as `mister-gui --api-service`.
+#include <memory>
+#include <sys/stat.h>
+
+#include <fstream>
+#include <unistd.h>
+#include "api/ApiMain.h"
+#include "api/DirInstall.h"
+#include "api/FileIni.h"
+#include "api/IconSource.h"
+#include "api/IniSource.h"
+#include "api/InstallSource.h"
+#include "api/LibrarySource.h"
+#include "api/MemoryPlaylists.h"
+#include "api/MisterFacts.h"
+
+namespace api {
+namespace {
+
+// A made-up library, so the library endpoints can be tried with curl on the development machine.
+class SampleLibrary : public LibrarySource {
+public:
+    std::vector<LibSystem> systems() override {
+        return {{"Genesis", "Consoles", false, 3, false, true}, {"NES", "Consoles", false, 2, false, true}, {"PSX", "Consoles", true, 1, false, false}};
+    }
+    bool gameInfoAvailable() override { return true; }
+    std::vector<LibGame> gamesOf(const std::string &system, bool withFacts) override {
+        std::vector<LibGame> games = games_(system);
+        if (withFacts)
+            for (LibGame &g : games) {
+                if (g.title.find("Sonic") == 0) g.facts = {true, "Sega", "Sega", "Platform", "1991", "2", "4.5", "900"};
+                else if (g.title.find("Streets") == 0) g.facts = {true, "Sega", "Sega", "Beat 'em up", "1991", "2", "4.6", "500"};
+            }
+        return games;
+    }
+    std::vector<LibGame> games_(const std::string &system) {
+        if (system == "Genesis") return {{"/g/Genesis/Sonic The Hedgehog.md", "Sonic The Hedgehog", {}},
+                                         {"/g/Genesis/Streets of Rage (Europe).md", "Streets of Rage", {{"/g/Genesis/Streets of Rage (Europe).md", "Europe"}, {"/g/Genesis/Streets of Rage (USA).md", "USA"}}}};
+        if (system == "NES") return {{"/g/NES/Super Mario Bros.nes", "Super Mario Bros.", {}}};
+        if (system == "PSX") return {{"/g/PSX/Metal Gear Solid", "Metal Gear Solid", {}}};
+        return {};
+    }
+    std::vector<std::string> favoritePaths() override { return {"/g/NES/Super Mario Bros.nes"}; }
+    std::vector<std::string> recentPaths() override { return {"/g/Genesis/Sonic The Hedgehog.md"}; }
+    long long fileSize(const std::string &) override { return 524288; }
+};
+
+}  // namespace
+
+std::shared_ptr<LibrarySource> makeLibrarySource() { return std::make_shared<SampleLibrary>(); }
+namespace {
+class SampleFacts : public MisterFactsSource {
+public:
+    MisterFacts mister() override {
+        MisterFacts f;
+        f.hostname = "mister-sample";
+        f.addresses = {"192.168.1.20"};
+        f.uptimeSeconds = 3600;
+        f.memoryTotal = 503ull << 20;
+        f.memoryFree = 400ull << 20;
+        f.storage = {{"SD card", 30ull << 30, 10ull << 30}};
+        f.facts = {{"Machine", ""}, {"Processor", "ARMv7"}};
+        return f;
+    }
+    GuiFeatures features() override { return GuiFeatures(); }
+    bool reboot(std::string &) override { return true; }   // the development build never reboots
+};
+}  // namespace
+
+std::shared_ptr<MisterFactsSource> makeMisterFacts() { return std::make_shared<SampleFacts>(); }
+
+namespace {
+class SampleIcons : public IconSource {
+public:
+    std::vector<std::string> playlistIcons() override { return {"images", "controller", "star", "trophy"}; }
+    std::vector<std::string> allIcons() override { return {"controller", "images", "star", "trophy", "x"}; }
+    bool svg(const std::string &name, std::string &out) override {
+        for (const std::string &n : allIcons()) if (n == name) { out = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"16\" height=\"16\" fill=\"currentColor\" viewBox=\"0 0 16 16\"><path d=\"M2 2h12v12H2z\"/></svg>"; return true; }
+        return false;
+    }
+};
+}  // namespace
+
+std::shared_ptr<IconSource> makeIconSource() { return std::make_shared<SampleIcons>(); }
+
+std::shared_ptr<InstallSource> makeInstallSource() {
+    auto install = std::make_shared<DirInstall>();
+    mkdir("build/run", 0755);
+    for (const char *d : {"build/run/sd", "build/run/sd/games", "build/run/sd/games/NES", "build/run/sd/games/PSX", "build/run/usb0", "build/run/usb0/games", "build/run/usb0/games/NES"}) mkdir(d, 0755);
+    install->addStorage("sd", "SD card", "sd", "build/run/sd");
+    install->addStorage("usb0", "USB 0", "usb", "build/run/usb0");
+    install->systems["NES"] = {"games/NES", {".nes", ".zip"}, false};
+    install->systems["PSX"] = {"games/PSX", {".chd"}, true};
+    return install;
+}
+
+// A scratch MiSTer.ini under build/run, so GET and PUT /mister/ini and /mister/settings can be tried with curl.
+std::shared_ptr<IniSource> makeIniSource() {
+    mkdir("build/run", 0755);
+    FileIniPaths paths;
+    paths.ini = "build/run/MiSTer.ini";
+    paths.example = "build/run/MiSTer_example.ini";
+    paths.backupDir = "build/run/mister-ini-backups";
+    paths.guard = {paths.ini, "build/run/ini-pending", "build/run/ini-before.ini", "build/run/ini-reverted"};
+    if (access(paths.ini.c_str(), R_OK) != 0) {
+        std::ofstream("build/run/MiSTer.ini") << "[MiSTer]\nmain=mister-pat/MiSTer_gui\ngui=mister-pat/mister-gui\nvideo_mode=8\n";
+        std::ofstream("build/run/MiSTer_example.ini") << "[MiSTer]\n;video_mode=8\n;vscale_mode=0\n";
+    }
+    return std::make_shared<FileIni>(paths, IniGuard::systemClock(), [] { return std::vector<std::string>{"SNES", "Genesis"}; });
+}
+
+std::shared_ptr<PlaylistStore> makePlaylistStore() {
+    auto store = std::make_shared<MemoryPlaylists>();
+    store->favorites.push_back({"NES", "/g/NES/Super Mario Bros.nes", "Super Mario Bros."});
+    return store;
+}
+
+}  // namespace api
+
+int main(int argc, char **argv) { return api::apiServiceMain(argc, argv); }

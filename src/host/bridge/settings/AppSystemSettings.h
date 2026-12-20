@@ -7,12 +7,17 @@
 //   images, theme; Context::settingsHost: backup hooks, rebootMister, startAssetDownload/assetDownloadStatus/...,
 //   startMisterCore, framebufferInfo; owns a Wifi and a SystemInfo (as SettingsScreen does).
 
+#include <chrono>
+#include <memory>
+
 #include "KioskLock.h"
 #include "Preferences.h"
 #include "SystemInfo.h"
 #include "Wifi.h"
+#include "api/ApiControl.h"
 #include "app/settings/SystemService.h"
 #include "bridge/settings/AdapterEnv.h"
+#include "bridge/settings/BiosReportAdapter.h"
 
 class AppSystemSettings : public patsgui::SystemService {
 public:
@@ -41,6 +46,14 @@ public:
     void setAttractGameMinutes(int minutes) override;
     std::vector<AttractPlaylist> attractPlaylists() const override;
     std::vector<std::string> attractSystems() const override;
+    patsgui::ApiInfo api() const override;
+    bool setApiEnabled(bool on, std::string &error) override;
+    void setApiAllowControl(bool on) override;
+    void setApiAllowManageGames(bool on) override;
+    void setApiMcp(bool on) override;
+    bool setApiPort(int port, std::string &error) override;
+    patsgui::BiosReport biosReport() const override;
+    void biosCheckNow() override;
     bool kioskEnabled() const override;
     bool kioskCheckPin(const std::string &pin) const override;
     bool kioskEnable(const std::string &pin) override;
@@ -71,5 +84,9 @@ private:
     AdapterEnv env_;
     Wifi wifi_;           // SettingsScreen::wifi_
     SystemInfo info_;     // SettingsScreen::system_
+    api::ApiControl apiControl_;   // the API service (docs/API.md): api.txt, its state file, the process
+    mutable patsgui::ApiInfo apiCache_;   // read again at most once a second (the Settings tab asks every frame)
+    mutable std::chrono::steady_clock::time_point apiAt_;
+    mutable bool apiRead_ = false;
     mutable KioskLock kiosk_;   // the PIN file (docs/KIOSK.md); read again at most every two seconds
 };

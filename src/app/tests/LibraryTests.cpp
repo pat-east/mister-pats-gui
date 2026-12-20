@@ -1,5 +1,7 @@
 // Build game list, Prepare box art, Core and MRA updates: scripted key sequences against the sample Library service.
 
+#include "app/SampleLibrary.h"
+#include "app/SystemsTab.h"
 #include "app/tests/Generic.h"
 #include "app/tests/Test.h"
 
@@ -195,9 +197,6 @@ TEST(scan_back_at_every_step) {
         CHECK_EQ(r.id(), int(kStart));
         CHECK_EQ(r.lib().tasksClosed, 0);
         r.keys("b");
-        KNOWN_BUG(!r.active(), "Wizard history: Drives -B-> Start (an explicit target) leaves Start in the history, so B on Start goes 'back' to Start itself "
-                               "(re-enters it) and the flow needs a second B to close; the hint says Back, not Close");
-        if (r.active()) r.keys("b");
         CHECK(!r.active());
         CHECK_EQ(r.lib().tasksClosed, 1);
         CHECK_EQ(r.lib().scanStarts, 0);
@@ -406,8 +405,7 @@ TEST(artwork_gui_closes_while_working) {
     CHECK(r.stack().empty());
     CHECK_MSG(r.lib().artwork().state != ArtworkProgress::State::Working && r.lib().artwork().state != ArtworkProgress::State::Preparing,
               "the box-art job still runs after the GUI closed");
-    KNOWN_BUG(r.lib().tasksClosed == 1,
-              "the GUI closed during the box-art job: libraryTaskClosed() was not called, so covers fetched in this visit reach the image cache only at the next reload (low; Classic's closeScan runs on B/A only too: confirm it is wanted)");
+    CHECK_MSG(r.lib().tasksClosed == 1, "the GUI closed during the box-art job: libraryTaskClosed() was not called, so covers fetched in this visit reach the image cache only at the next reload");
 }
 
 // ================================================================================================ Core and MRA updates
@@ -653,6 +651,24 @@ TEST(tgdb_row_without_a_key_opens_the_entry_and_with_a_key_tests_it) {
         CHECK(!r.tab.wantsText());
         CHECK_EQ(r.lib().tgdbChecks, 1);            // with a key the row tests it, as before
     }
+}
+
+// Systems tab: a system whose BIOS check found a gap gets the "BIOS missing" second line when the check's answer arrives (it comes in the background).
+struct BiosGapLibrary : patsgui::SampleLibrary {
+    std::vector<patsgui::SystemId> gaps;
+    std::vector<patsgui::SystemId> systemsMissingBios() override { return gaps; }
+};
+
+TEST(systems_tab_redraws_when_the_bios_answer_changes) {
+    BiosGapLibrary lib;
+    patsgui::Services services{lib};
+    patsgui::SystemsTab tab(services);
+    CHECK(!tab.update(0.1f));            // no answer yet: nothing to show
+    lib.gaps = {lib.systems().front().id};
+    CHECK(tab.update(0.1f));             // the check finished: one redraw
+    CHECK(!tab.update(0.1f));            // the same answer again: none
+    lib.gaps.clear();
+    CHECK(tab.update(0.1f));             // the gap was closed: the line goes away
 }
 
 }  // namespace

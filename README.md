@@ -221,6 +221,8 @@ usual toolkits and calls for careful, measured software rendering — see
 - **Update cores and the GUI** from inside the GUI, with checked downloads.
 - **Missing covers found elsewhere:** TheGamesDB and ScreenScraper fill the gaps libretro leaves, and a list shows what is still missing.
 - **Fresh card to first game** with one installer and a guided start.
+- **BIOS files checked:** Settings → System → BIOS files says which required file is missing or wrong, and the Systems tab marks the consoles that lack one.
+- **An API and an MCP server** (off by default) to browse, start and manage games, edit playlists, check BIOS files and change `MiSTer.ini` from a phone, a script or an AI assistant.
 
 ## Features in detail
 
@@ -480,6 +482,9 @@ third_party/      dependency sources; main/ holds the pinned MiSTer program that
 | [POC.md](docs/POC.md) | How the MiSTer boots, where a frontend hooks in, and what was proven on hardware |
 | [CONTROLLER.md](docs/CONTROLLER.md) | Controller-first setup — listing pads, an input test, deadzone, button mapping and Bluetooth pairing: the design, and what real hardware testing found along the way |
 | [ARCADE.md](docs/ARCADE.md) | Arcade support — the analysis, the design and what was built from it. The MRA format, a ROM-storage-priority bug found on real hardware, how the library, the tab and the box art work, and what is still open |
+| [API.md](docs/API.md) | The HTTP API and MCP server: security, what each part does, decisions and what was measured on the device |
+| [openapi.yaml](docs/openapi.yaml) | The API contract (OpenAPI 3.1); the GUI serves the copy of its own build at `/api/v1/openapi.yaml` |
+| [API-TESTPLAN.md](docs/API-TESTPLAN.md) | What the host tests cannot show: the checks to run on the device, and what has been done |
 | [GAME-VERSIONS.md](docs/GAME-VERSIONS.md) | Game version grouping behavior and safeguards for future parser changes |
 | [KIOSK.md](docs/KIOSK.md) | Kiosk mode: what it locks, how to turn it on and off, and what to do when the PIN is forgotten |
 | [ATTRACT.md](docs/ATTRACT.md) | The attract mode: what it does, the controls, how the helper process works and what keeps it safe |
@@ -570,8 +575,10 @@ change to a device's boot path, something going wrong is always possible.
 
 This project does not provide, host, link to, or in any way distribute copyrighted game ROMs,
 BIOS files, or other game data. It launches files already present on your own storage, exactly as
-the MiSTer's own menu does, and it can make a backup of a disc you own onto your own storage
-(Disc tab, **Backup disc**). It never downloads game data. You are solely responsible for ensuring
+the MiSTer's own menu does, it can make a backup of a disc you own onto your own storage
+(Disc tab, **Backup disc**), and it manages your own files on your own device (checking BIOS files and,
+through the API, receiving, renaming and deleting files you send or own). It never downloads game
+data and never offers it to anyone else. You are solely responsible for ensuring
 you are legally entitled to any game files you use with it and to any disc you back up.
 
 This project is not affiliated with, endorsed by, or sponsored by the MiSTer FPGA project,

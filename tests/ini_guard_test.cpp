@@ -62,8 +62,19 @@ int main() {
     // restart: new boot, first look starts the countdown
     rig.boot = "boot-B"; rig.up = 40;
     IniGuard g2 = rig.make();
+    {   // a look that starts nothing (the API's): the full time, and the marker is untouched so the GUI still starts the 30 seconds
+        const std::string markerBefore = readFile(rig.paths.marker);
+        rig.up = 55;
+        IniGuard::Status p = g2.peek();
+        check(p.state == IniGuard::State::Confirming && p.secondsLeft == 30 && readFile(rig.paths.marker) == markerBefore, "peek after the restart: 30 seconds, nothing written");
+        check(g2.peek().secondsLeft == 30, "peek again later: still the full time (the countdown has not begun)");
+        rig.up = 40;
+    }
     IniGuard::Status s = g2.status();
     check(s.state == IniGuard::State::Confirming && s.secondsLeft == 30, "after the restart: Confirming with 30 seconds");
+    rig.up = 45;
+    check(g2.peek().secondsLeft == 25, "peek while it runs: the seconds left, nothing changes");
+    rig.up = 40;
     rig.up = 50;
     s = g2.status();
     check(s.state == IniGuard::State::Confirming && s.secondsLeft == 20, "ten seconds later: 20 left");

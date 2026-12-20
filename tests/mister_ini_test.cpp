@@ -182,6 +182,25 @@ int main() {
     check(!MisterIni::writeChanges({a}, error, nullptr, "/tmp/mister_ini_test_missing.ini", kBackupDir) && countEntries(kBackupDir) == 0,
           "writeChanges: a missing file is refused without a backup");
 
+    // 8. writeContent: the API's raw write of the whole file.
+    resetFixtures();
+    const std::string base = "[MiSTer]\nmain=mister-pat/MiSTer_gui\ngui=mister-pat/mister-gui\nvideo_mode=8\n\n[Saturn]\nvsync_adjust=0\n";
+    writeFile(kIni, base);
+    const std::string edited = "[MiSTer]\nmain=mister-pat/MiSTer_gui\ngui=mister-pat/mister-gui\nvideo_mode=9 ; my screen\n\n[Saturn]\nvsync_adjust=1\n; a note\n";
+    check(MisterIni::writeContent(edited, error, &previous, kIni, kBackupDir) && readFile(kIni) == edited && previous == base, "writeContent: the new text is the file, the old one is handed back");
+    check(countEntries(kBackupDir) == 1, "writeContent: one backup before the write");
+    check(MisterIni::writeContent(edited, error, nullptr, kIni, kBackupDir) && countEntries(kBackupDir) == 1, "writeContent: the same text means no backup");
+    {
+        const std::string now = readFile(kIni);
+        check(!MisterIni::writeContent("", error, nullptr, kIni, kBackupDir) && readFile(kIni) == now, "writeContent: an empty text is refused");
+        check(!MisterIni::writeContent("video_mode=1\n", error, nullptr, kIni, kBackupDir) && readFile(kIni) == now, "writeContent: no [MiSTer] section is refused");
+        check(!MisterIni::writeContent("[MiSTer]\nmain=other\ngui=mister-pat/mister-gui\n", error, nullptr, kIni, kBackupDir) && readFile(kIni) == now, "writeContent: a changed main is refused");
+        check(!MisterIni::writeContent("[MiSTer]\nmain=mister-pat/MiSTer_gui\n", error, nullptr, kIni, kBackupDir) && readFile(kIni) == now, "writeContent: a removed gui is refused");
+        check(!MisterIni::writeContent(std::string("[MiSTer]\nmain=mister-pat/MiSTer_gui\ngui=mister-pat/mister-gui\nx=1\0y\n", 78), error, nullptr, kIni, kBackupDir) && readFile(kIni) == now, "writeContent: a NUL byte is refused");
+        check(!MisterIni::writeContent(std::string(MisterIni::kMaxContent + 1, 'a'), error, nullptr, kIni, kBackupDir) && readFile(kIni) == now, "writeContent: more than 256 KB is refused");
+        check(countEntries(kBackupDir) == 1, "writeContent: refused texts leave no backup");
+    }
+
     resetFixtures();
     std::remove(kIni);
 

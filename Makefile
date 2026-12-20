@@ -27,7 +27,7 @@ LOADER_OBJ := build/obj/$(FLAVOR)/host/Loader.o
 # Source layout (src/README.md): src/device (the services), src/host (the process, display, input and the bridge that
 # connects the new GUI to the services), src/ui-framework, src/app. Object files mirror the source tree below
 # build/obj/$(FLAVOR)/.
-APP_SOURCES := $(wildcard src/device/*.cpp src/host/*.cpp src/host/attract/*.cpp src/host/bridge/*.cpp src/host/bridge/settings/*.cpp)
+APP_SOURCES := $(wildcard src/api/*.cpp src/device/*.cpp src/host/*.cpp src/host/attract/*.cpp src/host/bridge/*.cpp src/host/bridge/settings/*.cpp)
 APP_OBJECTS := $(patsubst src/%.cpp,build/obj/$(FLAVOR)/%.o,$(APP_SOURCES))
 # The UI framework (src/ui-framework) and the new GUI (src/app) are compiled into the library; the
 # framework's host runner and PNG presenter (demo/main.cpp, platform/host) and src/app/host stay out.
@@ -40,6 +40,16 @@ APP_OBJECTS += $(ICON_DATA_OBJ)
 EMBED_INDEX_CPP := build/$(FLAVOR)/DiscIndexData.cpp
 EMBED_INDEX_OBJ := build/obj/$(FLAVOR)/DiscIndexData.o
 APP_OBJECTS += $(EMBED_INDEX_OBJ)
+# The API service (src/api): the contract it serves is docs/openapi.yaml as built in (tools/embed-openapi.py).
+OPENAPI_CPP := build/$(FLAVOR)/OpenApiData.cpp
+OPENAPI_OBJ := build/obj/$(FLAVOR)/OpenApiData.o
+APP_OBJECTS += $(OPENAPI_OBJ)
+BIOS_CPP := build/$(FLAVOR)/BiosCatalogData.cpp
+BIOS_OBJ := build/obj/$(FLAVOR)/BiosCatalogData.o
+APP_OBJECTS += $(BIOS_OBJ)
+HELP_CPP := build/$(FLAVOR)/HelpData.cpp
+HELP_OBJ := build/obj/$(FLAVOR)/HelpData.o
+APP_OBJECTS += $(HELP_OBJ)
 DEV_LOGIN_ENV := $(firstword $(wildcard _build/screenscraper.env .screenscraper.fr.env) _build/screenscraper.env)
 DEV_LOGIN_CPP := build/$(FLAVOR)/ScreenScraperDevLogin.cpp
 DEV_LOGIN_OBJ := build/obj/$(FLAVOR)/ScreenScraperDevLogin.o
@@ -50,7 +60,7 @@ BUILD_CONFIG := $(CONFIG_DIR)/.build-config
 ARCH_FLAGS := -mcpu=cortex-a9 -mfpu=neon -mfloat-abi=hard -mthumb
 COMMON_FLAGS := -O2 -g -fno-omit-frame-pointer -Wall -Wextra $(ARCH_FLAGS)
 CXXFLAGS := -std=gnu++14 $(COMMON_FLAGS) -fPIC -fvisibility=hidden -pthread \
-            -I$(CONFIG_DIR) -Isrc -Isrc/device -Isrc/host -I$(SYSROOT)/include -I$(SYSROOT)/include/freetype2
+            -I$(CONFIG_DIR) -Isrc -Isrc/device -Isrc/host -Ithird_party/httplib -Wno-psabi -I$(SYSROOT)/include -I$(SYSROOT)/include/freetype2
 CFLAGS := -std=c11 $(COMMON_FLAGS) -Isrc/device -Isrc/host
 LIBRARY_LDFLAGS := -shared -static-libstdc++ -static-libgcc -Wl,--build-id=sha1 \
                    -Wl,--no-undefined -L$(SYSROOT)/lib
@@ -82,6 +92,32 @@ $(LOADER_OBJ): $(BUILD_CONFIG)
 $(EMBED_INDEX_CPP): assets/disc-index.tsv tools/embed-disc-index.py
 	@mkdir -p $(dir $@)
 	python3 tools/embed-disc-index.py assets/disc-index.tsv $@
+
+$(OPENAPI_CPP): docs/openapi.yaml tools/embed-openapi.py
+	@mkdir -p $(dir $@)
+	python3 tools/embed-openapi.py docs/openapi.yaml $@
+
+$(OPENAPI_OBJ): $(OPENAPI_CPP) $(CONFIG_HEADER) $(BUILD_CONFIG)
+	@mkdir -p $(dir $@)
+	$(CXX) $(CXXFLAGS) -MMD -MP -c $(OPENAPI_CPP) -o $@
+
+# The BIOS catalog (assets/bios-catalog.tsv) is linked in too: an update replaces the binary only.
+$(BIOS_CPP): assets/bios-catalog.tsv tools/embed-bios-catalog.py
+	@mkdir -p $(dir $@)
+	python3 tools/embed-bios-catalog.py assets/bios-catalog.tsv $@
+
+$(BIOS_OBJ): $(BIOS_CPP) $(CONFIG_HEADER) $(BUILD_CONFIG)
+	@mkdir -p $(dir $@)
+	$(CXX) $(CXXFLAGS) -MMD -MP -c $(BIOS_CPP) -o $@
+
+# The help guides (docs/help/*.md) the API serves, built in the same way.
+$(HELP_CPP): $(wildcard docs/help/*.md) tools/embed-help.py
+	@mkdir -p $(dir $@)
+	python3 tools/embed-help.py docs/help $@
+
+$(HELP_OBJ): $(HELP_CPP) $(CONFIG_HEADER) $(BUILD_CONFIG)
+	@mkdir -p $(dir $@)
+	$(CXX) $(CXXFLAGS) -MMD -MP -c $(HELP_CPP) -o $@
 
 # The UI framework's icon set: Bootstrap Icons as SVG, embedded at build time (src/ui-framework/tools/embed-icons.py).
 $(ICON_DATA_CPP): $(wildcard src/ui-framework/assets/bootstrap-icons/*.svg) src/ui-framework/tools/embed-icons.py

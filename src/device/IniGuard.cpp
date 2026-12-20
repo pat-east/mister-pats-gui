@@ -132,6 +132,22 @@ IniGuard::Status IniGuard::status() {
     return s;
 }
 
+IniGuard::Status IniGuard::peek() {
+    Status s;
+    const Marker m = readMarker();
+    if (!m.valid || !exists(paths_.before)) return s;
+    const std::string boot = clock_.bootId();
+    if (m.bootId == boot) { s.state = State::SavedNotRestarted; return s; }
+    if (m.armedUptime < 0) { s.state = State::Confirming; s.secondsLeft = kKeepSeconds; return s; }
+    const double now = clock_.uptime();
+    if (m.armedBoot != boot || now < m.armedUptime) { s.state = State::Expired; return s; }
+    const double left = kKeepSeconds - (now - m.armedUptime);
+    if (left <= 0) { s.state = State::Expired; return s; }
+    s.state = State::Confirming;
+    s.secondsLeft = int(left + 0.999);
+    return s;
+}
+
 bool IniGuard::keep() {
     std::remove(paths_.marker.c_str());
     std::remove(paths_.before.c_str());

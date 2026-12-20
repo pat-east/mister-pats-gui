@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstdlib>
 #include <cstdio>
 
 #include "app/settings/SampleControl.h"
@@ -44,12 +45,19 @@ public:
     bool rebooted = false, rebootFails = false, leftToMenu = false, autoAdvance = true;
     std::vector<std::string> calls;       // every mutating call, in order ("wifi.rollback", "backup.start", ...)
 
+    // ---- API (docs/API.md): `--set system.api=none|off|on|stopped|nonet`, `--set system.apicontrol=on|off`, `system.apimanage`, `system.apimcp`
+    ApiInfo apiState;
+    // ---- BIOS files: `--set system.bios=none|never|checking|mixed|ok|empty`
+    BiosReport biosState;
+
     // ---- Wi-Fi state machine
     bool testing = false;
     float scanTimer = 0.0f, testClock = 0.0f;
     std::string testSsid;
 
     SampleSystemService() {
+        apiState.address = "http://192.168.1.20:8080";   // not available until `--set system.api=off|on|...`: the pages' goldens stay as they are
+        biosState.available = false;                      // likewise `--set system.bios=mixed|ok|...`
         driveInfo.media = DiscDriveInfo::Media::Readable;
         driveInfo.device = "/dev/sr0";
         driveInfo.model = "Example drive";
@@ -309,6 +317,64 @@ public:
         return true;
     }
 
+    // ---- API and BIOS
+    ApiInfo api() const override { return apiState; }
+    bool setApiEnabled(bool on, std::string &error) override {
+        calls.push_back(on ? "api.on" : "api.off");
+        error.clear();
+        if (!on) { apiState.on = false; apiState.state = ApiInfo::State::Off; apiState.token.clear(); return true; }
+        if (apiState.stoppedReason == "busy") { error = "Port " + std::to_string(apiState.port) + " is in use by another program."; return false; }
+        apiState.on = true;
+        apiState.state = ApiInfo::State::Running;
+        apiState.token = "K7M29QXA";   // a new one at every switch-on
+        return true;
+    }
+    void setApiAllowControl(bool on) override { apiState.allowControl = on; }
+    void setApiAllowManageGames(bool on) override { apiState.allowManageGames = on; }
+    void setApiMcp(bool on) override { apiState.mcp = on; }
+    bool setApiPort(int port, std::string &error) override {
+        calls.push_back("api.port=" + std::to_string(port));
+        if (port == 8081 && apiState.on) { error = "Port 8081 is in use by another program."; return false; }
+        apiState.port = port;
+        if (!apiState.address.empty()) apiState.address = "http://192.168.1.20:" + std::to_string(port);
+        return true;
+    }
+    BiosReport biosReport() const override { return biosState; }
+    void biosCheckNow() override { calls.push_back("bios.check"); biosState.checkedAgo = "just now"; }
+
+    static BiosReport sampleBios(const std::string &mode) {
+        using S = BiosFileInfo::Status;
+        auto file = [](const char *name, const char *folder, bool required, S st, const char *matched = "") {
+            BiosFileInfo f;
+            f.name = name; f.folder = folder; f.required = required; f.status = st; f.matched = matched;
+            return f;
+        };
+        BiosReport r;
+        r.available = true;
+        if (mode == "none") { r.available = false; return r; }
+        if (mode == "empty") { r.checkedAgo = "2 minutes ago"; BiosSystemInfo s; s.system = "Game Boy Advance"; s.relevant = false; s.files = {file("gba_bios.bin", "games/GBA", false, S::Missing)}; r.systems.push_back(s); return r; }
+        if (mode == "never") { r.checkedAgo.clear(); }
+        else if (mode == "checking") { r.checking = true; }
+        else r.checkedAgo = "2 minutes ago";
+        const bool allOk = mode == "ok";
+        BiosSystemInfo psx; psx.system = "PlayStation";
+        psx.files = {file("boot.rom", "games/PSX", true, allOk ? S::Ok : S::Ok, "SCPH-1001, NTSC-U")};
+        BiosSystemInfo saturn; saturn.system = "Saturn";
+        saturn.files = {file("boot.rom", "games/Saturn", true, allOk ? S::Ok : S::Missing, "Saturn BIOS, Europe"), file("boot1.rom", "games/Saturn", false, S::Missing)};
+        BiosSystemInfo mcd; mcd.system = "Sega CD";
+        mcd.files = {file("cd_bios.rom", "games/MegaCD/Europe", true, allOk ? S::Ok : S::UnknownVersion, "Mega CD BIOS, Europe"),
+                     file("cd_bios.rom", "games/MegaCD/USA", true, S::Ok, "Sega CD BIOS, USA"),
+                     file("cd_bios.rom", "games/MegaCD/Japan", true, allOk ? S::Ok : S::Missing, "Mega CD BIOS, Japan")};
+        BiosSystemInfo neo; neo.system = "Neo Geo";
+        neo.files = {file("neogeo.zip", "games/NeoGeo", true, S::Ok, "Neo Geo BIOS set"), file("uni-bios.rom", "games/NeoGeo", false, S::Ok, "Universe BIOS 4.0")};
+        BiosSystemInfo pce; pce.system = "PC Engine CD";
+        pce.files = {file("cd_bios.rom", "games/TGFX16-CD", true, allOk ? S::Ok : S::WrongSize, "Super CD-ROM2 3.0")};
+        BiosSystemInfo gba; gba.system = "Game Boy Advance"; gba.relevant = false;
+        gba.files = {file("gba_bios.bin", "games/GBA", false, S::Missing)};
+        r.systems = {psx, saturn, mcd, neo, pce, gba};
+        return r;
+    }
+
     bool set(const std::string &key, const std::string &v) override {
         if (key == "system.disc") {
             using M = DiscDriveInfo::Media;
@@ -321,6 +387,20 @@ public:
             else { driveInfo.device = "/dev/sr0"; driveInfo.model = "Example drive"; }
             return true;
         }
+        if (key == "system.api") {   // none|off|on|stopped|nonet|busy
+            apiState = ApiInfo();
+            apiState.available = v != "none";
+            apiState.address = v == "nonet" ? "" : "http://192.168.1.20:8080";
+            if (v == "on" || v == "nonet") { apiState.on = true; apiState.state = ApiInfo::State::Running; apiState.token = "K7M29QXA"; apiState.mcp = true; }
+            else if (v == "stopped") { apiState.on = true; apiState.state = ApiInfo::State::Stopped; apiState.token = "K7M29QXA"; apiState.stoppedReason = "Port 8080 in use"; }
+            else if (v == "busy") apiState.stoppedReason = "busy";   // (the reason stays a marker; the error is worded above)   // switching on fails
+            return true;
+        }
+        if (key == "system.apiport") { apiState.port = std::atoi(v.c_str()); if (!apiState.address.empty()) apiState.address = "http://192.168.1.20:" + v; return true; }
+        if (key == "system.apicontrol") { apiState.allowControl = sampleBool(v); return true; }
+        if (key == "system.apimanage") { apiState.allowManageGames = sampleBool(v); return true; }
+        if (key == "system.apimcp") { apiState.mcp = sampleBool(v); return true; }
+        if (key == "system.bios") { biosState = sampleBios(v); return true; }   // none|never|checking|mixed|ok|empty
         if (key == "system.discpackage") { setPackage(v); return true; }   // none|partial|ready|unverified
         if (key == "system.discinstall") {
             using S = DiscInstallInfo::State;
@@ -381,7 +461,9 @@ public:
         return false;
     }
     std::vector<std::string> help() const override {
-        return {"system.disc=nodrive|nodisc|checking|readable|unsupported|unreadable",
+        return {"system.api=none|off|on|stopped|nonet|busy", "system.apiport=8080", "system.apicontrol=on|off", "system.apimanage=on|off", "system.apimcp=on|off",
+                "system.bios=none|never|checking|mixed|ok|empty",
+                "system.disc=nodrive|nodisc|checking|readable|unsupported|unreadable",
                 "system.discpackage=none|partial|ready|unverified",
                 "system.discinstall=idle|downloading|verifying|installing|ready|failed|cancelled|blocked (a state to look at)",
                 "system.installend=ready|failed|cancelled (how a started install ends; default ready)",

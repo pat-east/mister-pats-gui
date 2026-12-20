@@ -211,4 +211,50 @@ bool writeChanges(const std::vector<IniEdit::Change> &changes, std::string &erro
     return true;
 }
 
+bool writeContent(const std::string &content, std::string &error, std::string *previous, const std::string &iniPath, const std::string &backupDir) {
+    std::ifstream in(iniPath, std::ios::binary);
+    if (!in) { error = "MiSTer.ini could not be read."; return false; }
+    std::ostringstream buffer;
+    buffer << in.rdbuf();
+    in.close();
+    const std::string before = buffer.str();
+    if (previous) *previous = before;
+
+    if (content.empty()) { error = "The new MiSTer.ini is empty."; return false; }
+    if (content.size() > kMaxContent) { error = "The new MiSTer.ini is larger than 256 KB."; return false; }
+    if (content.find('\0') != std::string::npos) { error = "The new MiSTer.ini contains a NUL byte."; return false; }
+    bool hasMainSection = false;
+    for (const std::string &name : IniEdit::sections(content)) hasMainSection = hasMainSection || name == "MiSTer";
+    if (!hasMainSection) { error = "The new MiSTer.ini has no [MiSTer] section."; return false; }
+    {
+        const std::map<std::string, std::string> was = IniEdit::read(before), now = IniEdit::read(content);
+        for (const char *key : {"main", "gui"}) {
+            const auto a = was.find(key), b = now.find(key);
+            if ((a == was.end()) != (b == now.end()) || (a != was.end() && a->second != b->second)) {
+                error = std::string("The keys main and gui start this GUI and cannot be changed (") + key + " differs).";
+                return false;
+            }
+        }
+    }
+    if (content == before) return true;   // nothing to do: no backup, no write
+
+    if (!SafeFileWrite::backupBeforeWrite(iniPath, backupDir, kMaxBackups)) {
+        error = "A backup of MiSTer.ini could not be made, so nothing was changed.";
+        return false;
+    }
+    if (!SafeFileWrite::atomicWrite(iniPath, content)) {
+        error = "MiSTer.ini could not be written, so nothing was changed.";
+        return false;
+    }
+    std::ifstream back(iniPath, std::ios::binary);
+    std::ostringstream buf;
+    buf << back.rdbuf();
+    if (buf.str() != content) {
+        SafeFileWrite::atomicWrite(iniPath, before);
+        error = "The written MiSTer.ini did not check out, so the old one was put back.";
+        return false;
+    }
+    return true;
+}
+
 } // namespace MisterIni

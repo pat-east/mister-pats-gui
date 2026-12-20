@@ -45,6 +45,8 @@ layout: lo-pseudo-standard_text: elided: "[!! šĥí..." at 404,646 62x20
 layout: lo-pseudo-standard_text: elided: "[!! šýmßöļš ~~..." at 405,696 130x20
 layout: lo-pseudo-standard_text.masked: elided: "[!! šĥí..." at 404,646 62x20
 layout: lo-pseudo-standard_text.masked: elided: "[!! šýmßöļš ~~..." at 405,696 130x20
+layout: lo-pseudo-system_api.failed: elided: "[!! míšţéŕ máíñ ~~..." at 700,378 186x24
+layout: lo-pseudo-system_bios.error: elided: "[!! míšţéŕ máíñ ~~..." at 700,378 186x24
 layout: lo-pseudo-system_mister.undone: elided: "[!! míšţéŕ máíñ ~~..." at 700,378 186x24
 layout: lo-pseudo-system_mister.undone: elided: "[!! ţímé žöñé ~~..." at 700,890 167x24
 layout: lo-pseudo-system_wifi.country: elided: "[!! ðéļéţé ~~~ ..." at 767,574 126x20

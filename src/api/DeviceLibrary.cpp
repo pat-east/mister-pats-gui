@@ -1,0 +1,208 @@
+#include <algorithm>
+#include <fstream>
+#include <sstream>
+#include <ctime>
+#include <memory>
+#include <mutex>
+#include <strings.h>
+#include <unistd.h>
+
+#include <sys/stat.h>
+
+#include "api/LibrarySource.h"
+#include "Favorites.h"
+#include "GameFacts.h"
+#include "GameSearch.h"
+#include "LaunchBoxMetadata.h"
+#include "LibretroMetadata.h"
+#include "HiddenSystems.h"
+#include "GameScreenshotService.h"
+#include "History.h"
+#include "VersionChoice.h"
+#include "Library.h"
+
+namespace api {
+namespace {
+
+// Reads the device's own library classes. One Library stays between the calls of a search (loading it reads the game lists and the core folders)
+// and is dropped after a few systems or a few seconds, so what a search loaded does not stay in the service's memory.
+class DeviceLibrary : public LibrarySource {
+public:
+    std::vector<LibSystem> systems() override {
+        std::lock_guard<std::mutex> lock(mutex_);
+        const Library &library = fresh();
+        HiddenSystems hidden;
+        hidden.load();
+        std::vector<LibSystem> out;
+        for (const GameSystem &s : library.systems()) {
+            LibSystem item;
+            item.name = s.name;
+            item.group = s.group;
+            item.hidden = hidden.contains(s.name);
+            item.arcade = s.isArcade;
+            item.hasCore = s.launchable();
+            for (const DatabaseSystem &d : library.database().systems())
+                if (d.key == s.dbKey) { item.gameCount = long(d.count); break; }
+            if (item.gameCount > 0) out.push_back(item);
+        }
+        std::sort(out.begin(), out.end(), [](const LibSystem &a, const LibSystem &b) { return strcasecmp(a.name.c_str(), b.name.c_str()) < 0; });
+        return out;
+    }
+
+    bool gameInfoAvailable() override {
+        std::lock_guard<std::mutex> lock(mutex_);
+        const Library &library = fresh();
+        for (const GameSystem &s : library.systems()) {
+            if (s.dbKey.empty()) continue;
+            if (access(LibretroMetadata::cacheFile(LibretroMetadata::kDirectory, s.dbKey).c_str(), R_OK) == 0 ||
+                access(LaunchBoxMetadata::cacheFile(LaunchBoxMetadata::kDirectory, s.dbKey).c_str(), R_OK) == 0) return true;
+        }
+        return false;
+    }
+
+    std::vector<LibGame> gamesOf(const std::string &systemName, bool withFacts) override {
+        std::lock_guard<std::mutex> lock(mutex_);
+        const Library &library = fresh();
+        const GameSystem *system = library.findSystem(systemName);
+        std::vector<LibGame> out;
+        if (!system) return out;
+        ++loadedSystems_;
+        LibretroMetadata libretro;
+        LaunchBoxMetadata launchBox;
+        if (withFacts && !system->dbKey.empty()) {
+            libretro.load(LibretroMetadata::cacheFile(LibretroMetadata::kDirectory, system->dbKey));
+            launchBox.load(LaunchBoxMetadata::cacheFile(LaunchBoxMetadata::kDirectory, system->dbKey));
+        }
+        for (const Game &g : library.gamesOf(*system, true)) {
+            LibGame item;
+            item.path = g.path;
+            item.title = g.name;
+            for (const Game::Variant &v : g.versions) item.versions.push_back({v.path, v.label});
+            if (!item.versions.empty()) item.path = item.versions.front().path;
+            if (withFacts) {
+                GameMeta a, b, merged;
+                const bool haveA = libretro.lookup(g.name, a), haveB = launchBox.lookup(g.name, b);
+                if (gamefacts::merge(haveA, a, haveB, b, merged)) {
+                    item.facts = {true, merged.developer, merged.publisher, merged.genre, merged.year, merged.players, merged.rating, merged.ratingVotes};
+                }
+            }
+            out.push_back(std::move(item));
+        }
+        return out;
+    }
+
+    bool art(const std::string &systemName, const LibGame &game, const std::string &kind, const std::string &size, int index, std::string &bytes, std::string &mime) override {
+        std::vector<std::string> candidates;
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            const Library &library = fresh();
+            const GameSystem *system = library.findSystem(systemName);
+            if (!system) return false;
+            if (kind == "cover") {
+                const ArtworkVariant variant = size == "small" ? ArtworkVariant::Small : size == "home" ? ArtworkVariant::Home : size == "detail" ? ArtworkVariant::Detail : ArtworkVariant::Grid;
+                std::vector<std::string> paths{game.path};
+                for (const LibVersion &v : game.versions) paths.push_back(v.path);
+                for (const std::string &path : paths) {
+                    const Game made = Library::makeGame(*system, path, variant);
+                    candidates.insert(candidates.end(), made.boxartCandidates.begin(), made.boxartCandidates.end());
+                }
+            } else {
+                const std::string directory = std::string(MISTER_PAT_ROOT) + "/game-screenshots/" + gameScreenshotKey(system->dbKey.empty() ? system->name : system->dbKey, game.title);
+                std::vector<std::string> shots;
+                for (int i = 1; i <= 4; ++i) shots.push_back(directory + "/screenshot-" + std::to_string(i) + ".jpg");
+                shots.push_back(directory + "/libretro-screenshot.jpg");
+                std::vector<std::string> found;
+                for (const std::string &s : shots) if (access(s.c_str(), R_OK) == 0) found.push_back(s);
+                if (found.empty()) {   // like the GUI: the game's own picture next to it
+                    const Game made = Library::makeGame(*system, game.path, ArtworkVariant::Detail);
+                    for (const std::string &s : made.backgroundCandidates) if (access(s.c_str(), R_OK) == 0) { found.push_back(s); break; }
+                }
+                if (index < 0 || index >= int(found.size())) return false;
+                candidates.push_back(found[size_t(index)]);
+            }
+        }
+        for (const std::string &path : candidates) {
+            const size_t dot = path.find_last_of('.');
+            const std::string ext = dot == std::string::npos ? std::string() : path.substr(dot);
+            if (ext != ".jpg" && ext != ".png") continue;   // the prepared .bmp variants are the GUI's own format
+            struct stat st;
+            if (stat(path.c_str(), &st) != 0 || !S_ISREG(st.st_mode) || st.st_size <= 0 || st.st_size > (8 << 20)) continue;
+            std::ifstream in(path, std::ios::binary);
+            std::ostringstream all;
+            all << in.rdbuf();
+            if (!in && !in.eof()) continue;
+            bytes = all.str();
+            mime = ext == ".png" ? "image/png" : "image/jpeg";
+            return true;
+        }
+        return false;
+    }
+
+    void invalidate() override {
+        std::lock_guard<std::mutex> lock(mutex_);
+        library_.reset();
+    }
+
+    std::vector<std::string> favoritePaths() override {
+        Favorites favorites;
+        favorites.load();
+        std::vector<std::string> out;
+        for (const FavoriteEntry &e : favorites.entries()) out.push_back(e.path);
+        return out;
+    }
+
+    std::vector<std::string> recentPaths() override {
+        History history;
+        history.load();
+        std::vector<std::string> out;
+        for (const HistoryEntry &e : history.entries()) out.push_back(e.path);
+        return out;
+    }
+
+    std::string recentVersion(const std::string &systemName, const std::string &title, const std::vector<std::string> &paths) override {
+        VersionChoice choice;
+        choice.load();
+        const std::string chosen = choice.lookup(systemName, title, paths);   // what the GUI's plain start would take
+        if (!chosen.empty()) return chosen;
+        History history;
+        history.load();
+        return history.mostRecentVersion(systemName, title, paths);
+    }
+
+    std::string gamePathOf(const std::string &systemName, const std::string &versionPath) override {
+        for (const LibGame &g : gamesOf(systemName, false)) {
+            if (g.path == versionPath) return g.path;
+            for (const LibVersion &v : g.versions) if (v.path == versionPath) return g.path;
+        }
+        return versionPath;
+    }
+
+    long long fileSize(const std::string &path) override {
+        struct stat st;
+        if (stat(path.c_str(), &st) != 0 || !S_ISREG(st.st_mode)) return -1;
+        return (long long)st.st_size;
+    }
+
+private:
+    const Library &fresh() {
+        const time_t now = time(nullptr);
+        if (!library_ || loadedSystems_ >= 6 || now - loadedAt_ > 20) {
+            library_.reset(new Library());
+            library_->load();
+            loadedSystems_ = 0;
+            loadedAt_ = now;
+        }
+        return *library_;
+    }
+
+    std::mutex mutex_;
+    std::unique_ptr<Library> library_;
+    int loadedSystems_ = 0;
+    time_t loadedAt_ = 0;
+};
+
+}  // namespace
+
+std::shared_ptr<LibrarySource> makeLibrarySource() { return std::make_shared<DeviceLibrary>(); }
+
+}  // namespace api

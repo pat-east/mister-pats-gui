@@ -17,7 +17,7 @@ bool hintWordAllowed(ui::HintKey key, const std::string &word) {
     // ("Play", "Set time zone", "Restart MiSTer" in its notes table).
     static const std::set<std::string> words = {"Back", "Close", "Cancel", "Skip", "Later", "Open", "Choose", "Select", "Continue", "Start",
                                                 "Install", "Restart", "Done", "Save", "Try again", "Move", "Scroll", "Jump", "Play",
-                                                "Set time zone", "Restart MiSTer", "Turn off", "Show missing box art",
+                                                "Set time zone", "Restart MiSTer", "Turn off", "Show missing box art", "Check again", "Select needed", "Jump to letter",
                                                 // the on-screen keyboard's own hints (docs/components/Modal.md: TextEntryDialog)
                                                 "Choose key", "Type", "Delete", "Space"};
     if (words.count(word)) return true;
@@ -26,11 +26,8 @@ bool hintWordAllowed(ui::HintKey key, const std::string &word) {
 
 const std::map<std::string, std::string> &knownVocabularyDeviations() {
     // word -> where it shows (found by the generic hint check; not in Hints.md's closed set).
-    static const std::map<std::string, std::string> known = {
-        {"Select needed", "Core and MRA updates > list: X (settings.library.cores.hint.selectAll); not in the closed set"},
-        {"Check again", "Core and MRA updates > list: Y (settings.library.cores.hint.again); not in the closed set (Try again is for failures only)"},
-        {"Jump to letter", "Time zone > city list: Triggers (hint.jump); the closed set says Jump"},
-    };
+    static const std::map<std::string, std::string> known;   // none left: every word of the flows is in the closed set
+
     return known;
 }
 
@@ -44,12 +41,7 @@ void checkPage(Rig &r, bool draw) {
     const std::vector<HintView> hints = r.hints();
     ui::WizardPage *wp = r.wpage();
     const bool silentBusy = wp && wp->kind() == ui::WizardPage::Kind::Busy && !wp->cancellable();
-    if (!silentBusy && hints.empty()) {
-        if (wp && wp->kind() == ui::WizardPage::Kind::Capture && wp->rawInput())
-            KNOWN_BUG(false, "Button mapping, first step: the page lists no hint at all and B is not read (raw input); only pressing Start on the pad moves on, "
-                             "and the way out (hold Start) is explained in the body only from the second step on");
-        else CHECK_MSG(false, "a page without hints" + where);
-    }
+    if (!silentBusy && hints.empty()) CHECK_MSG(false, "a page without hints" + where);
 
     if (f) {
         static std::set<std::string> reported;   // one report per distinct word per process
@@ -139,7 +131,7 @@ bool escapeWithB(Rig &r, int maxPresses, float patience) {
                 r.set("controllers.pad.keys", "");
                 r.wait(0.5f);
             } else if (r.wpage() && r.wpage()->kind() == ui::WizardPage::Kind::Capture && r.wpage()->rawInput()) {
-                // the first mapping step: the only thing that moves on is Start on the pad (the known bug above)
+                // the first mapping step: the only thing that moves on is Start on the pad
                 r.set("controllers.script", "none");
                 r.set("controllers.pad.keys", "start");
                 r.wait(0.4f);

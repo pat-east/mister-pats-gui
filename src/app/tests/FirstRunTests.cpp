@@ -221,11 +221,13 @@ TEST(firstrun_gui_closes_in_the_middle) {
         r.openFirstRun();
         r.keys(path);
         CHECK(r.active());
+        const ArtworkProgress::State before = r.lib().artwork().state;
+        const bool coversRunning = before == ArtworkProgress::State::Preparing || before == ArtworkProgress::State::Working;
         r.guiCloses();
         CHECK(!r.active());
         CHECK_EQ(r.onboarding().completes, 0);
         CHECK(!r.onboarding().done);
-        CHECK_EQ(r.lib().tasksClosed, 0);
+        CHECK_EQ(r.lib().tasksClosed, coversRunning ? 1 : 0);   // a running cover job is ended and its covers reach the cache
         using S = ScanProgress::State;
         const S s = r.lib().scan().state;
         CHECK(s != S::Discovering && s != S::Scanning && s != S::Writing);
