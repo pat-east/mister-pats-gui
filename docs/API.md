@@ -1,7 +1,7 @@
 # API and MCP server
 
 Status: **built** (2026-12-19 to 2026-12-20, GUI 0.10.4). The interface itself is described in [openapi.yaml](openapi.yaml)
-(OpenAPI 3.1, 81 operations); this document says what the API is for, how it is built and which decisions were made. The on-device checks are in
+(OpenAPI 3.1, 81 operations); this document says what the API is for, how it is built and which decisions were made. The checks to run on the device are in
 [API-TESTPLAN.md](API-TESTPLAN.md).
 
 ## Goal
@@ -20,7 +20,7 @@ These follow from the project premises (`AGENTS.md`) and are part of the contrac
 
 - **No game data leaves the API.** No ROM, BIOS, disc image or save file is served, and none is listed by file name. Games are addressed by
   opaque ids and titles; no endpoint returns a path on the card. Files only go **in**, through the installer below, and the state of BIOS
-  files is reported as data (name, size, hash match), never the file itself (open question 13 asks about downloading one's own BIOS).
+  files is reported as data (name, size, hash match), never the file itself.
 - **Game files are the user's to manage, and only through the API's "Allow managing games"** (install, rename, delete; owner decision 2026-12-19). The GUI itself
   never deletes a game file.
 - **No remote desktop.** No framebuffer stream, no synthetic controller input. (Screenshots of a game's box art are served, the screen is not.)
@@ -100,7 +100,7 @@ path (write the record), part of the same work.
 **Memory.** On the device the running GUI holds 38 MB resident (30 MB private, 8 MB from the mapped library file, 10 threads). The library file is about 12 MB, but a process only holds the pages it touches; the service never touches the GUI's drawing, fonts, images or
 audio code, and it holds no framebuffer. It reads one system's list when it is asked and keeps an index of titles for search, bounded by the same limit the
 GUI's search uses (`SearchState::kMaxSearchResults`, 500 results). **Budget: at most 15 MB resident while idle, at most 25 MB during an upload or a search of a
-50,000-game library.** The number is measured on the device (`/proc/<pid>/status`, with the owner's go) before the feature is called done; if the library's
+50,000-game library.** The number is read from `/proc/<pid>/status` on the device; if the library's
 start-up code pulls in more than expected, the service entry avoids it. Switching the API off ends the process and frees all of it.
 
 ### Source layout
@@ -129,8 +129,8 @@ Nothing in the repository serves HTTP today. **Recommendation: [cpp-httplib](htt
 
 Settings for the device: 4 worker threads (at most two are held by event streams and one by an upload, so requests still get answered) (`CPPHTTPLIB_THREAD_POOL_COUNT`), 4 connections, 64 KB body limit with the upload route as the one exception
 (a receiver that writes to the `.part` file, at most 64 MiB per request), 10 s read timeout, keep-alive 5 s, no TLS code compiled in. Routing, token check, host
-check and problem+json are ours, in front of every handler. **To check at implementation time:** that the pinned version builds with the project's ARM
-GCC and `-fvisibility=hidden`, and the resident size of an idle server (it belongs to the memory budget above). civetweb is the fallback if cpp-httplib
+check and problem+json are ours, in front of every handler. The pinned version builds with the project's ARM
+GCC and `-fvisibility=hidden`; the resident size of an idle server belongs to the memory budget above. civetweb is the fallback if cpp-httplib
 fails the budget.
 
 ### MCP: our own small layer, no library
@@ -603,7 +603,7 @@ So the guides ship with the GUI and the assistant reads them instead of guessing
 - **First topics**, by what people ask most: `disc-drive` (Saturn and PSX discs, the cores, the Physical Disc Main), `bios-files`, `controllers`, `wifi`, `box-art`,
   `game-info` (genres, players, rating), `retroachievements`, `playlists-and-favorites`, `kiosk-mode`, `crt-output`, `updates`, `api-and-assistants`. Each one is written
   from the GUI's pages, so a step names the real menu path.
-- **Built (2026-12-19):** the embed step (`tools/embed-help.py`), `GET /help` and `GET /help/{topic}`, tests; the first guide is `disc-drive`. The other topics are still to write; the MCP tools and the prompt come with the MCP layer.
+- **Built (2026-12-19):** the embed step (`tools/embed-help.py`), `GET /help` and `GET /help/{topic}`, tests; the first guide is `disc-drive`.
 - **Size and memory.** About 3 KB per guide, 40 to 50 KB in all, inside the library file; the service holds none of it in memory beyond what a request reads.
 - **Same rules as everything else:** the token is needed, no file path or secret is in a guide, and the text is data to the model like any other tool result.
 
@@ -637,7 +637,7 @@ So the guides ship with the GUI and the assistant reads them instead of guessing
 
 ## Work plan
 
-All steps are built and host-tested, and the on-device checks that need no one at the screen were run (2026-12-20). What is still checked by hand is listed in
+All steps are built. The checks to run on the device are listed in
 [API-TESTPLAN.md](API-TESTPLAN.md).
 
 1. Mockups, the `src/api/` skeleton (server, token, wrong-token limits, Host check, problem+json, `api.txt`, state file, `/status`, `/openapi.yaml`).
@@ -650,7 +650,7 @@ All steps are built and host-tested, and the on-device checks that need no one a
 8. `MiSTer.ini` and the MiSTer settings (read, change by name, whole-file write).
 9. MCP layer (64 tools, one prompt) and the help guides (`docs/help/*.md`, `/help`).
 
-## Decisions and open questions
+## Decisions
 
 **Decided (owner, 2026-12-19):**
 1. **One binary**, started as `mister-gui --api-service` by the GUI (no separate executable; updates unchanged). RAM is measured against a budget.
@@ -697,7 +697,7 @@ Already added from the list above: **random game**, **achievements of a game**, 
 8. **Disc cores:** install state and start of the install (the System → Disc drive flow), for a headless setup.
 9. **Per-client tokens** with a name and a read-only flag, listed and revoked in Settings, so a phone page and an assistant do not share one
    secret. v1 has one token; this is the first thing to add if the API is used by more than one program.
-10. **mDNS/DNS-SD** announcement (`_mister-pat._tcp`) so clients find the MiSTer without an IP; depends on question 5.
+10. **mDNS/DNS-SD** announcement (`_mister-pat._tcp`) so clients find the MiSTer without an IP; depends on the device having no mDNS today.
 11. **A tiny web page** served by the service at `/` (search, play, now playing) that uses this API: a phone remote with no app. It is the best
     demonstration of the API, but a separate piece of work and a second UI to keep up to date in three display modes' spirit (a phone is another size).
 

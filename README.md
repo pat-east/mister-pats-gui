@@ -484,7 +484,7 @@ third_party/      dependency sources; main/ holds the pinned MiSTer program that
 | [ARCADE.md](docs/ARCADE.md) | Arcade support — the analysis, the design and what was built from it. The MRA format, a ROM-storage-priority bug found on real hardware, how the library, the tab and the box art work, and what is still open |
 | [API.md](docs/API.md) | The HTTP API and MCP server: security, what each part does, decisions and what was measured on the device |
 | [openapi.yaml](docs/openapi.yaml) | The API contract (OpenAPI 3.1); the GUI serves the copy of its own build at `/api/v1/openapi.yaml` |
-| [API-TESTPLAN.md](docs/API-TESTPLAN.md) | What the host tests cannot show: the checks to run on the device, and what has been done |
+| [API-TESTPLAN.md](docs/API-TESTPLAN.md) | What the host tests cannot show: the checks to run on the device |
 | [GAME-VERSIONS.md](docs/GAME-VERSIONS.md) | Game version grouping behavior and safeguards for future parser changes |
 | [KIOSK.md](docs/KIOSK.md) | Kiosk mode: what it locks, how to turn it on and off, and what to do when the PIN is forgotten |
 | [ATTRACT.md](docs/ATTRACT.md) | The attract mode: what it does, the controls, how the helper process works and what keeps it safe |

@@ -4,16 +4,7 @@ What the host tests cannot show. Every step names the call, what it must answer,
 `$MISTER_TOKEN` and the address in `$MISTER` (for example `192.168.1.20:8080`); never paste the token into a chat or a log.
 Steps that change something say so. Run those on a card you can afford to touch, with "Allow control" and "Allow managing games" on.
 
-## Done on the device (0.10.3)
-
-- Status, library overview, systems, search, game details, icons, help topics, MCP `initialize` and `tools/list`.
-- Upload of a PlayStation disc (cue and a 636 MB image, to a USB drive) through `tools/mister-upload.sh`; library scan of one system; the game listed with
-  two versions; launch of one version; return to the menu.
-- Tests through an MCP client by the owner.
-
-## Still to run on the build that carries the changes after that
-
-Read-only first.
+## Read-only checks
 
 | # | Call | Expect |
 | --- | --- | --- |
@@ -38,7 +29,7 @@ Changes something (small, undo each one).
 | 14 | A BIOS upload with `replace: true`, `DELETE /bios/{id}` | the old file is saved in `mister-pat/bios-backup/` first |
 | 15 | MCP `prepare_upload` | the commands use `$MISTER_TOKEN`; the answer holds no token |
 
-## MiSTer.ini and the settings (new)
+## MiSTer.ini and the settings
 
 Use a spare change you can undo, for example `video_info`. Have the screen in view: the keep-or-undo shows there.
 
@@ -54,7 +45,7 @@ Use a spare change you can undo, for example `video_info`. Have the screen in vi
 | 22b | Change `video_info`, then change it back (API or GUI) before any restart | `pending` is `none` again; no countdown after the next restart |
 | 23 | MCP `get_mister_settings`, `update_mister_settings`, `get_mister_ini`, `set_mister_ini` | the same answers as the HTTP calls |
 
-## Settings backup and refresh (new)
+## Settings backup and refresh
 
 Use a spare change you can undo. Have the GUI on the screen.
 
