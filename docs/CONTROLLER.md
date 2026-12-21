@@ -99,6 +99,64 @@ one mapping is confusing enough to guarantee support questions; the list should 
 piece of `idstr` is actually true today (unique-mapping on or off) so it is clear when two pads
 are, and are not, sharing a configuration.
 
+### `controller_unique_mapping` in detail (read from the pinned Main, 2026-12-20)
+
+Read from the source of the pinned Main (upstream `61378e4`); not yet tried on hardware with two
+identical pads, so the "to test" list at the end is open.
+
+- **Setting.** `controller_unique_mapping=1` turns it on for every controller. It is an array
+  (`UINT32ARR` in `cfg.cpp`), so one or more values `0xVVVVPPPP` (vendor and product) restrict it
+  to those pads; a value of `1` means all.
+- **What it changes.** Without it a pad's id is `<vid>_<pid>`. With it, `get_unique_mapping()`
+  (`joymapping.cpp`) appends `_<unique_hash>`, so the map file becomes
+  `input_<vid>_<pid>_<hash>_v4.map` (or `<core>_input_..._v4.map` for a per-core mapping).
+- **What the hash is made of.** `mergedevs()` (`input.cpp`) builds an id from the `P: Phys=` and
+  `U: Uniq=` lines of `/proc/bus/input/devices` (`Phys/Uniq`, or whichever of the two exists) and
+  hashes it together with Uniq. For a USB pad `Phys` carries the port path, for example
+  `usb-ffb40000.usb-1.6/input0`, so the same pad on another port gets another mapping. For a
+  Bluetooth pad Uniq is the MAC address and the mapping follows the pad, not a port. An empty Uniq
+  does not matter, the port path is enough.
+- **Consequence for users.** Turning it on changes every id, so all existing mappings stop
+  applying until each pad is mapped again; a pad has to go back to the port it was mapped on.
+- **Map file version.** The pinned Main writes `_v4.map` and still reads a `_v3.map` as a legacy
+  fallback (`get_map_name()` and `build_map_name(..., 3)`). v4 keeps the 32 slots of v3 and adds six (L2, R2, L3, R3 and the
+  analogue axes of L2 and R2), see [The `.map` file](#the-map-file); this GUI writes v4 since 0.10.6.
+- **Open report.** [Main_MiSTer issue 1144](https://github.com/MiSTer-devel/Main_MiSTer/issues/1144):
+  two identical Brook P4 pads on different ports (`usb-1.3/input0`, `usb-1.4/input0`) still
+  shared one map file with the option on, on a Main from February 2025. The only answer blamed the
+  kernel for presenting both as `input0` and pointed to a kernel parameter in `u-boot.txt`
+  (`/media/fat/linux/u-boot.txt_example`) without naming it. The source above says the hash
+  should differ with the port, so the cause is unclear; it may be fixed in newer Mains.
+- **`make_unique()` and pull request 1475.** `make_unique()` appends `/0`, `/1`, ... to the id of
+  devices of an adapter that presents several pads. It runs for a fixed list (Raphnet, Mayflash
+  SNES 2-port, XinMo XM-10, Xbox 360 wireless receiver, Irken Labs JAMMA Expander, ControllaBLE,
+  Reflex Adapt, RetroZord, USB SuperSNAC) and for `no_merge_vid`/`no_merge_pid` and
+  `no_merge_vidpid` from `MiSTer.ini`. Since upstream `61378e4` (pull request 1475) the numbering
+  restarts per base id, so the suffix of one adapter no longer depends on how many other adapters
+  with the same VID:PID are plugged in. The pinned Main since 2026-12-20 contains this. It does
+  not make two pads with the same VID:PID distinguishable by itself; the port path in the id does
+  that already.
+- **`player_X_controller`.** It matches as a substring against the device id (so the port path
+  and the `/N` suffix), the sysfs path and the unique-mapping id. A pad can already be tied to a
+  player slot by its port, with or without this option.
+
+To test on hardware with two identical pads on two ports: set the option, map both, and look
+in `/media/fat/config/inputs/` for two files with different hashes; then swap the ports and check
+that the mappings stay with the ports. Also test a pair on one multi-port adapter and a pair of
+Bluetooth pads.
+
+**What the GUI would have to do** (roadmap item "`controller_unique_mapping=1`"): show on the
+controller list whether the option is on and which id (with hash) each pad has, offer to switch it
+in `MiSTer.ini` with the warning that all pads must be mapped again, and let the mapping wizard
+write the file name with the hash. The list rule above ("show whichever piece of `idstr` is true
+today") applies.
+
+**Built in 0.10.6** (`ControllerId.h`, `ControllerMap.*`, `AppControllersSettings`, the Controllers page): the id and the file name follow the rules above (checked
+against the hash of the Main in `tests/controller_map_test.cpp`); the list has the row "Mapping per port" (a switch that asks first, writes
+`controller_unique_mapping` to `MiSTer.ini` with a backup and rebuilds the list), and a controller's detail shows that its mapping belongs to the port. The
+switch handles the plain `1` (every controller) and the `0xVVVVPPPP` entries as they are in the file; it writes `1` or removes the line. Only the first
+`controller_unique_mapping` line of `MiSTer.ini` is read (the Main appends every line). Still to test on hardware with two identical pads on two ports.
+
 ### `deadzone=` (MiSTer.ini)
 
 ```
@@ -114,10 +172,11 @@ around 127 (not a literal percent of the input's own raw range) — see `joy_app
 
 ### The `.map` file
 
-Path: `/media/fat/config/inputs/input_<idstr>_v3.map` (a `_m` suffix variant exists for a
+Path: `/media/fat/config/inputs/input_<idstr>_v4.map` (since 0.10.6 this GUI writes v4; the Main still reads a `_v3.map` when there is no v4 file; a `_m` suffix variant exists for a
 "modifier held" alternate mapping — out of scope for v1, see below). Confirmed byte-for-byte
-against a real file this session (`input_045e_02a1_v3.map`, an Xbox 360 pad): **32 little-endian
-`uint32` values, 128 bytes total, fixed slots:**
+against a real file this session (`input_045e_02a1_v3.map`, an Xbox 360 pad, the v3 format): **32 little-endian
+`uint32` values, 128 bytes total, fixed slots**. v4 (upstream pull request 1405) keeps these slots and adds six, **38 values,
+152 bytes**, with an optional trailer (below the table):**
 
 | Index | Meaning | Encoding |
 | ---: | --- | --- |
@@ -132,6 +191,14 @@ against a real file this session (`input_045e_02a1_v3.map`, an Xbox 360 pad): **
 | 24–27 | Stick 1 X/Y, Stick 2 X/Y | `0x0002_0000 \| abs_code` (`ABS_X`=0, `ABS_Y`=1, `ABS_RX`=3, `ABS_RY`=4) |
 | 28–29 | "Active" stick X/Y (mirrors whichever of 24–27 is in use) | same encoding as 24–27 |
 | 30–31 | Spinner / mouse-emulation axes | same encoding, usually unset (`0`) |
+| 32–33 | L2, R2 (v4) | raw evdev key code, or `KEY_EMU + (axis << 1) + 1` when the trigger is only an axis. **Asked by the wizard** (steps 12 and 13 of 23; skipped when the pad has neither) |
+| 34–35 | L3, R3 (v4): the stick clicks | raw evdev key code (`BTN_THUMBL` = `0x13d`, `BTN_THUMBR` = `0x13e` on most pads). **Asked by this GUI's wizard** (steps 19 and 20 of 23, only for a stick the pad has) |
+| 36–37 | Analogue trigger axes of L2, R2 (v4) | `axis \| ANALOG(0x20000) \| TRIGGER(0x40000)`, plus CENTERED (0x80000) when the trigger rests near mid-range and NEGATIVE (0x100000) when it is pressed towards the minimum. **Filled by the wizard's L2/R2 steps** when the axis moved while the step was answered, else 0 |
+
+After the 38 slots a v4 file may carry a trailer: marker `0x31584452` and four key codes (the digital right stick's directions) for 172 bytes, or marker
+`0x32584452`, the four codes and the Misc button for 176 bytes. A code above `KEY_MAX` (767) makes the Main ignore the trailer. This GUI keeps the trailer
+of an existing file as it is. Slot 21 may also hold `0xFFFF` in its low half, which means "hold the button in slot 22 for a second" (the hold time in
+tenths of a second in the high half); the wizard leaves that as the Main's own dialog made it.
 
 An unset slot is `0`. **Indices 20–23 confirmed on real hardware to mean something different
 from an earlier assumption here — worth spelling out in full, since getting this wrong is
@@ -196,13 +263,9 @@ an axis has answered one of the four stick prompts it is retired for the rest of
 a stuck or absent second stick cannot silently answer a later prompt with the same axis the
 first stick already used.
 
-**Also not accounted for: analogue triggers.** This GUI's own `Input` class already treats
-`ABS_Z`/`ABS_RZ` specially (trigger detection added for the letter-jump feature). The fixed
-32-slot layout above has no dedicated trigger slot — `L`/`R` (indices 8–9) are the *digital*
-shoulder buttons. Whether MiSTer represents an analogue trigger for a core as a very large
-"button" threshold on one of the existing digital slots, as an axis slot reused for the purpose,
-or not through this file at all, was not established this session and needs its own look before
-a mapping wizard can offer to capture a trigger.
+**Analogue triggers (v4).** The v3 layout has no trigger slot, `L`/`R` (indices 8–9) are the digital shoulder
+buttons. v4 adds L2/R2 (slots 32–33) and their analogue axes (36–37), see the table above. The wizard asks for L2 and R2 and
+records an axis-only trigger (an Xbox 360 pad: `ABS_Z`/`ABS_RZ`) as `KEY_EMU + (axis << 1) + 1` plus the analogue axis slot.
 
 ### Writing MiSTer.ini safely
 
@@ -331,11 +394,9 @@ also shows the raw X/Y reading and range under Stick 1 for generic pads.
 - **Advanced per-button-combo mapping** (the `advanced_input_..._v1.map` format, macros/combos).
   A materially different, more complex file format; nothing here needed it.
 - **Rumble/force-feedback configuration.** Not touched by anything this session ran into.
-- **A "treat identical controllers separately" toggle** (`controller_unique_mapping`). Two
-  same-model pads sharing one mapping is the common case, not the exception this feature needs
-  to solve for on day one — accessibility over complexity while this is still an early build.
-  The controller list still *shows* when two pads share an `idstr` (see Feature 1); it does not
-  yet offer to change it. **On the roadmap for later, not dropped.**
+- **A "treat identical controllers separately" toggle** (`controller_unique_mapping`). Left out of
+  v1; **built in 0.10.6** as the row "Mapping per port", see
+  [`controller_unique_mapping` in detail](#controller_unique_mapping-in-detail-read-from-the-pinned-main-2026-12-20).
 
 ## Features
 
@@ -350,14 +411,10 @@ would use for it right now. Two pads sharing an `idstr` are shown as sharing one
 This is the entry point to everything else — input test, deadzone, and button mapping are all
 reached by picking a controller from this list first.
 
-**Two identical pads sharing one mapping is shown, not solved.** Giving two same-model
-controllers different mappings (`controller_unique_mapping`) is real complexity — a new INI
-key, a toggle, a "which one is this" question for the person configuring it — for a case that
-is not the common one. Decided: **stay passive for v1** (see
-[open question 4](#open-questions)); accessibility over completeness while this is still an
-early build. The list still shows plainly when two pads share an `idstr` (that part is nearly
-free — it is just what the list already has to display), it simply does not offer to change
-it yet. The toggle itself moves to [Non-goals](#non-goals-for-v1), for a later roadmap pass.
+**Two identical pads sharing one mapping is shown, and since 0.10.6 it can be solved.** The list shows plainly when two
+pads share an `idstr`. The row "Mapping per port" switches `controller_unique_mapping` on (see
+[`controller_unique_mapping` in detail](#controller_unique_mapping-in-detail-read-from-the-pinned-main-2026-12-20)); the
+detail of a pad then says that its mapping belongs to the port.
 
 A controller paired through [Bluetooth pairing](#5-connect-a-new-controller-via-bluetooth) is
 not a separate category — once connected it is just another evdev device, and shows up in this
@@ -529,7 +586,7 @@ should be trivially dismissible:
    possible and safer — nothing else on the device is named `btpair`, but killing by name is
    still killing something this process did not necessarily start).
 3. **New device found** (the device-list diff described above fires) — compute its idstr, check
-   `input_<idstr>_v3.map` for existence.
+   `input_<idstr>_v4.map` (or the v3 file) for existence.
    - **Exists already** (this exact pad, or an identical one, was configured before): a plain
      success message, done.
    - **Does not exist**: offer the button-mapping wizard (Feature 4) right away, pre-selected
@@ -747,7 +804,7 @@ the answer," because holding is not the shape a normal answer takes.
 │ test   │ │        │ │                 │
 │(read-  │ │reads/  │ │ reads/writes    │
 │ only)  │ │writes  │ │ config/inputs/  │
-│        │ │MiSTer  │ │ input_*_v3.map  │
+│        │ │MiSTer  │ │ input_*_v4.map  │
 │        │ │.ini    │ │ (new writer)    │
 │        │ │(new    │ │                 │
 │        │ │writer) │ │                 │
@@ -797,11 +854,9 @@ something to guess into the spec:
    the previous mapping (if any) stays exactly as it was. See the updated
    [Button mapping](#4-button-mapping) mockup below.
 4. **Two identical pads, one plugged in later, silently inheriting the first one's mapping
-   and deadzone**: **decided — stay passive.** No proactive notice when a second matching pad
-   appears, no nag, no toggle offered yet at all; the list already shows the sharing plainly
-   (Feature 1), and that is as far as v1 goes. Accessibility over complexity for an early
-   build — revisit once `controller_unique_mapping` itself is on the roadmap (see
-   [Non-goals](#non-goals-for-v1)).
+   and deadzone**: **decided — no proactive notice.** The list shows the sharing plainly
+   (Feature 1) and the row "Mapping per port" is the way out (built in 0.10.6). Still to test on
+   hardware with two identical pads on two ports.
 5. **Concurrent write safety.** **Decided, and hardened further than "atomic write" alone:**
    every `MiSTer.ini` write is preceded by a timestamped backup into
    `/media/fat/mister-pat/mister-ini-backups/` (cap 30, oldest deleted first) — see

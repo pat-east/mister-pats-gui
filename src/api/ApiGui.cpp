@@ -1,4 +1,10 @@
 #include <cstdio>
+#include <cstdlib>
+#include <ctime>
+#include <dirent.h>
+#include <random>
+#include <sys/stat.h>
+#include <unistd.h>
 
 #include "MiniJson.h"
 #include "api/ApiCore.h"
@@ -28,6 +34,55 @@ std::vector<std::string> parts(const std::string &path) {
     return out;
 }
 
+// File uploads (docs/API.md): a client sends a file in pieces and then names it (by its id) in a call that uses it, such as setting a game's box art. The pieces wait
+// in the state directory (/tmp, gone after a reboot) as file-<id>-<size>.part.
+constexpr long kFileMaxBytes = 4L * 1024 * 1024;
+constexpr size_t kFileMaxOpen = 4;
+
+struct FilePart {
+    std::string path, id;
+    long size = 0;       // the whole picture
+    long have = 0;       // bytes stored so far
+};
+
+bool fileIdOk(const std::string &id) {
+    if (id.size() != 16) return false;
+    for (char c : id) if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) return false;
+    return true;
+}
+
+// Every open part in the directory; parts older than an hour are removed on the way.
+std::vector<FilePart> fileParts(const std::string &dir) {
+    std::vector<FilePart> out;
+    DIR *d = opendir(dir.c_str());
+    if (!d) return out;
+    while (const dirent *e = readdir(d)) {
+        const std::string name = e->d_name;
+        if (name.size() < 28 || name.compare(0, 5, "file-") != 0 || name.compare(name.size() - 5, 5, ".part") != 0 || name[21] != '-') continue;
+        FilePart part;
+        part.id = name.substr(5, 16);
+        part.size = std::atol(name.substr(22, name.size() - 27).c_str());
+        part.path = dir + "/" + name;
+        struct stat st;
+        if (!fileIdOk(part.id) || part.size <= 0 || stat(part.path.c_str(), &st) != 0) continue;
+        if (time(nullptr) - st.st_mtime > 3600) { remove(part.path.c_str()); continue; }
+        part.have = long(st.st_size);
+        out.push_back(part);
+    }
+    closedir(d);
+    return out;
+}
+
+bool findFilePart(const std::string &dir, const std::string &id, FilePart &found) {
+    if (!fileIdOk(id)) return false;
+    for (const FilePart &p : fileParts(dir)) if (p.id == id) { found = p; return true; }
+    return false;
+}
+
+void writeFilePart(JsonWriter &j, const FilePart &p) {
+    j.beginObject().key("id").value(p.id).key("offset").value(p.have).key("sizeBytes").value(p.size).key("complete").value(p.have == p.size).endObject();
+}
+
 Response jsonOk(const JsonWriter &j) {
     Response r;
     r.body = j.str();
@@ -49,7 +104,7 @@ void writeJsonValue(JsonWriter &j, const JsonValue &v) {
     }
 }
 
-void Api::askGui(const std::string &op, const std::string &argsJson, Response &out) {
+void Api::askGui(const std::string &op, const std::string &argsJson, Response &out, int timeoutMs) {
     const StatusSnapshot status = source_ ? source_->read() : StatusSnapshot();
     if (!gui_) { out = problem(404, "not_found", "There is nothing here"); return; }
     if (!status.guiShowing) {
@@ -58,7 +113,7 @@ void Api::askGui(const std::string &op, const std::string &argsJson, Response &o
     }
     int code = 0;
     std::string body;
-    if (!gui_->call(op, argsJson, 3000, code, body)) {
+    if (!gui_->call(op, argsJson, timeoutMs, code, body)) {
         out = problem(409, "gui_busy", "The GUI did not answer in time", "Try again in a moment.");
         return;
     }
@@ -146,6 +201,111 @@ bool Api::credentialsRoute(const Request &request, const std::vector<std::string
 
 bool Api::guiRoute(const Request &request, Response &out) {
     const std::vector<std::string> p = parts(request.path);
+    // The file upload: POST /files {sizeBytes, name?} opens one and answers its id, PATCH /files/{id}?offset=N adds a piece (raw bytes, at most 64 KB; the file
+    // is complete when the last byte is there), GET reads how far it is (to resume), DELETE drops it. A call that uses the file names it: PUT /games/{uid}/artworks/boxart?fileId=...
+    if (p.size() >= 3 && p.size() <= 4 && p[0] == "api" && p[1] == "v1" && p[2] == "files") {
+        if (settings_.stageDir.empty()) return false;
+        const std::string &dir = settings_.stageDir;
+        StatusSnapshot status;
+        if (p.size() == 3) {
+            if (request.method != "POST") { out = problem(405, "invalid_request", "This address only answers POST"); out.headers.push_back({"Allow", "POST"}); return true; }
+            if (!mayWrite(out, true, status)) return true;
+            JsonValue body;
+            std::string error;
+            if (request.body.size() > 1024 || !parseJson(request.body, body, error) || !body.isObject() || !body["sizeBytes"].isNumber() || body["sizeBytes"].number < 1 || body["sizeBytes"].number > double(kFileMaxBytes)) {
+                out = problem(400, "invalid_request", "The request is not valid", "Send {\"sizeBytes\": the file's size, 1 to 4194304}.");
+                return true;
+            }
+            if (fileParts(dir).size() >= kFileMaxOpen) { out = problem(409, "busy", "Four file uploads are open already", "Finish or cancel one (DELETE /files/{id}); an open one is dropped after an hour."); return true; }
+            std::random_device rd;
+            char id[17];
+            std::snprintf(id, sizeof id, "%08x%08x", unsigned(rd()), unsigned(rd()));
+            FilePart part;
+            part.id = id;
+            part.size = long(body["sizeBytes"].number);
+            part.path = dir + "/file-" + part.id + "-" + std::to_string(part.size) + ".part";
+            FILE *f = fopen(part.path.c_str(), "wb");
+            if (!f) { out = problem(500, "internal", "The upload could not be opened"); return true; }
+            fclose(f);
+            JsonWriter j;
+            writeFilePart(j, part);
+            out = jsonOk(j);
+            out.status = 201;
+            return true;
+        }
+        FilePart part;
+        if (!findFilePart(dir, p[3], part)) { out = problem(404, "not_found", "There is no such file", "It was cancelled, finished, or dropped after an hour."); return true; }
+        if (request.method == "GET") { JsonWriter j; writeFilePart(j, part); out = jsonOk(j); return true; }
+        if (!mayWrite(out, true, status)) return true;
+        if (request.method == "DELETE") { remove(part.path.c_str()); out = Response(); out.status = 204; return true; }
+        if (request.method != "PATCH") { out = problem(405, "invalid_request", "This address answers GET, PATCH and DELETE"); out.headers.push_back({"Allow", "GET, PATCH, DELETE"}); return true; }
+        const auto given = request.query.find("offset");
+        char *end = nullptr;
+        const long offset = given == request.query.end() ? -1 : std::strtol(given->second.c_str(), &end, 10);
+        if (given == request.query.end() || given->second.empty() || *end != '\0' || offset < 0) { out = problem(400, "invalid_request", "The request is not valid", "Send ?offset=N, the number of bytes stored so far."); return true; }
+        if (offset != part.have) {
+            out = problem(409, "offset_mismatch", "The piece does not start where the upload stands", "The file holds " + std::to_string(part.have) + " bytes; send the next piece with offset=" + std::to_string(part.have) + ".");
+            return true;
+        }
+        if (request.body.empty()) { out = problem(400, "invalid_request", "The piece is empty"); return true; }
+        if (part.have + long(request.body.size()) > part.size) { out = problem(413, "too_large", "The piece goes past sizeBytes"); return true; }
+        FILE *f = fopen(part.path.c_str(), "ab");
+        const bool ok = f && fwrite(request.body.data(), 1, request.body.size(), f) == request.body.size();
+        if (f) fclose(f);
+        if (!ok) { out = problem(500, "internal", "The piece could not be stored"); return true; }
+        part.have += long(request.body.size());
+        JsonWriter j;
+        writeFilePart(j, part);
+        out = jsonOk(j);
+        return true;
+    }
+    // PUT /games/{uid}/artworks/boxart: a picture becomes the game's box art: the raw PNG or JPEG as the body, or a finished file upload (?fileId=).
+    if (p.size() == 6 && p[0] == "api" && p[1] == "v1" && p[2] == "games" && p[4] == "artworks" && p[5] == "boxart" && request.method == "PUT") {
+        if (!library_ || !gui_ || settings_.stageDir.empty()) return false;
+        StatusSnapshot status;
+        if (!mayWrite(out, true, status)) return true;
+        const size_t dot = p[3].find_last_of('.');
+        const LibSystem *system = nullptr;
+        const std::vector<LibSystem> systems = library_->systems();
+        if (dot != std::string::npos) for (const LibSystem &s : systems) if (systemIdOf(s.name) == p[3].substr(0, dot)) { system = &s; break; }
+        if (!system) { out = problem(404, "not_found", "There is no such game"); return true; }
+        const LibGame *found = nullptr;
+        const std::vector<LibGame> games = library_->gamesOf(system->name);
+        for (const LibGame &game : games) if (gameIdOf(game.path) == p[3].substr(dot + 1)) { found = &game; break; }
+        if (!found) { out = problem(404, "not_found", "There is no such game"); return true; }
+        const auto uploadId = request.query.find("fileId");
+        std::string staged = settings_.stageDir + "/boxart-upload.img";
+        std::string keep;   // a finished upload: its file is the picture, and is dropped once the GUI took it
+        std::string head;
+        if (uploadId != request.query.end()) {
+            FilePart part;
+            if (!findFilePart(settings_.stageDir, uploadId->second, part)) { out = problem(404, "not_found", "There is no such file"); return true; }
+            if (part.have != part.size) { out = problem(409, "incomplete", "The file is not complete", "It holds " + std::to_string(part.have) + " of " + std::to_string(part.size) + " bytes; send the rest first."); return true; }
+            staged = part.path;
+            keep = part.path;
+            if (FILE *f = fopen(staged.c_str(), "rb")) { char buffer[16]; head.assign(buffer, fread(buffer, 1, sizeof buffer, f)); fclose(f); }
+        } else {
+            head = request.body.substr(0, 16);
+        }
+        const bool png = head.size() > 8 && head.compare(0, 8, "\x89PNG\r\n\x1a\n") == 0;
+        const bool jpeg = head.size() > 4 && (unsigned char)head[0] == 0xff && (unsigned char)head[1] == 0xd8 && (unsigned char)head[2] == 0xff;
+        if (!png && !jpeg) {
+            out = problem(415, "unsupported_media", "The body is not a PNG or JPEG picture", "Send the picture file's bytes (at most 4 MB).");
+            return true;
+        }
+        if (status.discBackupRunning) { out = problem(409, "busy", "A disc backup is under way", "Wait until it has finished."); return true; }
+        if (keep.empty()) {
+            FILE *f = fopen(staged.c_str(), "wb");
+            const bool ok = f && fwrite(request.body.data(), 1, request.body.size(), f) == request.body.size();
+            if (f) fclose(f);
+            if (!ok) { remove(staged.c_str()); out = problem(500, "internal", "The picture could not be stored for the GUI"); return true; }
+        }
+        JsonWriter args;
+        args.beginObject().key("system").value(system->name).key("game").value(found->path).key("file").value(staged).endObject();
+        askGui("boxart.set", args.str(), out, 20000);
+        if (keep.empty() || out.status == 200) remove(staged.c_str());   // a failed use leaves the file, so the client can try again
+        return true;
+    }
     if (p.size() == 6 && p[0] == "api" && p[1] == "v1" && p[2] == "games" && p[5] == "achievements") {
         if (request.method != "GET") {
             out = problem(405, "invalid_request", "This address only answers GET");

@@ -55,6 +55,10 @@ public:
     // cannot keep in a filename. Empty when there is no such title; try match() after it.
     std::string matchExact(const std::string &title) const;
 
+    // Every entry of the list that is the same title as `title` in another region or revision (the same normalised key), the one match() picks
+    // first. For the box art picker, which offers them all. At most `limit` names; empty when nothing matches.
+    std::vector<std::string> matchAll(const std::string &title, size_t limit = 12) const;
+
     // Reads a platform listing already on disk — what open() does once it has the file, and
     // what a test can do without a network.
     bool parse(const std::string &htmlPath);
@@ -90,6 +94,7 @@ private:
     std::string platform_;
     std::map<std::string, std::string> byKey_;   // normalised title -> server filename
     std::map<std::string, std::string> byExact_; // exactKey -> server filename
+    std::multimap<std::string, std::string> allByKey_;   // normalised title -> every server filename with it
     // The loose forms of every title (see matchLoose in the .cpp), built the first time a title found nothing else.
     mutable std::map<std::string, std::vector<std::string>> loose_;
     mutable bool looseBuilt_ = false;

@@ -94,6 +94,10 @@ public:
             if (i < int(rows.size())) {
                 spec.kind = ui::ListItemKind::Nav;      // A opens the input test
                 spec.title = ui::Text::data(rows[size_t(i)].name);
+            } else if (i == int(rows.size())) {
+                spec.kind = ui::ListItemKind::Switch;   // A asks before it changes controller_unique_mapping
+                spec.title = ui::Text::key("settings.controllers.list.unique");
+                spec.checked = svc_.uniqueMappingOn();
             } else {
                 spec.kind = ui::ListItemKind::Action;   // A starts the Bluetooth search
                 spec.title = ui::Text::key("settings.controllers.list.bluetooth");
@@ -112,7 +116,14 @@ public:
         auto line = [&](const std::string &text, bool bold, ui::TextTier tier) {
             y += ui::drawTextBlock(p, t, {inner.x, y, colW, std::max(0, inner.bottom() - y)}, text, ui::TextRole::Body, tier, bold) + step;
         };
-        if (flow_->cursor >= int(rows.size())) {
+        if (flow_->cursor == int(rows.size())) {   // the per-port mapping switch: what it does, and what it costs
+            const bool on = svc_.uniqueMappingOn();
+            line(tr(on ? "settings.controllers.unique.stateOn" : "settings.controllers.unique.stateOff"), true, ui::TextTier::Primary);
+            line(tr("settings.controllers.unique.what"), false, ui::TextTier::Muted);
+            line(tr("settings.controllers.unique.cost"), false, ui::TextTier::Muted);
+            return;
+        }
+        if (flow_->cursor > int(rows.size())) {
             if (bluetooth_) line(tr("settings.controllers.list.bluetoothHelp"), false, ui::TextTier::Muted);
             return;
         }
@@ -122,6 +133,10 @@ public:
              false, ui::TextTier::Faint);
         if (d.sharesMapping) {
             line(tr("settings.controllers.detail.shares"), false, ui::TextTier::Primary);   // Classic: the accent line
+        }
+        if (d.uniqueMapping) {   // its mapping belongs to this connection: say which
+            line(tr("settings.controllers.detail.perPort"), false, ui::TextTier::Primary);
+            if (!d.port.empty()) line(ui::format("settings.controllers.detail.port", {d.port}), false, ui::TextTier::Faint);
         }
         y += t.px(8);
         line(d.hasDeadzone ? ui::format("settings.controllers.detail.deadzoneSet", {std::to_string(d.deadzone)})
@@ -134,6 +149,9 @@ public:
         const std::vector<ControllerInfo> &rows = svc_.controllers();
         clamp();
         const int rowCount = int(rows.size());
+        const bool swallow = flow_->swallowStart;
+        flow_->swallowStart = false;
+        if (swallow && event == Event::Start) return true;   // the release of the Start that left the input test
         switch (event) {
             case Event::Up: if (flow_->cursor > 0) --flow_->cursor; break;
             case Event::Down: if (flow_->cursor + 1 < itemCount()) ++flow_->cursor; break;
@@ -142,7 +160,8 @@ public:
             case Event::Back: stack.pop(); break;      // onClose_(): back to Settings
             case Event::Confirm:
             case Event::Start:                          // Start acts like A (App::dispatch)
-                if (flow_->cursor == rowCount && bluetooth_) openBluetoothFlow(svc_, flow_, stack);
+                if (flow_->cursor == rowCount) askUniqueMapping(stack);
+                else if (flow_->cursor == rowCount + 1 && bluetooth_) openBluetoothFlow(svc_, flow_, stack);
                 else if (selected()) stack.push(makeInputTestPage(svc_, flow_, *selected()));
                 break;
             case Event::X:                              // the left face button: the deadzone needs an analog stick
@@ -168,7 +187,9 @@ public:
             if (d->hasAnalogStick) h.push_back(ui::hint(ui::HintKey::X, "settings.controllers.hint.deadzone"));
             h.push_back(ui::hint(ui::HintKey::Y, "settings.controllers.hint.setup"));
             h.push_back(ui::hint(ui::HintKey::A, "settings.controllers.hint.test", true));
-        } else if (bluetooth_ && flow_->cursor >= int(svc_.controllers().size())) {
+        } else if (flow_->cursor == int(svc_.controllers().size())) {
+            h.push_back(ui::hint(ui::HintKey::A, "settings.controllers.hint.change", true));
+        } else if (bluetooth_ && flow_->cursor > int(svc_.controllers().size())) {
             h.push_back(ui::hint(ui::HintKey::A, "settings.controllers.hint.connect", true));
         }
         h.push_back(ui::hint(ui::HintKey::B, "hint.back", true));
@@ -176,7 +197,23 @@ public:
     }
 
 private:
-    int itemCount() const { return int(svc_.controllers().size()) + (bluetooth_ ? 1 : 0); }
+    // The controllers, then the per-port mapping switch, then (with a Bluetooth adapter) the pairing row.
+    int itemCount() const { return int(svc_.controllers().size()) + 1 + (bluetooth_ ? 1 : 0); }
+    // controller_unique_mapping changes every mapping file's name, so every controller has to be mapped again: ask first.
+    void askUniqueMapping(PageStack &stack) {
+        const bool turnOn = !svc_.uniqueMappingOn();
+        ConfirmSpec spec;
+        spec.title = ui::Text::key(turnOn ? "settings.controllers.unique.askOn.title" : "settings.controllers.unique.askOff.title");
+        spec.body = ui::Text::key(turnOn ? "settings.controllers.unique.askOn.body" : "settings.controllers.unique.askOff.body");
+        spec.confirmHint = ui::Text::key(turnOn ? "settings.controllers.unique.askOn.confirm" : "settings.controllers.unique.askOff.confirm");
+        spec.icon = ui::IconId::Alert;   // a notice: the mappings start over
+        ControllersService *svc = &svc_;
+        spec.onConfirm = [svc, turnOn](PageStack &s) {
+            if (svc->setUniqueMapping(turnOn)) s.toast(ui::Text::key(turnOn ? "settings.controllers.unique.savedOn" : "settings.controllers.unique.savedOff"));
+            else pushError(s, "settings.controllers.unique.failed.title", "settings.controllers.unique.failed.body");
+        };
+        stack.push(std::unique_ptr<SettingsPage>(new ConfirmPage(spec)));
+    }
     void clamp() { flow_->cursor = std::max(0, std::min(flow_->cursor, std::max(0, itemCount() - 1))); }
     const ControllerInfo *selected() const {
         const std::vector<ControllerInfo> &rows = svc_.controllers();
@@ -211,7 +248,11 @@ public:
             stack.pop();
             return true;
         }
-        if (o == InputTestLogic::Outcome::Exit) { stack.pop(); return true; }
+        if (o == InputTestLogic::Outcome::Exit) {
+            flow_->swallowStart = now.keys[code::kBtnStart] || now.logicalKeys[code::kBtnStart];   // still held: its release comes next
+            stack.pop();
+            return true;
+        }
         const long idleShown = logic_.idle() > 0.0f ? std::lround(InputTestLogic::kIdleSeconds - logic_.idle()) : -1;
         const bool holdShown = logic_.startHold() > 0.0f;
         if (konami_.update(now) && flow_->onKonami)
@@ -433,6 +474,24 @@ void registerPageStrings(ui::Catalog &c) {
     c.set("settings.controllers.list.count1", "{1} controller");
     c.set("settings.controllers.list.count", "{1} controllers");
     c.set("settings.controllers.hint.connect", "Connect controller");
+    c.set("settings.controllers.hint.change", "Change");
+    c.set("settings.controllers.list.unique", "Mapping per port");
+    c.set("settings.controllers.unique.stateOn", "On: each controller keeps its own mapping for each USB port.");
+    c.set("settings.controllers.unique.stateOff", "Off: controllers of the same model share one mapping.");
+    c.set("settings.controllers.unique.what", "Use it when two identical controllers need different buttons. A controller then has to stay in the port it was set up in.");
+    c.set("settings.controllers.unique.cost", "Changing it makes every controller's mapping start over: set up the buttons of each one again.");
+    c.set("settings.controllers.unique.askOn.title", "Mapping per port?");
+    c.set("settings.controllers.unique.askOn.body", "It is necessary to remap all of your controllers. Also remember to plug in controllers into the same physical USB port again.");
+    c.set("settings.controllers.unique.askOn.confirm", "Turn on");
+    c.set("settings.controllers.unique.askOff.title", "One mapping per model?");
+    c.set("settings.controllers.unique.askOff.body", "Controllers of the same model share one mapping again. The mappings you made per port no longer apply.");
+    c.set("settings.controllers.unique.askOff.confirm", "Turn off");
+    c.set("settings.controllers.unique.savedOn", "Separate mapping for each port is on");
+    c.set("settings.controllers.unique.savedOff", "One mapping per model again");
+    c.set("settings.controllers.unique.failed.title", "Could not change the setting");
+    c.set("settings.controllers.unique.failed.body", "Nothing was changed. MiSTer.ini could not be saved.");
+    c.set("settings.controllers.detail.perPort", "Its mapping belongs to this port");
+    c.set("settings.controllers.detail.port", "Port: {1}");
     c.set("settings.controllers.list.bluetooth", "Connect new controller via Bluetooth");
     c.set("settings.controllers.list.bluetoothHelp", "Pair a new controller over Bluetooth. Put it into pairing mode first.");
     c.set("settings.controllers.detail.ids", "{1}  \xC2\xB7  hat: {2}");
@@ -471,6 +530,8 @@ void registerPageStrings(ui::Catalog &c) {
     // Pad parts (the wizard diagram and the test)
     c.set("settings.controllers.pad.l", "L");
     c.set("settings.controllers.pad.r", "R");
+    c.set("settings.controllers.pad.l2", "L2");
+    c.set("settings.controllers.pad.r2", "R2");
     c.set("settings.controllers.pad.home", "Home");
     c.set("settings.controllers.pad.up", "Up");
     c.set("settings.controllers.pad.down", "Down");
@@ -499,11 +560,15 @@ void registerPageStrings(ui::Catalog &c) {
     c.set("settings.controllers.step.faceTop", "{Y} (top)");
     c.set("settings.controllers.step.l", "L");
     c.set("settings.controllers.step.r", "R");
+    c.set("settings.controllers.step.l2", "L2 (left trigger)");
+    c.set("settings.controllers.step.r2", "R2 (right trigger)");
     c.set("settings.controllers.step.select", "{SELECT}");
     c.set("settings.controllers.step.stick1x", "Analog left: move it left and right");
     c.set("settings.controllers.step.stick1y", "Analog left: move it up and down");
     c.set("settings.controllers.step.stick2x", "Analog right: move it left and right");
     c.set("settings.controllers.step.stick2y", "Analog right: move it up and down");
+    c.set("settings.controllers.step.l3", "Analog left: press it in (L3)");
+    c.set("settings.controllers.step.r3", "Analog right: press it in (R3)");
     c.set("settings.controllers.step.menu", "Open the menu from inside a running game");
     c.set("settings.controllers.step.menuOk", "Confirm inside the menu (\"OK\")");
     c.set("settings.controllers.step.menuBack", "Cancel inside the menu (\"Back\")");

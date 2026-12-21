@@ -22,7 +22,9 @@ struct ControllerInfo {
     int deviceId = -1;              // the evdev event number: stable while the device is connected (never a slot)
     std::string name;
     int vendor = 0, product = 0;    // shown as "%04x:%04x"
-    std::string idstr;              // ControllerId::idstr: "045e_02a1" (the .map file name part)
+    std::string idstr;              // ControllerId::idstr: "045e_02a1", or "045e_02a1_1a2b3c4d" with unique mapping (the .map file name part)
+    bool uniqueMapping = false;     // controller_unique_mapping applies to this pad: its mapping belongs to this port (or MAC)
+    std::string port;               // where it is connected: the kernel's Phys, e.g. "usb-ffb40000.usb-1.6/input0" (may be empty)
     bool hasHat = false;            // the device reports ABS_HAT0X
     bool hasAnalogStick = false;    // ABS_X has a range: the deadzone can be adjusted
     bool sharesMapping = false;     // another listed device has the same idstr
@@ -89,10 +91,18 @@ public:
     virtual bool readDeadzone(int deviceId, int &value) = 0;
     virtual bool saveDeadzone(int deviceId, int value) = 0;
 
-    // ---- The device's .map file: 32 slots (ControllerMap::read / write). readMapping() zeroes `slots` and returns false
-    //      when there is no valid file. writeMapping() writes all 128 bytes atomically, without a backup.
-    virtual bool readMapping(int deviceId, std::array<uint32_t, 32> &slots) = 0;
-    virtual bool writeMapping(int deviceId, const std::array<uint32_t, 32> &slots) = 0;
+    // ---- The device's .map file: the 32 slots the wizard sets (ControllerMap::read / write). readMapping() zeroes `slots` and
+    //      returns false when there is no valid file; it reads the v4 file, or a v3 file when there is none. writeMapping()
+    //      writes a v4 file atomically, without a backup: the 32 slots replace the first 32, the rest of an existing mapping
+    //      (L2/R2/L3/R3, trigger axes, the trailer) is carried over unchanged.
+    virtual bool readMapping(int deviceId, std::array<uint32_t, 38> &slots) = 0;
+    virtual bool writeMapping(int deviceId, const std::array<uint32_t, 38> &slots) = 0;
+
+    // ---- controller_unique_mapping (MiSTer.ini): the mapping is kept per controller and USB port, not per model. Reading
+    //      is part of refreshControllers(); this tells whether it is on for any controller. Switching it needs a backup and
+    //      a write to MiSTer.ini, and every mapping has to be made again afterwards (the file names change).
+    virtual bool uniqueMappingOn() = 0;
+    virtual bool setUniqueMapping(bool on) = 0;     // false: nothing was changed
 
     // ---- Bluetooth pairing (Classic: Bluetooth, the btpair process). All calls return at once except cancel, which may
     //      wait up to about half a second (a bounded wait, as Classic).

@@ -1,8 +1,9 @@
 #pragma once
 
-// The library read endpoints: /systems, /systems/{id}, /systems/{id}/games, /games, /games/{systemId}/{gameId} (docs/openapi.yaml, tag Library).
+// The library read endpoints: /systems, /systems/{id}, /systems/{id}/games, /games, /games/{uid}, /games/{uid}/artworks/..., /games/{systemId}/{gameId} (docs/openapi.yaml, tag Library).
 // Ids are opaque. A system's id is its name as a lower-case slug, a game's id is "g" and 12 hex digits of a hash of its path, a version's id is
 // "v" and the same of the version's path. No file path leaves the device.
+// A game's uid is the one id that names it without a system: its system's id, a dot and its game id ("snes.g1a2b3c4d5e6f").
 
 #include <map>
 #include <functional>
@@ -19,6 +20,7 @@ namespace api {
 std::string systemIdOf(const std::string &name);
 std::string gameIdOf(const std::string &path);
 std::string versionIdOf(const std::string &path);
+std::string gameUidOf(const std::string &systemName, const std::string &path);
 
 constexpr long kSearchCap = 500;
 

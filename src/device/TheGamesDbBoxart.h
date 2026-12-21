@@ -1,5 +1,6 @@
 #pragma once
 
+#include <map>
 #include <string>
 #include <vector>
 
@@ -32,10 +33,22 @@ bool pickFrontBoxart(const JsonValue &images, const std::vector<std::string> &id
 // The remaining monthly allowance an answer reports, or -1.
 long long remainingAllowance(const JsonValue &answer);
 
+// One front cover the picker offers: where the picture is, a smaller copy for the thumbnail, and what tells it from the others (the entry's title when
+// several entries match, e.g. a regional release; may be empty).
+struct Cover { std::string url, thumbUrl, note; };
+// Every front cover of the first `ids` (an answer of Games/Images, filtered to box art), in the order of `ids`; `titles` maps an id to its entry's title.
+// False when the answer has no usable base address. Covers of a host other than cdn.thegamesdb.net are never listed.
+bool listFrontBoxart(const JsonValue &images, const std::vector<std::string> &ids, const std::map<std::string, std::string> &titles, std::vector<Cover> &out);
+
 // ---- the lookup
 // `title` is the game's name the way the library shows it ("Einhander (USA)"). `note` says in plain words what happened (for the log).
 Outcome fetch(Downloader &downloader, const std::string &apiKey, const std::string &systemKey, const std::string &title,
               const std::string &destination, std::string &note);
+
+// For the picker: the same search as fetch(), but it lists every front cover of the matching entries and downloads none (`scratch`: a file path to
+// use for the answers). Found: `out` has at least one cover.
+Outcome candidates(Downloader &downloader, const std::string &apiKey, const std::string &systemKey, const std::string &title,
+                   const std::string &scratch, std::vector<Cover> &out, std::string &note);
 
 // The allowance TheGamesDB reported last (-1 = not known yet).
 long long lastKnownAllowance();

@@ -11,7 +11,9 @@
 #include "api/IconSource.h"
 #include "api/IniSource.h"
 #include "api/InstallSource.h"
+#include <cstdio>
 #include "api/LibrarySource.h"
+#include "api/KeyInput.h"
 #include "api/MemoryPlaylists.h"
 #include "api/MisterFacts.h"
 
@@ -81,6 +83,24 @@ public:
     }
 };
 }  // namespace
+
+namespace {
+// Presses nothing; says what it would press, so the key calls can be tried with curl on the development machine.
+class SampleKeys : public KeyInput {
+public:
+    bool available() override { return true; }
+    bool send(const std::vector<KeyStroke> &strokes, std::string &) override {
+        for (const KeyStroke &s : strokes) {
+            std::fprintf(stderr, "keys:");
+            for (int c : s.codes) std::fprintf(stderr, " %d", c);
+            std::fprintf(stderr, " (hold %d ms)\n", s.holdMs);
+        }
+        return true;
+    }
+};
+}  // namespace
+
+std::shared_ptr<KeyInput> makeKeyInput() { return std::make_shared<SampleKeys>(); }
 
 std::shared_ptr<IconSource> makeIconSource() { return std::make_shared<SampleIcons>(); }
 

@@ -1,0 +1,88 @@
+---
+title: Box art
+summary: Download missing game covers, prepare them for every view, add TheGamesDB and ScreenScraper as extra sources, and retry the games that still have none.
+github: docs/BOXART.md
+---
+
+# Box art
+
+Covers appear in Home, the Games grid, the list detail panel and the Game options. A cover is looked up by game title and system, never by file content. **Prepare box art** downloads the covers you are missing and makes a copy of every cover (also those already on your drives) in the sizes the views need. Nothing in your game files is changed.
+
+## What you need
+
+1. **A game list.** Run **Settings → Library → Build game list** first if the Games tab is empty.
+2. **An Internet connection** for missing covers. Without it only the covers already on your drives are prepared.
+3. **Nothing else for the first source.** libretro needs no account. Two more sources are optional and are asked only when they are set up:
+   - **TheGamesDB** needs a free API key from thegamesdb.net.
+   - **ScreenScraper.fr** needs a free account at screenscraper.fr. The developer login the site requires is part of the program, so you only enter your own user name and password.
+
+## Fetch the covers
+
+1. Open **Settings → Library → Prepare box art**.
+2. Pick the systems. **All systems** is checked by default. Choosing a system takes **All systems** off; **A** checks or unchecks a row. The line under the list says how many games are checked.
+3. Press **Start** (the hint reads **Download**). **B** skips.
+4. Wait while "Downloading and preparing covers" runs. The page shows the current game and the number of covers found. **B** stops the run; what arrived stays, and the next run fills the rest.
+5. The result page lists the rows **Covers downloaded**, **Backgrounds downloaded**, **Already there** and **Not found**. Covers that came from the extra sources are counted as "N from TheGamesDB or ScreenScraper". When some games have no cover, press **Y** (**Show missing box art**).
+
+The sources are asked in this order, and the next one only when the previous had no cover for that game: libretro, then TheGamesDB, then ScreenScraper.fr. The disc backup on the Disc tab runs the same lookup for its game.
+
+## Add TheGamesDB (optional)
+
+1. Create a free account at thegamesdb.net and request an API key there.
+2. Open **Settings → Game data → TheGamesDB → API key**, type the key with the on-screen or a physical keyboard, and confirm. The key is masked while you type and never shown again; the row shows `********`. An empty entry removes the key.
+3. The key is tested at once. The **Status** row shows the result; selecting **Status** tests it again.
+
+| Status row | Meaning and what to do |
+| --- | --- |
+| Not configured | No key saved. Enter it under **API key**. |
+| Configured | A key is saved and has not been tested in this session. Select **Status**. |
+| Checking API key… | The test is running. |
+| API key works (or the remaining allowance) | The key is accepted. |
+| Key invalid or allowance reached | Check the key for typing errors. If it is right, the monthly allowance is used up; wait for the next month. |
+| Network/HTTP error; try again | No connection or the site did not answer. Try again later. |
+| Unexpected API response | The site answered with something the GUI cannot read. Try again later. |
+
+A key may not contain spaces, quotes or backslashes; the GUI says "Check your key" if it does.
+
+## Add ScreenScraper.fr (optional)
+
+1. Open **Settings → Game data → ScreenScraper.fr**.
+2. Set **Video previews** to On. Off means nothing is requested from ScreenScraper, covers included.
+3. Enter **User name** and **Password**. Select **Account** to check the login.
+4. **Default region** (EU, US, JP) decides which regional cover is taken first.
+
+| Account row | Meaning and what to do |
+| --- | --- |
+| Not checked / Checking... | Select **Account** to check. |
+| Logged in (level N) | The login works. |
+| Enter your ScreenScraper user name and password | One of the two is missing. |
+| ScreenScraper did not accept your user name or password | Correct them and select **Account** again. |
+| Could not reach ScreenScraper | No connection or the site is down. Try again later. |
+| Developer login missing in the settings file / ScreenScraper did not accept the developer login | The program's own login is not usable. Update the GUI; if it stays, report it. |
+
+## Missing box art
+
+**Settings → Library → Missing box art** lists the games none of the sources had a cover for, with their system. The header shows the count.
+
+- **A** tries the selected game again.
+- **Start** (**Try all again**) tries all of them again.
+- Both run the box art job over just those games, with the same progress and result pages, and ask TheGamesDB and ScreenScraper again. A game that gets its cover leaves the list.
+- With no game missing the page says "No covers missing".
+- A tip line "Game info with LaunchBox finds more covers" appears while that data is missing. Run **Settings → Game data → Game info** with LaunchBox to add other names of the games.
+
+## If it fails
+
+| You see | What to do |
+| --- | --- |
+| No box art could be added | Check the Internet connection and run again. |
+| Box art could not be finished | Covers found so far are kept. Check the connection and run again. |
+| Box art stopped | You stopped it. Run **Prepare box art** again to continue. |
+| Many games under Not found | The sources do not have every cover. Add the TheGamesDB key or the ScreenScraper account, then use **Missing box art**. |
+
+## Good to know
+
+- Covers are stored next to the games. Covers you already have as JPEG or PNG are kept and also converted into the sizes the views use, without being downloaded again.
+- Nothing is fetched in the background. Only a run you start, the retry from **Missing box art** and a disc backup ask the sources.
+- A source that had nothing for a game is not asked about it again for 30 days, except when you retry that game from **Missing box art**.
+- If you add or remove cover files outside the GUI, run **Settings → Reload saved game list** so the GUI sees them.
+- Technical notes: `docs/BOXART.md`, `docs/THEGAMEDB.md` and `docs/SCREENSCRAPER.md` in the repository.

@@ -78,6 +78,16 @@ public:
     int arcadeView() override;                          // Arcade tab: the global Game view, Grid in Individual mode
     void setGamesView(bool oneSystem, int view) override;
     patsgui::ScreenshotState gameScreenshots(const patsgui::GameRef &game) override;
+    // A different box art (BoxartChooser): the sources are asked while the picker is open, the chosen cover replaces the game's files.
+    bool canChooseBoxart(const patsgui::GameRef &game) override;
+    void startBoxartSearch(const patsgui::GameRef &game) override;
+    // The API's upload: a picture file becomes the game's cover (decoded, shrunk, written), the screen shows it at once. False when it cannot be read.
+    bool setBoxartFromFile(const patsgui::GameRef &game, const std::string &file);
+    patsgui::BoxartSearch boxartSearch() override;
+    void endBoxartSearch() override;
+    patsgui::Art boxartCandidateArt(const std::string &id) override;
+    void chooseBoxart(const patsgui::GameRef &game, const std::string &id) override;
+    patsgui::BoxartSave boxartSave() override;
     patsgui::RaGameProgress gameAchievements(const patsgui::GameRef &game, const std::string &versionId) override;
     ui::ImagePtr achievementImage(const std::string &path) override { return achievements_ ? achievements_->image(path) : ui::ImagePtr(); }
     // The RetroAchievements service the achievements come from (set by PatsGuiScreen once both exist; null = none).
@@ -178,6 +188,14 @@ private:
     // A user list's resolved games, built once per change (cleared with the other caches and when the list or the library changes).
     std::map<std::string, std::pair<unsigned, std::vector<patsgui::GameInfo>>> listGames_;
     uint64_t revision_ = 1;
+    struct BoxartUsable { bool usable = false; std::chrono::steady_clock::time_point at; };
+    std::map<std::string, BoxartUsable> boxartUsable_;   // per system: whether a source could offer covers (asked again after a few seconds)
+    BoxartChooser::Snapshot boxartSnapshot_;
+    std::map<std::string, ui::ImagePtr> boxartThumbs_;   // candidate id -> the picture, converted once
+    patsgui::GameRef boxartGame_;
+    static std::string coverBase(const GameSystem &sys, const std::string &path);
+    void coverChanged(const std::string &systemName, const std::string &path);
+    bool boxartSaving_ = false;
     uint64_t previewSerial_ = 0;
     uint64_t libraryRevision_ = 0;
     uint64_t imageGeneration_ = 0;

@@ -42,12 +42,16 @@ const Tool kTools[] = {
     {"list_system_games", "Every game of one system in title order, a page at a time. For an arcade system, works narrows by the arcade check the user ran in the GUI: working (might work) or broken. It answers arcade_check_missing until that check has run.",
      "{\"type\":\"object\",\"required\":[\"systemId\"],\"properties\":{\"systemId\":{\"type\":\"string\",\"description\":\"A system id from list_systems.\"},\"works\":{\"type\":\"string\",\"enum\":[\"all\",\"working\",\"broken\"]},"
      "\"offset\":{\"type\":\"integer\",\"minimum\":0},\"limit\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":100,\"description\":\"Default 25.\"}}}", "GET", "/api/v1/systems/{systemId}/games"},
+    {"list_games_missing_boxart", "The games that have no box art file on the card, system by system, a page at a time (total says how many there are). Narrow to one system with system. Games of hidden systems only with includeHidden. To fill the gaps: find a picture online for each game, then send it with prepare_boxart_upload.",
+     "{\"type\":\"object\",\"properties\":{\"system\":{\"type\":\"string\",\"description\":\"A system id from list_systems.\"},\"includeHidden\":{\"type\":\"boolean\"},\"offset\":{\"type\":\"integer\",\"minimum\":0},\"limit\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":100,\"description\":\"Default 25.\"}}}", "GET", "/api/v1/library/missing-boxart"},
     {"find_games", "Turn a list of game titles you have in mind into the user's matching games: exact titles first. Up to 50 titles per call and only the 5 best matches per title; `total` and `more` say how many there are. A title the user does not have gets an empty list. This is for looking up known titles. To list every game of a series or a keyword (all Zelda games), use search_games. Never invent a game id.",
      "{\"type\":\"object\",\"required\":[\"titles\"],\"properties\":{\"titles\":{\"type\":\"array\",\"minItems\":1,\"maxItems\":50,\"items\":{\"type\":\"string\",\"maxLength\":120}},\"system\":{\"type\":\"string\",\"description\":\"Narrow to one system id.\"}}}", "POST", "/api/v1/games/resolve"},
     {"list_filter_values", "The values a filter offers (genre, players, decade, developer, publisher, rating) with the number of games that have each. Empty without game facts.",
      "{\"type\":\"object\",\"required\":[\"field\"],\"properties\":{\"field\":{\"type\":\"string\",\"enum\":[\"genre\",\"players\",\"decade\",\"developer\",\"publisher\",\"rating\"]},\"system\":{\"type\":\"string\"}}}", "GET", "/api/v1/filters/{field}"},
     {"get_game", "One game with its facts (year, developer, publisher, genre, players, rating) and its versions. systemId and gameId come from search_games or find_games.",
      "{\"type\":\"object\",\"required\":[\"systemId\",\"gameId\"],\"properties\":{\"systemId\":{\"type\":\"string\"},\"gameId\":{\"type\":\"string\"}}}", "GET", "/api/v1/games/{systemId}/{gameId}"},
+    {"get_game_by_uid", "Everything about one game by its uid: title, system, year, players, rating, developer, publisher, genre, every ROM or disc (file type and size) and the links of its box art and screenshots on the card. The uid comes from search_games, find_games or any game list.",
+     "{\"type\":\"object\",\"required\":[\"uid\"],\"properties\":{\"uid\":{\"type\":\"string\"}}}", "GET", "/api/v1/games/{uid}"},
     {"random_game", "One random game of the user's library (not started). Optionally from one system, only favorites, one playlist, or by number of players (needs game facts).",
      "{\"type\":\"object\",\"properties\":{\"system\":{\"type\":\"string\"},\"favorite\":{\"type\":\"boolean\"},\"playlist\":{\"type\":\"string\",\"description\":\"A playlistId from list_playlists.\"},\"players\":{\"type\":\"string\",\"enum\":[\"1\",\"2+\",\"3+\",\"4+\"]}}}", "GET", "/api/v1/games/random"},
     {"list_help_topics", "The guides that ship with this GUI (for example how to set up the disc drive). Read the matching one with get_help before helping the user with a setup.", kNoArgs, "GET", "/api/v1/help"},
@@ -55,6 +59,17 @@ const Tool kTools[] = {
      "If the game has several versions and none is named, the answer is needs_version with the versions: pick one or ask the user. The call returns when the start is handed over; check get_status to see the core run.",
      "{\"type\":\"object\",\"required\":[\"systemId\",\"gameId\"],\"properties\":{\"systemId\":{\"type\":\"string\"},\"gameId\":{\"type\":\"string\"},\"versionId\":{\"type\":\"string\",\"description\":\"One of the ids in the game's versions.\"}}}", "POST", "/api/v1/games/{systemId}/{gameId}/launch", false},
     {"return_to_menu", "END the running game and go back to the MiSTer menu (no reboot). Ask the user before you call it. Needs Allow control.", kNoArgs, "POST", "/api/v1/mister/menu", false},
+    {"list_controllers", "The controllers the MiSTer sees (id, name, vendor and product) and the virtual keyboard, id keyboard, which is what press_keys uses.", kNoArgs, "GET", "/api/v1/controller"},
+    {"get_controller", "One controller by its id from list_controllers. For the keyboard: the key names press_keys accepts, the aliases ok, back, menu, skip, the limits, and whether this MiSTer can send keys at all.",
+     "{\"type\":\"object\",\"required\":[\"controllerId\"],\"properties\":{\"controllerId\":{\"type\":\"string\"}}}", "GET", "/api/v1/controller/{controllerId}"},
+    {"press_buttons", "PRESS buttons of a connected controller. A virtual copy of that controller (same name and ids, so the MiSTer's mapping for it applies) presses them for the length of the call. Use the id and the button names from list_controllers and get_controller. "
+     "Names: a, b, x, y, l1, r1, l2, r2, select, start, guide, l3, r3, up, down, left, right (only those the controller has), a raw code such as 0x132, or names joined by + to press together. Up to 16 per call. Ask the user before you press anything that changes a running game. Needs Allow control.",
+     "{\"type\":\"object\",\"required\":[\"controllerId\",\"buttons\"],\"properties\":{\"controllerId\":{\"type\":\"string\"},\"buttons\":{\"type\":\"array\",\"minItems\":1,\"maxItems\":16,\"items\":{\"type\":\"string\"}},"
+     "\"holdMs\":{\"type\":\"integer\",\"minimum\":10,\"maximum\":2000,\"description\":\"How long each press stays down. Default 80.\"},\"gapMs\":{\"type\":\"integer\",\"minimum\":0,\"maximum\":2000,\"description\":\"Pause after each press. Default 120.\"}}}", "POST", "/api/v1/controller/{controllerId}/press", false},
+    {"press_keys", "PRESS keys on the MiSTer as a virtual keyboard. They reach whatever listens for a keyboard: the GUI, the MiSTer menu or the running core, for example space to skip a button while mapping a controller in a core, or menu (F12) to open the MiSTer menu. "
+     "Up to 16 keys per call, in order; a key can be a combination such as ctrl+alt+f12. Ask the user before you press anything that changes a running game or a setting. Needs Allow control.",
+     "{\"type\":\"object\",\"required\":[\"keys\"],\"properties\":{\"keys\":{\"type\":\"array\",\"minItems\":1,\"maxItems\":16,\"items\":{\"type\":\"string\",\"description\":\"A key name from get_controller (keyboard), or names joined by +.\"}},"
+     "\"holdMs\":{\"type\":\"integer\",\"minimum\":10,\"maximum\":2000,\"description\":\"How long each key stays down. Default 80.\"},\"gapMs\":{\"type\":\"integer\",\"minimum\":0,\"maximum\":2000,\"description\":\"Pause after each key. Default 120.\"}}}", "POST", "/api/v1/controller/keyboard/press", false},
     {"get_mister_ini", "The whole MiSTer.ini as text, with its sha256 and the sections it has. Read it before you change it with set_mister_ini.", kNoArgs, "GET", "/api/v1/mister/ini"},
     {"set_mister_ini", "REPLACE the whole MiSTer.ini with the text you give. Read it with get_mister_ini first and send expectedSha256 so a change made in between is not overwritten. main and gui can never change. A backup is kept, and after the next restart the user has 30 seconds to keep the new file on the MiSTer screen or the old one comes back. Ask the user before you call it. Needs Allow control. Does not restart the MiSTer; reboot_mister does.",
      "{\"type\":\"object\",\"required\":[\"content\"],\"properties\":{\"content\":{\"type\":\"string\",\"description\":\"The complete new MiSTer.ini. Up to about 60 KB.\"},\"expectedSha256\":{\"type\":\"string\",\"description\":\"The sha256 from get_mister_ini.\"}}}", "PUT", "/api/v1/mister/ini", false},
@@ -114,6 +129,16 @@ const Tool kTools[] = {
     {"list_storage", "Where games can be installed: the SD card and each USB or network device with free space. Check freeBytes before an upload (a disc image needs room for the whole file).", kNoArgs, "GET", "/api/v1/storage"},
     {"prepare_upload", "OPEN AN UPLOAD of a game file (or a BIOS file with kind bios) and get the shell commands that send it. The bytes cannot pass through this conversation: run the returned commands in a shell on the computer that has the file, or hand them to the user. Needs Allow managing games. Nothing is overwritten; the file must not exist yet. systemId and storageId come from list_systems and list_storage; name is the file name with extension, sizeBytes the whole file's size. A disc game of several files is one upload per file with the same folder. localFile is only used to write the commands.",
      "{\"type\":\"object\",\"required\":[\"sizeBytes\"],\"properties\":{\"kind\":{\"type\":\"string\",\"enum\":[\"game\",\"bios\"]},\"systemId\":{\"type\":\"string\"},\"storageId\":{\"type\":\"string\"},\"folder\":{\"type\":\"string\",\"maxLength\":120},\"name\":{\"type\":\"string\",\"maxLength\":200},\"sizeBytes\":{\"type\":\"integer\",\"minimum\":1},\"sha256\":{\"type\":\"string\"},\"biosId\":{\"type\":\"string\"},\"replace\":{\"type\":\"boolean\"},\"acceptUnknown\":{\"type\":\"boolean\"},\"localFile\":{\"type\":\"string\",\"description\":\"The file's path on the computer that sends it.\"}}}", "POST", "/api/v1/uploads", false},
+    {"prepare_boxart_upload", "SET A GAME'S BOX ART from a picture on the user's computer (PNG or JPEG, at most 4 MB). The bytes cannot pass through this conversation: this checks the game and returns one shell command that sends the file; run it on the computer that has the picture, or hand it to the user. The command needs Allow control on the MiSTer; it replaces the game's current box art (the GUI shows the new one at once). uid comes from search_games, find_games or any game list; localFile is only used to write the command.",
+     "{\"type\":\"object\",\"required\":[\"uid\"],\"properties\":{\"uid\":{\"type\":\"string\"},\"localFile\":{\"type\":\"string\",\"description\":\"The picture's path on the computer that sends it.\"}}}", "GET", "/api/v1/games/{uid}", false},
+    {"begin_file_upload", "STEP 1 of sending a file from the user's computer to the MiSTer for a call that uses it (today: set_game_boxart with a PNG or JPEG of at most 4 MB): open an upload. sizeBytes is the file's exact size. The answer has the file's id. Then send the bytes with upload_file_chunk. Needs Allow control. An open upload is dropped after an hour or a reboot.",
+     "{\"type\":\"object\",\"required\":[\"sizeBytes\"],\"properties\":{\"sizeBytes\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":4194304}}}", "POST", "/api/v1/files", false},
+    {"upload_file_chunk", "STEP 2: add the next piece to an open file upload. dataBase64 is the next bytes of the file in base64 (at most 45000 bytes of file per call); offset is how many bytes the upload holds already (0 for the first piece, then the offset the last answer gave). Send the pieces in order. When the answer says complete, the file can be used. After an error or a lost answer, read get_file_upload and continue from its offset.",
+     "{\"type\":\"object\",\"required\":[\"fileId\",\"offset\",\"dataBase64\"],\"properties\":{\"fileId\":{\"type\":\"string\"},\"offset\":{\"type\":\"integer\",\"minimum\":0},\"dataBase64\":{\"type\":\"string\"}}}", "PATCH", "/api/v1/files/{fileId}", false},
+    {"get_file_upload", "How far a file upload is: offset (bytes held), sizeBytes and complete.", "{\"type\":\"object\",\"required\":[\"fileId\"],\"properties\":{\"fileId\":{\"type\":\"string\"}}}", "GET", "/api/v1/files/{fileId}"},
+    {"cancel_file_upload", "Drop an open file upload and its bytes.", "{\"type\":\"object\",\"required\":[\"fileId\"],\"properties\":{\"fileId\":{\"type\":\"string\"}}}", "DELETE", "/api/v1/files/{fileId}", false},
+    {"set_game_boxart", "Make a finished file upload (a PNG or JPEG, complete: true) the game's box art. The MiSTer shrinks and saves it and its screens show it at once; it replaces the current box art. uid comes from search_games or find_games; fileId from begin_file_upload. Needs Allow control and the menu GUI on screen. If it fails, the file stays and you can call this again.",
+     "{\"type\":\"object\",\"required\":[\"uid\",\"fileId\"],\"properties\":{\"uid\":{\"type\":\"string\"},\"fileId\":{\"type\":\"string\"}}}", "PUT", "/api/v1/games/{uid}/artworks/boxart", false},
     {"list_uploads", "Uploads that are running or can be resumed, with how far each is.", kNoArgs, "GET", "/api/v1/uploads"},
     {"get_upload", "How far one upload is (offset, phase). When the phase is done, game says where the new game is in the library.",
      "{\"type\":\"object\",\"required\":[\"uploadId\"],\"properties\":{\"uploadId\":{\"type\":\"string\"}}}", "GET", "/api/v1/uploads/{uploadId}"},
@@ -244,6 +269,41 @@ std::string uploadCommands(const Response &created, const std::string &localFile
     return j.str();
 }
 
+// Base64 (the standard alphabet; line breaks and padding are skipped). False on any other character.
+bool decodeBase64(const std::string &in, std::string &out) {
+    out.clear();
+    unsigned bits = 0;
+    int have = 0;
+    for (unsigned char c : in) {
+        int v;
+        if (c >= 'A' && c <= 'Z') v = c - 'A';
+        else if (c >= 'a' && c <= 'z') v = c - 'a' + 26;
+        else if (c >= '0' && c <= '9') v = c - '0' + 52;
+        else if (c == '+' || c == '-') v = 62;
+        else if (c == '/' || c == '_') v = 63;
+        else if (c == '=' || c == '\n' || c == '\r' || c == ' ') continue;
+        else return false;
+        bits = (bits << 6) | unsigned(v);
+        have += 6;
+        if (have >= 8) { have -= 8; out.push_back(char((bits >> have) & 0xff)); }
+    }
+    return !out.empty();
+}
+
+// The answer of prepare_boxart_upload: the one command that sends the picture. The token stays out: the shell reads it from MISTER_TOKEN.
+std::string boxartCommand(const std::string &uid, const std::string &title, const std::string &localFile, const std::string &host, int port) {
+    std::string where = host.empty() ? "mister.local" : host;
+    if (where.find(':') == std::string::npos) where += ":" + std::to_string(port);
+    const std::string file = localFile.empty() ? "FILE" : localFile;
+    const bool jpeg = file.size() > 4 && (file.compare(file.size() - 4, 4, ".jpg") == 0 || file.compare(file.size() - 4, 4, ".JPG") == 0 || (file.size() > 5 && (file.compare(file.size() - 5, 5, ".jpeg") == 0 || file.compare(file.size() - 5, 5, ".JPEG") == 0)));
+    const std::string text = "Send the picture as the box art of " + title + " from the computer that has it, with the token in the shell variable MISTER_TOKEN (the token is not repeated here):\n\n"
+        "curl -sS --fail-with-body -X PUT -H \"Authorization: Bearer $MISTER_TOKEN\" -H \"Content-Type: image/" + (jpeg ? "jpeg" : "png") + "\" --data-binary @\"" + file + "\" http://" + where + "/api/v1/games/" + uid + "/artworks/boxart\n\n"
+        "The answer {\"saved\":true} means the new box art is in place; the GUI shows it at once. The picture must be a PNG or JPEG of at most 4 MB. It replaces the current box art of this game.";
+    JsonWriter j;
+    j.beginObject().key("content").beginArray().beginObject().key("type").value("text").key("text").value(text).endObject().endArray().key("isError").value(false).endObject();
+    return j.str();
+}
+
 }  // namespace
 
 Response Api::internal(const std::string &method, const std::string &path, const std::map<std::string, std::string> &query, const std::string &body, const Request &origin) {
@@ -320,22 +380,44 @@ Response Api::mcp(const Request &request) {
                 if (!idLike(value)) return rpcResult(id, toolResult(Api::problem(400, "invalid_request", "The request is not valid", m.first + " is not a valid value.")));
                 path.replace(at, token.size(), value);
             } else if (std::string(tool->method) == "GET" || std::string(tool->method) == "DELETE") {
+                if (name == "prepare_boxart_upload" && m.first == "localFile") continue;
                 query[m.first] = scalar(m.second);
             }
         }
         if (path.find('{') != std::string::npos) return rpcResult(id, toolResult(Api::problem(400, "invalid_request", "The request is not valid", "A required argument is missing.")));
         if (std::string(tool->method) == "POST" || std::string(tool->method) == "PATCH" || std::string(tool->method) == "PUT") {
+            if (name == "set_game_boxart") {   // the finished upload is named in the query; the body stays empty
+                query["fileId"] = args["fileId"].asString();
+                return rpcResult(id, toolResult(internal("PUT", path, query, std::string(), request)));
+            }
+            if (name == "upload_file_chunk") {   // the piece is the raw body, its place the query
+                std::string bytes;
+                if (!decodeBase64(args["dataBase64"].asString(), bytes))
+                    return rpcResult(id, toolResult(Api::problem(400, "invalid_request", "The request is not valid", "dataBase64 is not base64.")));
+                query["offset"] = scalar(args["offset"]);
+                return rpcResult(id, toolResult(internal("PATCH", path, query, bytes, request)));
+            }
             JsonValue sent = args.isObject() ? args : JsonValue();
             if (name == "prepare_upload") sent.members.erase(std::remove_if(sent.members.begin(), sent.members.end(), [](const std::pair<std::string, JsonValue> &m) { return m.first == "localFile"; }), sent.members.end());
             JsonWriter j;
             dump(j, sent);
             body = j.str();
         }
+        if (name == "list_games_missing_boxart") {
+            if (!query.count("limit")) query["limit"] = "25";
+            else if (std::atol(query["limit"].c_str()) > 100) query["limit"] = "100";
+        }
         if (name == "search_games") {   // the assistant's lists are shorter than the HTTP API's
             if (!query.count("limit")) query["limit"] = "25";
             else if (std::atol(query["limit"].c_str()) > 100) query["limit"] = "100";
         }
         const Response result = internal(tool->method, path, query, body, request);
+        if (name == "prepare_boxart_upload" && result.status == 200) {
+            JsonValue game;
+            std::string parseError;
+            parseJson(result.body, game, parseError);
+            return rpcResult(id, boxartCommand(path.substr(path.find_last_of('/') + 1), game["title"].asString(), args["localFile"].asString(), request.host, config().port));
+        }
         if (name == "prepare_upload" && result.status == 201) return rpcResult(id, uploadCommands(result, args["localFile"].asString(), request.host, config().port));
         return rpcResult(id, toolResult(result));
     }

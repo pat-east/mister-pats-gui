@@ -50,6 +50,11 @@ void drawWizardDiagram(ui::Painter &p, const ui::Theme &t, const Rect &area, Pad
     drawPart({dpadCx - shoulderW / 2, shoulderY, shoulderW, shoulderH}, t.px(10), PadHighlight::L, textOf("settings.controllers.pad.l"));
     drawPart({faceCx - shoulderW / 2, shoulderY, shoulderW, shoulderH}, t.px(10), PadHighlight::R, textOf("settings.controllers.pad.r"));
 
+    // The triggers (v4: L2, R2) sit beside the shoulders, towards the middle.
+    const int triggerW = t.px(56), triggerGap = t.px(6);
+    drawPart({dpadCx + shoulderW / 2 + triggerGap, shoulderY, triggerW, shoulderH}, t.px(10), PadHighlight::TriggerLeft, textOf("settings.controllers.pad.l2"));
+    drawPart({faceCx - shoulderW / 2 - triggerGap - triggerW, shoulderY, triggerW, shoulderH}, t.px(10), PadHighlight::TriggerRight, textOf("settings.controllers.pad.r2"));
+
     // Home/Guide: top centre, where every modern pad puts its system button (the common answer for "open the menu").
     const int midCxTop = (dpadCx + faceCx) / 2;
     const int homeSize = t.px(44);
@@ -87,14 +92,20 @@ void drawWizardDiagram(ui::Painter &p, const ui::Theme &t, const Rect &area, Pad
     // A stick step is "left/right" or "up/down": a bar through the lit circle points along the requested axis.
     // The caption under each circle names it ("Analog left", "Analog right"): the owner did not know what to do with the
     // two plain circles at the bottom.
-    auto drawStick = [&](int cx, PadHighlight horizontalH, PadHighlight verticalH, const char *captionKey) {
+    auto drawStick = [&](int cx, PadHighlight horizontalH, PadHighlight verticalH, PadHighlight pressH, const char *captionKey) {
         const bool horizontal = highlight == horizontalH;
         const bool vertical = highlight == verticalH;
+        const bool press = highlight == pressH;
         const Rect frame{cx - stickSize / 2, stickY, stickSize, stickSize};
-        drawPart(frame, stickSize / 2, horizontal ? horizontalH : verticalH, "");
+        drawPart(frame, stickSize / 2, horizontal ? horizontalH : (vertical ? verticalH : pressH), "");
         const int captionH = p.lineHeight(ui::FontRole::Regular, t.size(ui::TextRole::Small)) + t.px(4);
         ui::drawLabelColor(p, t, {cx - t.px(110), frame.bottom() + t.px(6), t.px(220), captionH}, textOf(captionKey),
                            ui::TextRole::Small, t.palette.textPrimary, ui::Align::Center);
+        if (press) {   // "press the stick in": a ring in the lit circle, as a stick seen from above
+            const int ring = t.px(34);
+            p.strokeRoundedRect({frame.x + (frame.w - ring) / 2, frame.y + (frame.h - ring) / 2, ring, ring}, ring / 2, std::max(2, t.px(4)), lit.text);
+            return;
+        }
         if (!horizontal && !vertical) return;
         const int thickness = t.px(10), inset = t.px(10);
         const Color bar = lit.text;
@@ -103,8 +114,8 @@ void drawWizardDiagram(ui::Painter &p, const ui::Theme &t, const Rect &area, Pad
         else
             p.fillRoundedRect({frame.x + frame.w / 2 - thickness / 2, frame.y + inset, thickness, frame.h - 2 * inset}, thickness / 2, bar);
     };
-    drawStick(dpadCx, PadHighlight::Stick1Horizontal, PadHighlight::Stick1Vertical, "settings.controllers.pad.analogLeft");
-    drawStick(faceCx, PadHighlight::Stick2Horizontal, PadHighlight::Stick2Vertical, "settings.controllers.pad.analogRight");
+    drawStick(dpadCx, PadHighlight::Stick1Horizontal, PadHighlight::Stick1Vertical, PadHighlight::Stick1Press, "settings.controllers.pad.analogLeft");
+    drawStick(faceCx, PadHighlight::Stick2Horizontal, PadHighlight::Stick2Vertical, PadHighlight::Stick2Press, "settings.controllers.pad.analogRight");
 }
 
 // ------------------------------------------------------------------------------------------------ live pad
@@ -195,9 +206,11 @@ void drawInputTestPad(ui::Painter &p, const ui::Theme &t, const Rect &area, cons
     y += S(92);
     const int captionRoom = p.lineHeight(ui::FontRole::Regular, t.size(ui::TextRole::Body)) * 2 + S(20);   // caption + raw line
     const int stickSize = std::min(S(170), std::max(S(60), area.bottom() - y - captionRoom));
-    auto drawStick = [&](int x, const AxisReading &ax, const AxisReading &ay, const char *captionKey, bool showRaw) {
+    auto drawStick = [&](int x, const AxisReading &ax, const AxisReading &ay, const char *captionKey, bool showRaw, bool clicked) {
         const Rect frame{x, y, stickSize, stickSize};
-        p.strokeRoundedRect(frame, stickSize / 2, S(3), t.palette.focus.withAlpha(175));
+        // The stick pressed in (L3 / R3): the circle fills and its outline lights up like a pressed button.
+        if (clicked) p.fillRoundedRect(frame, stickSize / 2, lit.fill);
+        p.strokeRoundedRect(frame, stickSize / 2, clicked ? S(5) : S(3), clicked ? outlineLit : t.palette.focus.withAlpha(175));
         if (ax.present && ay.present && ax.maximum > ax.minimum && ay.maximum > ay.minimum) {
             const float nx = (float(ax.value - ax.minimum) / float(ax.maximum - ax.minimum)) * 2.0f - 1.0f;
             const float ny = (float(ay.value - ay.minimum) / float(ay.maximum - ay.minimum)) * 2.0f - 1.0f;
@@ -218,8 +231,8 @@ void drawInputTestPad(ui::Painter &p, const ui::Theme &t, const Rect &area, cons
                           ui::TextTier::Muted);
         }
     };
-    drawStick(bodyX, pad.axes[code::kAbsX], pad.axes[code::kAbsY], "settings.controllers.test.stick1", true);
-    drawStick(faceX + colWidth + gap, pad.axes[code::kAbsRX], pad.axes[code::kAbsRY], "settings.controllers.test.stick2", false);
+    drawStick(bodyX, pad.axes[code::kAbsX], pad.axes[code::kAbsY], "settings.controllers.test.stick1", true, key(code::kBtnThumbL));
+    drawStick(faceX + colWidth + gap, pad.axes[code::kAbsRX], pad.axes[code::kAbsRY], "settings.controllers.test.stick2", false, key(code::kBtnThumbR));
 }
 
 }  // namespace controllers

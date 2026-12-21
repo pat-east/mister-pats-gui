@@ -215,7 +215,7 @@ $(KIOSKLOCK): kiosk_lock_test.cpp ../src/device/KioskLock.cpp ../src/device/Kios
 	@mkdir -p $(BUILDDIR)
 	$(CXX) $(CXXFLAGS) kiosk_lock_test.cpp ../src/device/KioskLock.cpp -o $@
 
-API_SOURCES := $(filter-out ../src/api/ApiServer.cpp ../src/api/ApiService.cpp ../src/api/ApiMain.cpp ../src/api/OpenApiData.cpp ../src/api/HelpData.cpp ../src/api/DeviceLibrary.cpp ../src/api/DevicePlaylists.cpp ../src/api/DeviceFacts.cpp ../src/api/DeviceIcons.cpp ../src/api/DeviceInstall.cpp ../src/api/DeviceIni.cpp,$(wildcard ../src/api/*.cpp)) ../src/app/settings/mister/IniCatalog.cpp ../src/device/IniEdit.cpp ../src/device/MisterIni.cpp ../src/device/IniGuard.cpp ../src/device/SafeFileWrite.cpp ../src/device/KioskLock.cpp ../src/device/GameSearch.cpp ../src/device/MiniJson.cpp
+API_SOURCES := $(filter-out ../src/api/ApiServer.cpp ../src/api/ApiService.cpp ../src/api/ApiMain.cpp ../src/api/OpenApiData.cpp ../src/api/HelpData.cpp ../src/api/DeviceLibrary.cpp ../src/api/DevicePlaylists.cpp ../src/api/DeviceFacts.cpp ../src/api/DeviceIcons.cpp ../src/api/DeviceInstall.cpp ../src/api/DeviceIni.cpp ../src/api/DeviceKeys.cpp,$(wildcard ../src/api/*.cpp)) ../src/app/settings/mister/IniCatalog.cpp ../src/device/IniEdit.cpp ../src/device/MisterIni.cpp ../src/device/IniGuard.cpp ../src/device/SafeFileWrite.cpp ../src/device/KioskLock.cpp ../src/device/GameSearch.cpp ../src/device/MiniJson.cpp
 
 $(APITEST): api_test.cpp $(API_SOURCES) $(wildcard ../src/api/*.h) | $(CONFIG_HEADER)
 	@mkdir -p $(BUILDDIR)

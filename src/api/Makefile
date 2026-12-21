@@ -9,7 +9,7 @@ include ../../release.mk
 GEN      := $(BUILD)/gen
 CXXFLAGS := -std=gnu++14 -O1 -g -Wall -Wextra -pthread -I.. -I../device -I../../third_party/httplib -I$(GEN)
 
-SOURCES  := $(filter-out DeviceLibrary.cpp DevicePlaylists.cpp DeviceFacts.cpp DeviceIcons.cpp DeviceInstall.cpp DeviceIni.cpp,$(wildcard *.cpp)) ../app/settings/mister/IniCatalog.cpp ../device/IniEdit.cpp ../device/MisterIni.cpp ../device/IniGuard.cpp ../device/SafeFileWrite.cpp ../device/DebugLog.cpp ../device/KioskLock.cpp ../device/GameSearch.cpp ../device/MiniJson.cpp
+SOURCES  := $(filter-out DeviceLibrary.cpp DevicePlaylists.cpp DeviceFacts.cpp DeviceIcons.cpp DeviceInstall.cpp DeviceIni.cpp DeviceKeys.cpp,$(wildcard *.cpp)) ../app/settings/mister/IniCatalog.cpp ../device/IniEdit.cpp ../device/MisterIni.cpp ../device/IniGuard.cpp ../device/SafeFileWrite.cpp ../device/DebugLog.cpp ../device/KioskLock.cpp ../device/GameSearch.cpp ../device/MiniJson.cpp
 OBJECTS  := $(patsubst %.cpp,$(BUILD)/%.o,$(notdir $(SOURCES))) $(BUILD)/OpenApiData.o $(BUILD)/HelpData.o $(BUILD)/BiosCatalogData.o $(BUILD)/host_Main.o
 VPATH    := . ../device ../app/settings/mister host
 

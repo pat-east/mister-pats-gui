@@ -70,6 +70,12 @@ ApiServer::ApiServer(Api &api) : impl_(new Impl), api_(api) {
         send(api_.handle(in), res);
     };
     s.set_pre_routing_handler([answer](const httplib::Request &req, httplib::Response &res) {
+        // 64 KB for everything but a settings archive (1 MB) and a box art picture (4 MB, a PUT of /games/{uid}/artworks/boxart).
+        auto bodyLimit = [](const httplib::Request &r) -> long long {
+            if (r.path == "/api/v1/gui/restore") return 1024 * 1024;
+            if (r.method == "PUT" && r.path.compare(0, 14, "/api/v1/games/") == 0 && r.path.size() > 16 && r.path.compare(r.path.size() - 16, 16, "/artworks/boxart") == 0) return 4LL * 1024 * 1024;
+            return 64 * 1024;
+        };
         const bool body = req.method == "POST" || req.method == "PUT" || req.method == "PATCH";
         if (!body) { answer(req, res); return httplib::Server::HandlerResponse::Handled; }
         // Only an upload part may be larger than 64 KB, and only that route reads its body as a stream.
@@ -77,7 +83,7 @@ ApiServer::ApiServer(Api &api) : impl_(new Impl), api_(api) {
         if (!uploadPart) {
             const std::string length = req.get_header_value("Content-Length");
             if (length.empty() && !req.get_header_value("Transfer-Encoding").empty()) { res.status = 411; res.set_header("Connection", "close"); res.set_content("{\"status\":411,\"code\":\"length_required\",\"title\":\"Send a Content-Length\"}", "application/problem+json"); return httplib::Server::HandlerResponse::Handled; }
-            if (!length.empty() && std::atoll(length.c_str()) > (req.path == "/api/v1/gui/restore" ? 1024 * 1024 : 64 * 1024)) { res.status = 413; res.set_header("Connection", "close"); res.set_content("{\"status\":413,\"code\":\"too_large\",\"title\":\"The body is larger than 64 KB\"}", "application/problem+json"); return httplib::Server::HandlerResponse::Handled; }
+            if (!length.empty() && std::atoll(length.c_str()) > bodyLimit(req)) { res.status = 413; res.set_header("Connection", "close"); res.set_content("{\"status\":413,\"code\":\"too_large\",\"title\":\"The body is too large\"}", "application/problem+json"); return httplib::Server::HandlerResponse::Handled; }
         }
         return httplib::Server::HandlerResponse::Unhandled;
     });

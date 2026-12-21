@@ -63,18 +63,24 @@ public:
         Phase phase = Phase::Idle;
         std::string videoPath;      // Ready (a video request)
         std::string imagePath;      // Ready (a box art request): the picture, at Request::outPath
+        std::vector<std::string> regions;   // Ready (BoxartRegions): the regions that have a front cover ("eu", "us", ...), the best first
+        int gameId = 0;             // Ready (BoxartRegions): ScreenScraper's id of the game, for BoxartMedia
         std::string title;          // the game's name as ScreenScraper knows it
         bool fromStore = false;     // NotAvailable: the answer was already stored
         std::string message;        // Failed
     };
 
     struct Request {
-        enum class Kind { Video, Boxart };
+        // BoxartRegions: finds the game like Boxart and lists the regions that have a front cover, downloads nothing (the picker asks one region
+        // after the other with BoxartMedia, `gameId` and `mediaRegion`, so each picture is its own request at the service's pace).
+        enum class Kind { Video, Boxart, BoxartRegions, BoxartMedia };
         Kind kind = Kind::Video;
         // Boxart: the front cover of the game (type "box-2D"), written to `outPath`; nothing is stored in the cache (the box art run keeps its
         // own list of titles without a cover). Searched by title and system like a video; for Arcade by the ROM's zip name (`romName`, "sf2.zip")
         // with jeuInfos, because an .mra's name is not a game's title.
         std::string romName;
+        int gameId = 0;             // BoxartMedia
+        std::string mediaRegion;    // BoxartMedia
         std::string outPath;
         std::string systemKey;      // the GUI's key for the system, for the stored results
         int systemId = 0;           // ScreenScraper's system id
@@ -109,6 +115,7 @@ private:
     void runAccountCheck();
     void runRequest(const Request &request, unsigned id);
     void runBoxart(const Request &request, unsigned id);
+    void runBoxartMedia(const Request &request, unsigned id);
     void finish(unsigned id, Snapshot snapshot);
     void setPhase(unsigned id, Phase phase);
     bool gate(unsigned id, std::string &message);          // may a request go out now?

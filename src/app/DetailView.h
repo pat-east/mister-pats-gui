@@ -62,6 +62,10 @@ struct DetailSubject {
     std::string achievementsValue;       // data: "1 / 32", or a word ("None") when there is nothing to open
     bool achievementsFocusable = true;   // false: the row only informs (the game has no achievements, or the lookup failed); it takes no focus
 
+    // The "Set different box art" row above the Start button (below the Achievements row); shown when some source can offer other covers.
+    bool boxartShown = false;
+    ui::Text boxartLabel;
+
     // Screenshots. `shot(i, size)` returns thumbnail i (ArtSize::Grid) or the large picture.
     ShotsPhase shotsPhase = ShotsPhase::None;
     int shotCount = 0;                   // how many exist (Ready); at most kMaxShots are shown
@@ -73,7 +77,7 @@ class DetailView {
 public:
     static constexpr int kMaxShots = 4;
 
-    enum class Action { None, Start, ShowShot, VersionChosen, Achievements };
+    enum class Action { None, Start, ShowShot, VersionChosen, Achievements, Boxart };
     struct Result {
         bool used = false;               // the view used the event (a move or a press)
         Action action = Action::None;
@@ -86,7 +90,7 @@ public:
     void setVersionCount(int count) { versionCount_ = count; }
     int selectedVersion() const { return selected_; }
 
-    // Focus, for hints: 0 the button, kAchievements the Achievements row, kShotBase.. a screenshot.
+    // Focus, for hints: 0 the button, kAchievements the Achievements row, kBoxart the box art row, kShotBase.. a screenshot.
     bool onButton() const { return cursor_ == 0; }
     bool onShot() const { return cursor_ >= kShotBase; }
     int shotFocus() const { return onShot() ? cursor_ - kShotBase : -1; }
@@ -106,7 +110,8 @@ public:
 
 private:
     static constexpr int kShotBase = 100;
-    static constexpr int kAchievements = 50;   // the Achievements row, just above the Start button
+    static constexpr int kAchievements = 50;   // the Achievements row, above the box art row
+    static constexpr int kBoxart = 60;         // the "Set different box art" row, just above the Start button
     int shownShots(const DetailSubject &s) const;
     bool shotsFocusable(const DetailSubject &s) const { return s.shotsPhase == ShotsPhase::Ready && shownShots(s) > 0; }
 

@@ -26,6 +26,20 @@ static const char *svgName(IconId icon) {
     }
 }
 
+void drawSpinner(Painter &p, const Rect &box, Color color, float seconds) {
+    const int size = std::min(box.w, box.h);
+    const float cx = box.x + box.w / 2.0f, cy = box.y + box.h / 2.0f, ring = size * 0.38f;
+    const int dot = std::max(2, size / 6);
+    const int lit = int(seconds * 8.0f) % 8;
+    for (int i = 0; i < 8; ++i) {
+        const float a = float(i) * 0.785398f;   // clockwise from the top
+        const int x = int(cx + ring * std::sin(a)) - dot / 2, y = int(cy - ring * std::cos(a)) - dot / 2;
+        const int behind = (lit - i + 8) % 8;   // 0 = the lit dot, then the tail
+        const uint8_t alpha = uint8_t(255 - behind * 28);
+        p.fillRoundedRect({x, y, dot, dot}, dot / 2, color.withAlpha(alpha));
+    }
+}
+
 void drawIcon(Painter &p, IconId icon, const Rect &box, Color color, int stroke) {
     if (const char *name = svgName(icon)) {
         const int size = std::min(box.w, box.h);

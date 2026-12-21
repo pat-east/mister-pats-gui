@@ -35,6 +35,8 @@ tags:
     description: Systems, games, search and pictures. Read only.
   - name: Play
     description: Start a game or leave to the menu.
+  - name: Controller
+    description: The controllers the MiSTer sees, and key presses.
   - name: Playlists
     description: Favorites, recently played and the user's lists.
   - name: Disc
@@ -295,6 +297,114 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
 
+  /api/v1/games/{uid}:
+    get:
+      tags: [Library]
+      operationId: getGameByUid
+      summary: Everything about one game, by its uid
+      description: |
+        The one call that tells everything the GUI knows about a game: title, its system, year, players, rating, developer, publisher, genre, every ROM or disc
+        (`versions`, with the file type and size, never a path) and links to the pictures that exist on the card (`artworks`). The `uid` comes from `GET /games`
+        or any other list. It stays the same until the game's file is renamed.
+      parameters:
+        - $ref: "#/components/parameters/GameUid"
+      responses:
+        "200":
+          description: The game.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GameDetail" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/games/{uid}/artworks/boxart:
+    get:
+      tags: [Library]
+      operationId: getGameBoxart
+      summary: The box art of a game
+      description: The JPEG or PNG cover already on the card, served as it is. `404` when the game has none.
+      parameters:
+        - $ref: "#/components/parameters/GameUid"
+        - $ref: "#/components/parameters/ArtSize"
+      responses:
+        "200":
+          $ref: "#/components/responses/Picture"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+    put:
+      tags: [Library]
+      operationId: setGameBoxart
+      summary: Set the box art of a game from a picture
+      description: |
+        The raw body is a PNG or JPEG of up to 4 MB. The menu GUI decodes it, shrinks it to the sizes the screens use and writes it over the game's
+        current box art (a cover from libretro, TheGamesDB or ScreenScraper, or none); its screens show the new picture at once. Needs Allow control,
+        refused in Kiosk mode, and the menu GUI must be on screen. A picture too large for one request goes up in pieces first (`POST /files`) and is named with `fileId`; that file is kept when the call fails and dropped when it works. The MCP tool `prepare_boxart_upload` returns the `curl` command for the raw body.
+      parameters:
+        - $ref: "#/components/parameters/GameUid"
+        - { name: fileId, in: query, description: "A finished upload from `POST /files`; then the body stays empty. Without it the body is the picture.", schema: { type: string } }
+      requestBody:
+        required: false
+        content:
+          image/png:
+            schema: { type: string, format: binary }
+          image/jpeg:
+            schema: { type: string, format: binary }
+      responses:
+        "200":
+          description: The picture is the game's box art now.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  saved: { type: boolean }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/ReadOnly"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: The menu GUI is not on screen, a disc backup runs, or the file is not complete.
+        "413":
+          description: The body is larger than 4 MB.
+        "415":
+          description: The body is not a PNG or JPEG picture.
+        "422":
+          description: The GUI cannot read the picture, or the card cannot take it.
+
+  /api/v1/games/{uid}/artworks/screenshots/{number}:
+    get:
+      tags: [Library]
+      operationId: getGameScreenshotByNumber
+      summary: A screenshot of a game
+      description: |
+        Number 1 to 4: the screenshots already on the card, in order. `artworks.screenshots` in the game's details lists the numbers that exist; any other
+        number is `404`. Nothing is fetched online for this call.
+      parameters:
+        - $ref: "#/components/parameters/GameUid"
+        - name: number
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1, maximum: 4 }
+        - $ref: "#/components/parameters/ArtSize"
+      responses:
+        "200":
+          $ref: "#/components/responses/Picture"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
   /api/v1/games/{systemId}/{gameId}:
     get:
       tags: [Library]
@@ -447,6 +557,111 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
+
+  /api/v1/controller:
+    get:
+      tags: [Controller]
+      operationId: listControllers
+      summary: The controllers the MiSTer sees
+      description: The connected controllers and the keyboard, which is always listed. The keyboard is a virtual one: `POST /controller/keyboard/press` types on it. A gamepad is pressed with `POST /controller/{id}/press`.
+      responses:
+        "200":
+          description: The controllers.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/Controller" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/controller/{controllerId}:
+    get:
+      tags: [Controller]
+      operationId: getController
+      summary: One controller
+      description: For `keyboard` it also lists the key names, the aliases for what a controller needs in a menu (`ok`, `back`, `menu`, `skip`) and the limits.
+      parameters:
+        - $ref: "#/components/parameters/ControllerId"
+      responses:
+        "200":
+          description: The controller.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Controller" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/controller/{controllerId}/press:
+    post:
+      tags: [Controller]
+      operationId: pressController
+      summary: Press keys or buttons
+      description: |
+        Needs Allow control and is refused while Kiosk mode is on. For `keyboard` the keys are typed on a virtual keyboard that exists only while they
+        are sent, so they reach whatever listens for a keyboard: the GUI, the MiSTer menu or the core that runs (for example `space` to skip a button while mapping a
+        controller in a core). For a gamepad the buttons are pressed on a virtual copy of it, with the same name and ids, that exists only while they are sent; the
+        MiSTer's mapping for that controller applies to it. Body `buttons` (or `button`) instead of `keys`: the names in the controller's own `buttons`, or a raw code such as `0x132`. The call returns when the last key is up. One call at a time: `409 busy`. `502 input_failed` when the MiSTer has no virtual input device.
+        It is a POST because every call does something and a repeat presses again.
+      parameters:
+        - $ref: "#/components/parameters/ControllerId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                keys:
+                  type: array
+                  minItems: 1
+                  maxItems: 16
+                  description: "Key names from `GET /controller/keyboard`, pressed one after the other. A name can be a combination: `ctrl+alt+f12`."
+                  items: { type: string }
+                key: { type: string, description: One key; the same as a list of one. }
+                buttons:
+                  type: array
+                  minItems: 1
+                  maxItems: 16
+                  description: "A gamepad: names from its `buttons` (a, b, x, y, l1, r1, l2, r2, select, start, guide, l3, r3, up, down, left, right) or a raw code such as `0x132`, pressed one after the other. `a+start` presses together."
+                  items: { type: string }
+                button: { type: string, description: One button; the same as a list of one. }
+                holdMs: { type: integer, minimum: 10, maximum: 2000, default: 80 }
+                gapMs: { type: integer, minimum: 0, maximum: 2000, default: 120 }
+      responses:
+        "200":
+          description: All keys were sent.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sent]
+                properties:
+                  sent: { type: integer }
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/ReadOnly"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: "`busy`."
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "502":
+          description: "`input_failed`."
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
 
   /api/v1/games/{systemId}/{gameId}/launch:
     post:
@@ -1358,6 +1573,136 @@ paths:
         "403":
           $ref: "#/components/responses/ReadOnly"
 
+  /api/v1/files:
+    post:
+      tags: [Library]
+      operationId: createFile
+      summary: Open a file upload
+      description: |
+        A file upload for any call that uses a file (today the box art `PUT`). Send `sizeBytes` (1 to 4194304); the answer has the file's `id`. Send the bytes with
+        `PATCH /files/{id}`; the file is complete when its last byte is there. Needs Allow control. At most four uploads are open; one is dropped after an hour or
+        a reboot (the pieces live in `/tmp`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sizeBytes]
+              properties:
+                sizeBytes: { type: integer, minimum: 1, maximum: 4194304 }
+      responses:
+        "201":
+          description: The upload is open.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FileUpload" }
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/ReadOnly"
+        "409":
+          $ref: "#/components/responses/Busy"
+
+  /api/v1/files/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [Library]
+      operationId: getFile
+      summary: How far a file upload is
+      responses:
+        "200":
+          description: The state; to resume, send the next piece at `offset`.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FileUpload" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      tags: [Library]
+      operationId: addFilePiece
+      summary: Add the next piece of a file
+      description: The raw bytes of the piece (at most 64 KB) are the body. `offset` must be the number of bytes stored so far, else `409` says which offset to use.
+      parameters:
+        - { name: offset, in: query, required: true, schema: { type: integer, minimum: 0 } }
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema: { type: string, format: binary }
+      responses:
+        "200":
+          description: The piece is stored.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FileUpload" }
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/ReadOnly"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: The piece does not start at `offset` of the upload.
+        "413":
+          description: The piece goes past `sizeBytes`.
+    delete:
+      tags: [Library]
+      operationId: deleteFile
+      summary: Drop a file upload
+      responses:
+        "204":
+          description: Dropped.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/ReadOnly"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/library/missing-boxart:
+    get:
+      tags: [Library]
+      operationId: listGamesMissingBoxart
+      summary: The games that have no box art file on the card
+      description: |
+        Games (titles, versions of one title count once) without a cover file, system by system in the order of `GET /systems`, a page at a time. `total` counts
+        all of them; `gamesChecked` and `systemsChecked` say how many were looked at. Hidden systems are left out unless `includeHidden=true`. Each cover folder is read once,
+        so the call takes about as long as `GET /library`. A client can fill the gaps: find a picture online, then send it with
+        `PUT /games/{uid}/artworks/boxart`.
+      parameters:
+        - { name: system, in: query, description: A system id; only that system., schema: { type: string } }
+        - { name: includeHidden, in: query, schema: { type: boolean, default: false } }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+      responses:
+        "200":
+          description: A page of games, as the game lists give them.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { type: object } }
+                  total: { type: integer }
+                  offset: { type: integer }
+                  limit: { type: integer }
+                  gamesChecked: { type: integer }
+                  systemsChecked: { type: integer }
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
   /api/v1/library/taste:
     get:
       tags: [Taste]
@@ -2156,6 +2501,18 @@ components:
       required: true
       description: An opaque id from `GET /systems`. Percent-encode it.
       schema: { type: string }
+    ControllerId:
+      name: controllerId
+      in: path
+      required: true
+      description: "An id from `GET /controller`, or `keyboard`."
+      schema: { type: string }
+    GameUid:
+      name: uid
+      in: path
+      required: true
+      description: A game's uid from any game list or its details. One id for the game, without a system. Never parse it.
+      schema: { type: string }
     GameId:
       name: gameId
       in: path
@@ -2348,8 +2705,9 @@ components:
 
     Game:
       type: object
-      required: [systemId, gameId, title]
+      required: [uid, systemId, gameId, title]
       properties:
+        uid: { type: string, description: One id for the game; use it in `/games/{uid}`. }
         systemId: { type: string }
         gameId: { type: string }
         title: { type: string }
@@ -2454,6 +2812,14 @@ components:
               arcade: { type: boolean }
               inFile: { type: boolean }
 
+    FileUpload:
+      type: object
+      properties:
+        id: { type: string }
+        offset: { type: integer, description: Bytes stored so far; the next piece starts here. }
+        sizeBytes: { type: integer }
+        complete: { type: boolean }
+
     GamePage:
       type: object
       required: [items, total, offset, limit]
@@ -2468,12 +2834,44 @@ components:
           type: boolean
           description: Search only. More than 500 games match; `total` is capped at 500.
 
+    Controller:
+      type: object
+      required: [id, kind, name, virtual]
+      properties:
+        id: { type: string }
+        kind: { type: string, enum: [keyboard, gamepad] }
+        name: { type: string }
+        virtual: { type: boolean, description: True for the keyboard the API types on. }
+        buttons: { type: array, items: { type: string }, description: "A gamepad: the button names it can press." }
+        vendorId: { type: integer, description: A gamepad. }
+        productId: { type: integer, description: A gamepad. }
+        available: { type: boolean, description: "The keyboard: false when the MiSTer has no virtual input device." }
+        keys: { type: array, items: { type: string }, description: "The keyboard, in the single-controller answer." }
+        aliases:
+          type: array
+          description: "The keyboard, in the single-controller answer."
+          items:
+            type: object
+            properties:
+              name: { type: string, description: "For example `skip`." }
+              key: { type: string, description: "The key it presses, for example `space`." }
+              meaning: { type: string }
+        limits:
+          type: object
+          description: "The keyboard, in the single-controller answer."
+          properties:
+            maxKeys: { type: integer }
+            maxHoldMs: { type: integer }
+            maxGapMs: { type: integer }
+            maxTotalMs: { type: integer }
+
     GameVersion:
       type: object
       required: [id, label]
       properties:
         id: { type: string }
         label: { type: string, description: "For example `Europe`. May be empty." }
+        format: { type: string, description: "The file type, for example `sfc` or `cue`. Empty for a folder." }
         sizeBytes: { type: integer, minimum: 0, description: The ROM's size; 0 when not known. }
 
     GameDetail:
@@ -2493,7 +2891,16 @@ components:
             developer: { type: string }
             publisher: { type: string }
             genre: { type: string }
-            screenshotCount: { type: integer, minimum: 0, description: Screenshots already stored on the card. }
+            screenshotCount: { type: integer, minimum: 0, description: Screenshots already stored on the card (at most 4). }
+            system: { $ref: "#/components/schemas/System" }
+            artworks:
+              type: object
+              description: Links to the pictures that exist on the card. Each link answers with the picture.
+              properties:
+                boxart: { type: [string, "null"], description: "`/api/v1/games/{uid}/artworks/boxart`, or null." }
+                screenshots:
+                  type: array
+                  items: { type: string, description: "`/api/v1/games/{uid}/artworks/screenshots/{n}`" }
 
     Playlist:
       type: object

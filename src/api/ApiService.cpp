@@ -81,6 +81,7 @@ int runService(const ServiceOptions &o) {
     api.setIcons(o.icons);
     if (o.install) api.setInstall(o.install);
     if (o.ini) api.setIni(o.ini);
+    if (o.keys) api.setKeys(o.keys);
     api.setConfig(config);
 
     std::unique_ptr<ApiServer> server;

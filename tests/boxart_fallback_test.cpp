@@ -90,6 +90,26 @@ int main() {
         check(!TheGamesDbBoxart::pickFrontBoxart(escape, {"1"}, base, file), "a file name that climbs out of the folder is refused");
     }
 
+    // ---- TheGamesDB: every front cover, for the picker
+    {
+        const JsonValue images = parse(R"({"data":{"base_url":{"original":"https://cdn.thegamesdb.net/images/original/","thumb":"https://cdn.thegamesdb.net/images/thumb/"},
+            "images":{"2":[{"type":"boxart","side":"back","filename":"boxart/back/2-1.jpg"},{"type":"boxart","side":"front","filename":"boxart/front/2-1.jpg"}],
+                      "1":[{"type":"boxart","side":"front","filename":"boxart/front/1-1.jpg"},{"type":"boxart","side":"front","filename":"boxart/front/1 2.jpg"}]}}})");
+        std::vector<TheGamesDbBoxart::Cover> out;
+        check(TheGamesDbBoxart::listFrontBoxart(images, {"2", "1"}, {{"2", "Majora's Mask"}, {"1", "Majora's Mask (Japan)"}}, out) && out.size() == 3,
+              "every front cover of every entry is listed, no back cover");
+        check(out.size() == 3 && out[0].url == "https://cdn.thegamesdb.net/images/original/boxart/front/2-1.jpg" &&
+              out[0].thumbUrl == "https://cdn.thegamesdb.net/images/thumb/boxart/front/2-1.jpg", "each has the original and the thumbnail address");
+        check(out.size() == 3 && out[0].note == "Majora's Mask" && out[1].note == "Majora's Mask (Japan)", "several entries: their titles tell the covers apart");
+        check(out.size() == 3 && out[2].url.find("1%202.jpg") != std::string::npos, "a space in a file name is encoded");
+        std::vector<TheGamesDbBoxart::Cover> one;
+        TheGamesDbBoxart::listFrontBoxart(images, {"2"}, {{"2", "Majora's Mask"}}, one);
+        check(one.size() == 1 && one[0].note.empty(), "one entry: no note");
+        std::vector<TheGamesDbBoxart::Cover> none;
+        const JsonValue foreign = parse(R"({"data":{"base_url":{"original":"https://evil.example/images/"},"images":{"1":[{"type":"boxart","side":"front","filename":"a.jpg"}]}}})");
+        check(!TheGamesDbBoxart::listFrontBoxart(foreign, {"1"}, {}, none) && none.empty(), "a foreign host is never listed");
+    }
+
     std::printf(failures ? "%d FAILED\n" : "all ok\n", failures);
     return failures ? 1 : 0;
 }

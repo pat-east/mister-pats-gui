@@ -131,6 +131,13 @@ void Input::rescan() {
             device.product = id.product;
         }
 
+        // Phys and Uniq the way /proc/bus/input/devices prints them (the same kernel fields); empty when the node has none.
+        char text[256];
+        text[0] = 0;
+        if (ioctl(fd, EVIOCGPHYS(sizeof(text) - 1), text) >= 0) { text[sizeof(text) - 1] = 0; device.phys = text; }
+        text[0] = 0;
+        if (ioctl(fd, EVIOCGUNIQ(sizeof(text) - 1), text) >= 0) { text[sizeof(text) - 1] = 0; device.uniq = text; }
+
         probeTrigger(fd, ABS_Z, device.triggerLeftThreshold);
         probeTrigger(fd, ABS_RZ, device.triggerRightThreshold);
         device.hasHat = probeHat(fd);
@@ -615,6 +622,8 @@ std::vector<Input::DeviceInfo> Input::listDevices() const {
         info.vendor = d.vendor;
         info.product = d.product;
         info.hasHat = d.hasHat;
+        info.phys = d.phys;
+        info.uniq = d.uniq;
         out.push_back(info);
     }
     return out;

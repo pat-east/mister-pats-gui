@@ -278,6 +278,8 @@ Art SampleLibrary::gameOptionsArt(const GameRef &game, ArtSize size, bool) { ret
 Art SampleLibrary::coverArt(const GameRef &game, ArtSize size) {
     const ArtBounds b = artBounds(size);
     Art a;
+    const auto chosen = boxartOverride_.find(key(game));
+    if (chosen != boxartOverride_.end()) { a.image = art("boxart|" + chosen->second, b.width, b.height, false); return a; }
     // Every 11th game has no art, to exercise the placeholder.
     if (std::atoi(game.id.c_str()) % 11 == 0) return a;
     a.image = art(key(game), b.width, b.height, false);
@@ -511,7 +513,55 @@ bool SampleLibrary::startBackup(const std::string &targetId) {
 
 DiscBackupState SampleLibrary::backupState() { return backup_; }
 
+BoxartSearch SampleLibrary::boxartSearch() {
+    BoxartSearch s;
+    if (boxartClock_ < 0) return s;
+    const char *names[3] = {"libretro", "TheGamesDB", "ScreenScraper"};
+    const bool none = std::atoi(boxartGame_.id.c_str()) % 6 == 0;
+    const char *notes[3][2] = {{"USA", "Europe"}, {"Front", "Alternate"}, {"Japan", "World"}};
+    for (int source = 0; source < 3 && !none; ++source) {
+        if (boxartClock_ < 0.6f * float(source + 1)) break;
+        for (int i = 0; i < 2; ++i) {
+            BoxartCandidate c;
+            c.id = key(boxartGame_) + "#" + std::to_string(source * 2 + i);
+            c.source = names[source];
+            c.note = notes[source][i];
+            s.candidates.push_back(c);
+        }
+    }
+    // Every ninth game: TheGamesDB refuses (limit reached), to show a source that went wrong next to ones that did not.
+    const bool refused = std::atoi(boxartGame_.id.c_str()) % 9 == 0;
+    for (int source = 0; source < 3; ++source) {
+        BoxartSourceResult r;
+        r.name = names[source];
+        r.done = boxartClock_ >= 0.6f * float(source + 1);
+        for (const BoxartCandidate &c : s.candidates) if (c.source == r.name) ++r.found;
+        if (r.done && source == 1 && refused) r.problem = "TheGamesDB refused the request (limit reached or key not accepted)";
+        s.sources.push_back(r);
+    }
+    if (refused) {   // nothing from TheGamesDB for such a game
+        std::vector<BoxartCandidate> kept;
+        for (const BoxartCandidate &c : s.candidates) if (c.source != "TheGamesDB") kept.push_back(c);
+        s.candidates = kept;
+        for (BoxartSourceResult &r : s.sources) if (r.name == "TheGamesDB") r.found = 0;
+    }
+    s.phase = boxartClock_ < 1.8f ? BoxartSearch::Phase::Searching : BoxartSearch::Phase::Ready;
+    return s;
+}
+
+Art SampleLibrary::boxartCandidateArt(const std::string &id) {
+    const ArtBounds b = artBounds(ArtSize::Grid);
+    Art a;
+    a.image = art("boxart|" + id, b.width, b.height, false);
+    return a;
+}
+
 void SampleLibrary::update(float dt) {
+    if (boxartClock_ >= 0) boxartClock_ += dt;
+    if (boxartSaveClock_ >= 0 && boxartSaveClock_ < 1.0f) {
+        boxartSaveClock_ += dt;
+        if (boxartSaveClock_ >= 1.0f) { boxartOverride_[key(boxartGame_)] = boxartChosen_; ++revision_; }
+    }
     if (backup_.phase == DiscBackupState::Phase::Running) {
         backupSeconds_ += dt;
         const float done = std::min(1.0f, backupSeconds_ / 10.0f);

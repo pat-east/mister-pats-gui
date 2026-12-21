@@ -346,7 +346,7 @@ int main(int argc, char **argv) {
         if (!keys.empty()) std::printf("after the keys: tab %s\n", names[int(state.tab)]);
         if (sampleSettings.developer.openedWireframes > 0)
             std::printf("sample developer: Wireframes opened %d time(s)\n", sampleSettings.developer.openedWireframes);
-        for (float t = 0; t < after; t += 0.1f) { patsgui::update(state, 0.1f); }
+        for (float t = 0; t < after; t += 0.1f) { library.update(0.1f); patsgui::update(state, 0.1f); }
         if (after > 0.0f) { drawAll(); drawAll(); }
         if (bench > 0) {
             using Clock = std::chrono::steady_clock;

@@ -14,6 +14,7 @@
 #include "api/BiosCatalogData.h"
 #include "api/IconSource.h"
 #include "api/IniSource.h"
+#include "api/KeyInput.h"
 #include "api/InstallSource.h"
 #include "Paths.h"
 #include "api/LibrarySource.h"
@@ -54,6 +55,7 @@ int apiServiceMain(int argc, char **argv) noexcept {
         options.icons = makeIconSource();
         options.install = makeInstallSource();
         options.ini = makeIniSource();
+        options.keys = makeKeyInput();
         options.uploadDir = MISTER_PAT_ROOT "/uploads";
         options.biosCatalog = embeddedBiosCatalog();
         options.biosBackupDir = MISTER_PAT_ROOT "/bios-backup";

@@ -28,6 +28,7 @@
 #include <vector>
 
 #include "app/AchievementsList.h"
+#include "app/BoxartPicker.h"
 #include "app/Library.h"
 #include "app/DetailView.h"
 #include "app/PreviewSlot.h"
@@ -39,7 +40,7 @@ namespace patsgui {
 
 class GameOptionsView {
 public:
-    explicit GameOptionsView(Library &library) : library_(library), slot_(library) {}
+    explicit GameOptionsView(Library &library) : library_(library), slot_(library), boxart_(library) {}
 
     void open(const GameRef &game);
     void close();
@@ -59,7 +60,7 @@ public:
     // lies on the panel's own surface, so nothing but the picture changes. False when the panel is closed,
     // the viewer is open, or no video was in the last draw.
     bool redrawPreview(ui::Painter &p, const ui::Theme &t, ui::Rect &damage) {
-        return open_ && viewer_.empty() && !achievements_.isOpen() && slot_.redrawVideo(p, t, damage);
+        return open_ && viewer_.empty() && !achievements_.isOpen() && !boxart_.isOpen() && slot_.redrawVideo(p, t, damage);
     }
 
     static void registerStrings(ui::Catalog &catalog);
@@ -74,6 +75,7 @@ private:
     PreviewSlot slot_;
     DetailView view_;
     AchievementsList achievements_;   // RetroAchievements of this game, drawn in place of the detail view
+    BoxartPicker boxart_;             // the covers the sources offer for this game, drawn in place of the detail view
     RaGameProgress::Phase seenPhase_ = RaGameProgress::Phase::Unsupported;   // what update() last saw of the answer (a change redraws)
     int seenEarned_ = 0, seenTotal_ = 0;
     std::string selectedVersionId() const;

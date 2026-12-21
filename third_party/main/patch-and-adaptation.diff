@@ -44,17 +44,17 @@ index da0ca8e..964cc93 100644
  ifneq ($(DEBUG),1)
  	$(Q)$(STRIP) $@
 diff --git a/achievements_neogeo.cpp b/achievements_neogeo.cpp
-index 900e66f..4e79483 100644
+index 900e66f..61eb25b 100644
 --- a/achievements_neogeo.cpp
 +++ b/achievements_neogeo.cpp
-@@ -1,6 +1,7 @@
- // achievements_neogeo.cpp — RetroAchievements NeoGeo (MVS/CD) implementation
- 
- #include "achievements_console.h"
-+#include "support/neogeo/neogeocd.h"
+@@ -4,6 +4,7 @@
  #include "achievements.h"
  #include "ra_ramread.h"
  #include "user_io.h"
++#include "support/neogeo/neogeocd.h"
+ #include <string.h>
+ #include <time.h>
+ #include <stdio.h>
 diff --git a/cfg.cpp b/cfg.cpp
 index fe370e2..a2d2cfd 100644
 --- a/cfg.cpp
@@ -80,10 +80,10 @@ index 6702046..657f37b 100644
  	char autofire_rates[3072];
  	uint8_t autofire_on_directions;
 diff --git a/menu.cpp b/menu.cpp
-index 01fb4b2..339f0e7 100644
+index eff056a..6e986d3 100644
 --- a/menu.cpp
 +++ b/menu.cpp
-@@ -1355,6 +1355,87 @@ void HandleUI(void)
+@@ -1356,6 +1356,87 @@ void HandleUI(void)
  	static pid_t ttypid = 0;
  	static int ttystatus = 0;
  	static int has_fb_terminal = 0;
@@ -171,15 +171,6 @@ index 01fb4b2..339f0e7 100644
  	static unsigned long flash_timer = 0;
  	static int flash_state = 0;
  	static uint32_t dip_submenu;
-@@ -2996,7 +3077,7 @@ void HandleUI(void)
- 									// decoded inside savestate_ui.sv and never reach the ARM, so
- 									// those two paths stay uncovered until the RTL reports them.)
- 									if (!bit) achievements_notify_core_reset();
--									else if (is_sms() && !ex && bit == 9) achievements_unload_game();
-+									else if (!strcasecmp(user_io_get_core_name(1), "SMS") && !ex && bit == 9) achievements_unload_game();
- 									else
- 									{
- 										char lbl[256];
 diff --git a/video.cpp b/video.cpp
 index 4ab0228..c565ab7 100644
 --- a/video.cpp

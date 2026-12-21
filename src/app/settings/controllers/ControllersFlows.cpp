@@ -3,7 +3,7 @@
 // updateWizard / saveWizardResult, and enterBluetooth / handleBluetoothAction / updateBluetooth); only the presentation changed.
 // The rules themselves are PadLogic's MappingWizard (steps, capture, the Start hold and skip, the timers).
 //
-// Button mapping:   Open -A/Start-> Capture (19 steps, raw input) -(done)-> Save -> Done
+// Button mapping:   Open -A/Start-> Capture (21 steps, raw input) -(done)-> Save -> Done
 //                                        \-(hold Start 5 s, pad lost)-> Done (nothing saved)     Done "Try again" after a failed save -> Save
 //   Open: B closes (nothing was saved, no message). Capture reads the pad itself (the host stops translating it into Actions
 //   while the page is current: WizardFlowPage::onRawInput -> ControllersService::setRawInputWanted); its way out is Classic's:
@@ -74,7 +74,7 @@ void addOpenPage(WizardFlowPage &flow, const MapPtr &d) {
     flow.add(kOpen, std::move(page));
 }
 
-// The 19 captures are one Capture page: the page polls the pad itself (raw input), the MappingWizard keeps Classic's rules.
+// The 21 captures are one Capture page: the page polls the pad itself (raw input), the MappingWizard keeps Classic's rules.
 void addCapturePage(WizardFlowPage &flow, const MapPtr &d) {
     std::unique_ptr<ui::FnPage> page(new ui::FnPage(ui::WizardPage::Kind::Capture, key("settings.controllers.map.title")));
     page->onRawInput = [] { return true; };

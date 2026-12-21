@@ -63,6 +63,17 @@ public:
         (void)systemName; (void)game; (void)kind; (void)size; (void)index; (void)bytes; (void)mime;
         return false;
     }
+    // Whether art() would find that picture, without reading it.
+    virtual bool hasArt(const std::string &systemName, const LibGame &game, const std::string &kind, int index) {
+        std::string bytes, mime;
+        return art(systemName, game, kind, "grid", index, bytes, mime);
+    }
+    // For each game, whether a cover file is on the card (the same files art() would serve). Implementations read each folder once.
+    virtual std::vector<bool> hasCovers(const std::string &systemName, const std::vector<LibGame> &games) {
+        std::vector<bool> out;
+        for (const LibGame &game : games) out.push_back(hasArt(systemName, game, "cover", 0));
+        return out;
+    }
     // The library changed on disk (a game came, went or was renamed): the next call reads it again.
     virtual void invalidate() {}
     // Paths of the favorites and of Recently played (any version of a game counts for the game).

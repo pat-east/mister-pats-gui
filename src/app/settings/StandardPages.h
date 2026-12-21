@@ -97,6 +97,8 @@ private:
 struct ConfirmSpec {
     ui::Text title, body;
     ui::Text confirmHint, cancelHint;   // replace "Confirm" / "Cancel" (empty = the framework words)
+    ui::IconId icon = ui::IconId::None;   // a notice: a symbol above the title in the tone's colour (left out on CRT 240p)
+    ui::Tone tone = ui::Tone::Action;
     bool closeOnConfirm = true;
     PageCallback onConfirm, onCancel;
     std::function<void()> onLeave;      // the page left the stack (any way, also with the GUI closed): undo what it started
@@ -110,6 +112,7 @@ public:
     void onClose() override { if (spec_.onLeave) spec_.onLeave(); }
 
 private:
+    ui::Modal makeModal() const;
     ConfirmSpec spec_;
     ui::ModalStack modal_;
 };

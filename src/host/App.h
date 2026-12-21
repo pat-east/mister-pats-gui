@@ -149,6 +149,7 @@ private:
 
     LibraryScan scan_;
     MediaScraper scraper_;
+    std::unique_ptr<BoxartChooser> boxartChooser_;   // after the services it asks, so it ends before them
     GameInfoJob gameInfo_;
     UpdateService updateService_;
     UpdateSnapshot updateSnapshot_;

@@ -189,11 +189,17 @@ const std::vector<WizardStep> &wizardSteps() {
         {"settings.controllers.step.faceTop", X, false, H::FaceTop},
         {"settings.controllers.step.l", L, false, H::L},
         {"settings.controllers.step.r", R, false, H::R},
+        // The triggers (v4 slots L2 and R2, with their analogue axes in 36 and 37). Asked when the pad has such a button or an axis for it.
+        {"settings.controllers.step.l2", L2, false, H::TriggerLeft},
+        {"settings.controllers.step.r2", R2, false, H::TriggerRight},
         {"settings.controllers.step.select", Select, false, H::Select},
         {"settings.controllers.step.stick1x", Stick1X, true, H::Stick1Horizontal},
         {"settings.controllers.step.stick1y", Stick1Y, true, H::Stick1Vertical},
         {"settings.controllers.step.stick2x", Stick2X, true, H::Stick2Horizontal},
         {"settings.controllers.step.stick2y", Stick2Y, true, H::Stick2Vertical},
+        // The stick clicks (v4 slots L3 and R3). Asked only when the pad has that stick (stepAvailable).
+        {"settings.controllers.step.l3", L3, false, H::Stick1Press},
+        {"settings.controllers.step.r3", R3, false, H::Stick2Press},
         {"settings.controllers.step.menu", -1, false, H::Home},
         {"settings.controllers.step.menuOk", -2, false, H::None},
         {"settings.controllers.step.menuBack", -3, false, H::None},
@@ -244,6 +250,28 @@ void MappingWizard::primeButtons(const PadSnapshot &pad) {
     for (int k = 0; k < 6; ++k) axisHeld_[k] = std::abs(axisFraction(pad.axes[k])) >= kAxisRearm;   // a lever held while the step began is not an answer
 }
 
+void MappingWizard::primeTriggers(const PadSnapshot &pad) {
+    for (uint16_t k : {code::kAbsZ, code::kAbsRZ}) axisBaseline_[k] = pad.axes[k].value;
+}
+
+bool MappingWizard::movedTrigger(const PadSnapshot &pad, float minimum, int &axis, bool &negative, bool &centered) const {
+    float best = 0.0f;
+    axis = -1;
+    for (uint16_t k : {code::kAbsZ, code::kAbsRZ}) {
+        const AxisReading &a = pad.axes[k];
+        if (!a.present || a.maximum <= a.minimum) continue;
+        if (std::find(usedAxes_.begin(), usedAxes_.end(), k) != usedAxes_.end()) continue;
+        const float range = float(a.maximum - a.minimum);
+        const float moved = float(a.value - axisBaseline_[k]) / range;
+        if (std::abs(moved) < minimum || std::abs(moved) <= best) continue;
+        best = std::abs(moved);
+        axis = int(k);
+        negative = moved < 0.0f;
+        centered = std::abs(float(axisBaseline_[k]) - (float(a.minimum) + range / 2.0f)) <= range / 4.0f;
+    }
+    return axis >= 0;
+}
+
 void MappingWizard::primeAxes(const PadSnapshot &pad) {
     for (uint16_t k : kStickAxes) axisBaseline_[k] = pad.axes[k].value;
 }
@@ -266,9 +294,16 @@ bool dpadOnAxis(const Slots &slots, uint16_t absCode) {
 // A stick needs both of its axes: stick 1 is ABS_X / ABS_Y, stick 2 ABS_RX / ABS_RY. And an axis pair that already answered the D-pad steps is the
 // pad's D-pad (an arcade lever is four switches reported as two axes), not a stick: asking for it again would only wait. Steps that are not stick
 // steps are always available.
-bool stepAvailable(const WizardStep &s, const PadSnapshot &pad, const Slots &slots) {
-    if (!s.isAxis) return true;
-    const bool first = s.slot == Stick1X || s.slot == Stick1Y;
+bool stepAvailable(const WizardStep &s, const PadSnapshot &pad, const Slots &slots, const std::vector<uint16_t> &usedAxes) {
+    if (s.slot == L2 || s.slot == R2) {   // a trigger: its button, or an axis of its own (ABS_Z / ABS_RZ) that no other answer took
+        if (pad.reported[s.slot == L2 ? code::kBtnTL2 : code::kBtnTR2]) return true;
+        for (uint16_t k : {code::kAbsZ, code::kAbsRZ})
+            if (axisUsable(pad.axes[k]) && std::find(usedAxes.begin(), usedAxes.end(), k) == usedAxes.end() && !dpadOnAxis(slots, k)) return true;
+        return false;
+    }
+    const bool click = s.slot == L3 || s.slot == R3;   // a stick's click needs the stick, nothing else
+    if (!s.isAxis && !click) return true;
+    const bool first = s.slot == Stick1X || s.slot == Stick1Y || s.slot == L3;
     if (first) return axisUsable(pad.axes[code::kAbsX]) && axisUsable(pad.axes[code::kAbsY]) &&
                       !dpadOnAxis(slots, code::kAbsX) && !dpadOnAxis(slots, code::kAbsY);
     return axisUsable(pad.axes[code::kAbsRX]) && axisUsable(pad.axes[code::kAbsRY]) &&
@@ -284,10 +319,11 @@ MappingWizard::Outcome MappingWizard::advance(const PadSnapshot &pad) {
     startArmed_ = false;
     // A stick step the pad has no axes for is not asked at all: waiting for a stick that does not exist cost a minute per step (the step's idle
     // limit), two minutes for the second stick of an arcade encoder that has none.
-    while (index_ < count() && !stepAvailable(wizardSteps()[index_], pad, slots_)) ++index_;
+    while (index_ < count() && !stepAvailable(wizardSteps()[index_], pad, slots_, usedAxes_)) ++index_;
     if (index_ >= count()) return Outcome::Finished;
     if (wizardSteps()[index_].isAxis) primeAxes(pad);
     else primeButtons(pad);
+    if (wizardSteps()[index_].slot == L2 || wizardSteps()[index_].slot == R2) primeTriggers(pad);
     return Outcome::Running;
 }
 
@@ -304,6 +340,17 @@ MappingWizard::Outcome MappingWizard::assign(uint32_t c, const PadSnapshot &pad)
         setMenuBack(slots_, uint16_t(c));
     } else {
         slots_[size_t(s.slot)] = c;
+    }
+    if (s.slot == L2 || s.slot == R2) {
+        // The trigger's analogue axis, when it moved while it was answered (as the Main's capture does); else none: an old value would be stale.
+        const size_t axisSlot = s.slot == L2 ? TriggerAxisL2 : TriggerAxisR2;
+        int axis = -1;
+        bool negative = false, centered = false;
+        slots_[axisSlot] = 0;
+        if (movedTrigger(pad, kTriggerNote, axis, negative, centered)) {
+            slots_[axisSlot] = uint32_t(axis) | kFlagAnalog | kFlagTrigger | (centered ? kFlagCentered : 0u) | (negative ? kFlagNegative : 0u);
+            usedAxes_.push_back(uint16_t(axis));
+        }
     }
     if (!exempt) usedButtons_.push_back(c);   // a control that answered a step cannot answer a later one
     ++answered_;
@@ -350,6 +397,17 @@ MappingWizard::Outcome MappingWizard::capture(const PadSnapshot &pad) {
         if (buttonBaselineHeld_[k]) continue;          // held when the step began: edge-triggered, never captured
         if (!pad.keys[k]) continue;
         return assign(k, pad);
+    }
+
+    // A trigger that is only an axis (an Xbox 360 pad: ABS_Z / ABS_RZ, no BTN_TL2): the button slot gets KEY_EMU + (axis << 1) + 1 for a push
+    // towards the maximum (+ 0 towards the minimum), as the Main's own capture does, and the axis slot is filled in assign().
+    if (s.slot == L2 || s.slot == R2) {
+        int axis = -1;
+        bool negative = false, centered = false;
+        if (movedTrigger(pad, kTriggerAnswer, axis, negative, centered)) {
+            const uint32_t c = code::kKeyEmu + (uint32_t(axis) << 1) + (negative ? 0u : 1u);
+            if (!used(c, exempt)) return assign(c, pad);
+        }
     }
 
     // A D-pad-only pad reports its D-pad as a hat axis: MiSTer's own capture code KEY_EMU + (hat << 1) + (max ? 1 : 0).

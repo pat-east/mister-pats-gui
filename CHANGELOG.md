@@ -7,6 +7,28 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.10.6] - 2026-12-21
+
+### Added
+
+- **Set a different box art for a game.** On a game's detail panel, Select opens the game options, and **Set different box art** asks libretro, TheGamesDB and ScreenScraper.fr (the ones you have set up) for every cover they have of the game.
+  The covers appear side by side as they arrive, with the source and region under each. A saves the one you pick, and the game shows it at once. Each source has its own result line, and **Try again** asks them again. See [docs/BOXART.md](docs/BOXART.md).
+- **Controllers: mapping in the v4 format.** The button setup now saves the newer v4 mapping file (`input_<ID>_v4.map`). It adds the analog triggers L2 and R2 and the stick clicks L3 and R3, so the setup asks for these too
+  (a pad drawing shows which one; steps for parts the controller does not have skip themselves). An older v3 file of the same controller is read as the starting point and stays in place.
+- **Controllers: Mapping per port.** A new row in Settings → Controllers switches `controller_unique_mapping` in `MiSTer.ini` on or off (it asks first and makes a backup). With it on, two identical controllers no longer share one mapping:
+  MiSTer keeps one for each USB port. The controller's detail shows the port, and the list follows MiSTer's own ID. After switching, set up every controller again.
+- **API: box art and controllers.** `PUT /games/{uid}/artworks/boxart` sets a game's box art from a PNG or JPEG, `GET /library/missing-boxart` lists the games without a cover, and a general file upload in pieces (`/files`) carries the picture.
+  Every game now has one `uid` with `GET /games/{uid}` for everything about it. `GET /controller` lists the connected controllers, and `POST /controller/{id}/press` presses keys on a virtual keyboard or buttons on a copy of a gamepad,
+  for example to skip a button in a core's own controller mapping when no keyboard is at hand (needs Allow control, refused in Kiosk mode). New MCP tools: `get_game_by_uid`, `list_games_missing_boxart`, `prepare_boxart_upload`, `set_game_boxart`,
+  `begin_file_upload`, `upload_file_chunk`, `get_file_upload`, `cancel_file_upload`, `list_controllers`, `get_controller`, `press_keys` and `press_buttons`. The contract is in [docs/openapi.yaml](docs/openapi.yaml).
+- **Help guides.** Twelve short guides in `docs/help/` (controllers, box art, RetroAchievements, playlists and favourites, CRT output, Kiosk mode, Wi-Fi, updates, BIOS files, the disc drive, game info, the API and assistants) are built in
+  and are also served by the API and the MCP server.
+
+### Changed
+
+- **The MiSTer program is updated** to upstream Main_MiSTer `61378e4` (merged with odelot's RetroAchievements fork). Controllers of one adapter are numbered per device ID now, and BeBox is supported.
+- **The game options** now list Start game, Achievements and Set different box art, one row above the other.
+
 ## [0.10.4] - 2026-12-20
 
 ### Added

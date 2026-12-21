@@ -330,6 +330,11 @@ bool ImageCache::isPendingCandidates(const std::vector<std::string> &candidates,
     if (isBmp(candidates.front())) key += "@native";
     else key += "@" + std::to_string(width) + "x" + std::to_string(height);
 
+    // A set that already came up empty is retried on a timer in the background. That retry is not "loading" to
+    // the viewer: reporting it would flip a game without artwork between "No picture" and "Loading picture".
+    const auto known = entries_.find(key);
+    if (known != entries_.end() && known->second.failed) return false;
+
     std::lock_guard<std::mutex> lock(workMutex_);
     return pending_.find(key) != pending_.end();
 }

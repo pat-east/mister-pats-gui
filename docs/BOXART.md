@@ -127,6 +127,35 @@ Not checked against the live services (they need your own key and account): the 
 `mediaJeu.php` request. The TheGamesDB answers are read as in the disc and screenshot lookups, and the parts that need no network are tested
 (`tests/boxart_fallback_test.cpp`).
 
+## Choosing a different box art (0.10.6)
+
+The detail panel of a game (Select) has a row **Set different box art**, the topmost of the rows above Start game (Achievements sits between it and Start game). It is shown when at least one source can
+be asked for the game's system: libretro has a cover set for it, or TheGamesDB has a key and a platform for it, or the ScreenScraper.fr switch is on with an
+account. A opens the picker in place of the panel: a spinner and the names of the sources while they answer, then the covers side by side, each with its
+source and what tells it apart (the region, the revision, the entry's title). Left / Right / Up / Down move, A saves the focused cover, B goes back and
+changes nothing. When a source answers with nothing or with an error, its line says so under the covers ("TheGamesDB refused the request ..."); with no cover at all the picker lists every source's answer and A offers **Try again**. While the chosen cover is downloaded the spinner turns again; then the picker closes and the panel shows the new cover.
+
+What is asked, and only now (never in the background, nothing when the options open; the 30-day list of titles without a cover is not touched, except that a game
+with a cover of its own is taken off it):
+
+- **libretro:** every entry of the system's `Named_Boxarts` list that is the same title (`LibretroIndex::matchAll`: the exact match, the usual match, then every entry with
+  the same normalised title, USA first), up to 10, from the cover list already on the card (downloaded once per system, as for the box art run). When the system's
+  own list has none, the sibling system's list is used. Each picture is downloaded in full and kept in `/tmp` until the picker closes.
+- **TheGamesDB** (API key): the same search as the box art run, but every front cover of the matching entries (up to 8), their thumbnails for the grid; the original is
+  fetched only for the chosen one. Two API calls, counted against the monthly allowance as always.
+- **ScreenScraper** (switch on, account set up): one request finds the game and lists the regions that have a front cover (`box-2D`); then up to four regions
+  (the Default region first, then world, USA, Europe, Japan) are downloaded one request at a time, at the service's own pace (1.3 s apart, no retries, a pause after
+  429 / 430 / 431 / 401 / 423). Covers appear as they arrive. Arcade games are found by the ROM's zip name, as in the run.
+
+Saving writes exactly what the box art run writes, over the old cover: `<Name>.jpg`, `<Name>-sm.jpg` and the five view BMPs (`MediaScraper::storeCover`), next to the game
+in its `media` folder. A later run of **Prepare box art** with "overwrite" off keeps it, as it keeps every cover that is there. LaunchBox is not a source yet: the Game
+info import keeps no image names from its archive.
+
+**From a picture of your own (API).** `PUT /api/v1/games/{uid}/artworks/boxart` with a PNG or JPEG (4 MB at most) as the raw body replaces a game's box art with it: the service
+stages the bytes in its state directory and asks the GUI (`boxart.set`), which decodes, shrinks and writes the same files as above
+(`BoxartChooser::storeFile`) and refreshes the screens. Needs Allow control, refused in Kiosk mode. The MCP tool `prepare_boxart_upload` checks the game and returns
+the `curl` command, since file bytes do not pass through a conversation.
+
 ## Directory index
 
 exFAT finds a file by scanning its directory entry by entry, so a lookup costs time in proportion

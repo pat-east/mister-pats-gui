@@ -21,6 +21,7 @@
 #include "MiniJson.h"
 #include "api/ApiConfig.h"
 #include "api/ApiCore.h"
+#include "api/KeyInput.h"
 #include "api/Backup.h"
 #include "api/ApiToken.h"
 #include "api/Bios.h"
@@ -368,6 +369,49 @@ void libraryChecks() {
         check(a.handle(get("/api/v1/games/genesis/" + api::gameIdOf("/g/SoR-eu.md") + "/art", "K7M29QXA")).status == 404, "a game without a cover: 404");
         check(a.handle(get("/api/v1/games/genesis/gnope00000000/art", "K7M29QXA")).status == 404 && a.handle(get("/api/v1/games/nope/" + sonic + "/art", "K7M29QXA")).status == 404, "unknown game or system: 404");
         check(a.handle(get("/api/v1/games/genesis/" + sonic + "/art", "WRONG123")).status == 401, "art needs the token");
+    }
+    {   // The games without a cover file.
+        api::Request q = get("/api/v1/library/missing-boxart", "K7M29QXA");
+        q.query["system"] = "genesis";
+        api::Response r = a.handle(q);
+        check(r.status == 200 && has(r.body, "Streets of Rage") && !has(r.body, "Sonic The Hedgehog") && has(r.body, "\"total\":1") && has(r.body, "\"gamesChecked\":2"), "missing box art: the games of a system without a cover");
+        q.query["system"] = "nowhere";
+        check(a.handle(q).status == 404, "missing box art of an unknown system: 404");
+        q.query.erase("system");
+        r = a.handle(q);
+        check(r.status == 200 && has(r.body, "Streets of Rage") && has(r.body, "\"systemsChecked\":"), "missing box art without a system: every visible system");
+        q.query["limit"] = "0";
+        check(a.handle(q).status == 400, "missing box art: a bad limit is 400");
+        api::Request m = get("/mcp", "K7M29QXA");
+        m.method = "POST";
+        m.body = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"list_games_missing_boxart\",\"arguments\":{\"system\":\"genesis\"}}}";
+        r = a.handle(m);
+        check(has(r.body, "Streets of Rage") && has(r.body, "\"isError\":false"), "MCP: list_games_missing_boxart");
+    }
+    {   // The game by its uid: details with system, pictures, versions; the pictures by number.
+        const std::string uid = api::gameUidOf("Genesis", "/g/Sonic.md");
+        check(uid == "genesis." + api::gameIdOf("/g/Sonic.md"), "a uid is the system id, a dot and the game id");
+        api::Response r = a.handle(get("/api/v1/games/" + uid, "K7M29QXA"));
+        check(r.status == 200 && has(r.body, "\"uid\":\"" + uid + "\"") && has(r.body, "\"system\":{\"id\":\"genesis\"") && has(r.body, "\"genre\":\"Platform\"") && has(r.body, "\"format\":\"md\""), "GET /games/{uid}: facts, system and the ROM's file type");
+        check(has(r.body, "\"boxart\":\"/api/v1/games/" + uid + "/artworks/boxart\"") && has(r.body, "/artworks/screenshots/1\"") && has(r.body, "/artworks/screenshots/2\"") && !has(r.body, "/artworks/screenshots/3") && has(r.body, "\"screenshotCount\":2"), "the details link the pictures that exist");
+        check(!has(r.body, "/g/Sonic"), "no path in the details");
+        r = a.handle(get("/api/v1/games/genesis." + api::gameIdOf("/g/SoR-eu.md"), "K7M29QXA"));
+        check(r.status == 200 && has(r.body, "\"boxart\":null") && has(r.body, "\"screenshots\":[]") && has(r.body, "\"USA\""), "a game without pictures says null and an empty list; both discs or ROMs are listed");
+        r = a.handle(get("/api/v1/games/" + uid + "/artworks/boxart", "K7M29QXA"));
+        check(r.status == 200 && r.contentType == "image/png" && r.body == "PIC-cover-grid-0", "boxart");
+        api::Request q = get("/api/v1/games/" + uid + "/artworks/boxart", "K7M29QXA");
+        q.query["size"] = "small";
+        check(a.handle(q).body == "PIC-cover-small-0", "boxart size");
+        r = a.handle(get("/api/v1/games/" + uid + "/artworks/screenshots/2", "K7M29QXA"));
+        check(r.status == 200 && r.body == "PIC-screenshot-grid-1", "screenshot 2 is the second picture");
+        check(a.handle(get("/api/v1/games/" + uid + "/artworks/screenshots/3", "K7M29QXA")).status == 404, "a screenshot that does not exist: 404");
+        check(a.handle(get("/api/v1/games/" + uid + "/artworks/screenshots/0", "K7M29QXA")).status == 400 && a.handle(get("/api/v1/games/" + uid + "/artworks/screenshots/5", "K7M29QXA")).status == 400, "the number is 1 to 4");
+        check(a.handle(get("/api/v1/games/genesis.gnope00000000", "K7M29QXA")).status == 404 && a.handle(get("/api/v1/games/nope.g000000000000", "K7M29QXA")).status == 404 && a.handle(get("/api/v1/games/nodot", "K7M29QXA")).status == 404, "an unknown or malformed uid: 404");
+        check(a.handle(get("/api/v1/games/" + uid, "WRONG123")).status == 401 && a.handle(get("/api/v1/games/" + uid + "/artworks/boxart", "WRONG123")).status == 401, "the uid routes need the token");
+        q = get("/api/v1/games", "K7M29QXA");
+        q.query["q"] = "sonic";
+        r = a.handle(q);
+        check(has(r.body, "\"uid\":\"" + uid + "\""), "every game in a list carries its uid");
     }
     check(api::systemIdOf("Neo Geo CD") == "neo-geo-cd" && api::systemIdOf("  Atari 2600 (PAL)") == "atari-2600-pal", "a system's id is a slug of its name");
     check(api::gameIdOf("/g/a") == api::gameIdOf("/g/a") && api::gameIdOf("/g/a") != api::gameIdOf("/g/b") && api::gameIdOf("/g/a").size() == 13, "a game's id is a stable hash of 13 characters");
@@ -1716,7 +1760,7 @@ void installChecks() {
     r = tool("prepare_upload", "{\"systemId\":\"nes\",\"storageId\":\"sd\",\"name\":\"Mcp.nes\",\"sizeBytes\":12,\"localFile\":\"/home/me/Mcp.nes\"}");
     check(has(r.body, "MISTER_TOKEN") && has(r.body, "/home/me/Mcp.nes") && has(r.body, "Upload-Offset") && !has(r.body, "K7M29QXA") && has(r.body, "\"isError\":false"), "MCP: prepare_upload gives the commands and never the token");
     check(has(tool("list_uploads", "{}").body, "Mcp.nes"), "MCP: list_uploads");
-    check(has(tool("cancel_upload", "{\"uploadId\":\"unknown\"}").body, "\"isError\":true"), "MCP: cancel_upload of an unknown upload is a tool error");
+    check(has(tool("cancel_upload", "{\"fileId\":\"unknown\"}").body, "\"isError\":true"), "MCP: cancel_upload of an unknown upload is a tool error");
     {
         JsonValue open;
         std::string e;
@@ -1798,6 +1842,61 @@ void backupChecks() {
     check(r.status == 200, "a second restore works too");
     status->snapshot.guiShowing = false;
     check(call("POST", "/api/v1/gui/restore", archive, {{"confirm", "true"}}).status == 409, "restore with a core running: 409, the GUI must be on screen");
+
+    // PUT /games/{uid}/artworks/boxart: a picture of the client becomes the game's box art.
+    status->snapshot.guiShowing = true;
+    const std::string uid = api::gameUidOf("Genesis", "/g/Sonic.md");
+    const std::string url = "/api/v1/games/" + uid + "/artworks/boxart";
+    const std::string png = std::string("\x89PNG\r\n\x1a\n") + "0123456789";
+    config.allowControl = false;
+    a.setConfig(config);
+    check(call("PUT", url, png).status == 403, "box art upload without Allow control: 403");
+    config.allowControl = true;
+    a.setConfig(config);
+    gui->lastOp.clear();
+    check(call("PUT", url, "GIF89a not a picture, long enough").status == 415 && gui->lastOp.empty(), "box art upload of something that is no PNG or JPEG: 415, the GUI is not asked");
+    check(call("PUT", "/api/v1/games/genesis.g000000000000/artworks/boxart", png).status == 404, "box art upload for an unknown game: 404");
+    r = call("PUT", url, png);
+    check(r.status == 200 && gui->lastOp == "boxart.set" && has(gui->lastArgs, "/g/Sonic.md") && has(gui->lastArgs, "Genesis") && has(gui->lastArgs, "boxart-upload.img"), "box art upload: the GUI is asked with the system, the game and the staged file");
+    FILE *staged = fopen((root + "/boxart-upload.img").c_str(), "rb");
+    check(staged == nullptr, "the staged picture is removed afterwards");
+    if (staged) fclose(staged);
+    check(call("PUT", url, std::string("\xff\xd8\xff\xe0", 4) + "0123456789").status == 200, "box art upload of a JPEG");
+    status->snapshot.guiShowing = false;
+    check(call("PUT", url, png).status == 409, "box art upload with a core running: 409");
+    status->snapshot.guiShowing = true;
+    {   // MCP: the tool checks the game and hands out the command; it never carries the bytes or the token
+        api::Request q = get("/mcp", "K7M29QXA");
+        q.method = "POST";
+        q.body = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"prepare_boxart_upload\",\"arguments\":{\"uid\":\"" + uid + "\",\"localFile\":\"/home/me/cover.jpg\"}}}";
+        r = a.handle(q);
+        check(has(r.body, "-X PUT") && has(r.body, "/home/me/cover.jpg") && has(r.body, "image/jpeg") && has(r.body, uid + "/artworks/boxart") && has(r.body, "MISTER_TOKEN") && !has(r.body, "K7M29QXA") && has(r.body, "\"isError\":false"), "MCP: prepare_boxart_upload gives the command and never the token");
+        auto mcpCall = [&](const std::string &name, const std::string &arguments) {
+            q.body = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"" + name + "\",\"arguments\":" + arguments + "}}";
+            return a.handle(q);
+        };
+        // The pieces: open (13 bytes: the PNG signature and five more), two pieces, then set.
+        gui->lastOp.clear();
+        r = mcpCall("begin_file_upload", "{\"sizeBytes\":13}");
+        const size_t at = r.body.find("\"id\":\"");
+        const std::string upId = at == std::string::npos ? std::string() : r.body.substr(at + 6, 16);
+        check(has(r.body, "\"offset\":0") && has(r.body, "\"isError\":false") && upId.size() == 16, "MCP: begin_file_upload gives an id");
+        check(has(mcpCall("set_game_boxart", "{\"uid\":\"" + uid + "\",\"fileId\":\"" + upId + "\"}").body, "is not complete") && gui->lastOp.empty(), "MCP: set_game_boxart before the picture is complete is refused");
+        r = mcpCall("upload_file_chunk", "{\"fileId\":\"" + upId + "\",\"offset\":0,\"dataBase64\":\"iVBORw0KGgo=\"}");   // the 8 signature bytes
+        check(has(r.body, "\"offset\":8") && has(r.body, "\"complete\":false"), "MCP: a piece is added, the answer says how far");
+        check(has(mcpCall("upload_file_chunk", "{\"fileId\":\"" + upId + "\",\"offset\":3,\"dataBase64\":\"MDEyMzQ=\"}").body, "does not start where the upload stands"), "MCP: a piece at the wrong offset is refused, with the offset to use");
+        check(has(mcpCall("upload_file_chunk", "{\"fileId\":\"" + upId + "\",\"offset\":8,\"dataBase64\":\"not base64!\"}").body, "\"isError\":true"), "MCP: a piece that is no base64 is a tool error");
+        r = mcpCall("upload_file_chunk", "{\"fileId\":\"" + upId + "\",\"offset\":8,\"dataBase64\":\"MDEyMzQ=\"}");   // five bytes: 01234
+        check(has(r.body, "\"offset\":13") && has(r.body, "\"complete\":true"), "MCP: the last piece completes the upload");
+        check(has(mcpCall("get_file_upload", "{\"fileId\":\"" + upId + "\"}").body, "\"complete\":true"), "MCP: get_file_upload");
+        r = mcpCall("set_game_boxart", "{\"uid\":\"" + uid + "\",\"fileId\":\"" + upId + "\"}");
+        check(has(r.body, "\"isError\":false") && gui->lastOp == "boxart.set" && has(gui->lastArgs, upId), "MCP: set_game_boxart sets the finished upload");
+        check(has(mcpCall("get_file_upload", "{\"fileId\":\"" + upId + "\"}").body, "\"isError\":true"), "the finished upload is gone afterwards");
+        r = mcpCall("begin_file_upload", "{\"sizeBytes\":9999999}");
+        check(has(r.body, "\"isError\":true"), "MCP: a picture over 4 MB is refused at the start");
+        q.body = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"prepare_boxart_upload\",\"arguments\":{\"uid\":\"genesis.g000000000000\"}}}";
+        check(has(a.handle(q).body, "\"isError\":true"), "MCP: prepare_boxart_upload for an unknown game is a tool error");
+    }
 }
 
 void deviceStatusChecks() {
@@ -1834,6 +1933,105 @@ void deviceStatusChecks() {
 
 }  // namespace
 
+struct FakeKeys : api::KeyInput {
+    bool present = true, fail = false;
+    std::vector<api::KeyStroke> sent;
+    bool available() override { return present; }
+    std::vector<api::PadInfo> pads() override { return {{"pad-045e-028e-0", "Xbox 360 pad", 0x045e, 0x028e, {"a", "b", "start", "up", "left"}, "event3"}}; }
+    std::vector<api::KeyStroke> padSent;
+    std::string padSentTo;
+    bool sendPad(const api::PadInfo &pad, const std::vector<api::KeyStroke> &strokes, std::string &error) override {
+        if (fail) { error = "boom"; return false; }
+        padSentTo = pad.id;
+        padSent.insert(padSent.end(), strokes.begin(), strokes.end());
+        return true;
+    }
+    bool send(const std::vector<api::KeyStroke> &strokes, std::string &error) override {
+        if (fail) { error = "boom"; return false; }
+        sent.insert(sent.end(), strokes.begin(), strokes.end());
+        return true;
+    }
+};
+
+void controllerChecks() {
+    std::printf("-- controller keys\n");
+    auto fakeStatus = std::make_shared<FakeStatus>();
+    auto keys = std::make_shared<FakeKeys>();
+    api::ApiSettings settings;
+    settings.hostNames = {"mister"};
+    api::Api a(settings, fakeStatus);
+    a.setKeys(keys);
+    api::ApiConfig config;
+    config.token = "K7M29QXA";
+    a.setConfig(config);
+    auto post = [&](const std::string &body) {
+        api::Request q = get("/api/v1/controller/keyboard/press", "K7M29QXA");
+        q.method = "POST";
+        q.body = body;
+        return a.handle(q);
+    };
+    api::Response r = a.handle(get("/api/v1/controller", "K7M29QXA"));
+    check(r.status == 200 && has(r.body, "\"id\":\"keyboard\"") && has(r.body, "\"id\":\"pad-045e-028e-0\"") && has(r.body, "Xbox 360 pad") && has(r.body, "\"vendorId\":1118") && !has(r.body, "\"keys\""), "GET /controller lists the keyboard and the connected pads without Allow control");
+    r = a.handle(get("/api/v1/controller/keyboard", "K7M29QXA"));
+    check(r.status == 200 && has(r.body, "\"available\":true") && has(r.body, "\"space\"") && has(r.body, "\"name\":\"skip\",\"key\":\"space\"") && has(r.body, "\"maxKeys\":16"), "GET /controller/keyboard: the key names, the aliases and the limits");
+    r = a.handle(get("/api/v1/controller/pad-045e-028e-0", "K7M29QXA"));
+    check(r.status == 200 && has(r.body, "\"kind\":\"gamepad\"") && has(r.body, "\"productId\":654"), "GET /controller/{id} of a pad");
+    check(a.handle(get("/api/v1/controller/nope", "K7M29QXA")).status == 404 && a.handle(get("/api/v1/controller/keyboard/other", "K7M29QXA")).status == 404, "an unknown controller or action: 404");
+    check(a.handle(get("/api/v1/controller", "WRONG123")).status == 401, "the list needs the token");
+    r = post("{\"keys\":[\"space\"]}");
+    check(r.status == 403 && has(r.body, "forbidden_read_only") && keys->sent.empty(), "Allow control off: 403, nothing is pressed");
+    config.allowControl = true;
+    a.setConfig(config);
+    r = post("{\"keys\":[\"space\"]}");
+    check(r.status == 200 && has(r.body, "\"sent\":1") && keys->sent.size() == 1 && keys->sent[0].codes == std::vector<int>{57} && keys->sent[0].holdMs == 80, "space is pressed, with the default hold");
+    r = post("{\"keys\":[\"skip\",\"Ctrl+Alt+F12\",\"down\",\"ok\"],\"holdMs\":200,\"gapMs\":0}");
+    check(r.status == 200 && keys->sent.size() == 5 && keys->sent[1].codes == std::vector<int>{57} && keys->sent[2].codes == (std::vector<int>{29, 56, 88}) && keys->sent[3].codes == std::vector<int>{108} && keys->sent[4].codes == std::vector<int>{28} && keys->sent[2].holdMs == 200 && keys->sent[2].gapMs == 0, "aliases, a combination (any case), the order and the timing");
+    r = post("{\"key\":\"menu\"}");
+    check(r.status == 200 && keys->sent.back().codes == std::vector<int>{88}, "one key as key");
+    const size_t before = keys->sent.size();
+    check(post("{\"keys\":[\"banana\"]}").status == 400 && post("{\"keys\":[]}").status == 400 && post("{}").status == 400 && post("not json").status == 400, "an unknown key, no keys, nothing, no JSON: 400");
+    check(post("{\"keys\":[\"a\"],\"holdMs\":5}").status == 400 && post("{\"keys\":[\"a\"],\"holdMs\":5000}").status == 400 && post("{\"keys\":[\"a\"],\"gapMs\":-1}").status == 400, "timing outside the limits: 400");
+    std::string many = "{\"keys\":[";
+    for (int i = 0; i < 17; ++i) many += i ? ",\"a\"" : "\"a\"";
+    check(post(many + "]}").status == 400, "more than 16 keys: 400");
+    check(post("{\"keys\":[\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\"],\"holdMs\":400,\"gapMs\":400}").status == 400, "more than 6 seconds in all: 400");
+    check(keys->sent.size() == before, "refused requests press nothing");
+    keys->fail = true;
+    r = post("{\"keys\":[\"a\"]}");
+    check(r.status == 502 && has(r.body, "input_failed") && has(r.body, "boom"), "a failed send: 502 with the reason");
+    keys->fail = false;
+    keys->present = false;
+    check(post("{\"keys\":[\"a\"]}").status == 502 && has(a.handle(get("/api/v1/controller", "K7M29QXA")).body, "\"available\":false"), "no virtual input device: 502, and the list says so");
+    keys->present = true;
+    fakeStatus->snapshot.kiosk = true;
+    check(post("{\"keys\":[\"a\"]}").status == 403, "Kiosk mode: 403");
+    fakeStatus->snapshot.kiosk = false;
+    check(a.handle(get("/api/v1/controller/keyboard/press", "K7M29QXA")).status == 405, "GET on the press route: 405");
+    auto pad = [&](const std::string &body, const std::string &id = "pad-045e-028e-0") {
+        api::Request pp = get("/api/v1/controller/" + id + "/press", "K7M29QXA");
+        pp.method = "POST";
+        pp.body = body;
+        return a.handle(pp);
+    };
+    check(a.handle(get("/api/v1/controller/pad-045e-028e-0", "K7M29QXA")).body.find("\"buttons\":[\"a\",\"b\",\"start\",\"up\",\"left\"]") != std::string::npos, "a pad lists the buttons it has");
+    r = pad("{\"buttons\":[\"A\",\"up\",\"a+start\",\"0x132\"],\"holdMs\":100}");
+    check(r.status == 200 && has(r.body, "\"sent\":4") && keys->padSentTo == "pad-045e-028e-0" && keys->padSent.size() == 4 && keys->padSent[0].codes == std::vector<int>{0x130} && keys->padSent[1].codes == std::vector<int>{api::kPadUp}
+          && keys->padSent[2].codes == (std::vector<int>{0x130, 0x13b}) && keys->padSent[3].codes == std::vector<int>{0x132} && keys->padSent[0].holdMs == 100, "a pad: button names, a direction, a combination and a raw code");
+    check(pad("{\"button\":\"b\"}").status == 200, "one button as button");
+    const size_t padBefore = keys->padSent.size();
+    check(pad("{\"buttons\":[\"x\"]}").status == 400 && has(pad("{\"buttons\":[\"x\"]}").body, "has no button"), "a button this pad does not have: 400");
+    check(pad("{\"buttons\":[\"turbo\"]}").status == 400 && pad("{\"buttons\":[\"0x999\"]}").status == 400 && pad("{\"keys\":[\"a\"]}").status == 400 && pad("{}").status == 400, "an unknown name, a raw code out of range, keys on a pad, nothing: 400");
+    check(pad("{\"buttons\":[\"a\"]}", "nope").status == 404, "an unknown controller: 404");
+    check(keys->padSent.size() == padBefore, "refused presses send nothing");
+    check(post("{\"buttons\":[\"a\"]}").status == 400, "the keyboard takes keys, not buttons");
+    keys->fail = true;
+    check(pad("{\"buttons\":[\"a\"]}").status == 502, "a failed pad send: 502");
+    keys->fail = false;
+    config.allowControl = false;
+    a.setConfig(config);
+    check(pad("{\"buttons\":[\"a\"]}").status == 403, "a pad press needs Allow control");
+}
+
 int main() {
     tokenChecks();
     configChecks();
@@ -1845,6 +2043,7 @@ int main() {
     helpChecks();
     mcpChecks();
     playChecks();
+    controllerChecks();
     playlistChecks();
     misterChecks();
     guiCallChecks();

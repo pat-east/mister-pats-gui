@@ -8,6 +8,7 @@
 #include "Playlists.h"
 #include "DiscDriveService.h"
 #include "GamePreview.h"
+#include "BoxartChooser.h"
 #include "GameScreenshotService.h"
 #include "DiscCoreManager.h"
 #include "DiscCoreInstaller.h"
@@ -128,6 +129,9 @@ struct Context {
 
     // The screenshot lookup of the Game options (owned by App; one worker for every user of it).
     GameScreenshotService *gameScreenshots = nullptr;
+
+    // The box art picker's lookup (Game options -> Set different box art), owned by App.
+    BoxartChooser *boxartChooser = nullptr;
 
     // The new GUI's Settings adapters (see SettingsHost above).
     SettingsHost settingsHost;

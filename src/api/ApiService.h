@@ -13,6 +13,7 @@
 
 #include "api/ApiConfig.h"
 #include "api/ApiCore.h"
+#include "api/KeyInput.h"
 
 namespace api {
 
@@ -34,6 +35,7 @@ struct ServiceOptions {
     std::shared_ptr<IconSource> icons;
     std::shared_ptr<InstallSource> install;
     std::shared_ptr<IniSource> ini;
+    std::shared_ptr<KeyInput> keys;
     std::string uploadDir, biosCatalog, biosBackupDir, backupRoot, backupScript;   // biosCatalog is the catalog text
     int pollMs = 500;                  // how often the loop looks at signals; the file is read every 4th time
 };

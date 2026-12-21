@@ -64,6 +64,10 @@ public:
     struct RetryGame { std::string systemKey, path; };
     void startGames(const GameDatabase &database, const Options &options, const std::vector<RetryGame> &games);
 
+    // The one place a chosen cover becomes the game's box art: the JPEG fallbacks and the view-sized BMPs, written over what is there (the box art
+    // picker). `base` is the path without an extension (the media folder and the game's name). False when nothing could be written.
+    static bool storeCover(ImagePtr image, const std::string &base);
+
     // `systemKeys` empty means every system in the database.
     void start(const GameDatabase &database, const Options &options,
                const std::vector<std::string> &systemKeys = {});

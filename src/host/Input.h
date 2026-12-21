@@ -99,6 +99,10 @@ public:
         uint16_t vendor = 0;
         uint16_t product = 0;
         bool hasHat = false;
+        // The kernel's `Phys=` (for a USB pad the port path, e.g. "usb-ffb40000.usb-1.6/input0") and `Uniq=` of the node, as
+        // `/proc/bus/input/devices` prints them: what MiSTer's own controller id is built from (ControllerId).
+        std::string phys;
+        std::string uniq;
     };
 
     // A snapshot of every currently-open device. Rebuilt from scratch each call — cheap
@@ -139,6 +143,8 @@ private:
     struct Device {
         int fd = -1;
         int index = 0;
+        std::string phys;
+        std::string uniq;
         int hatX = 0;
         int hatY = 0;
         int axisX = 0;

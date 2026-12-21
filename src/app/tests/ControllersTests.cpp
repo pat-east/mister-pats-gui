@@ -295,6 +295,142 @@ TEST(wizard_ignores_a_diagonal_and_a_lever_held_at_the_start_of_a_step) {
     CHECK_EQ(w.slots()[DpadLeft], code::kKeyEmu + 0);
 }
 
+// A pad with two real sticks: the stick clicks (L3 and R3, the v4 slots 34 and 35) are asked right after the sticks.
+TEST(wizard_asks_for_the_stick_clicks_after_the_sticks) {
+    using namespace axisLever;
+    PadSnapshot s;
+    s.connected = true;
+    for (int i : {0, 1, 3, 4}) s.axes[i] = {true, 0, -32768, 32767};
+    MappingWizard w;
+    startAnswered(w, s);
+    for (uint16_t k : {0x223, 0x222, 0x221, 0x220}) { s.keys.set(k); run(w, s, 2); s.keys.reset(); run(w, s, 6); }
+    for (int i = 0; i < 7; ++i) { s.keys.set(size_t(0x120 + i)); run(w, s, 2); s.keys.reset(); run(w, s, 6); }
+    for (int axis : {0, 1, 3, 4}) { s.axes[axis].value = 32767; run(w, s, 2); s.axes[axis].value = 0; run(w, s, 6); }
+    CHECK_EQ(w.step().slot, int(L3));
+    CHECK(w.step().highlight == PadHighlight::Stick1Press);
+    s.keys.set(0x13d); run(w, s, 2); s.keys.reset(); run(w, s, 6);
+    CHECK_EQ(w.step().slot, int(R3));
+    CHECK(w.step().highlight == PadHighlight::Stick2Press);
+    s.keys.set(0x13e); run(w, s, 2); s.keys.reset(); run(w, s, 6);
+    CHECK_EQ(w.step().slot, -1);                                    // on to the menu button
+    CHECK_EQ(w.slots()[L3], 0x13du);
+    CHECK_EQ(w.slots()[R3], 0x13eu);
+}
+
+TEST(wizard_asks_only_for_the_click_of_a_stick_the_pad_has) {
+    using namespace axisLever;
+    PadSnapshot s;
+    s.connected = true;
+    for (int i : {0, 1}) s.axes[i] = {true, 0, -32768, 32767};     // one stick
+    MappingWizard w;
+    startAnswered(w, s);
+    for (uint16_t k : {0x223, 0x222, 0x221, 0x220}) { s.keys.set(k); run(w, s, 2); s.keys.reset(); run(w, s, 6); }
+    for (int i = 0; i < 7; ++i) { s.keys.set(size_t(0x120 + i)); run(w, s, 2); s.keys.reset(); run(w, s, 6); }
+    for (int axis : {0, 1}) { s.axes[axis].value = 32767; run(w, s, 2); s.axes[axis].value = 0; run(w, s, 6); }
+    CHECK_EQ(w.step().slot, int(L3));
+    s.keys.set(0x13d); run(w, s, 2); s.keys.reset(); run(w, s, 6);
+    CHECK_EQ(w.step().slot, -1);                                    // no second stick, so no R3
+    CHECK_EQ(w.slots()[R3], 0u);
+}
+
+// The trigger steps: a trigger that is a button answers with its key code and no axis; one that is only an axis answers with KEY_EMU and
+// fills the trigger axis slot (v4); a pad with neither is not asked.
+template <class Wizard, class Snapshot>
+static void answerUpTo(Wizard &w, Snapshot &s, int slot) {
+    using namespace axisLever;
+    uint16_t key = 0x120;
+    for (int guard = 0; guard < 40 && w.step().slot != slot; ++guard) {
+        s.keys.set(key++); run(w, s, 2); s.keys.reset(); run(w, s, 6);
+    }
+}
+
+TEST(wizard_asks_for_the_triggers_and_records_a_trigger_axis) {
+    using namespace axisLever;
+    PadSnapshot s;
+    s.connected = true;
+    s.axes[2] = {true, 0, 0, 255};                                   // ABS_Z: left trigger, rests at the minimum
+    s.axes[5] = {true, 0, 0, 255};
+    MappingWizard w;
+    startAnswered(w, s);
+    answerUpTo(w, s, int(L2));
+    CHECK_EQ(w.step().slot, int(L2));
+    s.axes[2].value = 255; run(w, s, 2); s.axes[2].value = 0; run(w, s, 6);
+    CHECK_EQ(w.slots()[L2], uint32_t(code::kKeyEmu + (2u << 1) + 1u));
+    CHECK_EQ(w.slots()[TriggerAxisL2], uint32_t(2) | kFlagAnalog | kFlagTrigger);
+    CHECK_EQ(w.step().slot, int(R2));
+    s.axes[5].value = 255; run(w, s, 2); s.axes[5].value = 0; run(w, s, 6);
+    CHECK_EQ(w.slots()[R2], uint32_t(code::kKeyEmu + (5u << 1) + 1u));
+    CHECK_EQ(w.slots()[TriggerAxisR2], uint32_t(5) | kFlagAnalog | kFlagTrigger);
+}
+
+TEST(wizard_trigger_button_with_an_axis_keeps_the_key_code) {
+    using namespace axisLever;
+    PadSnapshot s;
+    s.connected = true;
+    s.reported.set(0x138); s.reported.set(0x139);
+    s.axes[2] = {true, 0, 0, 255};
+    MappingWizard w;
+    startAnswered(w, s);
+    answerUpTo(w, s, int(L2));
+    s.keys.set(0x138); s.axes[2].value = 255; run(w, s, 2); s.keys.reset(); s.axes[2].value = 0; run(w, s, 6);
+    CHECK_EQ(w.slots()[L2], uint32_t(0x138));
+    CHECK_EQ(w.slots()[TriggerAxisL2], uint32_t(2) | kFlagAnalog | kFlagTrigger);
+    CHECK_EQ(w.step().slot, int(R2));
+    s.keys.set(0x139); run(w, s, 2); s.keys.reset(); run(w, s, 6);
+    CHECK_EQ(w.slots()[R2], uint32_t(0x139));
+    CHECK_EQ(w.slots()[TriggerAxisR2], 0u);                         // no axis moved: none recorded
+}
+
+TEST(wizard_skips_the_triggers_of_a_pad_without_any) {
+    using namespace axisLever;
+    PadSnapshot s;
+    s.connected = true;
+    MappingWizard w;
+    startAnswered(w, s);
+    answerUpTo(w, s, int(L2));
+    CHECK(w.step().slot != int(L2) && w.step().slot != int(R2));
+}
+
+// The per-port mapping switch is the row after the controllers: A asks first, B changes nothing, A again changes the setting.
+TEST(list_per_port_mapping_asks_before_it_changes) {
+    PadRig r;
+    r.openPage("controllers/list");
+    const size_t devices = r.ss.controllers.controllers().size();
+    CHECK(devices > 0);
+    std::string down;
+    for (size_t i = 0; i < devices; ++i) down += (i ? ",down" : "down");
+    r.keys(down);
+    CHECK(!r.ss.controllers.uniqueMappingOn());
+    r.keys("a");
+    CHECK_EQ(r.depth(), size_t(2));                                 // the question is open
+    CHECK(!r.ss.controllers.uniqueMappingOn());                     // and nothing is changed yet
+    r.keys("b");
+    CHECK_EQ(r.depth(), size_t(1));
+    CHECK(!r.ss.controllers.uniqueMappingOn());
+    r.keys("a,a");
+    CHECK_EQ(r.depth(), size_t(1));
+    CHECK(r.ss.controllers.uniqueMappingOn());
+    r.keys("a,a");                                                  // and off again the same way
+    CHECK(!r.ss.controllers.uniqueMappingOn());
+}
+
+// Start acts like A on the list, and it is sent when Start is released: leaving the input test by holding Start must not open it again.
+TEST(input_test_left_by_holding_start_does_not_reopen_on_release) {
+    PadRig r;
+    r.openPage("controllers/list");
+    r.keys("a");                                                    // the first controller: its input test
+    CHECK_EQ(r.depth(), size_t(2));
+    r.set("controllers.script", "none");
+    r.set("controllers.pad.keys", "start");
+    r.wait(5.5f);                                                   // held for the 5 seconds
+    CHECK_EQ(r.depth(), size_t(1));                                 // back on the list
+    r.set("controllers.pad.keys", "");
+    r.keys("start");                                                // the release arrives as a Start press
+    CHECK_EQ(r.depth(), size_t(1));                                 // still the list
+    r.keys("start");                                                // a later Start works as A again
+    CHECK_EQ(r.depth(), size_t(2));
+}
+
 TEST(mapping_open_and_cancel) {
     PadRig r;
     r.mapping();

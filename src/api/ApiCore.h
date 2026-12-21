@@ -109,6 +109,7 @@ class GuiLink;
 class IconSource;
 class InstallSource;
 class IniSource;
+class KeyInput;
 class UploadManager;
 class BiosService;
 class EventHub;
@@ -121,6 +122,7 @@ public:
     void setGui(std::shared_ptr<GuiLink> gui) { gui_ = std::move(gui); }
     void setInstall(std::shared_ptr<InstallSource> install);
     void setIni(std::shared_ptr<IniSource> ini) { ini_ = std::move(ini); }
+    void setKeys(std::shared_ptr<KeyInput> keys) { keys_ = std::move(keys); }
     // Looks at what changed since the last call and tells the open event streams. The service calls it about once a second; it does nothing while no stream is open.
     void pollEvents();
     void setIcons(std::shared_ptr<IconSource> icons) { icons_ = std::move(icons); }
@@ -137,6 +139,7 @@ private:
     bool playlistRoute(const Request &request, Response &out);
     bool misterRoute(const Request &request, Response &out);
     bool iniRoute(const Request &request, Response &out);
+    bool controllerRoute(const Request &request, Response &out);
     bool guiRoute(const Request &request, Response &out);
     bool iconsRoute(const Request &request, Response &out);
     bool installRoute(const Request &request, Response &out);
@@ -146,7 +149,7 @@ private:
     bool playlistIconKnown(const std::string &icon) const;
     bool credentialsRoute(const Request &request, const std::vector<std::string> &parts, Response &out);
     // Asks the menu GUI (GuiCall.h) and turns its answer into `out`; refuses with 409 when the GUI is not on screen or does not answer.
-    void askGui(const std::string &op, const std::string &argsJson, Response &out);
+    void askGui(const std::string &op, const std::string &argsJson, Response &out, int timeoutMs = 3000);
     // The arcade check's verdicts from the GUI (.mra paths); false with the problem in `error` (no check yet, GUI busy or not showing).
     bool arcadeVerdicts(std::set<std::string> &working, std::set<std::string> &broken, Response &error);
     // The game files and system names of one playlist (the library's random pick narrows to them); false with the problem in `error`.
@@ -169,6 +172,8 @@ private:
     std::shared_ptr<IconSource> icons_;
     std::shared_ptr<InstallSource> install_;
     std::shared_ptr<IniSource> ini_;
+    std::shared_ptr<KeyInput> keys_;
+    std::mutex keysMutex_;
     std::shared_ptr<BiosService> bios_;
     std::shared_ptr<UploadManager> uploads_;
     std::shared_ptr<EventHub> hub_;

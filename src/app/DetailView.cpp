@@ -21,6 +21,7 @@ void DetailView::registerStrings(ui::Catalog &c) {
     c.set("detail.shots.none", "No screenshots available");
     c.set("detail.hint.changeVersion", "Change version");
     c.set("detail.hint.achievements", "Show achievements");
+    c.set("detail.hint.boxart", "Choose box art");
 }
 
 void DetailView::reset() {
@@ -39,18 +40,24 @@ DetailView::Result DetailView::handle(Event event, const DetailSubject &s) {
     selected_ = versions > 0 ? std::max(0, std::min(selected_, versions - 1)) : 0;
     const int shots = shownShots(s);
     const bool achievements = s.achievementsShown && s.achievementsFocusable;
-    // The focus stops are the Start button (0), the Achievements row and the screenshots; the ROM version is chosen on the Start button itself.
+    const bool boxart = s.boxartShown;
+    // The focus stops are the Start button (0), the Achievements row, the box art row and the screenshots; the ROM version is chosen on the Start button itself.
     if (cursor_ >= kShotBase && (!shotsFocusable(s) || cursor_ - kShotBase >= shots)) cursor_ = 0;
     if (cursor_ == kAchievements && !achievements) cursor_ = 0;
-    if (cursor_ != 0 && cursor_ != kAchievements && cursor_ < kShotBase) cursor_ = 0;
+    if (cursor_ == kBoxart && !boxart) cursor_ = 0;
+    if (cursor_ != 0 && cursor_ != kAchievements && cursor_ != kBoxart && cursor_ < kShotBase) cursor_ = 0;
     switch (event) {
         case Event::Up:
-            if (cursor_ == 0) { if (achievements) { cursor_ = kAchievements; r.used = true; } }
+            if (cursor_ == 0) {
+                if (achievements) { cursor_ = kAchievements; r.used = true; }
+                else if (boxart) { cursor_ = kBoxart; r.used = true; }
+            } else if (cursor_ == kAchievements) { if (boxart) { cursor_ = kBoxart; r.used = true; } }
             else if (cursor_ >= kShotBase) { cursor_ = 0; r.used = true; }
             return r;
         case Event::Down:
             if (cursor_ == 0) { if (shotsFocusable(s)) { cursor_ = kShotBase; r.used = true; } }
             else if (cursor_ == kAchievements) { cursor_ = 0; r.used = true; }
+            else if (cursor_ == kBoxart) { cursor_ = achievements ? kAchievements : 0; r.used = true; }
             return r;
         case Event::Left:
             if (cursor_ > kShotBase) { --cursor_; r.used = true; }
@@ -74,6 +81,7 @@ DetailView::Result DetailView::handle(Event event, const DetailSubject &s) {
             r.used = true;
             if (cursor_ >= kShotBase) { r.action = Action::ShowShot; r.index = cursor_ - kShotBase; }
             else if (cursor_ == kAchievements) { r.action = Action::Achievements; }
+            else if (cursor_ == kBoxart) { r.action = Action::Boxart; }
             else { r.action = Action::Start; }
             return r;
         default:
@@ -92,6 +100,8 @@ std::vector<ui::Hint> DetailView::hints(const DetailSubject &s) const {
         o.push_back(ui::hint(ui::HintKey::A, "hint.startGame", true));
     } else if (cursor_ == kAchievements) {
         o.push_back(ui::hint(ui::HintKey::A, "detail.hint.achievements", true));
+    } else if (cursor_ == kBoxart) {
+        o.push_back(ui::hint(ui::HintKey::A, "detail.hint.boxart", true));
     }
     (void)s;
     return o;
@@ -191,16 +201,24 @@ void DetailView::draw(ui::Painter &p, const ui::Theme &t, const ui::Rect &area, 
     extra.icon = "play-fill";   // the split button, also while it is not ready
     drawActionButton(p, t, button, s.startLabel.str(), s.startReady ? ButtonState::Ready : ButtonState::Unavailable, cursor_ == 0, extra);
     int limit = button.y - gap;
+    // The rows above the Start button are the same split button, quieter: an icon on a tint block, the label, a value at the right.
+    const int rowH = std::max(t.px(50), p.lineHeight(FontRole::Bold, t.size(TextRole::Body)) + t.px(16));
     if (s.achievementsShown) {   // the RetroAchievements row, just above the Start button
-        // The same split button as Start, quieter: the trophy on a tint block, the label, the earned count at the right.
-        const int rowH = std::max(t.px(50), p.lineHeight(FontRole::Bold, t.size(TextRole::Body)) + t.px(16));
-        const Rect row{col.x, button.y - t.px(10) - rowH, col.w, rowH};
+        const Rect row{col.x, limit + gap - t.px(10) - rowH, col.w, rowH};
         ActionButtonExtra ach;
         ach.icon = "trophy-fill";
         ach.value = s.achievementsValue;
         ach.secondary = true;
         drawActionButton(p, t, row, s.achievementsLabel.str(), s.achievementsFocusable ? ButtonState::Ready : ButtonState::Unavailable,
                          cursor_ == kAchievements && s.achievementsFocusable, ach);
+        limit = row.y - gap;
+    }
+    if (s.boxartShown) {   // "Set different box art", above the Achievements row
+        const Rect row{col.x, limit + gap - t.px(10) - rowH, col.w, rowH};
+        ActionButtonExtra extra2;
+        extra2.icon = "images";
+        extra2.secondary = true;
+        drawActionButton(p, t, row, s.boxartLabel.str(), ButtonState::Ready, cursor_ == kBoxart, extra2);
         limit = row.y - gap;
     }
 

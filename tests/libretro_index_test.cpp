@@ -4,9 +4,11 @@
 //
 // Build and run:  make -C tests
 
+#include <algorithm>
 #include <cstdio>
 #include <fstream>
 #include <string>
+#include <vector>
 
 #include "../src/device/LibretroIndex.h"
 
@@ -67,6 +69,18 @@ int main() {
 
     LibretroIndex index;
     check(index.parse(listing), "a listing parses");
+    {   // every entry of the same title, for the box art picker
+        const std::vector<std::string> all = index.matchAll("Contra III - The Alien Wars (USA)");
+        check(all.size() >= 3 && all[0] == "Contra III - The Alien Wars (USA)", "matchAll: the exact title first");
+        bool beta = false, vc = false, world = false;
+        for (const std::string &n : all) { beta = beta || n.find("(Beta)") != std::string::npos; vc = vc || n.find("Virtual Console") != std::string::npos; world = world || n.find("(World)") != std::string::npos; }
+        check(beta && vc && world, "matchAll: the other revisions and regions of the same title follow");
+        check(index.matchAll("Contra III - The Alien Wars (USA)", 2).size() == 2, "matchAll: at most `limit`");
+        check(index.matchAll("A Game Libretro Never Heard Of").empty(), "matchAll: nothing for an unknown title");
+        std::vector<std::string> unique = all;
+        std::sort(unique.begin(), unique.end());
+        check(std::adjacent_find(unique.begin(), unique.end()) == unique.end(), "matchAll: no name twice");
+    }
 
     // The bug: the loose match drops every bracket, so all four are one title and the first
     // one listed — a prototype — wins.

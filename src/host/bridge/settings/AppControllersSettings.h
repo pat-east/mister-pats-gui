@@ -7,6 +7,8 @@
 //   owns a Bluetooth (btpair child process), cancelled in the destructor.
 
 #include "Bluetooth.h"
+#include "ControllerId.h"
+#include "Input.h"
 #include "app/settings/ControllersService.h"
 #include "bridge/settings/AdapterEnv.h"
 
@@ -29,8 +31,10 @@ public:
     void setRawInputWanted(bool wanted) override;
     bool readDeadzone(int deviceId, int &value) override;
     bool saveDeadzone(int deviceId, int value) override;
-    bool readMapping(int deviceId, std::array<uint32_t, 32> &slots) override;
-    bool writeMapping(int deviceId, const std::array<uint32_t, 32> &slots) override;
+    bool readMapping(int deviceId, std::array<uint32_t, 38> &slots) override;
+    bool writeMapping(int deviceId, const std::array<uint32_t, 38> &slots) override;
+    bool uniqueMappingOn() override;
+    bool setUniqueMapping(bool on) override;
     bool startBluetoothScan() override;
     bool nextBluetoothLine(std::string &line) override;
     void cancelBluetoothScan() override;
@@ -40,6 +44,9 @@ private:
     // The listed device with this event number (a fresh Input::listDevices() entry), or false when it is gone.
     bool find(int deviceId, patsgui::ControllerInfo &out, int *slot = nullptr) const;
     patsgui::PadSnapshot readPad(int slot) const;
+    // controller_unique_mapping from MiSTer.ini, read when the list is rebuilt (never per frame: SD card).
+    void loadUniqueSetting() const;
+    patsgui::ControllerInfo infoOf(const struct Input::DeviceInfo &d) const;
 
     AdapterEnv env_;
     Bluetooth bluetooth_;
@@ -48,4 +55,6 @@ private:
     unsigned cachedFrame_ = ~0u;
     int cachedDevice_ = -1;
     patsgui::PadSnapshot cachedPad_;
+    mutable ControllerId::UniqueSetting uniqueSetting_;
+    mutable bool uniqueLoaded_ = false;
 };

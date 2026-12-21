@@ -326,6 +326,7 @@ bool LibretroIndex::parse(const std::string &htmlPath) {
 
     byKey_.clear();
     byExact_.clear();
+    allByKey_.clear();
     loose_.clear();
     looseBuilt_ = false;
 
@@ -347,6 +348,7 @@ bool LibretroIndex::parse(const std::string &htmlPath) {
 
             const std::string key = normalise(name);
             if (key.empty()) continue;
+            allByKey_.emplace(key, name);
 
             auto existing = byKey_.find(key);
             if (existing == byKey_.end()) byKey_[key] = name;
@@ -1070,4 +1072,19 @@ std::string LibretroIndex::match(const std::string &title) const {
 std::string LibretroIndex::matchExact(const std::string &title) const {
     const auto found = byExact_.find(exactKey(title));
     return found == byExact_.end() ? std::string() : found->second;
+}
+
+std::vector<std::string> LibretroIndex::matchAll(const std::string &title, size_t limit) const {
+    std::vector<std::string> out;
+    auto add = [&](const std::string &name) {
+        if (!name.empty() && out.size() < limit && std::find(out.begin(), out.end(), name) == out.end()) out.push_back(name);
+    };
+    add(matchExact(title));
+    add(match(title));
+    const auto range = allByKey_.equal_range(normalise(title));
+    std::vector<std::string> same;
+    for (auto it = range.first; it != range.second; ++it) same.push_back(it->second);
+    std::stable_sort(same.begin(), same.end(), [](const std::string &a, const std::string &b) { return regionRank(a) < regionRank(b); });
+    for (const std::string &name : same) add(name);
+    return out;
 }

@@ -198,6 +198,27 @@ struct ScreenshotState {
     Phase phase = Phase::Idle;
     int count = 0;           // screenshots available (Ready)
 };
+// A different box art for a game (Game options -> Set different box art). The sources the user has set up are asked for the game's covers; every
+// cover found is one candidate, with the source it came from. Polled like the screenshots: the search runs while the picker is open.
+struct BoxartCandidate {
+    std::string id;       // opaque; given back to chooseBoxart()
+    std::string source;   // "libretro", "TheGamesDB", "ScreenScraper" (data)
+    std::string note;     // what tells it apart from the others, e.g. a region ("Europe"); may be empty (data)
+};
+struct BoxartSourceResult {
+    std::string name;      // "libretro", "TheGamesDB", "ScreenScraper" (data)
+    bool done = false;     // this source has answered
+    int found = 0;         // covers it gave
+    std::string problem;   // why it gave none, in plain words (data); empty when it simply had none
+};
+struct BoxartSearch {
+    enum class Phase { Idle, Searching, Ready, Failed };
+    Phase phase = Phase::Idle;                 // Searching: some sources have not answered yet (candidates found so far are listed)
+    std::vector<BoxartCandidate> candidates;
+    std::vector<BoxartSourceResult> sources;   // the sources that are asked, and what each one gave
+    std::string error;                         // Failed: why, in plain words (data)
+};
+enum class BoxartSave { Idle, Saving, Done, Failed };
 // The video preview of the game a list view or Game options shows. Everything is optional: with the
 // feature off, `status` is empty and nothing plays.
 struct PreviewState {
@@ -378,6 +399,17 @@ public:
     virtual int gamesView(bool oneSystem) { (void)oneSystem; return 0; }
     virtual void setGamesView(bool oneSystem, int view) { (void)oneSystem; (void)view; }
     // Screenshots of one game (Game options). The online lookup starts on the first call for a game.
+    // ---- A different box art for one game. The row in Game options is shown when this is true (some source besides the local files is usable).
+    virtual bool canChooseBoxart(const GameRef &game) { (void)game; return false; }
+    // Starts asking the sources (replaces an earlier search); the answer is polled with boxartSearch(). endBoxartSearch() stops it.
+    virtual void startBoxartSearch(const GameRef &game) { (void)game; }
+    virtual BoxartSearch boxartSearch() { return BoxartSearch(); }
+    virtual void endBoxartSearch() {}
+    // The cover of a candidate (ArtSize::Grid); loading while it is on its way.
+    virtual Art boxartCandidateArt(const std::string &id) { (void)id; return Art(); }
+    // Downloads the chosen cover, scales and saves it as the game's box art; revision() changes when it is done and the game shows it.
+    virtual void chooseBoxart(const GameRef &game, const std::string &id) { (void)game; (void)id; }
+    virtual BoxartSave boxartSave() { return BoxartSave::Idle; }
     virtual ScreenshotState gameScreenshots(const GameRef &game) { (void)game; return ScreenshotState(); }
     // The RetroAchievements of a game (0.9.1): found by the ROM's hash and asked at RetroAchievements, only for the game whose Game options are
     // open. `versionId` is the chosen ROM version (empty: the game's own). Phase Unsupported (the default) means there is nothing to show.

@@ -67,3 +67,31 @@ Use a spare change you can undo. Have the GUI on the screen.
 - **BIOS tile mark:** open the Systems tab; after a few seconds the systems that lack a required file say "BIOS missing" (second line), and a system without a core
   says "No core". Check Full HD, 480p and 240p.
 - **BIOS page:** one list, alphabetical by system; Left/Right page, L2/R2 jump to the previous or next system; the scrollbar sits beside the rows, not over them.
+
+## Games by uid
+
+Read-only. Use a game that has a cover and screenshots and one that has none.
+
+| # | Call | Expect |
+| --- | --- | --- |
+| 31 | `GET /games?q=<title>`, take a `uid` | every game carries `uid`, `systemId` and `gameId` |
+| 32 | `GET /games/{uid}` | facts, `system`, every ROM or disc under `versions` with `format` and `sizeBytes`, `artworks` with links, `screenshotCount`; no path anywhere |
+| 33 | Open each link of `artworks`; `GET /games/{uid}/artworks/boxart?size=small` | the pictures; a game without them says `null` and an empty list, and the picture routes answer `404` |
+| 34 | `GET /games/{uid}/artworks/screenshots/1` to `4`, then `0` and `5` | the pictures that exist in order; `404` for a number without a picture; `400` for 0 and 5 |
+| 35 | `GET /games/{unknown}` and `GET /games/{uid}` with a wrong token | `404`, `401` |
+| 36 | MCP `get_game_by_uid` | the same answer as step 32 |
+
+## Controllers and key presses
+
+Have a game or a core running and a controller connected. Allow control on; the key presses change what runs.
+
+| # | Call | Expect |
+| --- | --- | --- |
+| 37 | `GET /controller` | `keyboard` and every connected pad with name, vendor and product, and no "MiSTer virtual input" |
+| 38 | `GET /controller/keyboard`, `GET /controller/{pad-id}` | key names, aliases and limits; the pad's `buttons` match what it has |
+| 39 | In a core, start "Define joystick buttons" on the MiSTer menu, then `POST /controller/keyboard/press` with `{"keys":["skip"]}` | the mapping skips the button; no extra keyboard is left in `/proc/bus/input/devices` afterwards |
+| 40 | `{"keys":["menu"]}` with a core running, then `{"keys":["back"]}` | the MiSTer menu opens and closes |
+| 41 | `POST /controller/{pad-id}/press` with `{"buttons":["a"]}` in a core that has the pad mapped | the core sees the button as the pad's own; the players keep their slots; no extra device is left afterwards |
+| 42 | The same with `up`, `a+start` and a raw code such as `0x132` | the direction goes through the hat, the D-pad keys or the stick, whichever the pad has |
+| 43 | A button the pad does not have; keys over the limits; Allow control off; Kiosk mode on | `400`, `400`, `403`, `403` and nothing is pressed |
+| 44 | MCP `list_controllers`, `get_controller`, `press_keys`, `press_buttons` | the same answers as the HTTP calls |

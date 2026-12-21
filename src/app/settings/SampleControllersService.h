@@ -37,7 +37,7 @@ public:
     PadSnapshot live;                        // the held state of the device being watched (keys, sticks, hat)
     float unplugAt = -1.0f;                  // seconds from now until pad A is unplugged
     std::string script;                      // "", "wizard", "wizard-abort", "test"
-    std::map<std::string, std::array<uint32_t, 32>> maps;   // idstr -> .map file (the fake card)
+    std::map<std::string, std::array<uint32_t, 38>> maps;   // idstr -> .map file (the fake card)
     std::map<unsigned, int> deadzones;                       // vendor << 16 | product -> value (the fake MiSTer.ini)
     int mappingsWritten = 0, deadzonesWritten = 0;
 
@@ -138,7 +138,10 @@ public:
     }
 
     // ---- .map file
-    bool readMapping(int deviceId, std::array<uint32_t, 32> &slots) override {
+    bool uniqueMapping_ = false;
+    bool uniqueMappingOn() override { return uniqueMapping_; }
+    bool setUniqueMapping(bool on) override { uniqueMapping_ = on; return true; }
+    bool readMapping(int deviceId, std::array<uint32_t, 38> &slots) override {
         slots.fill(0);
         for (const ControllerInfo &d : devices_) {
             if (d.deviceId != deviceId) continue;
@@ -149,7 +152,7 @@ public:
         }
         return false;
     }
-    bool writeMapping(int deviceId, const std::array<uint32_t, 32> &slots) override {
+    bool writeMapping(int deviceId, const std::array<uint32_t, 38> &slots) override {
         if (mappingFails) return false;
         for (const ControllerInfo &d : devices_) {
             if (d.deviceId != deviceId) continue;
@@ -192,7 +195,7 @@ public:
         if (key == "controllers.bt.timeout") { btTimeout = std::max(1.0f, float(std::atof(v.c_str()))); return true; }
         if (key == "controllers.bt.line") { btLines.push_back(v); return true; }
         if (key == "controllers.bt.found") { btFoundAfter = v == "never" ? -1.0f : float(std::atof(v.c_str())); return true; }
-        if (key == "controllers.bt.mapped") { btFoundMapped = sampleBool(v); if (btFoundMapped) maps["0003_0003"] = std::array<uint32_t, 32>(); else maps.erase("0003_0003"); return true; }
+        if (key == "controllers.bt.mapped") { btFoundMapped = sampleBool(v); if (btFoundMapped) maps["0003_0003"] = std::array<uint32_t, 38>(); else maps.erase("0003_0003"); return true; }
         if (key == "controllers.deadzone.fail") { deadzoneFails = sampleBool(v); return true; }
         if (key == "controllers.mapping.fail") { mappingFails = sampleBool(v); return true; }
         if (key == "controllers.unplug") { unplugAt = float(std::atof(v.c_str())); return true; }
@@ -293,8 +296,8 @@ private:
     // One press every half second: down for 0.2 s, up for 0.3 s. Start first, then every answer of the wizard in order;
     // the stick steps deflect an axis to the end. "wizard-abort" answers Start, then holds it past 5 s.
     void runWizardScript(float t) {
-        static const int order[] = {0x13b, 0x223, 0x222, 0x221, 0x220, 0x130, 0x131, 0x133, 0x134, 0x136, 0x137, 0x13a,
-                                    -1, -2, -4, -5, 0x13c, 0x130, 0x131};   // -1..-5: stick 1 X, stick 1 Y, (none), stick 2 X, stick 2 Y
+        static const int order[] = {0x13b, 0x223, 0x222, 0x221, 0x220, 0x130, 0x131, 0x133, 0x134, 0x136, 0x137, 0x138, 0x139, 0x13a,
+                                    -1, -2, -4, -5, 0x13d, 0x13e, 0x13c, 0x130, 0x131};   // -1..-5: stick 1 X, stick 1 Y, (none), stick 2 X, stick 2 Y; then L3, R3
         live.keys.reset(); live.logicalKeys.reset(); centerSticks();
         const int slot = int(t / 0.5f);
         const float phase = t - float(slot) * 0.5f;
@@ -314,7 +317,7 @@ private:
 
     // The input test script: every control in turn, then a stick circle.
     void runTestScript(float t) {
-        static const int order[] = {0x220, 0x223, 0x221, 0x222, 0x130, 0x131, 0x133, 0x134, 0x136, 0x137, 0x138, 0x139, 0x13a, 0x13b, 0x13c};
+        static const int order[] = {0x220, 0x223, 0x221, 0x222, 0x130, 0x131, 0x133, 0x134, 0x136, 0x137, 0x138, 0x139, 0x13a, 0x13b, 0x13c, 0x13d, 0x13e};
         live.keys.reset(); live.logicalKeys.reset();
         const int slot = int(t / 0.5f) % 18;
         if (slot < int(sizeof(order) / sizeof(order[0]))) set1(order[slot]);

@@ -304,6 +304,11 @@ bool MediaScraper::fetchOne(const std::string &url, const std::string &base,
     return storeImage(image, base, makeViewVariants);
 }
 
+bool MediaScraper::storeCover(ImagePtr image, const std::string &base) {
+    MediaScraper scraper;
+    return scraper.storeImage(image, base, true);
+}
+
 bool MediaScraper::storeImage(ImagePtr image, const std::string &base, bool makeViewVariants) {
     if (!image) return false;
 

@@ -145,8 +145,14 @@ std::vector<ui::Hint> ChoicePage::hints() const { return withWords(modal_.hints(
 
 // ------------------------------------------------------------------------------------------------ ConfirmPage
 
+ui::Modal ConfirmPage::makeModal() const {
+    ui::Modal m = ui::Modal::confirm(spec_.title, spec_.body);
+    if (spec_.icon != ui::IconId::None) m.withIcon(spec_.icon, spec_.tone);
+    return m;
+}
+
 ConfirmPage::ConfirmPage(const ConfirmSpec &spec) : spec_(spec) {
-    modal_.push(ui::Modal::confirm(spec.title, spec.body));
+    modal_.push(makeModal());
 }
 
 void ConfirmPage::draw(ui::Painter &p, const ui::Theme &t, const ui::Rect &) { modal_.draw(p, t, p.bounds()); }
@@ -156,7 +162,7 @@ bool ConfirmPage::handle(Event event, PageStack &stack) {
     if (!toModalEvent(event, me, true)) return true;
     const ui::ModalResult r = modal_.handle(me);
     if (r == ui::ModalResult::Confirmed) {
-        if (spec_.closeOnConfirm) stack.pop(); else { modal_ = ui::ModalStack(); modal_.push(ui::Modal::confirm(spec_.title, spec_.body)); }
+        if (spec_.closeOnConfirm) stack.pop(); else { modal_ = ui::ModalStack(); modal_.push(makeModal()); }
         if (spec_.onConfirm) spec_.onConfirm(stack);
     } else if (r == ui::ModalResult::Cancelled) {
         stack.pop();

@@ -1,7 +1,7 @@
 # API and MCP server
 
 Status: **built** (2026-12-19 to 2026-12-20, GUI 0.10.4). The interface itself is described in [openapi.yaml](openapi.yaml)
-(OpenAPI 3.1, 81 operations); this document says what the API is for, how it is built and which decisions were made. The checks to run on the device are in
+(OpenAPI 3.1, 87 operations); this document says what the API is for, how it is built and which decisions were made. The checks to run on the device are in
 [API-TESTPLAN.md](API-TESTPLAN.md).
 
 ## Goal
@@ -23,7 +23,8 @@ These follow from the project premises (`AGENTS.md`) and are part of the contrac
   files is reported as data (name, size, hash match), never the file itself.
 - **Game files are the user's to manage, and only through the API's "Allow managing games"** (install, rename, delete; owner decision 2026-12-19). The GUI itself
   never deletes a game file.
-- **No remote desktop.** No framebuffer stream, no synthetic controller input. (Screenshots of a game's box art are served, the screen is not.)
+- **No remote desktop.** No framebuffer stream, no mouse. The one input the API has is key presses on a virtual keyboard (`/controller/keyboard/press`, owner decision 2026-12-20, for
+  steps that need a key without a keyboard, such as skipping a button in a core's controller mapping); it needs Allow control and is refused in Kiosk mode. (Screenshots of a game's box art are served, the screen is not.)
 - **Not a replacement for SSH or the MiSTer's own scripts.** No general file manager (only game and BIOS files, through the calls below), no shell, no core installer. `MiSTer.ini` can be read and changed (with the GUI's backup and keep-or-undo); GUI settings are
   a short whitelist, not a mirror of the Settings tab.
 - **Not internet-facing.** Plain HTTP for the home network. TLS is out of scope; put a reverse proxy in front if you want it.
@@ -212,8 +213,8 @@ The MiSTer has no login on the home network and the API can start games, so the 
 Full contract: [openapi.yaml](openapi.yaml). The conventions:
 
 - Base path `/api/v1`. JSON, UTF-8. Field names `camelCase`. Additive changes keep `v1`; a breaking change is `v2` beside it.
-- **Ids are opaque.** A game is `(systemId, gameId)`, both from earlier responses, percent-encoded in the path. Never parse them
-  (the same rule as `Library.h`).
+- **Ids are opaque.** A game has a **`uid`** (one id for the game, used in `/games/{uid}`), and it is also the pair `(systemId, gameId)`, which the older
+  routes `/games/{system}/{game}/…` take. All come from earlier responses; never parse them (the same rule as `Library.h`). The `uid` changes only when the game's file is renamed.
 - **Paging:** `offset` and `limit` (default 50, max 200); responses carry `total`. Games are in title order, as in the GUI.
 - **Search** uses the GUI's rule (every word of the query starts a word of the title or the system name), capped at 500 results with
   `more: true`, as `SearchState` does.
@@ -232,8 +233,10 @@ Full contract: [openapi.yaml](openapi.yaml). The conventions:
 | Area | Endpoints | Needs "Allow control" |
 | --- | --- | --- |
 | Meta | `GET /api/v1`, `/openapi.yaml`, `/status`, `/events` | no |
-| Library | `GET /systems`, `/systems/{id}`, `/systems/{id}/games`, `/games` (search, filters), `/games/random`, `/games/{system}/{game}`, `…/art`, `…/screenshots/{n}`, `…/achievements`, `/systems/{id}/art`, `/filters/{field}`, `POST /games/resolve` (titles to library games), `GET /library/taste` | no |
+| Library | `GET /systems`, `/systems/{id}`, `/systems/{id}/games`, `/games` (search, filters), `/games/random`, `/games/{uid}` (everything about a game), `/games/{uid}/artworks/boxart` (`PUT` sets it from a PNG or JPEG body or a finished file upload), `/games/{uid}/artworks/screenshots/{1-4}`, `/games/{system}/{game}`, `…/art`, `…/screenshots/{n}`, `…/achievements`, `/systems/{id}/art`, `/filters/{field}`, `POST /games/resolve` (titles to library games), `GET /library/taste`, `GET /library/missing-boxart` (games without a cover file) | no |
+| Files | `POST /files`, `PATCH`, `GET`, `DELETE /files/{id}` (a file sent in pieces; a call that uses it names its id, today the box art `PUT`) | writes: yes |
 | Play | `POST /games/{system}/{game}/launch`, `POST /mister/menu` | yes |
+| Controller | `GET /controller` (connected controllers and the keyboard), `GET /controller/{id}`, `POST /controller/{id}/press` (keyboard and gamepads) | press: yes |
 | Playlists | `GET/POST /playlists` (a new list can take games at once), `GET/PATCH/DELETE /playlists/{id}`, `POST /playlists/{id}/games` (many), `PUT/DELETE /playlists/{id}/games/{system}/{game}` (`favorites` and `recent` are lists too) | writes: yes |
 | Disc | `GET /disc`, `POST /disc/start`, `GET/POST/DELETE /disc/backup` | writes: yes |
 | Icons | `GET /icons` (the names a playlist can have, `set=all` for every icon), `GET /icons/{name}` (the SVG, `color`, `size`) | no |
@@ -485,10 +488,12 @@ compact JSON text plus the structured result, so a model can use them without re
 | `list_system_games` | `GET /systems/{id}/games` (paging; `works` for arcade systems) | read-only |
 | `get_library_overview` | `GET /library` (sizes, coverage, running jobs) | read-only |
 | `get_taste_profile` | `GET /library/taste` | read-only |
+| `list_games_missing_boxart` | `GET /library/missing-boxart` | read-only; with `prepare_boxart_upload` it fills the gaps: the assistant finds a picture online for each game and sends it |
 | `search_games` | `GET /games` (query, system, filters, `favorite`/`recent` exclusion, limit) | read-only |
 | `find_games` | `POST /games/resolve` (a list of titles to the user's games) | read-only |
 | `list_filter_values` | `GET /filters/{field}` (the genres, decades, ... that exist) | read-only |
 | `get_game` | `GET /games/{system}/{game}` | read-only |
+| `get_game_by_uid` | `GET /games/{uid}` (facts, system, ROMs or discs, links to box art and screenshots) | read-only |
 | `list_playlists` / `get_playlist` | `GET /playlists`, `/playlists/{id}` | read-only |
 | `get_disc_status` | `GET /disc` | read-only |
 | `random_game` | `GET /games/random` | read-only |
@@ -512,11 +517,14 @@ compact JSON text plus the structured result, so a model can use them without re
 | `check_api_key` | `POST/GET …/check` | one online request |
 | `get_update_status` / `check_for_update` / `install_update` | `/gui/update` | install: downloads and installs; the model should say it needs a restart |
 | `get_bios_status` / `start_bios_check` / `delete_bios` | `GET /bios`, `POST /bios/check`, `DELETE /bios/{id}` | delete is destructive (a backup is kept) |
+| `begin_file_upload` / `upload_file_chunk` / `get_file_upload` / `cancel_file_upload` | `POST /files`, `PATCH /files/{id}?offset=N`, `GET`, `DELETE /files/{id}` | a file upload for any call that uses a file: open it (size), send the pieces (base64, 45 KB of file per call, in order), the file is complete with its last byte; needs "Allow control"; the pieces are in `/tmp` and gone after an hour or a reboot |
+| `set_game_boxart` | `PUT /games/{uid}/artworks/boxart?fileId=...` | sets a finished file upload (PNG or JPEG, 4 MB at most) as the game's box art; a failure leaves the file, so it can be tried again |
+| `prepare_boxart_upload` | `GET /games/{uid}` (the check), then `PUT /games/{uid}/artworks/boxart` | returns the `curl` command that sends a PNG or JPEG (4 MB at most) as the game's box art, no bytes; the command needs "Allow control" |
 | `list_storage` / `prepare_upload` | `GET /storage`, `POST /uploads` | `prepare_upload` returns the upload id and the `curl` commands, no bytes |
 | `rename_game` / `delete_game` | `PATCH`, `DELETE /games/{system}/{game}` | `delete_game`: destructive, final; needs "Allow managing games" |
 | `start_disc_backup` / `cancel_disc_backup` / `get_disc_backup` | `/disc/backup` | takes minutes; needs a USB target from `get_disc_backup` |
 
-- **Everything the HTTP API can do is a tool, except moving file bytes** (uploads, and the pictures of `…/art` and `…/screenshots`, which stay HTTP-only) (owner, 2026-12-19: MCP should make operating and configuring the MiSTer
+- **Everything the HTTP API can do is a tool, except moving file bytes** (uploads, a box art picture, and the pictures of `…/art` and `…/screenshots`, which stay HTTP-only) (owner, 2026-12-19: MCP should make operating and configuring the MiSTer
   easier, not stand in the way). That includes saving API keys (*"here is my TheGamesDB key"* → `set_api_key`), settings, the GUI update and the disc backup;
   the ones that are risky carry the destructive hint and need their switch. Two honest limits: a key typed into a chat stays in that chat's history at the
   user's client, and the server never echoes a key back, never logs it and never puts it in an event. The server instructions tell the model to use the key only for
@@ -585,6 +593,25 @@ hints so a client asks first; and "Allow control" is off by default. The server 
 into "changes" and "playing", because two switches add complexity for a small gain. The one extra switch is "Allow managing games" for file work.
 The destructive hints are how a client asks before it ends a running game.
 
+### Controller and key presses
+
+`GET /controller` lists what the MiSTer sees: the connected controllers (id, name, vendor and product id, read from the kernel's list of input devices) and `keyboard`, the
+virtual keyboard the API types on. `GET /controller/{id}` gives one; for `keyboard` it adds the key names, the aliases `ok` (Enter), `back` (Esc), `menu` (F12) and `skip`
+(Space), and the limits. Both only read and need no switch.
+
+`POST /controller/keyboard/press` takes `keys` (1 to 16 names, a name can be a combination such as `ctrl+alt+f12`), `holdMs` (10 to 2000, default 80) and `gapMs` (0 to 2000,
+default 120); one call is at most 6 seconds long. It is a POST because each call does something. It needs Allow control and is refused in Kiosk mode (`403 kiosk_locked`).
+
+- **How.** A uinput device named "MiSTer Pat API keyboard" is created for the call, given 400 ms for Main to notice it (Main watches `/dev/input`), used, and destroyed. No keyboard stays
+  on the MiSTer between two calls. The keys reach whatever listens for a keyboard: the GUI, the MiSTer menu, or the running core, so it works while a game is on.
+- **One call at a time** (`409 busy`); `502 input_failed` when `/dev/uinput` is missing or cannot be written (the list then says `available: false`).
+- **A gamepad** is pressed with `POST /controller/{id}/press` and `buttons` (names such as `a`, `start`, `l1`, `up`, the combination `a+start`, or a raw code like `0x132` for a pad
+  whose buttons do not sit where the names expect). The service makes a virtual copy of that controller for the call: same name, bus, vendor, product and version, the same buttons and axes
+  (read from its event device), so the mapping the MiSTer has for that controller applies to the copy. Directions go to the hat, the D-pad keys or the stick, whichever the pad has. The
+  copy exists only while the buttons are sent. A name the pad does not have is `400`; `GET /controller/{id}` lists the ones it has.
+- **MCP:** `list_controllers`, `get_controller`, `press_keys`, `press_buttons`. The tool text tells the assistant to ask the user before it presses something that changes a running game.
+- **Use case:** the user maps a controller in a core ("Define joystick buttons") and has no keyboard to press Space to skip a button.
+
 ### Getting help with the MiSTer (the second use case)
 
 *"Please help me configure the disc drive cores."* The second thing to ask an assistant that is connected to the MiSTer: explain a feature, walk through a setup,
@@ -648,7 +675,7 @@ All steps are built. The checks to run on the device are listed in
 6. Installing, renaming and deleting games; BIOS catalog, check, upload, delete.
 7. GUI settings, API keys, GUI update, the settings backup and restore.
 8. `MiSTer.ini` and the MiSTer settings (read, change by name, whole-file write).
-9. MCP layer (64 tools, one prompt) and the help guides (`docs/help/*.md`, `/help`).
+9. MCP layer (69 tools, one prompt) and the help guides (`docs/help/*.md`, `/help`).
 
 ## Decisions
 

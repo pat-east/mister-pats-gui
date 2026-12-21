@@ -89,7 +89,7 @@ void writeSystem(JsonWriter &j, const LibSystem &s) {
 void writeGame(JsonWriter &j, const LibSystem &system, const LibGame &g, const std::set<std::string> &favorites) {
     bool favorite = favorites.count(g.path) > 0;
     for (const LibVersion &v : g.versions) favorite = favorite || favorites.count(v.path) > 0;
-    j.beginObject().key("systemId").value(systemIdOf(system.name)).key("gameId").value(gameIdOf(g.path)).key("title").value(g.title)
+    j.beginObject().key("uid").value(gameUidOf(system.name, g.path)).key("systemId").value(systemIdOf(system.name)).key("gameId").value(gameIdOf(g.path)).key("title").value(g.title)
         .key("systemName").value(system.name).key("favorite").value(favorite)
         .key("versionCount").value(long(g.versions.empty() ? 1 : g.versions.size()));
     if (!g.facts.year.empty()) j.key("year").value(g.facts.year);
@@ -533,6 +533,21 @@ Response resolveGames(LibrarySource &source, const Request &request) {
     return json(j);
 }
 
+// The file type of a version ("sfc", "cue"), empty for a folder; never a path.
+std::string formatOf(const std::string &path) {
+    const size_t slash = path.find_last_of('/'), dot = path.find_last_of('.');
+    if (dot == std::string::npos || (slash != std::string::npos && dot < slash) || dot + 1 >= path.size() || path.size() - dot - 1 > 5) return std::string();
+    std::string ext = path.substr(dot + 1);
+    for (char &c : ext) {
+        if (!std::isalnum(static_cast<unsigned char>(c))) return std::string();
+        c = char(std::tolower(static_cast<unsigned char>(c)));
+    }
+    return ext;
+}
+
+constexpr int kMaxScreenshots = 4;
+
+// Everything about one game: facts, its system, the pictures that exist on the card (as links), every ROM or disc.
 Response gameDetail(LibrarySource &source, const LibSystem &system, const std::string &gameId) {
     for (const LibGame &game : source.gamesOf(system.name, true)) {
         if (gameIdOf(game.path) != gameId) continue;
@@ -540,10 +555,14 @@ Response gameDetail(LibrarySource &source, const LibSystem &system, const std::s
         const std::set<std::string> favorites(fav.begin(), fav.end());
         bool favorite = favorites.count(game.path) > 0;
         for (const LibVersion &v : game.versions) favorite = favorite || favorites.count(v.path) > 0;
+        const std::string uid = gameUidOf(system.name, game.path);
+        const std::string base = "/api/v1/games/" + uid + "/artworks/";
         JsonWriter j;
-        j.beginObject().key("systemId").value(systemIdOf(system.name)).key("gameId").value(gameId).key("title").value(game.title)
+        j.beginObject().key("uid").value(uid).key("systemId").value(systemIdOf(system.name)).key("gameId").value(gameId).key("title").value(game.title)
             .key("systemName").value(system.name).key("favorite").value(favorite)
             .key("versionCount").value(long(game.versions.empty() ? 1 : game.versions.size()));
+        j.key("system");
+        writeSystem(j, system);
         j.key("discBased").value(false);
         const LibFacts &facts = game.facts;
         if (!facts.year.empty()) j.key("year").value(facts.year);
@@ -552,9 +571,21 @@ Response gameDetail(LibrarySource &source, const LibSystem &system, const std::s
         if (!facts.developer.empty()) j.key("developer").value(facts.developer);
         if (!facts.publisher.empty()) j.key("publisher").value(facts.publisher);
         if (!facts.genre.empty()) j.key("genre").value(facts.genre);
+        std::vector<int> have;
+        for (int n = 1; n <= kMaxScreenshots; ++n)
+            if (source.hasArt(system.name, game, "screenshot", n - 1)) have.push_back(n);
+        j.key("screenshotCount").value(long(have.size()));
+        j.key("artworks").beginObject();
+        if (source.hasArt(system.name, game, "cover", 0)) j.key("boxart").value(base + "boxart");
+        else j.key("boxart").null();
+        j.key("screenshots").beginArray();
+        for (int n : have) j.value(base + "screenshots/" + std::to_string(n));
+        j.endArray().endObject();
         j.key("versions").beginArray();
         auto version = [&](const std::string &path, const std::string &label) {
             j.beginObject().key("id").value(versionIdOf(path)).key("label").value(label);
+            const std::string format = formatOf(path);
+            if (!format.empty()) j.key("format").value(format);
             const long long size = source.fileSize(path);
             if (size >= 0) j.key("sizeBytes").value((long long)(size));
             j.endObject();
@@ -563,6 +594,24 @@ Response gameDetail(LibrarySource &source, const LibSystem &system, const std::s
         for (const LibVersion &v : game.versions) version(v.path, v.label);
         j.endArray().endObject();
         return json(j);
+    }
+    return notFound("There is no such game");
+}
+
+// A picture of a game as the answer. kind: "cover" or "screenshot".
+Response picture(LibrarySource &source, const LibSystem &system, const std::string &gameId, const std::string &kind, const std::string &size, int index) {
+    for (const LibGame &game : source.gamesOf(system.name, false)) {
+        if (gameIdOf(game.path) != gameId) continue;
+        std::string bytes, mime;
+        Response out;
+        if (!source.art(system.name, game, kind, size, index, bytes, mime))
+            return notFound(kind == "screenshot" ? "The game has no such screenshot on the card" : "The game has no cover on the card");
+        out.status = 200;
+        out.contentType = mime;
+        out.body = std::move(bytes);
+        out.headers.push_back({"Cache-Control", "private, max-age=3600"});
+        out.headers.push_back({"X-Content-Type-Options", "nosniff"});
+        return out;
     }
     return notFound("There is no such game");
 }
@@ -580,6 +629,7 @@ std::string systemIdOf(const std::string &name) {
 }
 
 std::string gameIdOf(const std::string &path) { return hashId('g', path); }
+std::string gameUidOf(const std::string &systemName, const std::string &path) { return systemIdOf(systemName) + "." + gameIdOf(path); }
 std::string versionIdOf(const std::string &path) { return hashId('v', path); }
 
 void writeGameJson(JsonWriter &j, const LibSystem &system, const LibGame &game, const std::set<std::string> &favorites) { writeGame(j, system, game, favorites); }
@@ -614,12 +664,51 @@ Response libraryOverview(LibrarySource &source, bool scanRunning) {
     return json(j);
 }
 
+// GET /library/missing-boxart: the games without a cover file on the card, system by system (the hidden systems only when asked for).
+Response missingBoxart(LibrarySource &source, const Request &request) {
+    long offset, limit;
+    Response error;
+    if (!paging(request, offset, limit, error)) return error;
+    bool includeHidden = false;
+    if (const std::string *h = param(request, "includeHidden"))
+        if (!parseBool(*h, includeHidden)) return badRequest("includeHidden must be true or false.");
+    const std::vector<LibSystem> all = source.systems();
+    std::vector<const LibSystem *> chosen;
+    if (const std::string *only = param(request, "system")) {
+        const LibSystem *s = findSystem(all, *only);
+        if (!s) return notFound("There is no such system");
+        chosen.push_back(s);
+    } else {
+        for (const LibSystem &s : all) if (includeHidden || !s.hidden) chosen.push_back(&s);
+    }
+    const std::vector<std::string> fav = source.favoritePaths();
+    const std::set<std::string> favorites(fav.begin(), fav.end());
+    std::vector<std::pair<const LibSystem *, LibGame>> items;
+    long total = 0, games = 0;
+    for (const LibSystem *system : chosen) {
+        const std::vector<LibGame> list = source.gamesOf(system->name);
+        const std::vector<bool> has = source.hasCovers(system->name, list);
+        games += long(list.size());
+        for (size_t i = 0; i < list.size(); ++i) {
+            if (i < has.size() && has[i]) continue;
+            if (total >= offset && long(items.size()) < limit) items.push_back({system, list[i]});
+            ++total;
+        }
+    }
+    JsonWriter j;
+    j.beginObject().key("items").beginArray();
+    for (const auto &item : items) writeGame(j, *item.first, item.second, favorites);
+    j.endArray().key("total").value(total).key("offset").value(offset).key("limit").value(limit).key("gamesChecked").value(games).key("systemsChecked").value(long(chosen.size())).endObject();
+    return json(j);
+}
+
 bool libraryRoute(LibrarySource &source, const Request &request, Response &out, const LibraryHooks *hooks) {
     const std::vector<std::string> p = splitPath(request.path);   // api, v1, ...
     if (p.size() < 3 || p[0] != "api" || p[1] != "v1") return false;
     const std::string &top = p[2];
     const bool tasteRequest = top == "library" && p.size() == 4 && p[3] == "taste";
-    if (top != "systems" && top != "games" && top != "filters" && !tasteRequest) return false;
+    const bool missingRequest = top == "library" && p.size() == 4 && p[3] == "missing-boxart";
+    if (top != "systems" && top != "games" && top != "filters" && !tasteRequest && !missingRequest) return false;
 
     if (top == "games" && p.size() == 4 && p[3] == "resolve") {
         if (request.method != "POST") {
@@ -634,6 +723,7 @@ bool libraryRoute(LibrarySource &source, const Request &request, Response &out, 
         return true;
     }
     if (tasteRequest) { out = taste(source, request); return true; }
+    if (missingRequest) { out = missingBoxart(source, request); return true; }
     if (top == "filters") {
         out = p.size() == 4 ? filterValues(source, p[3], request) : notFound("There is nothing here");
         return true;
@@ -661,6 +751,27 @@ bool libraryRoute(LibrarySource &source, const Request &request, Response &out, 
     }
     if (p.size() == 3) { out = search(source, request); return true; }
     if (p.size() == 4 && p[3] == "random") { out = randomGame(source, request, hooks); return true; }
+    // By uid: /games/{uid}, /games/{uid}/artworks/boxart, /games/{uid}/artworks/screenshots/{1-4}.
+    if (p.size() == 4 || (p.size() >= 6 && p[4] == "artworks")) {
+        const size_t dot = p[3].find_last_of('.');
+        const std::vector<LibSystem> systems = source.systems();
+        const LibSystem *system = dot == std::string::npos ? nullptr : findSystem(systems, p[3].substr(0, dot));
+        if (!system) { out = notFound("There is no such game"); return true; }
+        const std::string gameId = p[3].substr(dot + 1);
+        if (p.size() == 4) { out = gameDetail(source, *system, gameId); return true; }
+        std::string size = "grid";
+        if (const std::string *s = param(request, "size")) size = *s;
+        if (size != "small" && size != "grid" && size != "home" && size != "detail") { out = badRequest("size must be small, grid, home or detail."); return true; }
+        if (p.size() == 6 && p[5] == "boxart") { out = picture(source, *system, gameId, "cover", size, 0); return true; }
+        if (p.size() == 7 && p[5] == "screenshots") {
+            long n = 0;
+            if (!parseNumber(p[6], 1, kMaxScreenshots, n)) { out = badRequest("The screenshot number is 1 to 4."); return true; }
+            out = picture(source, *system, gameId, "screenshot", size, int(n - 1));
+            return true;
+        }
+        out = notFound("There is nothing here");
+        return true;
+    }
     if ((p.size() == 6 && p[5] == "art") || (p.size() == 7 && p[5] == "screenshots")) {
         const std::vector<LibSystem> systems = source.systems();
         const LibSystem *system = findSystem(systems, p[3]);
@@ -673,18 +784,7 @@ bool libraryRoute(LibrarySource &source, const Request &request, Response &out, 
             if (p[6].empty() || p[6].size() > 3 || p[6].find_first_not_of("0123456789") != std::string::npos) { out = badRequest("The index is a number from 0."); return true; }
             index = std::atoi(p[6].c_str());
         }
-        for (const LibGame &game : source.gamesOf(system->name, false)) {
-            if (gameIdOf(game.path) != p[4]) continue;
-            std::string bytes, mime;
-            if (!source.art(system->name, game, p.size() == 7 ? "screenshot" : "cover", size, index, bytes, mime)) { out = notFound(p.size() == 7 ? "The game has no such screenshot on the card" : "The game has no cover on the card"); return true; }
-            out.status = 200;
-            out.contentType = mime;
-            out.body = std::move(bytes);
-            out.headers.push_back({"Cache-Control", "private, max-age=3600"});
-            out.headers.push_back({"X-Content-Type-Options", "nosniff"});
-            return true;
-        }
-        out = notFound("There is no such game");
+        out = picture(source, *system, p[4], p.size() == 7 ? "screenshot" : "cover", size, index);
         return true;
     }
     if (p.size() == 5) {

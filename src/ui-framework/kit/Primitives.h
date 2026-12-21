@@ -14,6 +14,10 @@ namespace ui {
 enum class IconId { None, Dot, Check, Cross, ArrowUp, Alert, Clock, Network, Wifi, Search, Drive, Download, Star };
 void drawIcon(Painter &p, IconId icon, const Rect &box, Color color, int stroke);
 
+// ---- Spinner: eight dots round a circle, the lit one moving on with `seconds` (one turn a second). For a wait of unknown length;
+//      the owner redraws every ~80 ms while it is on screen (update() returns true).
+void drawSpinner(Painter &p, const Rect &box, Color color, float seconds);
+
 // ---- Surface: filled surface roles and the page background
 enum class SurfaceRole { Card, Raised, Faint };
 void drawPage(Painter &p, const Theme &t, const Rect &area);

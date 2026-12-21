@@ -19,6 +19,9 @@ namespace controllers {
 // Bluetooth or a lost device, onto the paired pad before its wizard).
 struct ListFlow {
     int cursor = 0;
+    // The input test was left by holding Start: the release of that Start reaches the list as a Start press (which acts like A and would open
+    // the test again). The list ignores that one Start; any other event clears the flag.
+    bool swallowStart = false;
     // The Konami code was entered on the input test: switches developer mode on. True when it was off before.
     std::function<bool()> onKonami;
 };

@@ -307,6 +307,10 @@ void AppLibraryAdapter::warmSystemIcons(float deltaSeconds) {
 }
 
 void AppLibraryAdapter::update(float deltaSeconds) {
+    {   // a different box art was saved: the pictures of that game on screen and in the caches are the old ones
+        std::string savedPath;
+        if (context_.boxartChooser && context_.boxartChooser->takeSaved(savedPath)) coverChanged(boxartGame_.system, savedPath);
+    }
     if (convertedFull_) {   // between two frames: nothing drawn is waiting to be committed
         converted_.clear();
         convertedFull_ = false;
@@ -1043,6 +1047,153 @@ bool AppLibraryAdapter::backgroundShot(const Game &game, const GameRef &ref) {
     const Art a = artFor("shot|" + ref.system + "|" + ref.id + "|bg|" + std::to_string(b.width),
                          game.backgroundCandidates, b.width, b.height, false);
     return a.image || a.loading;
+}
+
+// ---- A different box art for one game (BoxartChooser)
+
+bool AppLibraryAdapter::canChooseBoxart(const GameRef &ref) {
+    BoxartChooser *chooser = context_.boxartChooser;
+    const GameSystem *sys = system(ref.system);
+    if (!chooser || !sys || sys->dbKey.empty() || ref.id.empty()) return false;
+    // Asked at every frame the panel draws: the answer reads the ScreenScraper settings file, so it is kept for a few seconds.
+    const auto now = std::chrono::steady_clock::now();
+    BoxartUsable &known = boxartUsable_[sys->dbKey];
+    if (known.at == std::chrono::steady_clock::time_point() || now - known.at > std::chrono::seconds(5)) {
+        known.usable = chooser->usable(sys->dbKey);
+        known.at = now;
+    }
+    return known.usable;
+}
+
+// "<dir>/media/<name>": the cover's files are named after it. Empty when the game has no place for one.
+std::string AppLibraryAdapter::coverBase(const GameSystem &sys, const std::string &path) {
+    const Game game = ::Library::makeGame(sys, path, ArtworkVariant::Full);
+    if (game.boxartCandidates.empty()) return std::string();
+    std::string base = game.boxartCandidates.front();
+    if (base.size() > 4 && base.compare(base.size() - 4, 4, ".jpg") == 0) base.resize(base.size() - 4);
+    return base;
+}
+
+// A game's cover files changed on the card: the pictures of that game on screen and in the caches are the old ones.
+void AppLibraryAdapter::coverChanged(const std::string &systemName, const std::string &path) {
+    if (const GameSystem *sys = system(systemName)) {
+        const ArtworkVariant variants[] = {ArtworkVariant::Full, ArtworkVariant::Home, ArtworkVariant::Grid, ArtworkVariant::Small,
+                                           ArtworkVariant::Detail, ArtworkVariant::Arcade};
+        for (ArtworkVariant v : variants) context_.images.invalidateCandidates(coverCandidates(*sys, path, v));
+    }
+    convertedFull_ = true;   // the converted covers are dropped at the start of the next update, between two frames
+    ++revision_;
+}
+
+bool AppLibraryAdapter::setBoxartFromFile(const GameRef &ref, const std::string &file) {
+    const GameSystem *sys = system(ref.system);
+    if (!sys) return false;
+    const std::string base = coverBase(*sys, ref.id);
+    if (base.empty() || !BoxartChooser::storeFile(file, base, ref.id)) return false;
+    coverChanged(ref.system, ref.id);
+    return true;
+}
+
+void AppLibraryAdapter::startBoxartSearch(const GameRef &ref) {
+    BoxartChooser *chooser = context_.boxartChooser;
+    const GameSystem *sys = system(ref.system);
+    if (!chooser || !sys) return;
+    BoxartChooser::Request request;
+    request.systemKey = sys->dbKey;
+    request.path = ref.id;
+    request.title = ::Library::nameFor(*sys, ref.id);
+    request.base = coverBase(*sys, ref.id);
+    if (request.base.empty()) return;
+    request.arcade = sys->isArcade;
+    if (sys->isArcade) {   // an .mra's name is no game title: ScreenScraper is asked by the ROM's zip name
+        ArcadeEntry entry;
+        if (MraFile::parse(ref.id, entry) && !entry.romBlocks.empty()) {
+            std::string zip = entry.romBlocks.front().zip;
+            zip = zip.substr(0, zip.find('|'));
+            const size_t slash = zip.find_last_of('/');
+            request.romName = slash == std::string::npos ? zip : zip.substr(slash + 1);
+        }
+    }
+    boxartThumbs_.clear();
+    boxartSnapshot_ = BoxartChooser::Snapshot();
+    boxartGame_ = ref;
+    boxartSaving_ = false;
+    chooser->resetSave();
+    chooser->start(request);
+    ++revision_;
+}
+
+BoxartSearch AppLibraryAdapter::boxartSearch() {
+    BoxartSearch out;
+    BoxartChooser *chooser = context_.boxartChooser;
+    if (!chooser) return out;
+    boxartSnapshot_ = chooser->snapshot();
+    switch (boxartSnapshot_.phase) {
+        case BoxartChooser::Phase::Idle:      out.phase = BoxartSearch::Phase::Idle; break;
+        case BoxartChooser::Phase::Searching: out.phase = BoxartSearch::Phase::Searching; break;
+        case BoxartChooser::Phase::Ready:     out.phase = BoxartSearch::Phase::Ready; break;
+        case BoxartChooser::Phase::Failed:    out.phase = BoxartSearch::Phase::Failed; break;
+    }
+    for (const BoxartChooser::Candidate &c : boxartSnapshot_.candidates) {
+        BoxartCandidate candidate;
+        candidate.id = c.id;
+        candidate.source = c.source;
+        candidate.note = c.note;
+        out.candidates.push_back(candidate);
+    }
+    for (const BoxartChooser::Snapshot::SourceState &s : boxartSnapshot_.sources) {
+        BoxartSourceResult r;
+        r.name = s.name;
+        r.done = s.done;
+        r.problem = s.problem;
+        for (const BoxartChooser::Candidate &c : boxartSnapshot_.candidates)
+            if (c.source == s.name) ++r.found;
+        out.sources.push_back(r);
+    }
+    out.error = boxartSnapshot_.error;
+    return out;
+}
+
+void AppLibraryAdapter::endBoxartSearch() {
+    if (context_.boxartChooser) context_.boxartChooser->cancel();
+    boxartThumbs_.clear();
+    boxartSnapshot_ = BoxartChooser::Snapshot();
+}
+
+Art AppLibraryAdapter::boxartCandidateArt(const std::string &id) {
+    Art art;
+    const auto have = boxartThumbs_.find(id);
+    if (have != boxartThumbs_.end()) { art.image = have->second; return art; }
+    for (const BoxartChooser::Candidate &c : boxartSnapshot_.candidates) {
+        if (c.id != id) continue;
+        if (c.thumb && c.thumb->valid()) {
+            art.image = convert(*c.thumb);
+            boxartThumbs_[id] = art.image;
+        }
+        break;
+    }
+    return art;
+}
+
+void AppLibraryAdapter::chooseBoxart(const GameRef &ref, const std::string &id) {
+    BoxartChooser *chooser = context_.boxartChooser;
+    if (!chooser) return;
+    boxartGame_ = ref;
+    boxartSaving_ = true;
+    chooser->choose(id);
+    ++revision_;
+}
+
+BoxartSave AppLibraryAdapter::boxartSave() {
+    BoxartChooser *chooser = context_.boxartChooser;
+    if (!chooser || !boxartSaving_) return BoxartSave::Idle;
+    switch (chooser->saveState()) {
+        case BoxartChooser::Save::Saving: return BoxartSave::Saving;
+        case BoxartChooser::Save::Done:   return BoxartSave::Done;
+        case BoxartChooser::Save::Failed: return BoxartSave::Failed;
+        case BoxartChooser::Save::Idle:   break;
+    }
+    return BoxartSave::Idle;
 }
 
 ScreenshotState AppLibraryAdapter::gameScreenshots(const GameRef &ref) {

@@ -142,6 +142,16 @@ bool App::initialize(const Options &options) {
     context_->playlists.load();
     context_->input = &input_;
     context_->gameScreenshots = &gameScreenshots_;
+    {   // the box art picker asks the same sources as the box art run
+        BoxartChooser::Sources sources;
+        sources.theGamesDb = &theGamesDB_;
+        sources.screenScraper = &screenScraper_;
+        sources.screenScraperEnabled = [this] { return preferences_.screenScraperEnabled(); };
+        sources.screenScraperRegion = [this] { return preferences_.screenScraperRegion(); };
+        sources.indexCacheDir = MediaScraper::kIndexCache;
+        boxartChooser_.reset(new BoxartChooser(sources));
+        context_->boxartChooser = boxartChooser_.get();
+    }
     // What the new GUI's Settings adapters (src/host/bridge/settings/) use of App (Context::settingsHost).
     context_->settingsHost.captureMode = !options_.dumpPath.empty();   // a screenshot copy: developer mode stays off
     context_->settingsHost.scan = &scan_;

@@ -222,7 +222,7 @@ usual toolkits and calls for careful, measured software rendering — see
 - **Missing covers found elsewhere:** TheGamesDB and ScreenScraper fill the gaps libretro leaves, and a list shows what is still missing.
 - **Fresh card to first game** with one installer and a guided start.
 - **BIOS files checked:** Settings → System → BIOS files says which required file is missing or wrong, and the Systems tab marks the consoles that lack one.
-- **An API and an MCP server** (off by default) to browse, start and manage games, edit playlists, check BIOS files and change `MiSTer.ini` from a phone, a script or an AI assistant.
+- **An API and an MCP server** (off by default) to browse, start and manage games, edit playlists, check BIOS files, change `MiSTer.ini` and press keys or controller buttons from a phone, a script or an AI assistant. Every game has one id, with its details, box art and screenshots under `/api/v1/games/{uid}`.
 
 ## Features in detail
 
@@ -284,6 +284,11 @@ Everything the GUI does, including where to find each setting.
   then ScreenScraper.fr (with your account), and **Settings → Library → Missing box art** lists
   what none of them had, with a way to try one title or all of them again. See
   [BOXART.md](docs/BOXART.md).
+- **Choose a different box art for a game:** on a game's detail panel (Select), **Set different box art**
+  asks libretro, TheGamesDB and ScreenScraper.fr (the ones you have set up) for every cover they have of the game
+  and shows them side by side, with the source and region under each. A saves the one you pick as the game's box art,
+  and the game shows it at once. Useful when the cover libretro has is not the one you want (a photo of the cartridge
+  instead of the box). See [BOXART.md](docs/BOXART.md).
 - **Browse large libraries without waiting:** the GUI builds its own per-system game index and
   fills long lists progressively, including the combined Games view.
 - **Update only what changed:** after adding a few games, Settings → Library → Build game list can
@@ -364,7 +369,7 @@ For the toolchain, dependencies, build and deployment steps, see
 | A / Enter | Open, or start the game |
 | B / Escape | Back |
 | Start | Move the cursor to the search field (on the field: open the keyboard) |
-| Select | Open game actions: Start Game or Load box art for the selected game |
+| Select | Open game actions: Start game, Achievements or Set different box art for the selected game |
 | Hold X / F | Add to…: Favorites, one of your playlists or a new playlist (in a playlist: remove the game from it) |
 | X on the search field | Filter games (Games tab, once Game info is downloaded) |
 | Y / V | Cycle view (Grid, Boxart small, List, Sliding view) |
@@ -504,14 +509,9 @@ dated. Finished work is recorded in [CHANGELOG.md](CHANGELOG.md), not here.
 ### Backlog
 
 - [ ] **Choose the order of consoles** in the Consoles tab. Hiding unused consoles already works.
-- [ ] **Your own game playlists.** Collect games from any console into named lists of your own,
-      next to the favourites, and launch them from there.
 - [ ] **Disc drive support for more consoles.** Detect, launch and back up discs of the Sega Mega CD,
       NeoGeo CD, PC Engine CD / TurboGrafx-16 CD, Philips CD-i and 3DO, as is already done for
       PlayStation and Sega Saturn.
-- [x] **Boxart scraping using TheGamesDB** (and ScreenScraper.fr as the next fallback), with a list
-      of titles that have no match (Settings, Library, Missing box art) and the option to retry the
-      lookup for one title or all unmatched titles.
 - [ ] **System updates from the GUI.** Investigate using the official MiSTer updater or Update All;
       show what will change, progress and restart needs, and resolve safe pre-update backup and
       SSH recovery without sourcing or managing ROM or BIOS files.
@@ -519,9 +519,6 @@ dated. Finished work is recorded in [CHANGELOG.md](CHANGELOG.md), not here.
       library roots, next to the SD card and USB drives.
 - [ ] **Zaparoo.** Work together with Zaparoo: launches started by Zaparoo (NFC tags and similar) must
       not conflict with the GUI, and the GUI must be reachable again afterwards.
-- [ ] **Pre-loading and scaling of videos.** Fetch the preview videos of the games in a list ahead of
-      time and convert them once, in the background, to a smaller size. Previews then start at
-      once and need less CPU and storage, and the GUI still scales nothing while it draws.
 - [ ] **Localisation.** Everything is English today, with the strings still inline; extracting
       them is the prerequisite.
 - [ ] **A web interface for managing the library** from a computer or phone, rather than with

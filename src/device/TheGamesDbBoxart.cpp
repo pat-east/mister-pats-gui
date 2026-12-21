@@ -107,8 +107,10 @@ long long remainingAllowance(const JsonValue &answer) {
 
 long long lastKnownAllowance() { return g_allowance; }
 
-Outcome fetch(Downloader &downloader, const std::string &apiKey, const std::string &systemKey, const std::string &title,
-              const std::string &destination, std::string &note) {
+namespace {
+// The shared search. With `all`, the covers are listed and nothing is downloaded (`destination` is then the scratch file for the answers).
+Outcome run(Downloader &downloader, const std::string &apiKey, const std::string &systemKey, const std::string &title,
+            const std::string &destination, std::string &note, std::vector<Cover> *all) {
     const char *platformName = theGamesDbPlatformName(systemKey);
     if (!platformName) { note = "TheGamesDB has no platform for this system"; return Outcome::NoMatch; }
     if (g_allowance >= 0 && g_allowance < kReserve) { note = "the monthly allowance of TheGamesDB is nearly used"; return Outcome::LimitReached; }
@@ -156,12 +158,20 @@ Outcome fetch(Downloader &downloader, const std::string &apiKey, const std::stri
     std::vector<std::string> ids = matchingGameIds(answer, platformId, title);
     if (ids.empty()) { note = "no entry of that title on the platform"; return Outcome::NoMatch; }
     if (ids.size() > 8) ids.resize(8);
+    const JsonValue search = answer;   // the answer below replaces `answer`; the entries' titles come from this one
 
     std::string idList;
     for (const std::string &id : ids) idList += (idList.empty() ? "" : ",") + id;
     if (!ask("https://api.thegamesdb.net/v1/Games/Images?apikey=" + key + "&games_id=" + Downloader::encodeComponent(idList) +
                  "&filter%5Btype%5D=boxart", 256u * 1024u, answer, status))
         return failure(status);
+    if (all) {
+        std::map<std::string, std::string> titles;
+        for (const JsonValue &game : search["data"]["games"].items) titles[game["id"].asString()] = game["game_title"].asString();
+        if (!listFrontBoxart(answer, ids, titles, *all) || all->empty()) { note = "the entry has no front cover"; return Outcome::NoMatch; }
+        note = "found at TheGamesDB";
+        return Outcome::Found;
+    }
     std::string baseUrl, filename;
     if (!pickFrontBoxart(answer, ids, baseUrl, filename)) { note = "the entry has no front cover"; return Outcome::NoMatch; }
 
@@ -180,6 +190,59 @@ Outcome fetch(Downloader &downloader, const std::string &apiKey, const std::stri
     }
     note = "found at TheGamesDB";
     return Outcome::Found;
+}
+}  // namespace
+
+bool listFrontBoxart(const JsonValue &images, const std::vector<std::string> &ids, const std::map<std::string, std::string> &titles, std::vector<Cover> &out) {
+    auto baseOf = [&](const char *size, std::string &base) {
+        base = images["data"]["base_url"][size].asString();
+        if (base.compare(0, 8, "https://") != 0) return false;
+        const size_t hostEnd = base.find('/', 8);
+        if (base.substr(8, hostEnd == std::string::npos ? std::string::npos : hostEnd - 8) != "cdn.thegamesdb.net") return false;
+        if (base.back() != '/') base.push_back('/');
+        return true;
+    };
+    std::string original, thumb;
+    if (!baseOf("original", original)) return false;
+    if (!baseOf("thumb", thumb)) thumb = original;
+    auto encode = [](const std::string &name) {
+        std::string encoded;   // the file name goes into the URL path: unreserved characters and slashes only
+        for (char c : name) {
+            if (c == '/') encoded.push_back('/');
+            else encoded += Downloader::encodeComponent(std::string(1, c));
+        }
+        return encoded;
+    };
+    std::vector<std::string> seenTitles;
+    for (const std::string &id : ids) {
+        const auto t = titles.find(id);
+        if (t != titles.end() && std::find(seenTitles.begin(), seenTitles.end(), t->second) == seenTitles.end()) seenTitles.push_back(t->second);
+    }
+    for (const std::string &id : ids) {
+        const auto t = titles.find(id);
+        for (const JsonValue &image : images["data"]["images"][id].items) {
+            if (image["type"].asString() != "boxart" || image["side"].asString() != "front") continue;
+            const std::string name = image["filename"].asString();
+            if (name.empty() || name[0] == '/' || name.find("..") != std::string::npos) continue;
+            Cover cover;
+            cover.url = original + encode(name);
+            cover.thumbUrl = thumb + encode(name);
+            if (!Downloader::safeUrl(cover.url) || !Downloader::safeUrl(cover.thumbUrl)) continue;
+            if (seenTitles.size() > 1 && t != titles.end()) cover.note = t->second;   // several entries: their titles tell them apart
+            out.push_back(cover);
+        }
+    }
+    return true;
+}
+
+Outcome fetch(Downloader &downloader, const std::string &apiKey, const std::string &systemKey, const std::string &title,
+              const std::string &destination, std::string &note) {
+    return run(downloader, apiKey, systemKey, title, destination, note, nullptr);
+}
+
+Outcome candidates(Downloader &downloader, const std::string &apiKey, const std::string &systemKey, const std::string &title,
+                   const std::string &scratch, std::vector<Cover> &out, std::string &note) {
+    return run(downloader, apiKey, systemKey, title, scratch, note, &out);
 }
 
 }  // namespace TheGamesDbBoxart

@@ -81,6 +81,16 @@ public:
     RaGameProgress gameAchievements(const GameRef &game, const std::string &versionId) override;
     ui::ImagePtr achievementImage(const std::string &path) override;   // sample achievements for the host runner
     Art gameScreenshot(const GameRef &game, int index, ArtSize size, bool priority = false) override;
+    // A different box art: three sources answer one after the other (0.6 s, 1.2 s, 1.8 s) with two covers each; every sixth game has none.
+    // Choosing one takes a second, then the game's cover is that picture (a different generated one).
+    bool canChooseBoxart(const GameRef &game) override { (void)game; return boxartAvailable_; }
+    void startBoxartSearch(const GameRef &game) override { boxartGame_ = game; boxartClock_ = 0; ++revision_; }
+    BoxartSearch boxartSearch() override;
+    void endBoxartSearch() override { boxartClock_ = -1; }
+    Art boxartCandidateArt(const std::string &id) override;
+    void chooseBoxart(const GameRef &game, const std::string &id) override { boxartGame_ = game; boxartChosen_ = id; boxartSaveClock_ = 0; boxartClock_ = -1; }
+    BoxartSave boxartSave() override { return boxartSaveClock_ < 0 ? BoxartSave::Idle : boxartSaveClock_ < 1.0f ? BoxartSave::Saving : BoxartSave::Done; }
+    void setBoxartAvailable(bool available) { boxartAvailable_ = available; ++revision_; }
     // The preview behaves like Classic's: a countdown, then a generated moving test pattern plays while a view
     // keeps calling focusPreview() every frame; a frame without the call stops it.
     void focusPreview(const GameRef &game, int slotWidth, int slotHeight) override;
@@ -141,6 +151,11 @@ private:
     DiscBackupState backup_;
     float backupSeconds_ = 0.0f;
     uint64_t revision_ = 1;
+    bool boxartAvailable_ = true;
+    GameRef boxartGame_;
+    float boxartClock_ = -1, boxartSaveClock_ = -1;
+    std::string boxartChosen_;
+    std::map<std::string, std::string> boxartOverride_;   // game key -> the candidate id chosen for it
     uint64_t previewSerial_ = 0;
     bool previewTouched_ = false, previewActive_ = false;
     std::string previewKey_;

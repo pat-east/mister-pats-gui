@@ -1,4 +1,7 @@
 #include <algorithm>
+#include <dirent.h>
+#include <map>
+#include <set>
 #include <fstream>
 #include <sstream>
 #include <ctime>
@@ -91,13 +94,14 @@ public:
         return out;
     }
 
-    bool art(const std::string &systemName, const LibGame &game, const std::string &kind, const std::string &size, int index, std::string &bytes, std::string &mime) override {
+    // The picture file to serve (PNG or JPEG, a regular file, at most 8 MB), empty when there is none.
+    std::string artPath(const std::string &systemName, const LibGame &game, const std::string &kind, const std::string &size, int index) {
         std::vector<std::string> candidates;
         {
             std::lock_guard<std::mutex> lock(mutex_);
             const Library &library = fresh();
             const GameSystem *system = library.findSystem(systemName);
-            if (!system) return false;
+            if (!system) return std::string();
             if (kind == "cover") {
                 const ArtworkVariant variant = size == "small" ? ArtworkVariant::Small : size == "home" ? ArtworkVariant::Home : size == "detail" ? ArtworkVariant::Detail : ArtworkVariant::Grid;
                 std::vector<std::string> paths{game.path};
@@ -117,7 +121,7 @@ public:
                     const Game made = Library::makeGame(*system, game.path, ArtworkVariant::Detail);
                     for (const std::string &s : made.backgroundCandidates) if (access(s.c_str(), R_OK) == 0) { found.push_back(s); break; }
                 }
-                if (index < 0 || index >= int(found.size())) return false;
+                if (index < 0 || index >= int(found.size())) return std::string();
                 candidates.push_back(found[size_t(index)]);
             }
         }
@@ -127,15 +131,68 @@ public:
             if (ext != ".jpg" && ext != ".png") continue;   // the prepared .bmp variants are the GUI's own format
             struct stat st;
             if (stat(path.c_str(), &st) != 0 || !S_ISREG(st.st_mode) || st.st_size <= 0 || st.st_size > (8 << 20)) continue;
-            std::ifstream in(path, std::ios::binary);
-            std::ostringstream all;
-            all << in.rdbuf();
-            if (!in && !in.eof()) continue;
-            bytes = all.str();
-            mime = ext == ".png" ? "image/png" : "image/jpeg";
-            return true;
+            return path;
         }
-        return false;
+        return std::string();
+    }
+
+    // One directory listing per cover folder instead of a lookup per candidate name: on exFAT a name that is not there costs tens of milliseconds in a big folder.
+    std::vector<bool> hasCovers(const std::string &systemName, const std::vector<LibGame> &games) override {
+        std::vector<std::vector<std::string>> candidates(games.size());
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            const Library &library = fresh();
+            const GameSystem *system = library.findSystem(systemName);
+            if (!system) return std::vector<bool>(games.size(), false);
+            for (size_t i = 0; i < games.size(); ++i) {
+                std::vector<std::string> paths{games[i].path};
+                for (const LibVersion &v : games[i].versions) paths.push_back(v.path);
+                for (const std::string &path : paths) {
+                    const Game made = Library::makeGame(*system, path, ArtworkVariant::Grid);
+                    for (const std::string &c : made.boxartCandidates) {
+                        const size_t dot = c.find_last_of('.');
+                        const std::string ext = dot == std::string::npos ? std::string() : c.substr(dot);
+                        if (ext == ".jpg" || ext == ".png") candidates[i].push_back(c);
+                    }
+                }
+            }
+        }
+        std::map<std::string, std::set<std::string>> listings;   // folder -> file names, read once
+        auto listing = [&](const std::string &dir) -> const std::set<std::string> & {
+            auto found = listings.find(dir);
+            if (found != listings.end()) return found->second;
+            std::set<std::string> names;
+            if (DIR *d = opendir(dir.c_str())) {
+                while (const dirent *e = readdir(d)) names.insert(e->d_name);
+                closedir(d);
+            }
+            return listings.emplace(dir, std::move(names)).first->second;
+        };
+        std::vector<bool> out(games.size(), false);
+        for (size_t i = 0; i < games.size(); ++i) {
+            for (const std::string &c : candidates[i]) {
+                const size_t slash = c.find_last_of('/');
+                if (slash == std::string::npos) continue;
+                if (listing(c.substr(0, slash)).count(c.substr(slash + 1))) { out[i] = true; break; }
+            }
+        }
+        return out;
+    }
+
+    bool hasArt(const std::string &systemName, const LibGame &game, const std::string &kind, int index) override {
+        return !artPath(systemName, game, kind, "grid", index).empty();
+    }
+
+    bool art(const std::string &systemName, const LibGame &game, const std::string &kind, const std::string &size, int index, std::string &bytes, std::string &mime) override {
+        const std::string path = artPath(systemName, game, kind, size, index);
+        if (path.empty()) return false;
+        std::ifstream in(path, std::ios::binary);
+        std::ostringstream all;
+        all << in.rdbuf();
+        if (!in && !in.eof()) return false;
+        bytes = all.str();
+        mime = path.compare(path.size() - 4, 4, ".png") == 0 ? "image/png" : "image/jpeg";
+        return true;
     }
 
     void invalidate() override {

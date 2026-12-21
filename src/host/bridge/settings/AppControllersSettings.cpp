@@ -6,6 +6,8 @@
 #include "ControllerId.h"
 #include "ControllerMap.h"
 #include "Input.h"
+#include <map>
+
 #include "MisterIni.h"
 #include "Preferences.h"
 
@@ -17,22 +19,43 @@ const unsigned short kDpadKeys[4] = {BTN_DPAD_UP, BTN_DPAD_DOWN, BTN_DPAD_LEFT, 
 // The gamepad codes the test asks logicalKeyState() for (a pad without gamepad buttons maps its joystick buttons).
 const unsigned short kLogicalKeys[] = {BTN_SOUTH, BTN_EAST, BTN_NORTH, BTN_WEST, BTN_TL, BTN_TR, BTN_TL2, BTN_TR2, BTN_SELECT, BTN_START};
 
-patsgui::ControllerInfo infoOf(const Input::DeviceInfo &d) {
+void arrayOf(const ControllerMap::Slots &from, std::array<uint32_t, 38> &to) {
+    for (int i = 0; i < ControllerMap::kSlotCount; ++i) to[size_t(i)] = from.values[i];
+}
+
+}  // namespace
+
+// The list entry of one device. The `.map` name is MiSTer's own: with controller_unique_mapping it carries the hash of the port.
+patsgui::ControllerInfo AppControllersSettings::infoOf(const Input::DeviceInfo &d) const {
+    loadUniqueSetting();
     patsgui::ControllerInfo c;
     c.deviceId = d.eventNumber;
     c.name = d.name;
     c.vendor = d.vendor;
     c.product = d.product;
-    c.idstr = ControllerId::idstr(d.vendor, d.product);
+    ControllerId::Pad pad;
+    pad.vendor = d.vendor;
+    pad.product = d.product;
+    pad.name = d.name;
+    pad.phys = d.phys;
+    pad.uniq = d.uniq;
+    c.idstr = ControllerId::idstr(pad, uniqueSetting_);
+    c.uniqueMapping = ControllerId::isUnique(d.vendor, d.product, uniqueSetting_);
+    c.port = d.phys;
     c.hasHat = d.hasHat;
     return c;
 }
 
-void arrayOf(const ControllerMap::Slots &from, std::array<uint32_t, 32> &to) {
-    for (int i = 0; i < 32; ++i) to[size_t(i)] = from.values[i];
+void AppControllersSettings::loadUniqueSetting() const {
+    if (uniqueLoaded_) return;
+    uniqueLoaded_ = true;
+    uniqueSetting_.clear();
+    std::map<std::string, std::string> values;
+    if (MisterIni::readValues(values)) {
+        const auto it = values.find("controller_unique_mapping");
+        if (it != values.end()) ControllerId::addUniqueEntry(uniqueSetting_, it->second);
+    }
 }
-
-}  // namespace
 
 AppControllersSettings::~AppControllersSettings() {
     env_.context.settingsHost.rawInputWanted = false;   // never leave the pad captured
@@ -66,6 +89,7 @@ void AppControllersSettings::setConfirmOnRight(bool right) {
 // ---- The list: ControllersScreen::refresh() / rebuildRows().
 void AppControllersSettings::refreshControllers() {
     cache_.clear();
+    uniqueLoaded_ = false;   // the user may have changed MiSTer.ini since the list was built
     Input *in = input();
     if (!in) return;
     for (const Input::DeviceInfo &d : in->listDevices()) {
@@ -177,24 +201,50 @@ bool AppControllersSettings::saveDeadzone(int deviceId, int value) {
 }
 
 // ---- The .map file.
-bool AppControllersSettings::readMapping(int deviceId, std::array<uint32_t, 32> &slots) {
+bool AppControllersSettings::readMapping(int deviceId, std::array<uint32_t, 38> &slots) {
     slots.fill(0);
     patsgui::ControllerInfo d;
     if (!find(deviceId, d)) return false;
     ControllerMap::Slots m;
-    const bool ok = ControllerMap::read(d.idstr, m);
+    const bool ok = ControllerMap::read(d.idstr, m);   // v4, or v3 when only that exists
     arrayOf(m, slots);
     return ok;
 }
 
-bool AppControllersSettings::writeMapping(int deviceId, const std::array<uint32_t, 32> &slots) {
+bool AppControllersSettings::writeMapping(int deviceId, const std::array<uint32_t, 38> &slots) {
     patsgui::ControllerInfo d;
     if (!find(deviceId, d)) return false;
+    // The wizard hands back all 38 slots (it started from the existing ones). What the file holds besides them, the trailer
+    // (right-stick directions, the Misc button), stays as it is: it came from the MiSTer's own mapping.
     ControllerMap::Slots m;
-    for (int i = 0; i < 32; ++i) m.values[i] = slots[size_t(i)];
+    ControllerMap::read(d.idstr, m);
+    for (int i = 0; i < ControllerMap::kSlotCount; ++i) m.values[i] = slots[size_t(i)];
     if (!ControllerMap::write(d.idstr, m)) return false;
     for (patsgui::ControllerInfo &c : cache_)
         if (c.deviceId == deviceId) c.hasMapping = true;
+    return true;
+}
+
+// ---- controller_unique_mapping.
+bool AppControllersSettings::uniqueMappingOn() {
+    loadUniqueSetting();
+    for (uint32_t entry : uniqueSetting_) {
+        if (!entry) break;
+        return true;
+    }
+    return false;
+}
+
+bool AppControllersSettings::setUniqueMapping(bool on) {
+    std::string error;
+    IniEdit::Change change;
+    change.key = "controller_unique_mapping";
+    if (on) change.value = "1";
+    else change.unset = true;   // back to the MiSTer's own default (off)
+    const std::vector<IniEdit::Change> changes = {change};
+    if (!MisterIni::writeChanges(changes, error)) return false;
+    uniqueLoaded_ = false;
+    refreshControllers();   // every .map name changed with it
     return true;
 }
 

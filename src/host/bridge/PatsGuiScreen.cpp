@@ -267,6 +267,25 @@ void PatsGuiScreen::answerApiCalls() {
             status = 200;
             body = j.str();
         }
+        else if (call.op == "boxart.set" && adapter && parsed) {   // the API's upload: the service staged a picture file
+            const std::string file = args["file"].asString();
+            if (file.compare(0, 5, "/tmp/") != 0 || file.find("..") != std::string::npos) {
+                body = "{\"type\":\"about:blank\",\"title\":\"The picture is not where the service puts it\",\"status\":400,\"code\":\"invalid_request\"}";
+                status = 400;
+            } else {
+                patsgui::GameRef ref;
+                ref.system = args["system"].asString();
+                ref.id = args["game"].asString();
+                if (adapter->setBoxartFromFile(ref, file)) {
+                    body = "{\"saved\":true}";
+                    status = 200;
+                    dirty_ = true;
+                } else {
+                    body = "{\"type\":\"about:blank\",\"title\":\"The picture could not be used as box art\",\"detail\":\"It is not a picture the GUI can read, or the card cannot take it.\",\"status\":422,\"code\":\"unusable_picture\"}";
+                    status = 422;
+                }
+            }
+        }
         else if (call.op.compare(0, 11, "credentials") == 0 && parsed) {
             patsgui::RetroAchievementsService *ra = settingsAdapters_ ? settingsAdapters_->services().retroAchievementsService : nullptr;
             const std::string provider = args["provider"].asString();

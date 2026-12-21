@@ -33,6 +33,8 @@ void GameOptionsView::registerStrings(ui::Catalog &c) {
     c.set("options.discs", "Available discs");
     c.set("options.standard", "Standard");
     c.set("options.achievements", "Achievements");
+    c.set("options.boxart", "Set different box art");
+    BoxartPicker::registerStrings(c);
     c.set("options.achievements.none", "None for this game");
     c.set("options.achievements.failed", "Could not check");
     AchievementsList::registerStrings(c);
@@ -74,6 +76,7 @@ std::string GameOptionsView::selectedVersionId() const {
 void GameOptionsView::close() {
     open_ = false;
     achievements_.close();
+    boxart_.close();
     viewer_ = ui::ModalStack();
 }
 
@@ -112,9 +115,10 @@ bool GameOptionsView::update(float dt) {
             changed = true;
         }
     }
+    if (boxart_.isOpen() && boxart_.update(dt)) changed = true;
     // The video preview runs only behind the detail view: not behind the screenshot viewer and not behind the achievements list (a running video
     // there keeps redrawing the whole screen and would paint its last frame over the list).
-    if (open_ && viewer_.empty() && !achievements_.isOpen()) slot_.update(game_);
+    if (open_ && viewer_.empty() && !achievements_.isOpen() && !boxart_.isOpen()) slot_.update(game_);
     return changed;
 }
 
@@ -163,6 +167,8 @@ DetailSubject GameOptionsView::subject() {
     if (s.versions.empty()) { s.versions.push_back(Text::key("options.standard").str()); s.versionSizes.push_back(std::string()); }   // one ROM: one row, as in Classic
     s.versionsLabel = Text::key(detail_.discBased ? "options.discs" : "options.versions");
     s.startLabel = Text::key("hint.startGame");
+    s.boxartShown = library_.canChooseBoxart(game_);
+    s.boxartLabel = Text::key("options.boxart");
     // RetroAchievements: a row once the lookup has an answer. With a set: "1 / 32" and A opens the list. Without one: "None" (muted). When the lookup failed:
     // "Could not check" (muted; it is asked again later). While it is still working, and for a system the host cannot hash, there is no row.
     const RaGameProgress ra = library_.gameAchievements(game_, selectedVersionId());
@@ -239,10 +245,12 @@ bool GameOptionsView::handle(Event event) {
         return true;
     }
     if (achievements_.isOpen()) { achievements_.handle(event); return true; }   // Back goes back to the options
+    if (boxart_.isOpen()) { boxart_.handle(event); return true; }
     if (event == Event::Back) { close(); return true; }
     const DetailView::Result r = view_.handle(event, subject());
     if (r.action == DetailView::Action::Start) start();
     else if (r.action == DetailView::Action::ShowShot) { if (!openViewer()) { shotPending_ = true; shotWait_ = 0; } }
+    else if (r.action == DetailView::Action::Boxart) boxart_.open(game_);
     else if (r.action == DetailView::Action::Achievements) achievements_.open(library_.gameAchievements(game_, selectedVersionId()));
     return true;   // tabs, Select and the rest wait until the panel is closed
 }
@@ -250,6 +258,7 @@ bool GameOptionsView::handle(Event event) {
 std::vector<ui::Hint> GameOptionsView::hints() const {
     if (!viewer_.empty()) return viewer_.hints();
     if (achievements_.isOpen()) return achievements_.hints();
+    if (boxart_.isOpen()) return boxart_.hints();
     std::vector<ui::Hint> o = view_.hints(DetailSubject());
     o.push_back(ui::hint(ui::HintKey::B, "hint.close", true));
     return o;
@@ -263,6 +272,10 @@ void GameOptionsView::draw(ui::Painter &p, const ui::Theme &t, const ui::Rect &a
     const ui::Rect panel{(all.w - W) / 2, std::max(t.px(16), (usable - H) / 2), W, H};
     ui::drawSurface(p, t, panel, ui::SurfaceRole::Raised, t.px(ui::Radius::panel));
     const ui::Rect in = panel.inset(t.px(ui::Space::pad));
+    if (boxart_.isOpen()) {
+        boxart_.draw(p, t, {in.x, in.y, in.w, std::max(0, in.h)});   // in place of the whole panel content (it has its own heading)
+        return;
+    }
     if (achievements_.isOpen()) {
         achievements_.draw(p, t, {in.x, in.y, in.w, std::max(0, in.h)});   // in place of the whole panel content (it has its own heading)
         return;

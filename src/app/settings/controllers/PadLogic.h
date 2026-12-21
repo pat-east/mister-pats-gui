@@ -16,14 +16,14 @@
 namespace patsgui {
 namespace controllers {
 
-using Slots = std::array<uint32_t, 32>;
+using Slots = std::array<uint32_t, 38>;
 
 // evdev codes (linux/input-event-codes.h); src/app/ includes no kernel headers.
 namespace code {
 constexpr uint16_t kBtnTrigger = 0x120, kBtnThumbR = 0x13e;                 // the joystick/gamepad key range Classic scans
 constexpr uint16_t kBtnSouth = 0x130, kBtnEast = 0x131, kBtnNorth = 0x133, kBtnWest = 0x134;
 constexpr uint16_t kBtnTL = 0x136, kBtnTR = 0x137, kBtnTL2 = 0x138, kBtnTR2 = 0x139;
-constexpr uint16_t kBtnSelect = 0x13a, kBtnStart = 0x13b, kBtnMode = 0x13c;
+constexpr uint16_t kBtnSelect = 0x13a, kBtnStart = 0x13b, kBtnMode = 0x13c, kBtnThumbL = 0x13d;
 constexpr uint16_t kBtnDpadUp = 0x220, kBtnDpadDown = 0x221, kBtnDpadLeft = 0x222, kBtnDpadRight = 0x223;
 constexpr uint16_t kAbsX = 0, kAbsY = 1, kAbsZ = 2, kAbsRX = 3, kAbsRY = 4, kAbsRZ = 5;
 constexpr uint16_t kAbsHat0X = 0x10;                                        // ABS_HAT0X .. ABS_HAT3Y = 0x10 .. 0x17
@@ -35,9 +35,13 @@ constexpr uint32_t kKeyEmu = kKeyMax + 1;                                   // M
 enum Slot {
     DpadRight = 0, DpadLeft = 1, DpadDown = 2, DpadUp = 3, A = 4, B = 5, X = 6, Y = 7, L = 8, R = 9, Select = 10, Start = 11,
     OsdComboPrimary = 21, OsdComboSecondary = 22, OsdPacked = 23, Stick1X = 24, Stick1Y = 25, Stick2X = 26, Stick2Y = 27,
+    // v4: the triggers (digital code, and the analogue axis in the next group) and the stick clicks.
+    L2 = 32, R2 = 33, L3 = 34, R3 = 35, TriggerAxisL2 = 36, TriggerAxisR2 = 37,
 };
 
-// `0x00020000 | absCode` (ControllerMap::axisSlotValue).
+// `0x00020000 | absCode` (ControllerMap::axisSlotValue). A trigger axis (slots 36, 37) adds MAP_FLAG_TRIGGER and, as the Main's own capture
+// decides, CENTERED (the trigger rests near the middle of its range) and NEGATIVE (it is pressed towards the minimum).
+constexpr uint32_t kFlagAnalog = 0x00020000u, kFlagTrigger = 0x00040000u, kFlagCentered = 0x00080000u, kFlagNegative = 0x00100000u;
 inline uint32_t axisSlotValue(uint16_t absCode) { return 0x00020000u | uint32_t(absCode); }
 // Slot 23: the low half is "OK", the high half "Back" (ControllerMap::setMenuOk / setMenuBack).
 inline void setMenuOk(Slots &s, uint16_t c) { s[OsdPacked] = (s[OsdPacked] & 0xFFFF0000u) | uint32_t(c); }
@@ -114,7 +118,7 @@ private:
 // Which part of the pad diagram lights up for a step (ControllersScreen::PadHighlight).
 enum class PadHighlight {
     None, DpadUp, DpadDown, DpadLeft, DpadRight, FaceTop, FaceBottom, FaceLeft, FaceRight, L, R, Select, Start, Home,
-    Stick1Horizontal, Stick1Vertical, Stick2Horizontal, Stick2Vertical,
+    Stick1Horizontal, Stick1Vertical, Stick2Horizontal, Stick2Vertical, Stick1Press, Stick2Press, TriggerLeft, TriggerRight,
 };
 
 struct WizardStep {
@@ -124,7 +128,7 @@ struct WizardStep {
     PadHighlight highlight;
 };
 
-// The 19 steps of beginWizard(), in Classic's order. Prompts use Xbox positions; the slots are the SNES-position slots.
+// The 23 steps (Classic's 19 and L2, R2, L3, R3), in Classic's order. Prompts use Xbox positions; the slots are the SNES-position slots.
 const std::vector<WizardStep> &wizardSteps();
 
 class MappingWizard {
@@ -132,6 +136,9 @@ public:
     enum class Outcome { Running, Finished, Aborted };
     static constexpr float kAbortHoldSeconds = 5.0f, kStepIdleSeconds = 15.0f;
     static constexpr float kAxisThreshold = 0.75f;
+    // A trigger axis answers when it has left its resting value by this share of its whole range (the Main's own capture uses a fifth); a
+    // button that answers a trigger step also takes the axis if it has moved by the smaller share.
+    static constexpr float kTriggerAnswer = 0.4f, kTriggerNote = 0.15f;
     static constexpr float kAxisRearm = 0.25f;   // an axis is armed again once it is back within a quarter of the half-range of its centre
 
     // beginWizard(): `existing` is the device's .map file (all zero when there is none: read-modify-write), the opening
@@ -158,6 +165,9 @@ private:
     Outcome capture(const PadSnapshot &pad);
     void primeButtons(const PadSnapshot &pad);
     void primeAxes(const PadSnapshot &pad);
+    void primeTriggers(const PadSnapshot &pad);
+    // The trigger axis (ABS_Z / ABS_RZ, not used by another answer) that moved furthest from its resting value by at least `minimum` of its range.
+    bool movedTrigger(const PadSnapshot &pad, float minimum, int &axis, bool &negative, bool &centered) const;
     Outcome assign(uint32_t code, const PadSnapshot &pad);
     bool used(uint32_t code, bool exempt) const;
 
