@@ -427,7 +427,8 @@ void LibraryScan::step() {
             return;
         }
 
-        queue_ = SystemCatalog::discover(roots_, cores_);
+        rivals_.clear();
+        queue_ = SystemCatalog::discover(roots_, cores_, &rivals_);
         if (queue_.empty() && !hasArcade) {
             fail("No supported game folders were found. Check that your games are in the folders used by the installed systems.");
             return;
@@ -532,7 +533,7 @@ void LibraryScan::step() {
             return;
         }
 
-        const CatalogEntry &system = queue_[position_];
+        CatalogEntry system = queue_[position_];
         current_ = system.name;
         if (position_ < progressItems_.size()) {
             progressItems_[position_].active = true;
@@ -540,7 +541,20 @@ void LibraryScan::step() {
         }
 
         const long long systemStarted = nowMs();
-        const std::vector<std::string> games = scanOne(system);
+        std::vector<std::string> games = scanOne(system);
+        // A system found in two folders: the one with more games is the library, whatever else the
+        // other one holds. Reading the second one costs little, since it is nearly always a stub.
+        for (const CatalogEntry &rival : rivals_) {
+            if (CoreIndex::normalise(rival.key) != CoreIndex::normalise(system.key)) continue;
+            std::vector<std::string> other = scanOne(rival);
+            if (other.size() <= games.size()) continue;
+            DebugLog::info("scan: " + system.name + ": " + rival.dir + " holds more games than " + system.dir + ", reading that one");
+            games = std::move(other);
+            system.core = rival.core;
+            system.group = rival.group;
+            system.root = rival.root;
+            system.dir = rival.dir;
+        }
         {
             char line[200];
             std::snprintf(line, sizeof(line), "scan: %s: %zu games in %lld ms", system.name.c_str(), games.size(), nowMs() - systemStarted);

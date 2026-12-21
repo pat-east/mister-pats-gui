@@ -7,12 +7,12 @@ class CoreIndex;
 
 // One playable system, as found on disk.
 struct CatalogEntry {
-    std::string key;         // the directory name, e.g. "PSX" — filesystem-safe, names the db file
+    std::string key;         // the system's directory name, e.g. "PSX" — filesystem-safe, names the db file (see keyFor)
     std::string name;        // what the user sees, e.g. "PlayStation"
     std::string group;       // "Consoles", "Computers", …, taken from where the core lives
     std::string core;        // e.g. "_Console/PSX"
     std::string root;        // the volume it was found on, e.g. "/media/usb0"
-    std::string dir;         // the absolute game directory
+    std::string dir;         // the absolute game directory, as it is on the disk (games/Genesis for the key "MegaDrive")
     std::vector<std::string> extensions;   // empty means "anything not obviously not a game"
     bool discBased = false;  // games are folders holding a disc image, not single files
 };
@@ -28,8 +28,19 @@ class SystemCatalog {
 public:
     // One readdir per candidate parent directory, no recursion. Cheap enough to run on a
     // marginally powered drive, which is the whole reason the index exists.
+    //
+    // A system found in two folders is listed once, with the folder that holds more entries. The other
+    // one is put into `rivals` when given (complete entries, with the same key): entries are only a
+    // guess at where the games are, and the scan, which reads the folders anyway, can tell for sure.
     static std::vector<CatalogEntry> discover(const std::vector<std::string> &roots,
-                                              const CoreIndex &cores);
+                                              const CoreIndex &cores,
+                                              std::vector<CatalogEntry> *rivals = nullptr);
+
+    // The system a game directory belongs to, by its key: the directory name itself for almost all
+    // of them ("PSX" -> "PSX"), and the usual name where a folder is known under a second one
+    // ("Genesis" -> "MegaDrive"). Everything that is looked up per system (the game list file, the
+    // extensions, the system files, the metadata tables) goes by this key, never by the folder.
+    static std::string keyFor(const std::string &directoryName);
 
     // The pretty name for a game directory, e.g. "TGFX16" -> "TurboGrafx-16". Falls back to
     // the directory name, which is already readable for most systems.

@@ -65,6 +65,19 @@ const Alias kNames[] = {
     {"mame", "MAME"},                {"hbmame", "HBMAME"},
 };
 
+// A games folder that belongs to a system with a different name. MiSTer's older Genesis core
+// read games/Genesis, the MegaDrive core that replaced it reads games/MegaDrive, and plenty of
+// libraries still have the first. Such a folder is that system in every respect: its key is the
+// system's, and only CatalogEntry::dir says where the games really are.
+struct FolderAlias {
+    const char *dir;
+    const char *key;
+};
+
+const FolderAlias kFolderAliases[] = {
+    {"Genesis", "MegaDrive"},
+};
+
 // Extensions per system, lower case, no dot. A system not listed here falls back to the
 // deny-list in looksLikeGame, which is permissive on purpose: a missing entry should mean
 // "show the games anyway", not "show nothing".
@@ -251,6 +264,13 @@ std::string SystemCatalog::displayName(const std::string &directoryName) {
     return directoryName;
 }
 
+std::string SystemCatalog::keyFor(const std::string &directoryName) {
+    const std::string name = CoreIndex::normalise(directoryName);
+    for (const FolderAlias &alias : kFolderAliases)
+        if (name == CoreIndex::normalise(alias.dir)) return alias.key;
+    return directoryName;
+}
+
 std::vector<std::string> SystemCatalog::extensionsFor(const std::string &directoryName) {
     for (const Extensions &e : kExtensions)
         if (directoryName == e.dir) return splitCommas(e.list);
@@ -328,7 +348,8 @@ std::vector<std::string> SystemCatalog::gameParents(const std::string &root) {
 }
 
 std::vector<CatalogEntry> SystemCatalog::discover(const std::vector<std::string> &roots,
-                                                  const CoreIndex &cores) {
+                                                  const CoreIndex &cores,
+                                                  std::vector<CatalogEntry> *rivals) {
     std::vector<CatalogEntry> found;
 
     for (const std::string &root : roots) {
@@ -346,36 +367,46 @@ std::vector<CatalogEntry> SystemCatalog::discover(const std::vector<std::string>
                 if (!isDirectory(dir)) continue;
 
                 // The core decides. Without one the folder may be anything at all, and a
-                // system nobody can start is not worth a tile.
-                const std::string core = cores.find({name, displayName(name)});
+                // system nobody can start is not worth a tile. A folder known under a second
+                // name (games/Genesis) is started by a core of its own name when there is one,
+                // and by its system's core otherwise.
+                const std::string key = keyFor(name);
+                const std::string core = cores.find({name, key, displayName(key)});
                 if (core.empty()) continue;
 
-                // The same system can turn up twice: under both `gameParents()` of one root,
-                // or — since only one external drive is meant to be attached at a time — as
-                // a stray leftover folder on the SD card beside the real library on a USB
-                // drive. Keeping whichever was found first would silently drop the real
-                // library behind an empty-looking stub the moment the SD card happens to be
-                // scanned before the drive; keeping whichever holds more instead makes that
-                // choice about content, not about scan order.
-                const auto existing = std::find_if(
-                    found.begin(), found.end(), [&](const CatalogEntry &e) {
-                        return CoreIndex::normalise(e.key) == CoreIndex::normalise(name);
-                    });
-                if (existing != found.end()) {
-                    if (countEntries(dir) <= countEntries(existing->dir)) continue;
-                    found.erase(existing);
-                }
-
                 CatalogEntry system;
-                system.key = name;
-                system.name = displayName(name);
+                system.key = key;
+                system.name = displayName(key);
                 system.group = CoreIndex::groupOf(core);
                 system.core = core;
                 system.root = root;
                 system.dir = dir;
-                system.extensions = extensionsFor(name);
+                system.extensions = extensionsFor(key);
                 for (const std::string &ext : system.extensions)
                     if (ext == "cue" || ext == "chd" || ext == "iso") system.discBased = true;
+
+                // The same system can turn up twice: under both `gameParents()` of one root,
+                // under two folder names (games/Genesis beside games/MegaDrive), or — since
+                // only one external drive is meant to be attached at a time — as a stray
+                // leftover folder on the SD card beside the real library on a USB drive.
+                // Keeping whichever was found first would silently drop the real library
+                // behind an empty-looking stub the moment the SD card happens to be scanned
+                // before the drive; keeping whichever holds more instead makes that choice
+                // about content, not about scan order. The other one is handed on as a rival:
+                // a folder holding nothing but a mounted share has a single entry, and loses
+                // here to a folder of three support files.
+                const auto existing = std::find_if(
+                    found.begin(), found.end(), [&](const CatalogEntry &e) {
+                        return CoreIndex::normalise(e.key) == CoreIndex::normalise(key);
+                    });
+                if (existing != found.end()) {
+                    if (countEntries(dir) <= countEntries(existing->dir)) {
+                        if (rivals) rivals->push_back(system);
+                        continue;
+                    }
+                    if (rivals) rivals->push_back(*existing);
+                    found.erase(existing);
+                }
 
                 found.push_back(system);
             }

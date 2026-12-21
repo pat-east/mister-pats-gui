@@ -7,6 +7,12 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- **Games in `games/Genesis` are found.** A library that keeps its Mega Drive games in `games/Genesis` (the folder of MiSTer's older Genesis core) was skipped when the installed core is `MegaDrive`, and with a `Genesis` core its zipped games
+  failed with "no ROM inside". The folder is now read as the Mega Drive, with its extensions, system files and metadata. If both `games/Genesis` and `games/MegaDrive` exist, the one that holds more games is used.
+- **A system with two folders uses the one that holds more games**, not the one that holds more files. A folder with nothing but a mounted share in it used to lose against a folder of a few support files, and its games did not appear.
+
 ## [0.10.6] - 2026-12-21
 
 ### Added
