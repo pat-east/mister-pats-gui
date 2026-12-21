@@ -7,6 +7,12 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- **A folder of many disc games is no longer listed as one game.** On a disc system (PlayStation, Saturn, Mega CD, TurboGrafx-16 CD, ...) a folder below the system's folder that holds the disc images of several different games,
+  such as a share mounted at `games/PSX/NAS`, was listed as a single game named after the folder. Each image is now its own game, as it is directly in `games/PSX`, and so is each game folder in it.
+  A folder of game folders is listed game by game as well. A game's own folder is still one game: `Game/Game.cue`, `Game/Game/Game.cue`, `Game/Disc1` and `Game/Disc2`, or the images of one title side by side. See [docs/GUI.md](docs/GUI.md).
+
 ## [0.10.6] - 2026-12-21
 
 ### Added

@@ -40,25 +40,124 @@ bool folderHasGame(const std::string &path, const std::vector<std::string> &exte
     return found;
 }
 
-// The folder that holds the disc image: `path` itself, or - when someone unpacked a download
-// into a folder of the same name, Game/Game/Game.cue - the single level below it. A multi-disc game
-// kept as Game/Disc1/, Game/Disc2/ is `path` itself (the discs are found below it when it is
-// started). Empty when none holds one. Only one level, for the same reason the scan never recurses.
-std::string discFolder(const std::string &path, const std::vector<std::string> &extensions) {
-    if (folderHasGame(path, extensions)) return path;
+// What a disc image or a disc folder is called once everything that only tells discs, regions and
+// dumps apart is taken away: the extension, the case, tags in round or square brackets and a disc
+// number ("Disc 2", "Disc2", "CD1"). "Game (USA) (Disc 1).chd", "Game (Disc 2).cue" and "GAME.chd"
+// are one title; so are "disc1.cue" and "disc2.cue", which have none left at all.
+std::string discTitle(std::string name, bool isFile) {
+    if (isFile) {
+        const size_t dot = name.find_last_of('.');
+        if (dot != std::string::npos && dot > 0) name.erase(dot);
+    }
+    for (char &c : name) c = char(std::tolower(static_cast<unsigned char>(c)));
+
+    for (const char *brackets : {"()", "[]"}) {
+        for (size_t open = name.find(brackets[0]); open != std::string::npos; open = name.find(brackets[0], open)) {
+            const size_t close = name.find(brackets[1], open);
+            if (close == std::string::npos) break;
+            name.replace(open, close - open + 1, " ");
+        }
+    }
+
+    const auto isWord = [](char c) { return std::isalnum(static_cast<unsigned char>(c)) != 0; };
+    for (const char *marker : {"disc", "disk", "cd"}) {
+        const size_t length = std::strlen(marker);
+        for (size_t at = name.find(marker); at != std::string::npos; at = name.find(marker, at + 1)) {
+            if (at > 0 && isWord(name[at - 1])) continue;
+            size_t digits = at + length;
+            while (digits < name.size() && (name[digits] == ' ' || name[digits] == '_' || name[digits] == '-')) ++digits;
+            size_t end = digits;
+            while (end < name.size() && name[end] >= '0' && name[end] <= '9') ++end;
+            if (end == digits || (end < name.size() && isWord(name[end]))) continue;
+            name.replace(at, end - at, " ");
+        }
+    }
+
+    std::string title;
+    for (char c : name)
+        if (isWord(c)) title.push_back(c);
+    return title;
+}
+
+// What one folder directly below a disc-based system's folder adds to the game list.
+//
+// Normally it is one game: `path` itself when it holds the disc image, or - when someone unpacked a
+// download into a folder of the same name, Game/Game/Game.cue - the single level below it. A
+// multi-disc game kept as Game/Disc1/, Game/Disc2/ is `path` itself too (the discs are found below
+// it when it is started), and so is a folder holding the images of one title, "Game (Disc 1).chd"
+// beside "Game (Disc 2).chd". Nothing when no folder holds an image.
+//
+// But a folder is also where people keep many games: a share mounted at games/PSX/NAS, a folder per
+// region or per letter. It is taken for that only when its names say so, by holding the images of two
+// or more different titles, or two or more game folders that are not the discs of one game. Then
+// each image is a game, as it is directly in the system's folder, and each folder below that holds
+// an image is one. Anything less clear stays one game, as before.
+//
+// Only this folder and the single level below it are read, for the same reason the scan never
+// recurses. `limit` is the title limit of a first-use sample, or 0.
+void addDiscFolder(const CatalogEntry &system, const std::string &path, size_t limit, std::vector<std::string> &games) {
     DIR *d = opendir(path.c_str());
-    if (!d) return std::string();
-    std::string found;
-    int count = 0;
+    if (!d) return;
+
+    struct Other { std::string name; unsigned char type; };
+    std::vector<std::string> images;   // what looks like a game here, system files included
+    std::vector<Other> others;         // everything else: its folders are among these
     while (dirent *entry = readdir(d)) {
         const std::string name = entry->d_name;
         if (name.empty() || name[0] == '.') continue;
-        if (SystemCatalog::isIgnoredDirectory(name)) continue;
-        const std::string inner = path + "/" + name;
-        if (isDirectory(inner) && folderHasGame(inner, extensions)) { if (++count == 1) found = inner; }
+        if (SystemCatalog::looksLikeGame(name, system.extensions)) images.push_back(name);
+        else others.push_back({name, entry->d_type});
     }
     closedir(d);
-    return count > 1 ? path : found;
+
+    // The folders are only asked for where they matter, and a file is not looked at again when the
+    // directory listing already said what it is: a game's folder is mostly tracks.
+    const auto folders = [&]() {
+        std::vector<std::string> names;
+        for (const Other &other : others) {
+            if (other.type != DT_DIR && other.type != DT_UNKNOWN && other.type != DT_LNK) continue;
+            if (SystemCatalog::isIgnoredDirectory(other.name)) continue;
+            if (other.type == DT_DIR || isDirectory(path + "/" + other.name)) names.push_back(other.name);
+        }
+        return names;
+    };
+    const auto full = [&]() { return limit && games.size() >= limit; };
+
+    if (!images.empty()) {
+        // A zip says nothing about discs, and a BIOS dump is no title.
+        std::set<std::string> titles;
+        for (const std::string &name : images) {
+            const size_t dot = name.find_last_of('.');
+            if (strcasecmp(name.c_str() + dot, ".zip") == 0 || SystemCatalog::isSystemFile(system.key, name)) continue;
+            titles.insert(discTitle(name, true));
+        }
+        if (titles.size() < 2) { games.push_back(path); return; }
+
+        for (const std::string &name : images) {
+            if (full()) return;
+            if (!SystemCatalog::isSystemFile(system.key, name)) games.push_back(path + "/" + name);
+        }
+        for (const std::string &name : folders()) {
+            if (full()) return;
+            if (SystemCatalog::isSystemFile(system.key, name)) continue;
+            if (folderHasGame(path + "/" + name, system.extensions)) games.push_back(path + "/" + name);
+        }
+        return;
+    }
+
+    std::vector<std::string> found;
+    std::set<std::string> titles;
+    for (const std::string &name : folders()) {
+        if (!folderHasGame(path + "/" + name, system.extensions)) continue;
+        found.push_back(path + "/" + name);
+        titles.insert(discTitle(name, false));
+    }
+    if (found.empty()) return;
+    if (found.size() == 1 || titles.size() < 2) { games.push_back(found.size() == 1 ? found.front() : path); return; }
+    for (const std::string &folder : found) {
+        if (full()) return;
+        games.push_back(folder);
+    }
 }
 
 } // namespace
@@ -188,10 +287,10 @@ std::vector<std::string> LibraryScan::scanOne(const CatalogEntry &system) const 
             // A CD game is a folder of tracks, so the folder is the game — but only if it
             // actually holds one; a BIOS folder (MegaCD/Europe, /Japan, /USA, each holding
             // nothing but cd_bios.rom) looks exactly like one from the outside otherwise.
+            // And a folder that holds many of them is listed game by game (see addDiscFolder).
             // For everything else a folder is just how someone chose to organise their ROMs.
             if (system.discBased) {
-                const std::string folder = discFolder(full, system.extensions);
-                if (!folder.empty()) games.push_back(folder);
+                addDiscFolder(system, full, maxTitlesPerSystem_, games);
             } else {
                 subdirectories.push_back(full);
             }

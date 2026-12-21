@@ -114,6 +114,33 @@ file extensions per system.
 `romDirs` contains at least one file with a matching extension from `romExts`. The check is
 cheap — the first hit is enough, nothing has to be counted.
 
+### Game folders of a disc system
+
+A cartridge system's games are files, directly in its folder or one folder below it. On a disc
+system (PlayStation, Saturn, Mega CD, ...) a folder below the system's folder is normally one game:
+
+```
+games/PSX/Game.chd                                  ← a game
+games/PSX/Game/Game.cue (+ tracks)                  ← one game, "Game"
+games/PSX/Game/Game/Game.cue                        ← one game, the inner folder
+games/PSX/Game/Disc1/…  games/PSX/Game/Disc2/…      ← one game with two discs
+games/PSX/Game/Game (Disc 1).chd, Game (Disc 2).chd ← one game with two discs
+```
+
+A folder can also be where many games are kept, such as a share mounted at `games/PSX/NAS` or a
+folder per region. It is read as that when it holds the disc images of two or more different
+titles, or two or more game folders that are not the discs of one game:
+
+```
+games/PSX/NAS/Crash Bandicoot (USA).chd             ← a game
+games/PSX/NAS/Final Fantasy VII (USA) (Disc 1).chd  ← a game (its discs are grouped like any versions)
+games/PSX/NAS/Tekken 3/Tekken 3.cue                 ← one game, "Tekken 3"
+```
+
+Two names are the same title when they differ only in the extension, in case, in a disc number
+("Disc 2", "Disc2", "CD1") or in tags in round or square brackets. A folder that is not clearly a
+collection stays one game. The scan reads such a folder and the one level below it, never deeper.
+
 ### Boxart
 
 One `media/` subfolder per game directory:
