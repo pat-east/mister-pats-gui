@@ -115,7 +115,7 @@ std::vector<FlowSpec> build() {
     {
         FlowSpec s;
         s.name = "library.cores";
-        s.open = row("library", "library.coreupdates");
+        s.open = row("cores", "library.coreupdates");
         s.keys = {"a", "a", "a", "b", "down", "up", "start", "left", "right", "x", "y", "x", "y"};
         s.twiddles = {{"library.cores.ends", {"ready", "failed"}}, {"library.install.ends", {"complete", "failed"}},
                       {"library.online", {"0", "1"}}, {"library.cores.count", {"0", "5", "24", "60"}}};
@@ -160,7 +160,7 @@ std::vector<FlowSpec> build() {
         FlowSpec s;
         s.name = "system.discinstall";
         s.setup = [](Rig &r) { r.set("system.discpackage", "none"); };
-        s.open = row("system", "system.disccores");
+        s.open = row("cores", "system.disccores");
         s.twiddles = {{"system.installend", {"ready", "failed", "cancelled"}}, {"system.discinstall", {"idle", "failed", "blocked"}}};
         add(s);
     }

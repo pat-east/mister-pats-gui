@@ -5,16 +5,25 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.10.11] - 2026-12-22
+## [0.10.12] - 2026-12-23
 
 ### Added
 
 - **Controller history.** Settings -> Controllers -> Controllers now remembers the last 20 controllers it has seen and lists them below the connected ones, greyed out, under **Not connected**. For each one the detail shows its ID, its last port and whether a button mapping and a deadzone exist. Testing, the deadzone and the button mapping need the controller to be connected. **Clear controller history** in the Settings group forgets the controllers that are not connected; mappings and MiSTer.ini are not touched. The list is kept in `mister-pat/controller-history.tsv`. Switching **Mapping per port** clears it, because the mapping names change with that setting.
 - **Port and controllers with the same ID in the detail.** The detail of a controller now always shows its USB port (or Bluetooth address) and names every other controller with the same VID:PID, connected or remembered. That makes two adapters with a shared default ID, such as the Arduino Leonardo's `2341:8036` in some DIY adapters, easy to tell apart.
 
+- **System to core association (#7).** Settings -> Cores -> **System to core association** lists every system that has games (not Arcade) with the core it plays with and that core's version (the date of its newest build). A system without a core says "not associated". A opens the installed cores, sorted by name, with **Automatic** on top; the one you choose is used for every game of that system from then on and is kept in `mister-pat/core-associations.txt`. An original and a DB9 build of one core are two entries ("GBA" and "GBA (DB9)"). Automatic is the plain core before its variants, then the newest. With RetroAchievements on, Automatic is the RetroAchievements core of the system when one is installed, and the list says **Automatic (RetroAchievements)**. The cores in `mister-pat/retroachievements/cores` are a group of their own, **RetroAchievements**, next to Consoles, Computers, Handhelds, Other and Ports, so you can also pick one by hand. A core chosen by hand is never swapped for another.
+
+### Fixed
+
+- **Attract mode used the wrong core.** It started a game with the core it had noted when the library loaded, so it ignored a DB9 core copied in since, a core chosen by hand and the RetroAchievements core. It now resolves the core of each system before it starts, like a game started by hand.
+- **NES games did not load.** The NES core opens its ROM file with `FS,NESFDSNSF` (no number, slot 0), and the GUI handed the game to slot 1. The core started, but Main dropped the game silently. NES now uses slot 0. (Found with #7.)
+
 ### Changed
 
 - The first group of the controllers list is called **Connected** (it was "Controllers", like the page).
+- **Core builds and variants (#7).** A core file's name now ends where its date starts: `TurboGrafx16_20261024_963be1d_DB9.rbf` is the core `TurboGrafx16`, built as the variant `DB9`. Before, such names matched no system, so TurboGrafx-16 CD was missing with DB9 cores. Where several cores fit a folder, the closest name wins (`Minimig`, not `MinimigUSERIO2`; `GBA`, not `GBA2P`), and where an original and a DB9 build sit side by side, the original is the automatic one.
+- A folder of a system the GUI knows is now listed even when no core of that system is installed; it shows its games and says that it has no core.
 
 ## [0.10.10] - 2026-12-22
 

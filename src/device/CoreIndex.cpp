@@ -5,6 +5,8 @@
 #include <cstring>
 #include <dirent.h>
 #include <strings.h>
+#include <sys/stat.h>
+#include <ctime>
 
 namespace {
 
@@ -31,22 +33,48 @@ bool hasSuffix(const std::string &s, const char *suffix) {
 }
 
 
-// "SNES_20260823.rbf" -> "SNES";  "Atari 2600.mgl" -> "Atari 2600"
-std::string coreNameOf(const std::string &filename) {
-    const size_t dot = filename.find_last_of('.');
-    std::string base = (dot == std::string::npos) ? filename : filename.substr(0, dot);
+// What a core's file name says. "SNES_20260823.rbf" is the core SNES of that date; "GBA_20261024_512d970_DB9.rbf" is the core GBA
+// of that date, built from a commit (512d970) as the variant DB9; "Atari 2600.mgl" has no date. Whatever follows the date and is not a
+// commit hash is the variant.
+struct CoreFile {
+    std::string name, date, variant, stem;
+};
 
-    // Cores carry a release date: eight digits after a final underscore.
-    const size_t underscore = base.find_last_of('_');
-    if (underscore != std::string::npos && base.size() - underscore == 9) {
-        bool allDigits = true;
-        for (size_t i = underscore + 1; i < base.size(); ++i)
-            if (base[i] < '0' || base[i] > '9') allDigits = false;
-        if (allDigits) base = base.substr(0, underscore);
-    }
-
-    return base;
+bool looksLikeHash(const std::string &s) {
+    if (s.size() < 7 || s.size() > 40) return false;
+    for (char c : s)
+        if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F'))) return false;
+    return true;
 }
+
+CoreFile parseCoreFile(const std::string &filename) {
+    CoreFile out;
+    const size_t dot = filename.find_last_of('.');
+    out.stem = (dot == std::string::npos) ? filename : filename.substr(0, dot);
+    out.name = out.stem;
+
+    for (size_t i = 1; i + 9 <= out.stem.size(); ++i) {
+        if (out.stem[i] != '_') continue;
+        bool allDigits = true;
+        for (size_t j = i + 1; j < i + 9; ++j)
+            if (out.stem[j] < '0' || out.stem[j] > '9') allDigits = false;
+        if (!allDigits || (i + 9 != out.stem.size() && out.stem[i + 9] != '_')) continue;
+        out.name = out.stem.substr(0, i);
+        out.date = out.stem.substr(i + 1, 8);
+        size_t from = i + 10;
+        while (from <= out.stem.size()) {
+            size_t to = out.stem.find('_', from);
+            if (to == std::string::npos) to = out.stem.size();
+            const std::string part = out.stem.substr(from, to - from);
+            if (!part.empty() && !looksLikeHash(part)) out.variant += (out.variant.empty() ? "" : "_") + part;
+            from = to + 1;
+        }
+        break;
+    }
+    return out;
+}
+
+std::string coreNameOf(const std::string &filename) { return parseCoreFile(filename).name; }
 
 } // namespace
 
@@ -116,15 +144,104 @@ void CoreIndex::scan(const std::vector<std::string> &roots) {
                 if (filename.empty() || filename[0] == '.') continue;
                 if (!hasSuffix(filename, ".rbf") && !hasSuffix(filename, ".mgl")) continue;
 
+                const CoreFile file = parseCoreFile(filename);
                 Entry core;
-                core.key = normalise(coreNameOf(filename));
-                core.relPath = std::string(name) + "/" + coreNameOf(filename);
+                core.key = normalise(file.name);
+                core.relPath = std::string(name) + "/" + file.name;
+                core.dir = name;
+                core.name = file.name;
+                core.variant = file.variant;
+                core.date = file.date;
+                core.stem = hasSuffix(filename, ".rbf") ? file.stem : file.name;
+                core.group = groupOf(core.relPath);
                 if (!core.key.empty()) cores_.push_back(core);
             }
             closedir(d);
         }
     }
 
+    // The cores of RetroAchievements: undated files, in a folder of ours. Each is the variant "RetroAchievements" of its name, so a system can be
+    // given one by hand; the date of the file stands for its version.
+    for (const std::string &root : roots) {
+        const std::string dir = std::string(retroAchievementsDirectory());
+        DIR *d = opendir((root + "/" + dir).c_str());
+        if (!d) continue;
+        while (dirent *entry = readdir(d)) {
+            const std::string filename = entry->d_name;
+            if (filename.empty() || filename[0] == '.' || !hasSuffix(filename, ".rbf")) continue;
+            const CoreFile file = parseCoreFile(filename);
+            Entry core;
+            core.key = normalise(file.name);
+            core.relPath = dir + "/" + file.name;
+            core.dir = dir;
+            core.name = file.name;
+            core.variant = "RetroAchievements";
+            core.stem = file.stem;
+            core.group = "RetroAchievements";
+            core.manual = true;
+            struct stat info {};
+            if (!core.key.empty() && stat((root + "/" + dir + "/" + filename).c_str(), &info) == 0) {
+                char date[16] = {};
+                const time_t when = info.st_mtime;
+                struct tm local {};
+                if (localtime_r(&when, &local)) std::strftime(date, sizeof(date), "%Y%m%d", &local);
+                core.date = date;
+                cores_.push_back(core);
+            }
+        }
+        closedir(d);
+    }
+
+    // The preferred build of a name comes first, so the first match is the one to use: the plain core before its variants, then the newest.
+    std::stable_sort(cores_.begin(), cores_.end(), [](const Entry &a, const Entry &b) {
+        if (a.key != b.key) return a.key < b.key;
+        if (a.dir != b.dir) return a.dir < b.dir;
+        if (a.variant.empty() != b.variant.empty()) return a.variant.empty();
+        if (a.variant != b.variant) return a.variant < b.variant;
+        return a.date > b.date;
+    });
+}
+
+std::string CoreIndex::labelOf(const std::string &name, const std::string &variant) {
+    return variant.empty() ? name : name + " (" + variant + ")";
+}
+
+std::string CoreIndex::pathOf(const Entry &entry) const {
+    // One variant of the name in this folder: Main finds the newest file of it by the name alone.
+    for (const Entry &other : cores_)
+        if (&other != &entry && other.dir == entry.dir && other.key == entry.key && other.variant != entry.variant)
+            return entry.dir + "/" + entry.stem;
+    return entry.relPath;
+}
+
+std::vector<CoreIndex::Build> CoreIndex::builds() const {
+    std::vector<Build> out;
+    for (const Entry &entry : cores_) {
+        const std::string id = entry.dir + "/" + labelOf(entry.name, entry.variant);
+        bool seen = false;
+        for (const Build &build : out) seen = seen || build.id == id;
+        if (seen) continue;   // cores_ lists the newest build of a variant first
+        Build build;
+        build.name = entry.name;
+        build.variant = entry.variant;
+        build.label = labelOf(entry.name, entry.variant);
+        build.date = entry.date;
+        build.id = id;
+        build.path = pathOf(entry);
+        build.group = entry.group;
+        out.push_back(build);
+    }
+    std::sort(out.begin(), out.end(), [](const Build &a, const Build &b) {
+        const int c = strcasecmp(a.label.c_str(), b.label.c_str());
+        return c != 0 ? c < 0 : a.id < b.id;
+    });
+    return out;
+}
+
+const CoreIndex::Build *CoreIndex::buildById(const std::vector<Build> &builds, const std::string &id) const {
+    for (const Build &build : builds)
+        if (build.id == id) return &build;
+    return nullptr;
 }
 
 std::string CoreIndex::find(const std::vector<std::string> &names) const {
@@ -132,19 +249,24 @@ std::string CoreIndex::find(const std::vector<std::string> &names) const {
         const std::string key = normalise(name);
         if (key.empty()) continue;
         for (const Entry &core : cores_)
-            if (core.key == key) return core.relPath;
+            if (!core.manual && core.key == key) return pathOf(core);
     }
 
     // Only then loosen up. Doing this in a second pass matters: an exact match anywhere in
-    // the list must beat a prefix match on an earlier name.
+    // the list must beat a prefix match on an earlier name. Among several prefix matches the
+    // closest in length wins, so "Minimig" beats "MinimigUSERIO2" and "GBA" beats "GBA2P".
     for (const std::string &name : names) {
         const std::string key = normalise(name);
         if (key.size() < 3) continue;
+        const Entry *best = nullptr;
+        size_t bestGap = 0;
         for (const Entry &core : cores_) {
-            if (core.key.empty()) continue;
-            if (core.key.compare(0, key.size(), key) == 0) return core.relPath;
-            if (key.compare(0, core.key.size(), core.key) == 0) return core.relPath;
+            if (core.key.empty() || core.manual) continue;
+            if (core.key.compare(0, key.size(), key) != 0 && key.compare(0, core.key.size(), core.key) != 0) continue;
+            const size_t gap = core.key.size() > key.size() ? core.key.size() - key.size() : key.size() - core.key.size();
+            if (!best || gap < bestGap) { best = &core; bestGap = gap; }
         }
+        if (best) return pathOf(*best);
     }
 
     return std::string();

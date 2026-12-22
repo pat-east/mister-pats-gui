@@ -29,6 +29,9 @@ public:
     bool isSample() const override { return true; }
 
     std::vector<SystemInfo> systems() override;
+    std::vector<SystemCore> systemCores() override;
+    std::vector<CoreChoice> coreChoices(const SystemId &system) override;
+    bool chooseCore(const SystemId &system, const std::string &choiceId) override;
     void setSystemHidden(const SystemId &system, bool hidden) override;
     Art systemArt(const SystemId &system, ArtSize size) override;
 
@@ -128,6 +131,7 @@ public:
     void clearBackup() override { backup_ = DiscBackupState(); ++revision_; }
 
 private:
+    std::vector<SystemCore> cores_;   // Settings -> Cores -> System to core association (sample data, filled on first use)
     bool discTab_ = true;
     bool standDown_ = false;   // a game or disc was started
     struct Sys { std::string id, name, group; int count; bool hidden; bool arcade; };

@@ -20,6 +20,32 @@ public:
     // "GAMEBOYCOLOR" against a core called "GBC".
     std::string find(const std::vector<std::string> &names) const;
 
+    // One core a system can be played with: all dated builds of one name and one variant, as one entry.
+    // "GBA_20261024_512d970_DB9.rbf" is the core "GBA", variant "DB9", beside the plain "GBA" of the same name.
+    struct Build {
+        std::string name;      // "GBA"
+        std::string variant;   // "DB9"; empty for the plain core
+        std::string label;     // what the user sees: "GBA", "GBA (DB9)"
+        std::string date;      // of the newest build, "20261024"; empty when the file carries none
+        std::string id;        // stable and readable, for saving a choice: "_Console/GBA (DB9)"
+        std::string path;      // what an MGL names: "_Console/GBA" (Main takes the newest file), or the newest file itself ("_Console/GBA_20261024_512d970_DB9")
+                               // where one name has several variants, because Main would pick between them by commit hash
+        std::string group;     // "Consoles"
+    };
+
+    // Every core once per name and variant, sorted by label. Arcade cores are not part of the index.
+    std::vector<Build> builds() const;
+
+    // The build with this id (see Build::id); null when it is not installed.
+    const Build *buildById(const std::vector<Build> &builds, const std::string &id) const;
+
+    // The label a name and variant are shown with: "GBA", "GBA (DB9)".
+    static std::string labelOf(const std::string &name, const std::string &variant);
+
+    // The folder of the RetroAchievements cores (relative to a volume). Their cores are builds of their own, "NES (RetroAchievements)", that a
+    // system can be given; they are never found by name for a system.
+    static const char *retroAchievementsDirectory() { return "mister-pat/retroachievements/cores"; }
+
     // "_Console/PSX" -> "Consoles". Empty for a path that carries no group.
     static std::string groupOf(const std::string &relPath);
 
@@ -37,7 +63,17 @@ private:
     struct Entry {
         std::string key;      // normalised core name
         std::string relPath;  // e.g. "_Console/SNES"
+        std::string dir;      // "_Console"
+        std::string name;     // "SNES"
+        std::string variant;  // "DB9"
+        std::string date;     // "20261024"
+        std::string stem;     // the file without its extension: "SNES_20261024_512d970_DB9"
+        std::string group;    // "Consoles"; "RetroAchievements" for the cores of that program
+        bool manual = false;  // only for the user to choose: never what a system is matched with by name
     };
+
+    // What an MGL names for this entry (see Build::path).
+    std::string pathOf(const Entry &entry) const;
 
     std::vector<Entry> cores_;
 };

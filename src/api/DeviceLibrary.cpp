@@ -23,6 +23,8 @@
 #include "History.h"
 #include "VersionChoice.h"
 #include "Library.h"
+#include "CoreAssociations.h"
+#include "Paths.h"
 
 namespace api {
 namespace {
@@ -245,6 +247,8 @@ private:
         const time_t now = time(nullptr);
         if (!library_ || loadedSystems_ >= 6 || now - loadedAt_ > 20) {
             library_.reset(new Library());
+            associations_.load();   // the user's choice of a core per system, so "hasCore" says what the GUI would do
+            library_->setCoreAssociations(&associations_);
             library_->load();
             loadedSystems_ = 0;
             loadedAt_ = now;
@@ -254,6 +258,7 @@ private:
 
     std::mutex mutex_;
     std::unique_ptr<Library> library_;
+    CoreAssociations associations_{MISTER_PAT_ROOT "/core-associations.txt"};
     int loadedSystems_ = 0;
     time_t loadedAt_ = 0;
 };

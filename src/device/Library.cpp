@@ -1,6 +1,8 @@
 #include "MraFile.h"
 #include "Library.h"
 
+#include "CoreAssociations.h"
+#include "CoreIndex.h"
 #include "SystemCatalog.h"
 
 #include <algorithm>
@@ -118,6 +120,7 @@ const SlotDefault kSlotDefaults[] = {
     {"NEO GEO CD", 1, 's'},
     {"3DO", 0, 's'},
     {"TURBOGRAFX-16", 0, 'f'},
+    {"NES", 0, 'f'},   // FS,NESFDSNSF: no number after FS, so the ROM slot is 0 (slot 1 matches no entry and the game is never loaded)
 };
 
 // Preserve the existing artwork preference order without probing the drive here. The worker
@@ -423,6 +426,7 @@ bool Library::loadFromDatabase() {
         system.name = entry.name;
         system.group = entry.group;
         system.core = entry.core;
+        system.scannedCore = entry.core;
         system.dbKey = entry.key;
         system.discBased = entry.discBased;
         system.isArcade = entry.key == kArcadeKey;
@@ -478,6 +482,134 @@ bool Library::load() {
     indexCores();
     applySlotDefaults();
     applyOverrides();
+    applyCoreAssociations();
+    return true;
+}
+
+namespace {
+// "20261024" -> "2026-10-24"; anything else is shown as it is (empty stays empty).
+std::string niceDate(const std::string &date) {
+    if (date.size() != 8) return date;
+    return date.substr(0, 4) + "-" + date.substr(4, 2) + "-" + date.substr(6, 2);
+}
+
+const CoreIndex::Build *buildOfPath(const std::vector<CoreIndex::Build> &builds, const std::string &path) {
+    if (path.empty()) return nullptr;
+    for (const CoreIndex::Build &build : builds)
+        if (build.path == path) return &build;
+    return nullptr;
+}
+
+// The core a system plays with when nobody chose one: what its scan found, looked at again against the cores installed now. The scan saved
+// "_Console/NES" when there was one NES core; with a DB9 build beside it that name no longer says which one is meant (Main would take the
+// newer file by name), so it is read again the way a scan would: the plain core before its variants, then the newest.
+std::string automaticCore(const std::vector<CoreIndex::Build> &builds, const std::string &scanned) {
+    if (scanned.empty() || buildOfPath(builds, scanned)) return scanned;
+    const size_t slash = scanned.find('/');
+    if (slash == std::string::npos) return scanned;
+    const std::string dir = scanned.substr(0, slash), name = scanned.substr(slash + 1);
+    const CoreIndex::Build *best = nullptr;
+    for (const CoreIndex::Build &build : builds) {   // sorted by label, so the plain core of a name comes before its variants
+        if (build.name != name || build.path.compare(0, dir.size() + 1, dir + "/") != 0) continue;
+        if (!best || (!best->variant.empty() && build.variant.empty())) best = &build;
+    }
+    return best ? best->path : scanned;
+}
+}  // namespace
+
+CoreIndex Library::scanCores() const {
+    CoreIndex cores;
+    cores.scan(coreRoots_.empty() ? MraFile::mountedRoots() : coreRoots_);
+    return cores;
+}
+
+// What a system plays with when nobody chose: the core its scan found, read again against the installed ones, and then what the host
+// puts in its place (the RetroAchievements core while RetroAchievements is on).
+std::string Library::automaticFor(const std::vector<CoreIndex::Build> &builds, const std::string &scanned) const {
+    std::string automatic = automaticCore(builds, scanned);
+    if (!automaticHook_ || automatic.empty()) return automatic;
+    std::string probe = automatic;   // the hook knows cores by their plain name
+    if (const CoreIndex::Build *build = buildOfPath(builds, automatic)) probe = automatic.substr(0, automatic.find_last_of('/') + 1) + build->name;
+    const std::string swapped = automaticHook_(probe);
+    return swapped.empty() || swapped == probe ? automatic : swapped;
+}
+
+void Library::applyCoreAssociations() {
+    CoreIndex cores = scanCores();
+    const std::vector<CoreIndex::Build> builds = cores.builds();
+    for (GameSystem &system : systems_) {
+        if (system.isArcade || system.dbKey.empty()) continue;
+        const std::string automatic = automaticFor(builds, system.scannedCore);
+        system.core = associations_ ? associations_->coreFor(system.dbKey, automatic, cores, builds) : automatic;
+        system.coreChosen = associations_ && !associations_->chosen(system.dbKey).empty() && cores.buildById(builds, associations_->chosen(system.dbKey));
+    }
+}
+
+
+std::vector<Library::SystemCore> Library::systemCores() {
+    applyCoreAssociations();   // the cores installed now, not those of the last load
+    CoreIndex cores = scanCores();
+    const std::vector<CoreIndex::Build> builds = cores.builds();
+
+    std::vector<SystemCore> out;
+    for (const GameSystem &system : systems_) {
+        if (system.isArcade || system.dbKey.empty() || !hasGames(system)) continue;
+        SystemCore row;
+        row.key = system.dbKey;
+        row.name = system.name;
+        if (const CoreIndex::Build *build = buildOfPath(builds, system.core)) {
+            row.core = build->label;
+            row.version = niceDate(build->date);
+        }
+        row.chosen = system.coreChosen;
+        out.push_back(row);
+    }
+    std::sort(out.begin(), out.end(), [](const SystemCore &a, const SystemCore &b) {
+        const int c = strcasecmp(a.name.c_str(), b.name.c_str());
+        return c != 0 ? c < 0 : a.key < b.key;
+    });
+    return out;
+}
+
+std::vector<Library::CoreChoice> Library::coreChoices(const std::string &systemKey) {
+    applyCoreAssociations();
+    CoreIndex cores = scanCores();
+    const std::vector<CoreIndex::Build> builds = cores.builds();
+
+    const GameSystem *system = nullptr;
+    for (const GameSystem &candidate : systems_)
+        if (!candidate.isArcade && CoreIndex::normalise(candidate.dbKey) == CoreIndex::normalise(systemKey)) system = &candidate;
+
+    const std::string chosenId = associations_ ? associations_->chosen(systemKey) : std::string();
+    const bool chosenInstalled = !chosenId.empty() && cores.buildById(builds, chosenId);
+
+    std::vector<CoreChoice> out;
+    CoreChoice automatic;
+    if (system)
+        if (const CoreIndex::Build *build = buildOfPath(builds, automaticFor(builds, system->scannedCore))) {
+            automatic.core = build->label;
+            automatic.version = niceDate(build->date);
+            automatic.group = build->group;   // "RetroAchievements" when that core is what Automatic starts
+        }
+    automatic.current = !chosenInstalled;
+    out.push_back(automatic);
+
+    for (const CoreIndex::Build &build : builds) {
+        if (build.group == "Arcade" || build.group == "Utility") continue;   // arcade games bring their own cores; utilities play no games
+        CoreChoice choice;
+        choice.id = build.id;
+        choice.core = build.label;
+        choice.version = niceDate(build.date);
+        choice.group = build.group;
+        choice.current = chosenInstalled && build.id == chosenId;
+        out.push_back(choice);
+    }
+    return out;
+}
+
+bool Library::chooseCore(const std::string &systemKey, const std::string &choiceId) {
+    if (!associations_ || !associations_->choose(systemKey, choiceId)) return false;
+    applyCoreAssociations();
     return true;
 }
 

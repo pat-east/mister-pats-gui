@@ -413,7 +413,7 @@ TEST(artwork_gui_closes_while_working) {
 TEST(cores_offline) {
     Rig r;
     r.set("library.online", "0");
-    r.open("library", "library.coreupdates");
+    r.open("cores", "library.coreupdates");
     CHECK_EQ(r.id(), int(kIntro));
     CHECK(!r.hasHint(K::A));                        // greyed out while offline: no A, the reason line says why
     r.keys("a,start,start");
@@ -429,7 +429,7 @@ TEST(cores_offline) {
 
 TEST(cores_check_list_review_install) {
     Rig r;
-    r.open("library", "library.coreupdates");
+    r.open("cores", "library.coreupdates");
     CHECK_EQ(r.id(), int(kIntro));
     r.keys("a");
     CHECK_EQ(r.id(), int(kChecking));
@@ -456,7 +456,7 @@ TEST(cores_check_list_review_install) {
 
 TEST(cores_filters_and_selection_survive_review) {
     Rig r;
-    r.open("library", "library.coreupdates");
+    r.open("cores", "library.coreupdates");
     r.keys("a,wait3.5");
     CHECK_EQ(r.id(), int(kList));
     const auto selected = [&r]() {
@@ -482,7 +482,7 @@ TEST(cores_filters_and_selection_survive_review) {
 TEST(cores_nothing_selected_blocks_review) {
     Rig r;
     r.set("library.cores.count", "6");
-    r.open("library", "library.coreupdates");
+    r.open("cores", "library.coreupdates");
     r.keys("a,wait3.5");
     CHECK_EQ(r.id(), int(kList));
     // deselect everything that is selected: with the filter on "needs update" the rows are exactly those
@@ -498,7 +498,7 @@ TEST(cores_nothing_selected_blocks_review) {
 
 TEST(cores_check_again_with_y) {
     Rig r;
-    r.open("library", "library.coreupdates");
+    r.open("cores", "library.coreupdates");
     r.keys("a,wait3.5");
     CHECK_EQ(r.id(), int(kList));
     CHECK_EQ(r.lib().coreFreshChecks, 0);
@@ -512,7 +512,7 @@ TEST(cores_check_again_with_y) {
 TEST(cores_check_fails) {
     Rig r;
     r.set("library.cores.ends", "failed");
-    r.open("library", "library.coreupdates");
+    r.open("cores", "library.coreupdates");
     r.keys("a,wait3");
     CHECK_EQ(r.id(), int(kFailed));
     expectResult(r, ui::Tone::Error, "check failed");
@@ -528,7 +528,7 @@ TEST(cores_install_fails) {
     {   // one file of many fails: a Warning that lists what was installed and what was not; Try again checks anew
         Rig r;
         r.set("library.install.ends", "failed");
-        r.open("library", "library.coreupdates");
+        r.open("cores", "library.coreupdates");
         r.keys("a,wait3.5,start,a,wait30");
         CHECK_EQ(r.id(), int(kResult));
         expectResult(r, ui::Tone::Warning, "install partly failed");
@@ -541,7 +541,7 @@ TEST(cores_install_fails) {
         Rig r;
         r.set("library.cores.count", "2");
         r.set("library.install.ends", "failed");
-        r.open("library", "library.coreupdates");
+        r.open("cores", "library.coreupdates");
         r.keys("a,wait3.5,start,a,wait10");
         CHECK_EQ(r.id(), int(kResult));
         expectResult(r, ui::Tone::Error, "install failed");
@@ -553,26 +553,26 @@ TEST(cores_install_fails) {
 TEST(cores_back_at_every_step) {
     {   // intro: B closes
         Rig r;
-        r.open("library", "library.coreupdates");
+        r.open("cores", "library.coreupdates");
         r.keys("b");
         CHECK(!r.active());
     }
     {   // checking: B stops the check and closes the flow
         Rig r;
-        r.open("library", "library.coreupdates");
+        r.open("cores", "library.coreupdates");
         r.keys("a,wait0.5,b");
         CHECK(!r.active());
         CHECK(r.lib().cores().phase != CoreMraProgress::Phase::Checking);
     }
     {   // list: B closes the whole flow
         Rig r;
-        r.open("library", "library.coreupdates");
+        r.open("cores", "library.coreupdates");
         r.keys("a,wait3.5,b");
         CHECK(!r.active());
     }
     {   // review: B back to the list, B again closes
         Rig r;
-        r.open("library", "library.coreupdates");
+        r.open("cores", "library.coreupdates");
         r.keys("a,wait3.5,start,b");
         CHECK_EQ(r.id(), int(kList));
         r.keys("b");
@@ -580,7 +580,7 @@ TEST(cores_back_at_every_step) {
     }
     {   // result: A and B both end it
         Rig r;
-        r.open("library", "library.coreupdates");
+        r.open("cores", "library.coreupdates");
         r.keys("a,wait3.5,start,a,wait30,b");
         CHECK(!r.active());
     }

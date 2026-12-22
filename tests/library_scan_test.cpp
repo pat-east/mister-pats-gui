@@ -11,10 +11,12 @@
 #include <cstdlib>
 #include <fstream>
 #include <string>
+#include <strings.h>
 #include <unistd.h>
 #include <vector>
 
 #include "../src/device/Archive.h"
+#include "../src/device/CoreAssociations.h"
 #include "../src/device/GameDatabase.h"
 #include "../src/device/Launcher.h"
 #include "../src/device/Library.h"
@@ -311,6 +313,220 @@ int main() {
         check(s.done && s.has("Amiga", "games/Amiga/Lemmings.adf"), "amiga: games/Amiga is found with the Minimig core");
         const DatabaseSystem *amiga = systemOf(s, "Amiga");
         check(amiga && amiga->core == "_Computer/Minimig", "amiga: and is started by that core");
+    }
+
+    // ---- DB9 builds (#7): hash and suffix behind the date, variants beside the core, and a CD folder of the cartridge core.
+    {
+        const std::string card = base + "-db9";
+        touch(card + "/_Computer/MinimigUSERIO2_20261024_aaaaaaa_DB9.rbf");
+        touch(card + "/_Computer/Minimig_20261024_bbbbbbb_DB9.rbf");
+        touch(card + "/_Console/TurboGrafx16_20261024_963be1d_DB9.rbf");
+        touch(card + "/games/Amiga/Lemmings.adf");
+        touch(card + "/games/TGFX16/Bonk.pce");
+        touch(card + "/games/TGFX16-CD/Godzilla (USA)/Godzilla (USA).chd");
+        touch(card + "/games/TGFX16-CD/Lords of Thunder (USA)/Lords of Thunder (USA).chd");
+        touch(card + "/games/TGFX16-CD/cd_bios.rom");
+        const Scanned s = scan(card, dir);
+        const DatabaseSystem *amiga = systemOf(s, "Amiga");
+        check(amiga && amiga->core == "_Computer/Minimig", "db9: Minimig, not its USERIO2 variant");
+        const DatabaseSystem *cd = systemOf(s, "TGFX16-CD");
+        check(cd && cd->core == "_Console/TurboGrafx16", "db9: TurboGrafx-16 CD is found with the DB9 core");
+        check(s.count("TGFX16-CD") == 2 && s.has("TGFX16-CD", "games/TGFX16-CD/Godzilla (USA)"), "db9: its games are listed, one per folder, without the BIOS");
+        check(s.count("TGFX16") == 1, "db9: and the cartridge games beside it");
+    }
+
+    // ---- A known system without an installed core is listed, so the user can give it one; a folder nobody knows is not.
+    {
+        const std::string card = base + "-nocore";
+        touch(card + "/_Console/SNES_20260101.rbf");
+        touch(card + "/games/SNES/Mario.sfc");
+        touch(card + "/games/Saturn/Panzer Dragoon/Panzer Dragoon.cue");
+        touch(card + "/games/Backups/readme.txt");
+        const Scanned s = scan(card, dir);
+        const DatabaseSystem *saturn = systemOf(s, "Saturn");
+        check(saturn && saturn->core.empty(), "no core: a known system is listed, without a core");
+        check(systemOf(s, "Backups") == nullptr, "no core: a folder of no known system is not");
+        const DatabaseSystem *snes = systemOf(s, "SNES");
+        check(snes && snes->core == "_Console/SNES", "no core: the others are as they were");
+    }
+
+    // ---- Settings -> Cores -> System to core association (#7): the table, the choices and a choice that takes effect.
+    {
+        const std::string card = base + "-assoc";
+        touch(card + "/_Console/GBA_20261001_aaaaaaa.rbf");
+        touch(card + "/_Console/GBA_20261024_512d970_DB9.rbf");
+        touch(card + "/_Console/SNES_20260101.rbf");
+        touch(card + "/games/GBA/Metroid.gba");
+        touch(card + "/games/SNES/Mario.sfc");
+        touch(card + "/games/Saturn/Panzer Dragoon/Panzer Dragoon.cue");   // a known system without a core
+        const Scanned s = scan(card, dir);
+
+        CoreAssociations associations(base + "-assoc-choices.txt");
+        wipe("'" + base + "-assoc-choices.txt'");
+        associations.load();
+        Library library(dir);
+        library.setCoreRoots({card});
+        library.setCoreAssociations(&associations);
+        check(s.done && library.load(), "association: the library loads");
+
+        std::vector<Library::SystemCore> table = library.systemCores();
+        auto rowOf = [&](const std::string &key) -> const Library::SystemCore * {
+            for (const Library::SystemCore &row : table)
+                if (row.key == key) return &row;
+            return nullptr;
+        };
+        check(table.size() == 3 && strcasecmp(table[0].name.c_str(), table[1].name.c_str()) < 0 && strcasecmp(table[1].name.c_str(), table[2].name.c_str()) < 0, "association: the systems with games, sorted by name");
+        check(rowOf("GBA") && rowOf("GBA")->core == "GBA" && rowOf("GBA")->version == "2026-10-01" && !rowOf("GBA")->chosen, "association: the automatic core of GBA is the plain one, with its date");
+        check(rowOf("Saturn") && rowOf("Saturn")->core.empty() && rowOf("Saturn")->version.empty(), "association: a system without a core has no core and no version");
+
+        std::vector<Library::CoreChoice> choices = library.coreChoices("GBA");
+        check(choices.size() == 4 && choices[0].id.empty() && choices[0].current && choices[0].core == "GBA", "association: the choices start with Automatic, in use");
+        check(choices[1].core == "GBA" && choices[2].core == "GBA (DB9)" && choices[3].core == "SNES", "association: then every core once, by name");
+
+        check(library.chooseCore("GBA", "_Console/GBA (DB9)"), "association: a core is chosen");
+        auto systemNamed = [&](const Library &l, const std::string &key) -> const GameSystem * {
+            for (const GameSystem &g : l.systems())
+                if (g.dbKey == key) return &g;
+            return nullptr;
+        };
+        const GameSystem *gba = systemNamed(library, "GBA");
+        check(gba && gba->core == "_Console/GBA_20261024_512d970_DB9", "association: the system now starts with that build");
+        table = library.systemCores();
+        check(rowOf("GBA") && rowOf("GBA")->core == "GBA (DB9)" && rowOf("GBA")->version == "2026-10-24" && rowOf("GBA")->chosen, "association: the table shows it");
+        choices = library.coreChoices("GBA");
+        check(!choices[0].current && choices[0].core == "GBA" && choices[2].current, "association: the choice list marks it, Automatic still names the automatic core");
+
+        check(library.chooseCore("Saturn", "_Console/SNES"), "association: a system without a core is given one");
+        const GameSystem *saturn = systemNamed(library, "Saturn");
+        check(saturn && saturn->launchable() && saturn->core == "_Console/SNES", "association: and can be started");
+
+        check(library.chooseCore("GBA", "") && systemNamed(library, "GBA") && systemNamed(library, "GBA")->core == "_Console/GBA_20261001_aaaaaaa", "association: Automatic goes back to the scan's core");
+        Library again(dir);
+        again.setCoreRoots({card});
+        again.setCoreAssociations(&associations);
+        again.load();
+        check(systemNamed(again, "Saturn") && systemNamed(again, "Saturn")->core == "_Console/SNES", "association: a choice is still there after a restart");
+    }
+
+    // ---- A DB9 build of the core arrives after the scan (#7): the saved core name must not turn into "not associated".
+    {
+        const std::string card = base + "-late-db9";
+        touch(card + "/_Console/NES_20260823.rbf");
+        touch(card + "/_Console/SNES_20260823.rbf");
+        touch(card + "/games/NES/Duck Hunt.nes");
+        touch(card + "/games/snes/Mario.sfc");                              // the folder is lower case on this card
+        const Scanned s = scan(card, dir);                                  // saves "_Console/NES": one NES core
+        touch(card + "/_Console/NES_20261024_0e2e23e_DB9.rbf");              // now two
+
+        const std::string choices = base + "-late-db9-choices.txt";
+        wipe("'" + choices + "'");
+        CoreAssociations associations(choices);
+        associations.load();
+        Library library(dir);
+        library.setCoreRoots({card});
+        library.setCoreAssociations(&associations);
+        check(s.done && library.load(), "late db9: the library loads");
+        auto systemNamed = [&](const Library &l, const std::string &key) -> const GameSystem * {
+            for (const GameSystem &g : l.systems())
+                if (g.dbKey == key) return &g;
+            return nullptr;
+        };
+        touch(card + "/_Console/SNES_20261024_eb276a7_DB9.rbf");             // copied over while the GUI is running
+        std::vector<Library::SystemCore> table = library.systemCores();
+        auto rowOf = [&](const std::string &key) -> Library::SystemCore {
+            for (const Library::SystemCore &row : table)
+                if (row.key == key) return row;
+            return Library::SystemCore();
+        };
+        check(rowOf("NES").core == "NES" && rowOf("NES").version == "2026-08-23" && !rowOf("NES").chosen, "late db9: the table shows the plain NES core, not \"not associated\"");
+        check(systemNamed(library, "NES") && systemNamed(library, "NES")->core == "_Console/NES_20260823", "late db9: and the game starts with it, not with the newer file Main would take");
+        check(rowOf("snes").core == "SNES" && rowOf("snes").version == "2026-08-23", "late db9: SNES, whose DB9 core came after the load, shows its plain core, with the folder in lower case");
+        check(systemNamed(library, "snes") && systemNamed(library, "snes")->core == "_Console/SNES_20260823", "late db9: and starts with it");
+
+        check(library.chooseCore("NES", "_Console/NES (DB9)"), "late db9: the DB9 core is chosen by hand");
+        table = library.systemCores();
+        check(rowOf("NES").core == "NES (DB9)" && rowOf("NES").version == "2026-10-24" && rowOf("NES").chosen, "late db9: the table shows it");
+        check(systemNamed(library, "NES")->core == "_Console/NES_20261024_0e2e23e_DB9", "late db9: and the game starts with that file");
+        check(library.chooseCore("NES", "") && systemNamed(library, "NES")->core == "_Console/NES_20260823", "late db9: Automatic is the plain core again");
+
+        // Only the DB9 build installed: it is the one.
+        wipe("'" + card + "/_Console/NES_20260823.rbf'");
+        library.load();
+        table = library.systemCores();
+        check(rowOf("NES").core == "NES (DB9)" && !rowOf("NES").chosen, "late db9: with only the DB9 build, that is the core");
+        check(systemNamed(library, "NES")->core == "_Console/NES", "late db9: named without a date, there is only one");
+    }
+
+    // ---- RetroAchievements (#7): the core that starts is the one the table shows, and a core chosen by hand is not swapped.
+    {
+        const std::string card = base + "-ra";
+        touch(card + "/_Console/NES_20260823.rbf");
+        touch(card + "/mister-pat/retroachievements/cores/NES.rbf");
+        touch(card + "/games/NES/Zelda.nes");
+        const Scanned s = scan(card, dir);
+
+        const std::string choices = base + "-ra-choices.txt";
+        wipe("'" + choices + "'");
+        CoreAssociations associations(choices);
+        associations.load();
+        bool raOn = true;
+        Library library(dir);
+        library.setCoreRoots({card});
+        library.setCoreAssociations(&associations);
+        library.setAutomaticCoreHook([&](const std::string &core) {
+            return raOn && core == "_Console/NES" ? std::string("mister-pat/retroachievements/cores/NES") : core;
+        });
+        check(s.done && library.load(), "ra: the library loads");
+        auto nes = [&]() -> const GameSystem * {
+            for (const GameSystem &g : library.systems())
+                if (g.dbKey == "NES") return &g;
+            return nullptr;
+        };
+        auto row = [&]() {
+            for (const Library::SystemCore &r : library.systemCores())
+                if (r.key == "NES") return r;
+            return Library::SystemCore();
+        };
+        check(nes() && nes()->core == "mister-pat/retroachievements/cores/NES" && !nes()->coreChosen, "ra: automatic is the RetroAchievements core while it is on");
+        check(row().core == "NES (RetroAchievements)" && !row().chosen, "ra: and the table says so, not that it was chosen");
+        check(library.coreChoices("NES")[0].group == "RetroAchievements", "ra: Automatic says that it is the RetroAchievements core");
+
+        check(library.chooseCore("NES", "_Console/NES"), "ra: the plain core is chosen by hand");
+        check(nes()->core == "_Console/NES_20260823" || nes()->core == "_Console/NES", "ra: the system keeps it");
+        check(nes()->coreChosen && row().core == "NES" && row().chosen, "ra: marked as chosen, so the launcher leaves it alone");
+
+        check(library.chooseCore("NES", "mister-pat/retroachievements/cores/NES (RetroAchievements)"), "ra: the RetroAchievements core is chosen by hand");
+        check(nes()->core == "mister-pat/retroachievements/cores/NES" && nes()->coreChosen, "ra: and starts");
+
+        check(library.chooseCore("NES", ""), "ra: back to automatic");
+        raOn = false;
+        library.systemCores();
+        check(library.coreChoices("NES")[0].group != "RetroAchievements", "ra: and it does not, with RetroAchievements off");
+        check(nes()->core == "_Console/NES" && !nes()->coreChosen && row().core == "NES", "ra: with RetroAchievements off, automatic is the plain core");
+
+        bool plainCoreChoice = false;
+        for (const Library::CoreChoice &c : library.coreChoices("NES")) plainCoreChoice = plainCoreChoice || (c.group == "RetroAchievements" && c.core == "NES (RetroAchievements)");
+        check(plainCoreChoice, "ra: the RetroAchievements core is offered in its own group");
+    }
+
+    // ---- The ROM slot of the core menu: NES is `FS,NESFDSNSF` (slot 0), SNES `FS1` (slot 1).
+    {
+        const std::string card = base + "-slots";
+        touch(card + "/_Console/NES_20260823.rbf");
+        touch(card + "/_Console/SNES_20260823.rbf");
+        touch(card + "/games/NES/Zelda.nes");
+        touch(card + "/games/SNES/Mario.sfc");
+        const Scanned s = scan(card, dir);
+        Library library(dir);
+        library.setCoreRoots({card});
+        check(s.done && library.load(), "slots: the library loads");
+        const GameSystem *nes = nullptr, *snes = nullptr;
+        for (const GameSystem &g : library.systems()) {
+            if (g.dbKey == "NES") nes = &g;
+            if (g.dbKey == "SNES") snes = &g;
+        }
+        check(nes && nes->fileIndex == 0 && nes->fileType == 'f', "slots: NES loads its ROM in slot 0");
+        check(snes && snes->fileIndex == 1 && snes->fileType == 'f', "slots: SNES stays in slot 1");
     }
 
     // ---- games/Genesis only, with the MegaDrive core: the folder MiSTer's older Genesis core used, kept by many libraries.

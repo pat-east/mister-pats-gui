@@ -583,6 +583,40 @@ std::vector<SystemInfo> AppLibraryAdapter::systems() {
     return out;
 }
 
+std::vector<patsgui::SystemCore> AppLibraryAdapter::systemCores() {
+    std::vector<patsgui::SystemCore> out;
+    for (const auto &row : context_.library.systemCores()) {
+        patsgui::SystemCore s;
+        s.id = row.key;
+        s.name = row.name;
+        s.core = row.core;
+        s.version = row.version;
+        s.chosen = row.chosen;
+        out.push_back(std::move(s));
+    }
+    return out;
+}
+
+std::vector<patsgui::CoreChoice> AppLibraryAdapter::coreChoices(const patsgui::SystemId &system) {
+    std::vector<patsgui::CoreChoice> out;
+    for (const auto &choice : context_.library.coreChoices(system)) {
+        patsgui::CoreChoice c;
+        c.id = choice.id;
+        c.core = choice.core;
+        c.version = choice.version;
+        c.group = choice.group;
+        c.current = choice.current;
+        out.push_back(std::move(c));
+    }
+    return out;
+}
+
+bool AppLibraryAdapter::chooseCore(const patsgui::SystemId &system, const std::string &choiceId) {
+    if (!context_.library.chooseCore(system, choiceId)) return false;
+    ++revision_;   // the systems' cores changed: whatever was built from them is asked for again
+    return true;
+}
+
 bool AppLibraryAdapter::arcadeVerdicts(std::vector<std::string> &working, std::vector<std::string> &broken) {
     if (!arcadeCollected_ || arcadeEntries_.empty()) return false;
     for (const ArcadeEntry &e : arcadeEntries_) (e.mightWork() ? working : broken).push_back(e.mraPath);
@@ -1591,6 +1625,7 @@ LaunchResult AppLibraryAdapter::launch(const GameRef &ref, const std::string &ve
         return g;
     }();
     context_.preview.stop();
+    context_.library.applyCoreAssociations();   // a core that was copied over since the GUI started counts now (an original and a DB9 build side by side)
     if (sys->name == "SNES" && patsgui::isMsuVersion(selected.path)) {   // Main finds cheats by the ROM's name: give the MSU-1 version the original's
         std::string inner;
         if (selected.isArchive()) inner = Archive::findRom(selected.path, sys->romExts);

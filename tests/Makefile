@@ -29,6 +29,7 @@ MSUCHEATS := $(BUILDDIR)/msu_cheats_test
 MRAFILE  := $(BUILDDIR)/mra_file_test
 ARCADESCAN := $(BUILDDIR)/arcade_scan_test
 LIBRARYSCAN := $(BUILDDIR)/library_scan_test
+CORECHOICE := $(BUILDDIR)/core_choice_test
 LIBRETRO := $(BUILDDIR)/libretro_index_test
 LRMETA := $(BUILDDIR)/libretro_metadata_test
 LBMETA := $(BUILDDIR)/launchbox_metadata_test
@@ -80,12 +81,12 @@ $(GAMESDB): gamesdb_test.cpp ../src/device/GameDatabase.cpp ../src/device/System
             ../src/device/SafeFileWrite.cpp ../src/device/ArcadeGroups.h ../src/device/GameDatabase.h ../src/device/SystemCatalog.h ../src/device/CoreIndex.h ../src/device/Library.h ../src/device/Paths.h
 	@mkdir -p $(BUILDDIR)
 	$(CXX) $(CXXFLAGS) gamesdb_test.cpp ../src/device/GameDatabase.cpp ../src/device/SystemCatalog.cpp \
-	    ../src/device/CoreIndex.cpp ../src/device/Library.cpp ../src/device/DebugLog.cpp ../src/device/MraFile.cpp ../src/device/Archive.cpp \
+	    ../src/device/CoreIndex.cpp ../src/device/Library.cpp ../src/device/CoreAssociations.cpp ../src/device/DebugLog.cpp ../src/device/MraFile.cpp ../src/device/Archive.cpp \
 	    ../src/device/SafeFileWrite.cpp -o $@
 
 $(LIBVERSIONS): library_versions_test.cpp ../src/device/Library.cpp ../src/device/Library.h ../src/device/VersionChoice.cpp ../src/device/VersionChoice.h
 	@mkdir -p $(BUILDDIR)
-	$(CXX) $(CXXFLAGS) library_versions_test.cpp ../src/device/Library.cpp ../src/device/DebugLog.cpp ../src/device/MraFile.cpp ../src/device/Archive.cpp ../src/device/SystemCatalog.cpp ../src/device/CoreIndex.cpp ../src/device/GameDatabase.cpp ../src/device/SafeFileWrite.cpp ../src/device/VersionChoice.cpp -o $@
+	$(CXX) $(CXXFLAGS) library_versions_test.cpp ../src/device/Library.cpp ../src/device/CoreAssociations.cpp ../src/device/DebugLog.cpp ../src/device/MraFile.cpp ../src/device/Archive.cpp ../src/device/SystemCatalog.cpp ../src/device/CoreIndex.cpp ../src/device/GameDatabase.cpp ../src/device/SafeFileWrite.cpp ../src/device/VersionChoice.cpp -o $@
 
 $(GAMEINFO): game_info_test.cpp ../src/device/GameInfoStore.cpp ../src/device/GameInfoStore.h ../src/device/MiniJson.cpp ../src/device/SafeFileWrite.cpp \
              ../src/device/ScreenScraperNames.cpp
@@ -132,6 +133,10 @@ $(ARCADESCAN): arcade_scan_test.cpp ../src/device/LibraryScan.cpp ../src/device/
 	    ../src/device/MraFile.cpp ../src/device/Archive.cpp ../src/device/GameDatabase.cpp ../src/device/SafeFileWrite.cpp \
 	    ../src/device/SystemCatalog.cpp ../src/device/CoreIndex.cpp ../src/device/DebugLog.cpp -o $@
 
+$(CORECHOICE): core_choice_test.cpp ../src/device/CoreIndex.cpp ../src/device/CoreIndex.h ../src/device/CoreAssociations.cpp ../src/device/CoreAssociations.h ../src/device/SafeFileWrite.cpp
+	@mkdir -p $(dir $@)
+	$(CXX) $(CXXFLAGS) core_choice_test.cpp ../src/device/CoreIndex.cpp ../src/device/CoreAssociations.cpp ../src/device/SafeFileWrite.cpp -o $@
+
 $(LIBRARYSCAN): library_scan_test.cpp ../src/device/LibraryScan.cpp ../src/device/ArcadeScan.cpp ../src/device/ArcadeCheckCache.cpp ../src/device/MraFile.cpp \
                 ../src/device/Archive.cpp ../src/device/GameDatabase.cpp ../src/device/SafeFileWrite.cpp \
                 ../src/device/SystemCatalog.cpp ../src/device/CoreIndex.cpp ../src/device/DebugLog.cpp ../src/device/Library.cpp ../src/device/Launcher.cpp \
@@ -139,7 +144,7 @@ $(LIBRARYSCAN): library_scan_test.cpp ../src/device/LibraryScan.cpp ../src/devic
 	@mkdir -p $(BUILDDIR)
 	$(CXX) $(CXXFLAGS) library_scan_test.cpp ../src/device/LibraryScan.cpp ../src/device/ArcadeScan.cpp ../src/device/ArcadeCheckCache.cpp \
 	    ../src/device/MraFile.cpp ../src/device/Archive.cpp ../src/device/GameDatabase.cpp ../src/device/SafeFileWrite.cpp \
-	    ../src/device/SystemCatalog.cpp ../src/device/CoreIndex.cpp ../src/device/DebugLog.cpp ../src/device/Library.cpp ../src/device/Launcher.cpp -o $@
+	    ../src/device/SystemCatalog.cpp ../src/device/CoreIndex.cpp ../src/device/DebugLog.cpp ../src/device/Library.cpp ../src/device/CoreAssociations.cpp ../src/device/Launcher.cpp -o $@
 
 $(LIBRETRO): libretro_index_test.cpp ../src/device/LibretroIndex.cpp ../src/device/Downloader.cpp \
              ../src/device/LibretroIndex.h ../src/device/Downloader.h
@@ -258,7 +263,7 @@ $(DISCBACKUP): disc_backup_test.cpp ../src/device/DiscBackup.cpp ../src/device/D
 	@mkdir -p $(BUILDDIR)
 	$(CXX) $(CXXFLAGS) disc_backup_test.cpp ../src/device/DiscBackup.cpp -o $@
 
-run: $(APITEST) $(APICONTROL) $(PLAYLISTS) $(DISCBACKUP) $(KIOSKLOCK) $(ATTRACT) $(TRIGGERPROBE) $(KEYTEXT) $(APIKEYFILE) $(DIRLOCK) $(EXTRACHECKS) $(EXTRACORE) $(MAINBIN) $(RAFILES) $(BOXARTFB) $(UISOUNDS) $(DAMAGE) $(ALPHABET) $(DISCFOLDERS) $(GAMESDB) $(MISTERINI) $(GAMEINFO) $(INIEDIT) $(INIGUARD) $(CONTROLLERMAP) $(ARCHIVE) $(LIBVERSIONS) $(MSUCHEATS) $(MRAFILE) $(ARCADESCAN) $(LIBRARYSCAN) $(LIBRETRO) $(LRMETA) $(LBMETA) $(RELEASEINFO) $(IMAGECACHE) $(SSNAMES) $(SSSTORE)
+run: $(APITEST) $(APICONTROL) $(PLAYLISTS) $(DISCBACKUP) $(KIOSKLOCK) $(ATTRACT) $(TRIGGERPROBE) $(KEYTEXT) $(APIKEYFILE) $(DIRLOCK) $(EXTRACHECKS) $(EXTRACORE) $(MAINBIN) $(RAFILES) $(BOXARTFB) $(UISOUNDS) $(DAMAGE) $(ALPHABET) $(DISCFOLDERS) $(GAMESDB) $(MISTERINI) $(GAMEINFO) $(INIEDIT) $(INIGUARD) $(CONTROLLERMAP) $(ARCHIVE) $(LIBVERSIONS) $(MSUCHEATS) $(MRAFILE) $(ARCADESCAN) $(LIBRARYSCAN) $(CORECHOICE) $(LIBRETRO) $(LRMETA) $(LBMETA) $(RELEASEINFO) $(IMAGECACHE) $(SSNAMES) $(SSSTORE)
 	@$(APITEST)
 	@echo
 	@$(APICONTROL)
@@ -308,6 +313,8 @@ run: $(APITEST) $(APICONTROL) $(PLAYLISTS) $(DISCBACKUP) $(KIOSKLOCK) $(ATTRACT)
 	@$(ARCADESCAN)
 	@echo
 	@$(LIBRARYSCAN)
+	@echo
+	@$(CORECHOICE)
 	@echo
 	@$(LIBRETRO)
 	@echo

@@ -303,6 +303,7 @@ Everything the GUI does, including where to find each setting.
   (eight options). Also choose which tab opens at startup, tab names or icons, larger text, larger button hints, and separate startup
   and menu sounds. Settings includes clock and time-zone controls, Wi-Fi setup, asset downloads,
   artwork visibility and a confirmed reboot action.
+- **Choose the core of each system:** Settings → Cores → System to core association shows which core plays which system and its version. Pick another installed core per system, for example a DB9 build beside the original, or the RetroAchievements core; Automatic keeps the default.
 - **Keep official cores current:** Settings → Cores → Core and MRA updates compares
   the official MiSTer distribution with what is installed, lets you pick what to update and
   verifies every download against the official hash before it replaces anything. No BIOS files,

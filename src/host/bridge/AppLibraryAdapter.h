@@ -32,6 +32,9 @@ public:
     void refresh() override;
 
     std::vector<patsgui::SystemInfo> systems() override;
+    std::vector<patsgui::SystemCore> systemCores() override;   // Settings -> Cores -> System to core association
+    std::vector<patsgui::CoreChoice> coreChoices(const patsgui::SystemId &system) override;
+    bool chooseCore(const patsgui::SystemId &system, const std::string &choiceId) override;
     bool showArcadeInSystems() override;
     bool arcadeVerdicts(std::vector<std::string> &working, std::vector<std::string> &broken) override;
     std::vector<patsgui::SystemId> systemsMissingBios() override;   // Systems tab: tiles of systems whose BIOS check found a gap   // Systems tab: the Classic "Show Arcade in Consoles" preference

@@ -75,6 +75,22 @@ struct SystemInfo {
     bool noCore = false;     // no core is installed for it: the tile says so (Classic "no core")
 };
 
+// ---- Settings -> Cores -> System to core association (additive; the defaults mean "nothing to show")
+struct SystemCore {
+    SystemId id;             // the system's key (not its display name)
+    std::string name;        // display name
+    std::string core;        // the core it plays with, "GBA (DB9)"; empty: no core is associated
+    std::string version;     // the date of that core's newest build, "2026-10-24"; empty when none
+    bool chosen = false;     // the user chose it (false: the automatic core)
+};
+struct CoreChoice {
+    std::string id;          // empty: Automatic
+    std::string core;        // for Automatic: the core it would play with, empty when none was found
+    std::string version;
+    std::string group;       // "Consoles", "Computers", ...
+    bool current = false;
+};
+
 struct GameInfo {
     GameRef ref;
     std::string title;
@@ -352,6 +368,11 @@ public:
     // Returns the new state.
     virtual bool toggleFavorite(const GameRef &game) = 0;
     virtual void removeRecent(const GameRef &game) = 0;
+
+    // ---- Core per system (Settings -> Cores -> System to core association)
+    virtual std::vector<SystemCore> systemCores() { return {}; }
+    virtual std::vector<CoreChoice> coreChoices(const SystemId &system) { (void)system; return {}; }
+    virtual bool chooseCore(const SystemId &system, const std::string &choiceId) { (void)system; (void)choiceId; return false; }   // empty id: Automatic
 
     // ---- Game playlists (docs: _vnext/vnext.md, "Game playlists"; additive, the defaults mean "no playlists")
     // Two built-in lists, Favorites (id kFavoritesList) and Recently played (kRecentList), come first; then the user's lists by name.

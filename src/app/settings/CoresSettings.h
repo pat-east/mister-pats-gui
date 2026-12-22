@@ -17,6 +17,8 @@ public:
     int current(const std::string &rowId) const override;
     void changed(const std::string &rowId, int value) override;
     bool activate(const std::string &rowId, PageStack &pages) override;
+    std::vector<std::string> pageIds() const override { return {"associations"}; }
+    bool openPage(const std::string &pageId, PageStack &pages) override;
 };
 
 }  // namespace patsgui

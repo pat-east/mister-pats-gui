@@ -99,6 +99,7 @@ AppRetroAchievementsSettings::AppRetroAchievementsSettings(const AdapterEnv &env
 
     // From here on a game starts with the RetroAchievements core of its system when RetroAchievements is on and that core is installed.
     env_.context.launcher.setCoreResolver([this](const std::string &core) { return coreFor(core); });
+    env_.context.library.setAutomaticCoreHook([this](const std::string &core) { return coreFor(core); });   // System to core association shows the core that starts
 
     for (const RaFiles::InstalledCore &core : RaFiles::loadManifest(paths_)) {
         const std::vector<std::string> &names = coreNames();
@@ -122,6 +123,7 @@ std::string AppRetroAchievementsSettings::coreFor(const std::string &core) const
 
 AppRetroAchievementsSettings::~AppRetroAchievementsSettings() {
     env_.context.launcher.setCoreResolver(nullptr);   // the launcher outlives this adapter
+    env_.context.library.setAutomaticCoreHook(nullptr);
     loginCancel_ = true;
     coreCancel_ = true;
     if (loginThread_.joinable()) loginThread_.join();

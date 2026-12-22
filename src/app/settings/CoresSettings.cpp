@@ -2,6 +2,7 @@
 
 #include "app/settings/SettingsCategory.h"
 #include "app/settings/SystemSettings.h"
+#include "app/settings/cores/SystemCoresPage.h"
 #include "app/settings/library/LibraryPages.h"
 #include "app/settings/system/SystemFlows.h"
 
@@ -18,6 +19,9 @@ const MenuCategory &table() {
             action("library.coreupdates", "Core and MRA updates",
                    "Check and update official Arcade, Console, Computer, Other, Service and Utility cores and Arcade MRAs.",
                    "Classic: modal flow Intro, Checking, List (filters, select), Review, Installing, Result"),
+            action("cores.associations", "System to core association",
+                   "See which core plays each system, and choose another core for it.",
+                   "New: the core of a system, its version and a choice of the installed cores (issue #7)"),
             heading("cores.heading.disc", "Disc"),
             [] {
                 // Owner decision (2026-11-23): the row reads "Disc drive status" with the A button, like the other
@@ -42,7 +46,10 @@ const MenuCategory &table() {
     return category;
 }
 
-void strings(ui::Catalog &c) { registerTable(c, table()); }
+void strings(ui::Catalog &c) {
+    registerTable(c, table());
+    cores::registerStrings(c);
+}
 
 }  // namespace
 
@@ -62,6 +69,7 @@ void CoresSettings::changed(const std::string &rowId, int value) {
 }
 
 bool CoresSettings::activate(const std::string &rowId, PageStack &pages) {
+    if (rowId == "cores.associations") { cores::openSystemCores(env().library, pages); return true; }   // works on the Library, no service needed
     if (rowId == "library.coreupdates") {
         LibraryService *s = usable(env().services.libraryService);
         if (!s) return false;
@@ -73,6 +81,12 @@ bool CoresSettings::activate(const std::string &rowId, PageStack &pages) {
     if (rowId == "system.disc") { SystemSettings::openDiscPage(*s, pages); return true; }
     if (rowId == "system.disccores") { openDiscInstallFlow(*s, pages); return true; }
     return false;
+}
+
+bool CoresSettings::openPage(const std::string &pageId, PageStack &pages) {
+    if (pageId != "associations") return false;
+    cores::openSystemCores(env().library, pages);
+    return true;
 }
 
 PATSGUI_REGISTER_SETTINGS_CATEGORY(CoresSettings, strings);

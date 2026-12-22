@@ -96,6 +96,8 @@ bool App::initialize(const Options &options) {
     icons_.load();
     tabIcons_.refresh();
     preferences_.load();
+    coreAssociations_.load();
+    library_.setCoreAssociations(&coreAssociations_);
     setFaceButtonStyle(preferences_.faceButtonStyle());
     input_.setConfirmOnRight(preferences_.confirmOnRight());
     if (options_.splashMs > 0) {

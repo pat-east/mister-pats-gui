@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "BackupTask.h"
+#include "CoreAssociations.h"
 #include "ui-framework/render/soft/Canvas.h"
 #include "Console.h"
 #include "DiscArtworkService.h"
@@ -115,6 +116,7 @@ private:
     Framebuffer framebuffer_;
 
     Library library_;
+    CoreAssociations coreAssociations_{MISTER_PAT_ROOT "/core-associations.txt"};   // which core plays which system, where the user chose (Library::applyCoreAssociations)
     Favorites favorites_;
     Launcher launcher_;
     DiscDriveService discDrive_;

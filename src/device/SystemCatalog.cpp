@@ -270,6 +270,16 @@ int countEntries(const std::string &path) {
 
 } // namespace
 
+bool SystemCatalog::isKnownSystem(const std::string &directoryName) {
+    const std::string key = CoreIndex::normalise(keyFor(directoryName));
+    if (key == "MAME" || key == "HBMAME") return false;   // the ROM sets of the arcade; arcade games bring their own cores
+    for (const Alias &alias : kNames)
+        if (CoreIndex::normalise(alias.dir) == key) return true;
+    for (const Extensions &e : kExtensions)
+        if (CoreIndex::normalise(e.dir) == key) return true;
+    return false;
+}
+
 std::string SystemCatalog::displayName(const std::string &directoryName) {
     for (const Alias &alias : kNames)
         if (directoryName == alias.dir) return alias.name;
@@ -387,7 +397,9 @@ std::vector<CatalogEntry> SystemCatalog::discover(const std::vector<std::string>
                 for (const CoreAlias &alias : kCoreAliases)
                     if (CoreIndex::normalise(alias.key) == CoreIndex::normalise(key)) coreNames.push_back(alias.core);
                 const std::string core = cores.find(coreNames);
-                if (core.empty()) continue;
+                // No core found: a folder of a system we know is still a system, one the user can give a core (CoreAssociations). Any
+                // other folder may be anything at all and is left out.
+                if (core.empty() && !isKnownSystem(name)) continue;
 
                 CatalogEntry system;
                 system.key = key;

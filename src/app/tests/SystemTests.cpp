@@ -229,7 +229,7 @@ TEST(discinstall_update_of_an_older_package_uses_the_same_flow) {
     r.set("system.discpackage", "update");
     CHECK_EQ(r.sys().disc().installedVersion, std::string("0.7.0"));
     CHECK(r.sys().disc().updateAvailable);
-    r.open("system", "system.disccores");
+    r.open("cores", "system.disccores");
     CHECK_EQ(r.id(), int(kDiscConfirm));
     r.keys("a");
     CHECK_EQ(r.id(), int(kDiscWork));
@@ -239,7 +239,7 @@ TEST(discinstall_update_of_an_older_package_uses_the_same_flow) {
 TEST(discinstall_success) {
     Rig r;
     r.set("system.discpackage", "none");
-    r.open("system", "system.disccores");
+    r.open("cores", "system.disccores");
     CHECK_EQ(r.id(), int(kDiscConfirm));
     CHECK_EQ(r.hintWord(K::A), std::string("Install"));
     CHECK_EQ(r.hintWord(K::B), std::string("Cancel"));
@@ -258,7 +258,7 @@ TEST(discinstall_success) {
 
 TEST(discinstall_cancel_at_confirm) {
     Rig r;
-    r.open("system", "system.disccores");
+    r.open("cores", "system.disccores");
     r.keys("b");
     CHECK(!r.active());
     CHECK_EQ(r.calls("disc.start"), 0);
@@ -267,7 +267,7 @@ TEST(discinstall_cancel_at_confirm) {
 
 TEST(discinstall_cancel_while_downloading) {
     Rig r;
-    r.open("system", "system.disccores");
+    r.open("cores", "system.disccores");
     r.keys("a,wait0.4");
     CHECK(r.cancellableBusy());
     r.keys("b");
@@ -288,7 +288,7 @@ TEST(discinstall_cancel_while_downloading) {
 
 TEST(discinstall_cannot_be_stopped_while_installing) {
     Rig r;
-    r.open("system", "system.disccores");
+    r.open("cores", "system.disccores");
     r.keys("a,wait4.6");                            // the sample installs from its 4th second on
     CHECK_EQ(r.sys().discInstall().state, DiscInstallInfo::State::Installing);
     CHECK_EQ(r.id(), int(kDiscWork));
@@ -304,7 +304,7 @@ TEST(discinstall_failure_and_blocked) {
     {
         Rig r;
         r.set("system.installend", "failed");
-        r.open("system", "system.disccores");
+        r.open("cores", "system.disccores");
         r.keys("a,wait8");
         CHECK_EQ(r.id(), int(kDiscResult));
         expectTone(r, ui::Tone::Error, "disc failed");
@@ -319,7 +319,7 @@ TEST(discinstall_failure_and_blocked) {
     {   // the installer needs attention: opens on its result; nothing to try again
         Rig r;
         r.set("system.discinstall", "blocked");
-        r.open("system", "system.disccores");
+        r.open("cores", "system.disccores");
         CHECK_EQ(r.id(), int(kDiscResult));
         expectTone(r, ui::Tone::Error, "disc blocked");
         CHECK_EQ(r.hintWord(K::AB), std::string("Done"));
@@ -330,7 +330,7 @@ TEST(discinstall_failure_and_blocked) {
     {   // a run that ends cancelled without B
         Rig r;
         r.set("system.installend", "cancelled");
-        r.open("system", "system.disccores");
+        r.open("cores", "system.disccores");
         r.keys("a,wait8");
         expectTone(r, ui::Tone::Warning, "disc cancelled by the service");
     }
@@ -339,7 +339,7 @@ TEST(discinstall_failure_and_blocked) {
 TEST(discinstall_follows_a_running_install) {
     Rig r;
     r.set("system.discinstall", "downloading");
-    r.open("system", "system.disccores");
+    r.open("cores", "system.disccores");
     CHECK_EQ(r.id(), int(kDiscWork));
     CHECK_EQ(r.calls("disc.start"), 0);             // opened while it works: follows that run, starts nothing
 }

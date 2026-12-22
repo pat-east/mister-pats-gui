@@ -23,7 +23,7 @@ public:
 
     static constexpr size_t kQueueSize = 120;   // about ten hours at five minutes a game; the helper reshuffles when it runs out
 
-    AttractStarter(const Library &library, const Favorites &favorites, const Playlists &playlists, const History &history, Launcher &launcher)
+    AttractStarter(Library &library, const Favorites &favorites, const Playlists &playlists, const History &history, Launcher &launcher)
         : library_(library), favorites_(favorites), playlists_(playlists), history_(history), launcher_(launcher) {}
 
     // Builds the queue and starts the helper. False (with error()) when there is nothing to play or the helper cannot be started.
@@ -41,7 +41,7 @@ private:
     bool stopOldHelper();
     bool spawnHelper(const std::string &queuePath);
 
-    const Library &library_;
+    Library &library_;
     const Favorites &favorites_;
     const Playlists &playlists_;
     const History &history_;

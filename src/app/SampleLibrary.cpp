@@ -164,6 +164,70 @@ std::vector<SystemInfo> SampleLibrary::systems() {
     return out;
 }
 
+namespace {
+struct SampleCore { const char *id, *label, *version, *group; };
+const SampleCore kSampleCores[] = {
+    {"_Console/GBA", "GBA", "2026-10-01", "Consoles"},
+    {"_Console/GBA (DB9)", "GBA (DB9)", "2026-10-24", "Consoles"},
+    {"_Console/MegaDrive", "MegaDrive", "2026-09-12", "Consoles"},
+    {"_Console/SNES", "SNES", "2026-11-03", "Consoles"},
+    {"_Console/TurboGrafx16 (DB9)", "TurboGrafx16 (DB9)", "2026-10-24", "Consoles"},
+    {"_Computer/Minimig", "Minimig", "2026-10-24", "Computers"},
+    {"_Computer/MinimigUSERIO2", "MinimigUSERIO2", "2026-10-24", "Computers"},
+    {"mister-pat/retroachievements/cores/GBA (RetroAchievements)", "GBA (RetroAchievements)", "2026-11-29", "RetroAchievements"},
+};
+}  // namespace
+
+std::vector<SystemCore> SampleLibrary::systemCores() {
+    if (cores_.empty()) {
+        auto row = [](const char *id, const char *name, int core) {
+            SystemCore c;
+            c.id = id;
+            c.name = name;
+            if (core >= 0) { c.core = kSampleCores[core].label; c.version = kSampleCores[core].version; }
+            return c;
+        };
+        cores_ = {row("amiga", "Amiga", 5), row("gba", "Game Boy Advance", 1), row("megadrive", "Mega Drive", 2), row("snes", "Super Nintendo", 3),
+                  row("tgfx16", "TurboGrafx-16", 4), row("tgfx16cd", "TurboGrafx-16 CD", -1)};
+        cores_[1].chosen = true;
+    }
+    return cores_;
+}
+
+std::vector<CoreChoice> SampleLibrary::coreChoices(const SystemId &system) {
+    std::vector<SystemCore> rows = systemCores();
+    std::string current;
+    for (const SystemCore &r : rows) if (r.id == system && r.chosen) current = r.core;
+    CoreChoice automatic;
+    automatic.core = "GBA";
+    automatic.version = "2026-10-01";
+    automatic.current = current.empty();
+    std::vector<CoreChoice> out = {automatic};
+    for (const SampleCore &c : kSampleCores) {
+        CoreChoice choice;
+        choice.id = c.id;
+        choice.core = c.label;
+        choice.version = c.version;
+        choice.group = c.group;
+        choice.current = current == c.label;
+        out.push_back(choice);
+    }
+    return out;
+}
+
+bool SampleLibrary::chooseCore(const SystemId &system, const std::string &choiceId) {
+    systemCores();
+    for (SystemCore &r : cores_) {
+        if (r.id != system) continue;
+        r.chosen = !choiceId.empty();
+        for (const SampleCore &c : kSampleCores)
+            if (choiceId == c.id) { r.core = c.label; r.version = c.version; }
+        if (choiceId.empty()) { r.core = "GBA"; r.version = "2026-10-01"; }
+    }
+    ++revision_;
+    return true;
+}
+
 void SampleLibrary::setSystemHidden(const SystemId &system, bool hidden) {
     for (Sys &s : systems_) if (s.id == system) s.hidden = hidden;
     ++revision_;

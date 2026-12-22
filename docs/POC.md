@@ -301,6 +301,7 @@ with PlayStation: we sent `type="f"`, while the core expects `type="s"`.
 | 3DO | `S0,CUEISO,Insert Disk` | `s` | 0 |
 | TurboGrafx-16 | `FS0,PCEBIN,Load TurboGrafx` | `f` | 0 |
 | Nintendo 64 | `FS1,N64z64n64v64,Load` | `f` | 1 |
+| NES | `FS,NESFDSNSF` | `f` | 0 |
 
 Two reading traps: the `S` in `FS1` is not part of the number, it announces save support
 (`menu.cpp:2110` skips one optional `S` and one optional `C`). And prefixes such as `H7` are

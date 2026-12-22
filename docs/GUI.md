@@ -101,6 +101,16 @@ A folder known under a second name belongs to the system of the usual name and u
 |---|---|---|
 | `games/Genesis` | Mega Drive (`MegaDrive`) | a `Genesis` core if one is installed, otherwise the `MegaDrive` core |
 
+A core is told from its file name: the name up to the date (`GBA`), the date, and what follows the date apart from a
+commit hash as the variant (`GBA_20261024_512d970_DB9.rbf` is `GBA`, variant `DB9`). Several dates of one core are one
+core; a variant is a core of its own, shown as `GBA (DB9)`. A system plays with the closest-named core, and with the plain
+one before its variants. A user's choice of a core per system is kept in `mister-pat/core-associations.txt` (build id
+per system key) and wins over the automatic core while that build is installed. Where one name has several variants, the
+MGL names the file of the build, because Main would pick between them by their commit hash. A folder of a known system
+without any core is listed without one. With RetroAchievements on, the automatic core of a system is its RetroAchievements core when
+one is installed (`mister-pat/retroachievements/cores/`, group "RetroAchievements" in the choice list); a core chosen by hand is
+never swapped. The attract mode resolves the core of each system the same way before it starts a game.
+
 When a system has two folders (`games/Genesis` beside `games/MegaDrive`, or the same folder on the
 SD card and on a USB drive), it is listed once, and the scan reads the folder that holds more
 games. The games of the other folder are not listed.

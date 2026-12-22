@@ -92,6 +92,7 @@ bool AttractStarter::spawnHelper(const std::string &queuePath) {
 bool AttractStarter::start(const Settings &settings) {
     error_.clear();
     std::mt19937 random(std::random_device{}());
+    library_.applyCoreAssociations();   // the core each system starts with now (a copied-in DB9 build, RetroAchievements), as for a game started by hand
 
     // 1. Candidates: where the games come from.
     std::vector<Candidate> pool;

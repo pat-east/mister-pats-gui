@@ -921,6 +921,6 @@ something to guess into the spec:
     not confirmed this session and needs its own look before this is built, but the *intent* is
     settled: per-controller, not global.
 
-## Controller history (0.10.11)
+## Controller history (0.10.12)
 
 The list under Settings -> Controllers shows the connected controllers first, then up to 20 controllers the GUI has seen before ("Not connected", greyed out), then the settings. The history is the file `/media/fat/mister-pat/controller-history.tsv` (one line per controller: `idstr`, vendor, product, mapping per port, port, name; newest first). It is read once and written only when a controller is new or its name or port changed; the oldest controllers that are not connected fall off beyond 20. A remembered controller that is connected again is listed once. For a remembered controller the list reads the same file facts as for a connected one (the `.map` file, the `deadzone=` line), and offers no input test, deadzone or button mapping. The detail shows the port always, and lists the other controllers with the same VID:PID (connected or remembered), for example two adapters with the Arduino Leonardo default `2341:8036`. **Clear controller history** (Settings group, only with a remembered controller) asks first and removes only the controllers that are not connected from that file; mappings and MiSTer.ini stay. Switching "Mapping per port" also clears it, because the mapping names of the remembered controllers no longer match.

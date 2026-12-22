@@ -10,7 +10,7 @@ struct CatalogEntry {
     std::string key;         // the system's directory name, e.g. "PSX" — filesystem-safe, names the db file (see keyFor)
     std::string name;        // what the user sees, e.g. "PlayStation"
     std::string group;       // "Consoles", "Computers", …, taken from where the core lives
-    std::string core;        // e.g. "_Console/PSX"
+    std::string core;        // e.g. "_Console/PSX"; empty when no installed core was found for a known system
     std::string root;        // the volume it was found on, e.g. "/media/usb0"
     std::string dir;         // the absolute game directory, as it is on the disk (games/Genesis for the key "MegaDrive")
     std::vector<std::string> extensions;   // empty means "anything not obviously not a game"
@@ -22,7 +22,8 @@ struct CatalogEntry {
 //
 // A system is present when a game directory with its name exists and a core of that name is
 // installed. That second condition is what makes the result trustworthy: a stray folder is
-// not a system, and a system nobody can play is not worth listing. The group comes from the
+// not a system. A folder of a system we know is listed without a core (CatalogEntry::core empty), so
+// that the user can name the core; one we do not know is left out. The group comes from the
 // core's own directory, so it needs no table at all.
 class SystemCatalog {
 public:
@@ -41,6 +42,9 @@ public:
     // ("Genesis" -> "MegaDrive"). Everything that is looked up per system (the game list file, the
     // extensions, the system files, the metadata tables) goes by this key, never by the folder.
     static std::string keyFor(const std::string &directoryName);
+
+    // Whether a game directory is named after a system this program knows (it has a display name or a list of extensions).
+    static bool isKnownSystem(const std::string &directoryName);
 
     // The pretty name for a game directory, e.g. "TGFX16" -> "TurboGrafx-16". Falls back to
     // the directory name, which is already readable for most systems.

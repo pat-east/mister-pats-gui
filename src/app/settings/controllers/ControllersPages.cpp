@@ -59,7 +59,7 @@ bool sameSnapshot(const PadSnapshot &a, const PadSnapshot &b) {
 
 // ------------------------------------------------------------------------------------------------ list
 
-// Classic: Mode::List (renderList, handleListAction). Since 0.10.11 the controllers the GUI saw before follow the connected ones,
+// Classic: Mode::List (renderList, handleListAction). Since 0.10.12 the controllers the GUI saw before follow the connected ones,
 // greyed out ("Not connected"): only their facts show, test, deadzone and button mapping need the pad.
 class ListPage : public SettingsPage {
 public:

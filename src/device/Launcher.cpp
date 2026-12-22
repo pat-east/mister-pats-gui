@@ -299,7 +299,7 @@ bool Launcher::sendCommand(const std::string &command) {
 }
 
 std::string Launcher::coreFor(const GameSystem &system) const {
-    if (!resolveCore_ || system.core.empty()) return system.core;
+    if (!resolveCore_ || system.core.empty() || system.coreChosen) return system.core;   // a core chosen by hand is not swapped for another
     const std::string chosen = resolveCore_(system.core);
     return chosen.empty() ? system.core : chosen;
 }
