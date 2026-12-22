@@ -9,7 +9,14 @@
 #include <map>
 
 #include "MisterIni.h"
+#include "Paths.h"
 #include "Preferences.h"
+#include "SafeFileWrite.h"
+
+#include <cstdio>
+#include <cstdlib>
+#include <fstream>
+#include <sstream>
 
 namespace {
 
@@ -21,6 +28,14 @@ const unsigned short kLogicalKeys[] = {BTN_SOUTH, BTN_EAST, BTN_NORTH, BTN_WEST,
 
 void arrayOf(const ControllerMap::Slots &from, std::array<uint32_t, 38> &to) {
     for (int i = 0; i < ControllerMap::kSlotCount; ++i) to[size_t(i)] = from.values[i];
+}
+
+const char *const kHistoryFile = MISTER_PAT_ROOT "/controller-history.tsv";
+
+std::string oneLine(std::string s) {   // a tab or a line break in a device name would break the file
+    for (char &c : s)
+        if (c == '\t' || c == '\n' || c == '\r') c = ' ';
+    return s;
 }
 
 }  // namespace
@@ -86,22 +101,132 @@ void AppControllersSettings::setConfirmOnRight(bool right) {
     if (env_.invalidate) env_.invalidate();
 }
 
-// ---- The list: ControllersScreen::refresh() / rebuildRows().
+// ---- The history of controllers: one line each, "idstr TAB vendor TAB product TAB unique TAB port TAB name", newest first.
+void AppControllersSettings::loadHistory() {
+    if (historyLoaded_) return;
+    historyLoaded_ = true;
+    history_.clear();
+    std::ifstream in(kHistoryFile);
+    std::string line;
+    while (std::getline(in, line) && int(history_.size()) < patsgui::ControllersService::kHistoryMax * 2) {
+        std::vector<std::string> f;
+        std::stringstream ss(line);
+        std::string part;
+        while (std::getline(ss, part, '\t')) f.push_back(part);
+        if (f.size() < 6 || f[0].empty()) continue;
+        Remembered r;
+        r.idstr = f[0];
+        r.vendor = int(std::strtol(f[1].c_str(), nullptr, 16));
+        r.product = int(std::strtol(f[2].c_str(), nullptr, 16));
+        r.uniqueMapping = f[3] == "1";
+        r.port = f[4];
+        r.name = f[5];
+        history_.push_back(r);
+    }
+}
+
+void AppControllersSettings::saveHistory() const {
+    std::string out;
+    char ids[24];
+    for (const Remembered &r : history_) {
+        std::snprintf(ids, sizeof(ids), "%x\t%x", unsigned(r.vendor) & 0xFFFFu, unsigned(r.product) & 0xFFFFu);
+        out += r.idstr + "\t" + ids + "\t" + (r.uniqueMapping ? "1" : "0") + "\t" + oneLine(r.port) + "\t" + oneLine(r.name) + "\n";
+    }
+    SafeFileWrite::atomicWrite(kHistoryFile, out);
+}
+
+// The connected controllers are in cache_. A new one goes to the front, one whose name or port changed is updated in place; only then the
+// file is written. The oldest controllers that are not connected fall off the end beyond kHistoryMax.
+void AppControllersSettings::rememberConnected() {
+    loadHistory();
+    bool dirty = false;
+    for (const patsgui::ControllerInfo &c : cache_) {
+        Remembered r;
+        r.idstr = c.idstr;
+        r.name = oneLine(c.name);
+        r.port = oneLine(c.port);
+        r.vendor = c.vendor;
+        r.product = c.product;
+        r.uniqueMapping = c.uniqueMapping;
+        size_t at = history_.size();
+        for (size_t i = 0; i < history_.size(); ++i)
+            if (history_[i].idstr == r.idstr) { at = i; break; }
+        if (at == history_.size()) {
+            history_.insert(history_.begin(), r);
+            dirty = true;
+        } else if (history_[at].name != r.name || history_[at].port != r.port || history_[at].vendor != r.vendor ||
+                   history_[at].product != r.product || history_[at].uniqueMapping != r.uniqueMapping) {
+            history_[at] = r;
+            dirty = true;
+        }
+    }
+    auto connected = [&](const Remembered &r) {
+        for (const patsgui::ControllerInfo &c : cache_)
+            if (c.idstr == r.idstr) return true;
+        return false;
+    };
+    int away = 0;
+    for (const Remembered &r : history_)
+        if (!connected(r)) ++away;
+    for (size_t i = history_.size(); i-- > 0 && away > patsgui::ControllersService::kHistoryMax;) {
+        if (connected(history_[i])) continue;
+        history_.erase(history_.begin() + long(i));
+        --away;
+        dirty = true;
+    }
+    if (dirty) saveHistory();
+}
+
+bool AppControllersSettings::clearControllerHistory() {
+    loadHistory();
+    std::vector<Remembered> keep;
+    for (const Remembered &r : history_) {
+        bool on = false;
+        for (const patsgui::ControllerInfo &c : cache_)
+            if (c.connected && c.idstr == r.idstr) on = true;
+        if (on) keep.push_back(r);
+    }
+    history_ = keep;
+    saveHistory();
+    refreshControllers();
+    return true;
+}
+
+// ---- The list: ControllersScreen::refresh() / rebuildRows(). Connected controllers first, then the remembered ones.
 void AppControllersSettings::refreshControllers() {
     cache_.clear();
     uniqueLoaded_ = false;   // the user may have changed MiSTer.ini since the list was built
     Input *in = input();
-    if (!in) return;
-    for (const Input::DeviceInfo &d : in->listDevices()) {
-        if (d.name.find("pico_ir_keyboard") != std::string::npos) continue;   // an IR receiver that shows up as a pad: not a controller (owner, 2026-12-21)
-        patsgui::ControllerInfo c = infoOf(d);
-        int32_t lo = 0, hi = 0;
-        c.hasAnalogStick = in->absInfo(in->findSlot(d.eventNumber), ABS_X, lo, hi);
+    if (in) {
+        for (const Input::DeviceInfo &d : in->listDevices()) {
+            if (d.name.find("pico_ir_keyboard") != std::string::npos) continue;   // an IR receiver that shows up as a pad: not a controller (owner, 2026-12-21)
+            patsgui::ControllerInfo c = infoOf(d);
+            int32_t lo = 0, hi = 0;
+            c.hasAnalogStick = in->absInfo(in->findSlot(d.eventNumber), ABS_X, lo, hi);
+            cache_.push_back(c);
+        }
+        rememberConnected();   // before the others are appended: it merges exactly the connected devices
+    }
+    const size_t connectedCount = cache_.size();
+    for (const Remembered &r : history_) {
+        bool on = false;
+        for (size_t i = 0; i < connectedCount; ++i)
+            if (cache_[i].idstr == r.idstr) on = true;
+        if (on) continue;
+        patsgui::ControllerInfo c;
+        c.connected = false;
+        c.name = r.name;
+        c.vendor = r.vendor;
+        c.product = r.product;
+        c.idstr = r.idstr;
+        c.uniqueMapping = r.uniqueMapping;
+        c.port = r.port;
         cache_.push_back(c);
     }
     for (size_t i = 0; i < cache_.size(); ++i) {
-        for (size_t j = 0; j < cache_.size(); ++j)
-            if (i != j && cache_[i].idstr == cache_[j].idstr) cache_[i].sharesMapping = true;
+        if (i < connectedCount)
+            for (size_t j = 0; j < connectedCount; ++j)
+                if (i != j && cache_[i].idstr == cache_[j].idstr) cache_[i].sharesMapping = true;
         const uint32_t vidPid = ControllerId::vidPid(uint16_t(cache_[i].vendor), uint16_t(cache_[i].product));
         int value = 0;
         cache_[i].hasDeadzone = MisterIni::readDeadzone(vidPid, value);   // read once per refresh, never per frame (SD card)
@@ -245,6 +370,9 @@ bool AppControllersSettings::setUniqueMapping(bool on) {
     const std::vector<IniEdit::Change> changes = {change};
     if (!MisterIni::writeChanges(changes, error)) return false;
     uniqueLoaded_ = false;
+    loadHistory();          // the remembered controllers' mapping names are from the other setting: forget them
+    history_.clear();
+    saveHistory();
     refreshControllers();   // every .map name changed with it
     return true;
 }

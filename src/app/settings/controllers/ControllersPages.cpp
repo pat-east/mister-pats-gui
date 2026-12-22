@@ -59,7 +59,8 @@ bool sameSnapshot(const PadSnapshot &a, const PadSnapshot &b) {
 
 // ------------------------------------------------------------------------------------------------ list
 
-// Classic: Mode::List (renderList, handleListAction).
+// Classic: Mode::List (renderList, handleListAction). Since 0.10.11 the controllers the GUI saw before follow the connected ones,
+// greyed out ("Not connected"): only their facts show, test, deadzone and button mapping need the pad.
 class ListPage : public SettingsPage {
 public:
     ListPage(ControllersService &s, std::shared_ptr<ListFlow> flow) : svc_(s), flow_(std::move(flow)) {
@@ -70,9 +71,10 @@ public:
 
     void draw(ui::Painter &p, const ui::Theme &t, const Rect &content) override {
         const std::vector<ControllerInfo> &rows = svc_.controllers();
+        const int connected = connectedCount();
         const Rect body = drawHeader(p, t, content, tr("settings.controllers.list.title"),
-                                     rows.empty() ? ui::Text() : ui::Text::data(ui::format(rows.size() == 1 ? "settings.controllers.list.count1" : "settings.controllers.list.count",
-                                                                                            {std::to_string(rows.size())})));
+                                     connected == 0 ? ui::Text() : ui::Text::data(ui::format(connected == 1 ? "settings.controllers.list.count1" : "settings.controllers.list.count",
+                                                                                              {std::to_string(connected)})));
         if (rows.empty() && !bluetooth_) {   // nothing to choose: why, and what to do (the same panel as every empty page)
             ui::EmptyPageSpec spec;
             spec.title = ui::Text::key("settings.controllers.list.empty");
@@ -87,31 +89,44 @@ public:
         const Rect detail{list.right() + t.gap(), body.y, body.w - listWidth - t.gap(), body.h};
 
         layout_.configure({list.x, list.y, std::max(0, list.w - ui::scrollbarGutter(t)), list.h}, ui::listItemFrameHeight(t, false), ui::listItemPitch(t, false));
-        const int count = displayCount();
-        const int first = displayRow(flow_->cursor);
-        if (flow_->cursor == 0 || flow_->cursor == int(rows.size())) layout_.ensureVisible(first - 1);   // the group's heading stays in view
+        const std::vector<Row> shown = displayRows();
+        const int count = int(shown.size());
+        const int first = displayRow(shown, flow_->cursor);
+        if (first > 0 && shown[size_t(first - 1)].heading != Heading::None) layout_.ensureVisible(first - 1);   // the group's heading stays in view
         layout_.ensureVisible(first);
         for (int row = 0; row < count; ++row) {
             if (!layout_.visible(row)) continue;
+            const Row &r = shown[size_t(row)];
             ui::ListItemSpec spec;
-            if (isHeading(row)) {   // a group's heading is a row of its own that the cursor skips
+            if (r.heading != Heading::None) {   // a group's heading is a row of its own that the cursor skips
                 spec.kind = ui::ListItemKind::Heading;
-                spec.title = ui::Text::key(row == 0 && !rows.empty() ? "settings.controllers.list.groupControllers" : "settings.controllers.list.groupSettings");
+                spec.title = ui::Text::key(r.heading == Heading::Connected ? "settings.controllers.list.groupControllers"
+                                           : r.heading == Heading::NotConnected ? "settings.controllers.list.groupNotConnected"
+                                                                                  : "settings.controllers.list.groupSettings");
                 ui::ListItemState none;
                 ui::drawListItem(p, t, layout_.row(row), spec, none);
                 continue;
             }
-            const int i = logicalOf(row);
-            if (i < int(rows.size())) {
-                spec.kind = ui::ListItemKind::Nav;      // A opens the input test
-                spec.title = ui::Text::data(rows[size_t(i)].name);
-            } else if (i == int(rows.size())) {
-                spec.kind = ui::ListItemKind::Switch;   // A asks before it changes controller_unique_mapping
-                spec.title = ui::Text::key("settings.controllers.list.unique");
-                spec.checked = svc_.uniqueMappingOn();
-            } else {
-                spec.kind = ui::ListItemKind::Action;   // A starts the Bluetooth search
-                spec.title = ui::Text::key("settings.controllers.list.bluetooth");
+            const int i = r.item;
+            switch (kindOf(i)) {
+                case Kind::Controller:
+                    spec.kind = ui::ListItemKind::Nav;      // A opens the input test
+                    spec.title = ui::Text::data(rows[size_t(i)].name);
+                    spec.disabled = !rows[size_t(i)].connected;
+                    break;
+                case Kind::ClearHistory:
+                    spec.kind = ui::ListItemKind::Action;   // A asks before it forgets the controllers that are not connected
+                    spec.title = ui::Text::key("settings.controllers.list.clearHistory");
+                    break;
+                case Kind::Unique:
+                    spec.kind = ui::ListItemKind::Switch;   // A asks before it changes controller_unique_mapping
+                    spec.title = ui::Text::key("settings.controllers.list.unique");
+                    spec.checked = svc_.uniqueMappingOn();
+                    break;
+                case Kind::Bluetooth:
+                    spec.kind = ui::ListItemKind::Action;   // A starts the Bluetooth search
+                    spec.title = ui::Text::key("settings.controllers.list.bluetooth");
+                    break;
             }
             ui::ListItemState st;
             st.cursor = i == flow_->cursor;
@@ -127,27 +142,47 @@ public:
         auto line = [&](const std::string &text, bool bold, ui::TextTier tier) {
             y += ui::drawTextBlock(p, t, {inner.x, y, colW, std::max(0, inner.bottom() - y)}, text, ui::TextRole::Body, tier, bold) + step;
         };
-        if (flow_->cursor == int(rows.size())) {   // the per-port mapping switch: what it does, and what it costs
+        const Kind kind = kindOf(flow_->cursor);
+        if (kind == Kind::ClearHistory) {
+            line(tr("settings.controllers.clear.what"), false, ui::TextTier::Muted);
+            line(tr("settings.controllers.clear.keeps"), false, ui::TextTier::Muted);
+            return;
+        }
+        if (kind == Kind::Unique) {   // the per-port mapping switch: what it does, and what it costs
             const bool on = svc_.uniqueMappingOn();
             line(tr(on ? "settings.controllers.unique.stateOn" : "settings.controllers.unique.stateOff"), true, ui::TextTier::Primary);
             line(tr("settings.controllers.unique.what"), false, ui::TextTier::Muted);
             line(tr("settings.controllers.unique.cost"), false, ui::TextTier::Muted);
             return;
         }
-        if (flow_->cursor > int(rows.size())) {
-            if (bluetooth_) line(tr("settings.controllers.list.bluetoothHelp"), false, ui::TextTier::Muted);
+        if (kind == Kind::Bluetooth) {
+            line(tr("settings.controllers.list.bluetoothHelp"), false, ui::TextTier::Muted);
             return;
         }
         const ControllerInfo &d = rows[size_t(flow_->cursor)];
         line(d.name, true, ui::TextTier::Primary);
-        line(ui::format("settings.controllers.detail.ids", {hex4(d.vendor) + ":" + hex4(d.product), tr(d.hasHat ? "settings.controllers.yes" : "settings.controllers.no")}),
+        const std::string ids = hex4(d.vendor) + ":" + hex4(d.product);
+        line(d.connected ? ui::format("settings.controllers.detail.ids", {ids, tr(d.hasHat ? "settings.controllers.yes" : "settings.controllers.no")}) : ids,
              false, ui::TextTier::Faint);
-        if (d.sharesMapping) {
+        if (!d.connected) line(tr("settings.controllers.detail.notConnected"), false, ui::TextTier::Muted);
+        if (!d.port.empty()) line(ui::format("settings.controllers.detail.port", {d.port}), false, ui::TextTier::Faint);
+        if (d.connected && d.sharesMapping) {
             line(tr("settings.controllers.detail.shares"), false, ui::TextTier::Primary);   // Classic: the accent line
         }
-        if (d.uniqueMapping) {   // its mapping belongs to this connection: say which
+        if (d.connected && d.uniqueMapping) {   // its mapping belongs to this connection: say which
             line(tr("settings.controllers.detail.perPort"), false, ui::TextTier::Primary);
-            if (!d.port.empty()) line(ui::format("settings.controllers.detail.port", {d.port}), false, ui::TextTier::Faint);
+        }
+        // Every other controller with the same VID:PID, connected or remembered: what a mapping per model would share with it.
+        std::vector<const ControllerInfo *> same;
+        for (size_t j = 0; j < rows.size(); ++j)
+            if (int(j) != flow_->cursor && rows[j].vendor == d.vendor && rows[j].product == d.product) same.push_back(&rows[j]);
+        if (!same.empty()) {
+            line(tr("settings.controllers.detail.sameIds"), false, ui::TextTier::Primary);
+            const size_t shownCount = std::min<size_t>(same.size(), 3);
+            for (size_t j = 0; j < shownCount; ++j)
+                line(same[j]->port.empty() ? same[j]->name : ui::format("settings.controllers.detail.sameOne", {same[j]->name, same[j]->port}),
+                     false, ui::TextTier::Faint);
+            if (same.size() > shownCount) line(ui::format("settings.controllers.detail.sameMore", {std::to_string(same.size() - shownCount)}), false, ui::TextTier::Faint);
         }
         y += t.px(8);
         line(d.hasDeadzone ? ui::format("settings.controllers.detail.deadzoneSet", {std::to_string(d.deadzone)})
@@ -157,9 +192,7 @@ public:
     }
 
     bool handle(Event event, PageStack &stack) override {
-        const std::vector<ControllerInfo> &rows = svc_.controllers();
         clamp();
-        const int rowCount = int(rows.size());
         const bool swallow = flow_->swallowStart;
         flow_->swallowStart = false;
         if (swallow && event == Event::Start) return true;   // the release of the Start that left the input test
@@ -171,52 +204,125 @@ public:
             case Event::Back: stack.pop(); break;      // onClose_(): back to Settings
             case Event::Confirm:
             case Event::Start:                          // Start acts like A (App::dispatch)
-                if (flow_->cursor == rowCount) askUniqueMapping(stack);
-                else if (flow_->cursor == rowCount + 1 && bluetooth_) openBluetoothFlow(svc_, flow_, stack);
-                else if (selected()) stack.push(makeInputTestPage(svc_, flow_, *selected()));
+                switch (kindOf(flow_->cursor)) {
+                    case Kind::ClearHistory: askClearHistory(stack); break;
+                    case Kind::Unique: askUniqueMapping(stack); break;
+                    case Kind::Bluetooth: openBluetoothFlow(svc_, flow_, stack); break;
+                    case Kind::Controller:
+                        if (const ControllerInfo *d = selected()) {
+                            if (d->connected) stack.push(makeInputTestPage(svc_, flow_, *d));
+                            else stack.toast(ui::Text::key("settings.controllers.notConnected"));
+                        }
+                        break;
+                }
                 break;
             case Event::X:                              // the left face button: the deadzone needs an analog stick
                 if (const ControllerInfo *d = selected()) {
+                    if (!d->connected) { stack.toast(ui::Text::key("settings.controllers.notConnected")); break; }
                     const PadSnapshot s = svc_.pad(d->deviceId);
                     if (s.connected && s.axes[code::kAbsX].present) stack.push(makeDeadzonePage(svc_, flow_, *d));
                     else stack.toast(ui::Text::key("settings.controllers.noStick"));
                 }
                 break;
             case Event::Y:                              // the top face button: button mapping
-                if (selected()) openMappingFlow(svc_, flow_, *selected(), stack);
+                if (const ControllerInfo *d = selected()) {
+                    if (d->connected) openMappingFlow(svc_, flow_, *d, stack);
+                    else stack.toast(ui::Text::key("settings.controllers.notConnected"));
+                }
                 break;
             default: break;
         }
         return true;
     }
 
-    // Only what the focus really does: a controller (test, deadzone when it has a stick, set up buttons), the Bluetooth row
-    // (search), nothing else. Classic shows one static line for every focus.
+    // Only what the focus really does: a connected controller (test, deadzone when it has a stick, set up buttons), the settings rows,
+    // nothing for a controller that is not connected. Classic shows one static line for every focus.
     std::vector<ui::Hint> hints() const override {
         std::vector<ui::Hint> h;
         if (const ControllerInfo *d = selected()) {
-            if (d->hasAnalogStick) h.push_back(ui::hint(ui::HintKey::X, "settings.controllers.hint.deadzone"));
-            h.push_back(ui::hint(ui::HintKey::Y, "settings.controllers.hint.setup"));
-            h.push_back(ui::hint(ui::HintKey::A, "settings.controllers.hint.test", true));
-        } else if (flow_->cursor == int(svc_.controllers().size())) {
-            h.push_back(ui::hint(ui::HintKey::A, "settings.controllers.hint.change", true));
-        } else if (bluetooth_ && flow_->cursor > int(svc_.controllers().size())) {
-            h.push_back(ui::hint(ui::HintKey::A, "settings.controllers.hint.connect", true));
+            if (d->connected) {
+                if (d->hasAnalogStick) h.push_back(ui::hint(ui::HintKey::X, "settings.controllers.hint.deadzone"));
+                h.push_back(ui::hint(ui::HintKey::Y, "settings.controllers.hint.setup"));
+                h.push_back(ui::hint(ui::HintKey::A, "settings.controllers.hint.test", true));
+            }
+        } else {
+            switch (kindOf(flow_->cursor)) {
+                case Kind::ClearHistory: h.push_back(ui::hint(ui::HintKey::A, "settings.controllers.hint.clear", true)); break;
+                case Kind::Unique: h.push_back(ui::hint(ui::HintKey::A, "settings.controllers.hint.change", true)); break;
+                case Kind::Bluetooth: h.push_back(ui::hint(ui::HintKey::A, "settings.controllers.hint.connect", true)); break;
+                case Kind::Controller: break;
+            }
         }
         h.push_back(ui::hint(ui::HintKey::B, "hint.back", true));
         return h;
     }
 
 private:
-    // The controllers, then the per-port mapping switch, then (with a Bluetooth adapter) the pairing row.
-    int itemCount() const { return int(svc_.controllers().size()) + 1 + (bluetooth_ ? 1 : 0); }
-    // The list on screen has two headings, "Controllers" (only when there is a controller) and "Settings". The cursor and every
-    // other part of the page count the items without them; these three turn one into the other.
-    int headingsBefore() const { return svc_.controllers().empty() ? 0 : 1; }
-    int displayCount() const { return itemCount() + headingsBefore() + 1; }
-    int displayRow(int item) const { return item < int(svc_.controllers().size()) ? item + headingsBefore() : item + headingsBefore() + 1; }
-    bool isHeading(int row) const { return (headingsBefore() == 1 && row == 0) || row == int(svc_.controllers().size()) + headingsBefore(); }
-    int logicalOf(int row) const { return row - headingsBefore() - (row > int(svc_.controllers().size()) + headingsBefore() ? 1 : 0); }
+    enum class Kind { Controller, ClearHistory, Unique, Bluetooth };
+    enum class Heading { None, Connected, NotConnected, Settings };
+    struct Row {
+        Heading heading = Heading::None;
+        int item = -1;   // the item (as the cursor counts) when it is not a heading
+    };
+
+    // The items, as the cursor counts them: the connected controllers, then the remembered ones, then the settings rows: "Clear
+    // controller history" (only with a remembered controller), the per-port mapping switch and (with a Bluetooth adapter) the pairing row.
+    int connectedCount() const {
+        int n = 0;
+        for (const ControllerInfo &c : svc_.controllers()) n += c.connected ? 1 : 0;
+        return n;
+    }
+    int rememberedCount() const { return int(svc_.controllers().size()) - connectedCount(); }
+    int itemCount() const { return int(svc_.controllers().size()) + (rememberedCount() > 0 ? 1 : 0) + 1 + (bluetooth_ ? 1 : 0); }
+    Kind kindOf(int item) const {
+        const int n = int(svc_.controllers().size());
+        if (item < n) return Kind::Controller;
+        int j = item - n;
+        if (rememberedCount() > 0) {
+            if (j == 0) return Kind::ClearHistory;
+            --j;
+        }
+        return j == 0 ? Kind::Unique : Kind::Bluetooth;
+    }
+    // The list on screen has up to three headings ("Connected", "Not connected", "Settings") that the cursor skips: the cursor and every
+    // other part of the page count the items without them. displayRows() is the list as drawn, displayRow() the row of an item.
+    std::vector<Row> displayRows() const {
+        std::vector<Row> out;
+        const int connected = connectedCount();
+        const int n = int(svc_.controllers().size());
+        auto heading = [&out](Heading h) { Row r; r.heading = h; out.push_back(r); };
+        auto item = [&out](int i) { Row r; r.item = i; out.push_back(r); };
+        if (connected > 0) heading(Heading::Connected);
+        for (int i = 0; i < connected; ++i) item(i);
+        if (n > connected) heading(Heading::NotConnected);
+        for (int i = connected; i < n; ++i) item(i);
+        heading(Heading::Settings);
+        for (int i = n; i < itemCount(); ++i) item(i);
+        return out;
+    }
+    static int displayRow(const std::vector<Row> &rows, int item) {
+        for (size_t r = 0; r < rows.size(); ++r)
+            if (rows[r].heading == Heading::None && rows[r].item == item) return int(r);
+        return 0;
+    }
+    // Forgets the controllers that are not connected. Mappings and MiSTer.ini stay as they are, so ask only briefly.
+    void askClearHistory(PageStack &stack) {
+        ConfirmSpec spec;
+        spec.title = ui::Text::key("settings.controllers.clear.ask.title");
+        spec.body = ui::Text::key("settings.controllers.clear.ask.body");
+        spec.confirmHint = ui::Text::key("settings.controllers.clear.ask.confirm");
+        ControllersService *svc = &svc_;
+        std::shared_ptr<ListFlow> flow = flow_;
+        spec.onConfirm = [svc, flow](PageStack &s) {
+            if (svc->clearControllerHistory()) {
+                flow->cursor = int(svc->controllers().size());   // the row that was below "Clear controller history": the per-port switch
+                s.toast(ui::Text::key("settings.controllers.clear.done"));
+            } else {
+                pushError(s, "settings.controllers.clear.failed.title", "settings.controllers.clear.failed.body");
+            }
+        };
+        stack.push(std::unique_ptr<SettingsPage>(new ConfirmPage(spec)));
+    }
     // controller_unique_mapping changes every mapping file's name, so every controller has to be mapped again: ask first.
     void askUniqueMapping(PageStack &stack) {
         const bool turnOn = !svc_.uniqueMappingOn();
@@ -509,7 +615,23 @@ void registerPageStrings(ui::Catalog &c) {
     c.set("settings.controllers.list.count", "{1} controllers");
     c.set("settings.controllers.hint.connect", "Connect controller");
     c.set("settings.controllers.hint.change", "Change");
-    c.set("settings.controllers.list.groupControllers", "Controllers");
+    c.set("settings.controllers.list.groupControllers", "Connected");
+    c.set("settings.controllers.list.groupNotConnected", "Not connected");
+    c.set("settings.controllers.list.clearHistory", "Clear controller history");
+    c.set("settings.controllers.hint.clear", "Clear history");
+    c.set("settings.controllers.clear.what", "Removes the controllers that are not connected from this list.");
+    c.set("settings.controllers.clear.keeps", "Button mappings and deadzones stay as they are.");
+    c.set("settings.controllers.clear.ask.title", "Clear controller history?");
+    c.set("settings.controllers.clear.ask.body", "The controllers that are not connected disappear from the list. Their button mappings and deadzones are not touched, and a controller shows up again when you connect it.");
+    c.set("settings.controllers.clear.ask.confirm", "Clear");
+    c.set("settings.controllers.clear.done", "Controller history cleared");
+    c.set("settings.controllers.clear.failed.title", "Could not clear the history");
+    c.set("settings.controllers.clear.failed.body", "Nothing was changed.");
+    c.set("settings.controllers.notConnected", "This controller is not connected");
+    c.set("settings.controllers.detail.notConnected", "Not connected");
+    c.set("settings.controllers.detail.sameIds", "Same VID:PID as");
+    c.set("settings.controllers.detail.sameOne", "{1}  \xC2\xB7  {2}");
+    c.set("settings.controllers.detail.sameMore", "+{1} more");
     c.set("settings.controllers.list.groupSettings", "Settings");
     c.set("settings.controllers.list.unique", "Mapping per port");
     c.set("settings.controllers.unique.stateOn", "On: one mapping per USB port.");

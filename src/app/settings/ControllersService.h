@@ -31,6 +31,9 @@ struct ControllerInfo {
     bool hasDeadzone = false;       // a `deadzone=` line for this vendor:product exists in MiSTer.ini
     int deadzone = 0;
     bool hasMapping = false;        // a valid .map file exists
+    // false: a controller the GUI saw before that is not connected now (the history, listed after the connected ones). Its
+    // deviceId is -1; test, deadzone and button mapping are not available for it, the file facts above are read as for any other.
+    bool connected = true;
 };
 
 // One absolute axis: present when the device reports it with a range (Input::absInfo).
@@ -74,7 +77,12 @@ public:
     //      Bluetooth is left, and when a device disappears during a test). refreshControllers() enumerates the devices and
     //      reads MiSTer.ini and the .map files once; controllers() is that cached result (no I/O, safe every frame).
     virtual void refreshControllers() = 0;
+    // The connected controllers first, then the remembered ones that are not connected (connected == false), at most kHistoryMax
+    // of those, the history of what refreshControllers() has seen. A remembered controller that is connected again is listed once.
     virtual const std::vector<ControllerInfo> &controllers() const = 0;
+    static constexpr int kHistoryMax = 20;
+    // Forgets every controller that is not connected. Mapping files and MiSTer.ini are not touched. False: nothing was changed.
+    virtual bool clearControllerHistory() = 0;
     virtual bool bluetoothAvailable() const = 0;    // Bluetooth::adapterPresent(), sampled by refreshControllers()
     // The devices open right now, in memory only (Input::listDevices): the wizard's "still connected" check and the
     // Bluetooth new-device comparison. No file reads: ControllerInfo's file facts are not filled.

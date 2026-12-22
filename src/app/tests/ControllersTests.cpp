@@ -395,6 +395,7 @@ TEST(wizard_skips_the_triggers_of_a_pad_without_any) {
 TEST(list_per_port_mapping_asks_before_it_changes) {
     PadRig r;
     r.openPage("controllers/list");
+    r.set("controllers.history", "0");                              // no remembered controller: no "Clear controller history" row
     const size_t devices = r.ss.controllers.controllers().size();
     CHECK(devices > 0);
     std::string down;
@@ -412,6 +413,55 @@ TEST(list_per_port_mapping_asks_before_it_changes) {
     CHECK(r.ss.controllers.uniqueMappingOn());
     r.keys("a,a");                                                  // and off again the same way
     CHECK(!r.ss.controllers.uniqueMappingOn());
+}
+
+// The controllers the GUI saw before follow the connected ones, greyed out; nothing that needs the pad works for them.
+TEST(list_shows_remembered_controllers_after_the_connected_ones) {
+    PadRig r;
+    r.openPage("controllers/list");
+    const std::vector<ControllerInfo> &rows = r.ss.controllers.controllers();
+    CHECK_EQ(rows.size(), size_t(4));                               // two connected, two remembered
+    CHECK(rows[0].connected && rows[1].connected);
+    CHECK(!rows[2].connected && !rows[3].connected);
+    r.keys("down,down");                                            // onto the first remembered controller
+    r.keys("a");                                                    // no input test: it is not connected
+    CHECK_EQ(r.depth(), size_t(1));
+    r.keys("x");
+    CHECK_EQ(r.depth(), size_t(1));
+    r.keys("y");
+    CHECK_EQ(r.depth(), size_t(1));                                 // no mapping flow either
+    for (const HintView &h : r.hints()) CHECK(h.key == K::B);       // only "Back" is left
+}
+
+// A remembered controller that is connected again is listed once, with the connected ones.
+TEST(list_lists_a_reconnected_controller_once) {
+    PadRig r;
+    r.set("controllers.pads", "1");
+    r.ss.controllers.history.push_back(r.ss.controllers.listDevices()[0]);   // pad A itself, remembered
+    r.ss.controllers.history.back().connected = false;
+    r.ss.controllers.refreshControllers();
+    int sameId = 0;
+    for (const ControllerInfo &c : r.ss.controllers.controllers())
+        if (c.idstr == "045e_02a1") ++sameId;
+    CHECK_EQ(sameId, 1);
+}
+
+TEST(list_clears_the_controller_history_after_asking) {
+    PadRig r;
+    r.openPage("controllers/list");
+    const size_t all = r.ss.controllers.controllers().size();
+    r.keys("down,down,down,down");                                  // the first row of "Settings": Clear controller history
+    r.keys("a");
+    CHECK_EQ(r.depth(), size_t(2));                                 // the question is open
+    CHECK_EQ(r.ss.controllers.controllers().size(), all);           // nothing is changed yet
+    r.keys("b");
+    CHECK_EQ(r.depth(), size_t(1));
+    CHECK_EQ(r.ss.controllers.controllers().size(), all);
+    r.keys("a,a");
+    CHECK_EQ(r.depth(), size_t(1));
+    CHECK_EQ(r.ss.controllers.historyCleared, 1);
+    CHECK_EQ(r.ss.controllers.controllers().size(), size_t(2));     // the connected ones stay
+    for (const ControllerInfo &c : r.ss.controllers.controllers()) CHECK(c.connected);
 }
 
 // Start acts like A on the list, and it is sent when Start is released: leaving the input test by holding Start must not open it again.

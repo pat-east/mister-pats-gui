@@ -5,6 +5,17 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.10.11] - 2026-12-22
+
+### Added
+
+- **Controller history.** Settings -> Controllers -> Controllers now remembers the last 20 controllers it has seen and lists them below the connected ones, greyed out, under **Not connected**. For each one the detail shows its ID, its last port and whether a button mapping and a deadzone exist. Testing, the deadzone and the button mapping need the controller to be connected. **Clear controller history** in the Settings group forgets the controllers that are not connected; mappings and MiSTer.ini are not touched. The list is kept in `mister-pat/controller-history.tsv`. Switching **Mapping per port** clears it, because the mapping names change with that setting.
+- **Port and controllers with the same ID in the detail.** The detail of a controller now always shows its USB port (or Bluetooth address) and names every other controller with the same VID:PID, connected or remembered. That makes two adapters with a shared default ID, such as the Arduino Leonardo's `2341:8036` in some DIY adapters, easy to tell apart.
+
+### Changed
+
+- The first group of the controllers list is called **Connected** (it was "Controllers", like the page).
+
 ## [0.10.10] - 2026-12-22
 
 ### Added

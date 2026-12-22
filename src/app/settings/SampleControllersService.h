@@ -20,7 +20,7 @@ namespace patsgui {
 
 class SampleControllersService : public ControllersService, public SampleControl {
 public:
-    SampleControllersService() { rebuildDevices(); }
+    SampleControllersService() { setHistory(2); rebuildDevices(); }
 
     // ---- state the host runner sets (also public for tests)
     std::string style = "xbox";
@@ -39,7 +39,8 @@ public:
     std::string script;                      // "", "wizard", "wizard-abort", "test"
     std::map<std::string, std::array<uint32_t, 38>> maps;   // idstr -> .map file (the fake card)
     std::map<unsigned, int> deadzones;                       // vendor << 16 | product -> value (the fake MiSTer.ini)
-    int mappingsWritten = 0, deadzonesWritten = 0;
+    int mappingsWritten = 0, deadzonesWritten = 0, historyCleared = 0;
+    std::vector<ControllerInfo> history;     // the remembered controllers that are not connected (the fake controller-history file)
 
     float btTimeout = 120.0f;               // the scan gives up after this many seconds (controllers.bt.timeout)
     float bluetoothTimeoutSeconds() const override { return btTimeout; }
@@ -81,6 +82,11 @@ public:
     // ---- list
     void refreshControllers() override {
         cache_ = devices_;
+        for (const ControllerInfo &h : history) {
+            bool on = false;
+            for (const ControllerInfo &d : devices_) on = on || d.idstr == h.idstr;
+            if (!on) cache_.push_back(h);
+        }
         for (ControllerInfo &c : cache_) {
             c.hasMapping = maps.count(c.idstr) > 0;
             const unsigned key = (unsigned(c.vendor) << 16) | unsigned(c.product);
@@ -88,10 +94,16 @@ public:
             c.deadzone = c.hasDeadzone ? deadzones[key] : 0;
             c.sharesMapping = false;
             for (const ControllerInfo &o : cache_)
-                if (&o != &c && o.idstr == c.idstr) c.sharesMapping = true;
+                if (c.connected && &o != &c && o.connected && o.idstr == c.idstr) c.sharesMapping = true;
         }
     }
     const std::vector<ControllerInfo> &controllers() const override { return cache_; }
+    bool clearControllerHistory() override {
+        history.clear();
+        ++historyCleared;
+        refreshControllers();
+        return true;
+    }
     bool bluetoothAvailable() const override { return bluetoothAdapter; }
     std::vector<ControllerInfo> listDevices() override { return devices_; }
 
@@ -186,6 +198,7 @@ public:
     // ---- --set keys
     bool set(const std::string &key, const std::string &v) override {
         if (key == "controllers.pads") { padCount = std::max(0, std::min(3, std::atoi(v.c_str()))); rebuildDevices(); return true; }
+        if (key == "controllers.history") { setHistory(std::max(0, std::min(kHistoryMax + 5, std::atoi(v.c_str())))); refreshControllers(); return true; }
         if (key == "controllers.shared") { sharedMapping = sampleBool(v); rebuildDevices(); return true; }
         if (key == "controllers.hat") { hat = sampleBool(v); rebuildDevices(); return true; }
         if (key == "controllers.stickOnB") { stickOnPadB = sampleBool(v); rebuildDevices(); return true; }
@@ -210,6 +223,7 @@ public:
     std::vector<std::string> help() const override {
         return {"controllers.style=xbox|playstation|nintendo",
                 "controllers.pads=0|1|2|3   (0 empty list; 2 default: pad A with a stick, pad B without)",
+                "controllers.history=0..20   (remembered controllers that are not connected; 2 default, they share 2341:8036 on different ports)",
                 "controllers.shared=0|1   (pad B has pad A's id: they share a mapping)",
                 "controllers.hat=0|1   (pad A has a hat)   controllers.stickOnB=0|1   controllers.generic=0|1   controllers.analogTriggers=0|1",
                 "controllers.pad.keys=south,east,north,west,tl,tr,tl2,tr2,select,start,mode,dpadup,dpaddown,dpadleft,dpadright (held)",
@@ -222,6 +236,30 @@ public:
     }
 
 private:
+    // The first two are two adapters with the Arduino Leonardo default id, one port each (per-port mapping gives each its own idstr);
+    // then pads with other ids. The list never holds more than kHistoryMax (the real service caps its file the same way).
+    void setHistory(int n) {
+        history.clear();
+        for (int i = 0; i < std::min(n, kHistoryMax); ++i) {
+            ControllerInfo h;
+            h.connected = false;
+            char name[48], id[32], port[48];
+            if (i < 2) {
+                std::snprintf(name, sizeof(name), "Daemonbite adapter");
+                std::snprintf(id, sizeof(id), "2341_8036_%08x", 0x1a2b3c00u + unsigned(i));
+                std::snprintf(port, sizeof(port), "usb-ffb40000.usb-1.%d/input0", 2 + i);
+                h.vendor = 0x2341; h.product = 0x8036; h.uniqueMapping = true;
+            } else {
+                std::snprintf(name, sizeof(name), "Remembered pad %d", i - 1);
+                std::snprintf(id, sizeof(id), "%04x_%04x", 0x1000 + i, 0x2000 + i);
+                std::snprintf(port, sizeof(port), "usb-ffb40000.usb-1.%d/input0", 1 + i % 4);
+                h.vendor = 0x1000 + i; h.product = 0x2000 + i;
+            }
+            h.name = name; h.idstr = id; h.port = port;
+            history.push_back(h);
+        }
+    }
+
     void rebuildDevices() {
         devices_.clear();
         auto add = [&](int id, const char *name, int vid, int pid, bool stick, bool hasHat) {
