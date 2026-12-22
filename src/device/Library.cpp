@@ -271,6 +271,18 @@ bool isDiscExtension(std::string ext) {
     return ext == "cue" || ext == "chd" || ext == "iso" || ext == "ccd";
 }
 
+// A folder named after a region: "PAL", "NTSC-J", "Europe". Kept in one place, so a disc game filed as
+// Game/PAL/ and Game/NTSC/ is told from a game that happens to be called "PAL".
+bool isRegionFolderName(const std::string &name) {
+    static const char *const kRegions[] = {
+        "pal", "ntsc", "ntsc-u", "ntsc-us", "ntsc-j", "ntsc-jp", "ntsc-c", "ntsc-k",
+        "usa", "us", "europe", "eu", "japan", "jp", "world", "korea", "asia", "australia", "brazil",
+    };
+    for (const char *region : kRegions)
+        if (strcasecmp(name.c_str(), region) == 0) return true;
+    return false;
+}
+
 bool hasSuffix(const std::string &s, const std::string &suffix) {
     return s.size() >= suffix.size() &&
            strcasecmp(s.c_str() + s.size() - suffix.size(), suffix.c_str()) == 0;
@@ -439,6 +451,21 @@ bool Library::load() {
 
 std::string Library::nameFor(const GameSystem &system, const std::string &path) {
     const std::string filename = lastComponent(path);
+
+    // Game/PAL/ and Game/NTSC/ on a disc system: the game is the folder above, the region is a
+    // version of it. Named "Game (PAL)", the grouping of versions makes one game of them. A region
+    // folder straight in the system folder (PSX/PAL/) is a place to sort games, not part of a name.
+    if (system.discBased && isRegionFolderName(filename)) {
+        std::string parent = path.substr(0, path.size() - filename.size());
+        while (parent.size() > 1 && parent.back() == '/') parent.pop_back();
+        bool inSystemFolder = false;
+        for (std::string dir : system.romDirs) {
+            while (dir.size() > 1 && dir.back() == '/') dir.pop_back();
+            if (dir == parent) inSystemFolder = true;
+        }
+        const std::string game = lastComponent(parent);
+        if (!inSystemFolder && !game.empty() && !isRegionFolderName(game)) return game + " (" + filename + ")";
+    }
 
     // Cut off the extension — but on a disc system the entry is normally a folder, and
     // folder names carry dots as readily as any title does: "Capcom vs. SNK - Millennium

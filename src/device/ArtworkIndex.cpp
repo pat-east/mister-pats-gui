@@ -200,6 +200,11 @@ bool ArtworkIndex::savePersistent() const {
 
 void ArtworkIndex::scan(const std::vector<std::string> &directories, unsigned generation,
                         bool persistWhenDone) {
+    struct ScanFlag {
+        std::atomic<bool> &flag;
+        explicit ScanFlag(std::atomic<bool> &f) : flag(f) { flag = true; }
+        ~ScanFlag() { flag = false; }
+    } scanFlag(scanning_);
     const auto started = std::chrono::steady_clock::now();
     size_t scanned = 0;
     bool full = false;

@@ -41,6 +41,10 @@ public:
     Presence lookup(const std::string &filePath) const;
     // A file was just written (scraper, preparation): treat its name as present.
     void noteFile(const std::string &filePath);
+    // Store the list for the next launch now. noteFile() only changes the memory; the saved index is otherwise written
+    // when a library reload ends, so a cover set by hand (box art picker, API) would be "absent" after a restart.
+    // Does nothing while a scan runs: it would store a half-read list, and the scan stores its own result when it ends.
+    bool persistNow() const { return !scanning_ && savePersistent(); }
 
 private:
     void stopWorker();
@@ -53,4 +57,5 @@ private:
     size_t names_ = 0;
     std::thread worker_;
     std::atomic<unsigned> generation_{0};
+    std::atomic<bool> scanning_{false};
 };

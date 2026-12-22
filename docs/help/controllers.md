@@ -15,7 +15,7 @@ The controller pages in Settings let you see whether a controller is recognised,
 
 ## Open the list
 
-Open **Settings → Controllers → Controllers**. Every connected controller is a row, with its vendor and product ID, whether it has a hat, and whether a deadzone and a button mapping are set. If two identical controllers are connected, the row says "Shares its mapping with another identical controller below" (see [Mapping per port](#mapping-per-port)). The list also holds the row **Mapping per port** and, with a Bluetooth adapter, **Connect new controller via Bluetooth**. With nothing connected the page says "No controller connected"; plug one in and open the page again.
+Open **Settings → Controllers → Controllers**. Every connected controller is a row, with its vendor and product ID, whether it has a hat, and whether a deadzone and a button mapping are set. If two identical controllers are connected, the row says "Shares its mapping with another identical controller below" (see [Mapping per port](#mapping-per-port)). The list has two groups: **Controllers** (the connected controllers) and **Settings**, with the row **Mapping per port** and, with a Bluetooth adapter, **Connect new controller via Bluetooth**. With nothing connected the page says "No controller connected"; plug one in and open the page again.
 
 On a controller row:
 

@@ -357,6 +357,7 @@ bool BoxartChooser::storeFile(const std::string &file, const std::string &base, 
     const ArtworkVariant variants[] = {ArtworkVariant::Home, ArtworkVariant::Grid, ArtworkVariant::Small, ArtworkVariant::Detail, ArtworkVariant::Arcade};
     for (ArtworkVariant v : variants)
         if (exists(base + artworkBounds(v).suffix + ".bmp")) index.noteFile(base + artworkBounds(v).suffix + ".bmp");
+    index.persistNow();   // the saved index is what the next start trusts; without this the new cover is "absent" after a restart
     BoxartMisses misses;   // a game with a cover of its own is no longer one without
     misses.load();
     if (misses.find(gamePath)) { misses.remove(gamePath); misses.saveIfChanged(); }

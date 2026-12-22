@@ -186,23 +186,23 @@ void DetailView::draw(ui::Painter &p, const ui::Theme &t, const ui::Rect &area, 
             bottom -= t.px(4);
         }
     }
-    // The Start button: with several ROM versions it names the one it starts (second line, with its size) and wears chevrons: Left / Right step the
-    // version where the cursor is. One height for every game, so the layout does not jump between games with and without versions.
-    const int btnH = std::max(t.px(50), p.lineHeight(FontRole::Bold, t.size(TextRole::Body)) + p.lineHeight(FontRole::Regular, t.size(TextRole::Small)) + t.px(16));
-    const Rect button{col.x, bottom - btnH, col.w, btnH};
+    // The Start button has the height of the rows above it (Achievements, Set different box art). With several ROM versions it names the one it starts
+    // as its value, at the right (with its size) and wears chevrons: Left / Right step the version where the cursor is. One height for every game, so
+    // the layout does not jump between games with and without versions.
+    const int rowH = std::max(t.px(50), p.lineHeight(FontRole::Bold, t.size(TextRole::Body)) + t.px(16));
+    const Rect button{col.x, bottom - rowH, col.w, rowH};
     ActionButtonExtra extra;
     versionCount_ = int(s.versions.size());
     if (s.versions.size() > 1) {
         const size_t shown = size_t(std::max(0, std::min(selected_, int(s.versions.size()) - 1)));
-        extra.sublabel = s.versions[shown];
-        if (shown < s.versionSizes.size() && !s.versionSizes[shown].empty()) extra.sublabel += "  \xC2\xB7  " + s.versionSizes[shown];
+        extra.value = s.versions[shown];
+        if (shown < s.versionSizes.size() && !s.versionSizes[shown].empty()) extra.value += "  \xC2\xB7  " + s.versionSizes[shown];
         extra.chevrons = true;
     }
     extra.icon = "play-fill";   // the split button, also while it is not ready
     drawActionButton(p, t, button, s.startLabel.str(), s.startReady ? ButtonState::Ready : ButtonState::Unavailable, cursor_ == 0, extra);
     int limit = button.y - gap;
     // The rows above the Start button are the same split button, quieter: an icon on a tint block, the label, a value at the right.
-    const int rowH = std::max(t.px(50), p.lineHeight(FontRole::Bold, t.size(TextRole::Body)) + t.px(16));
     if (s.achievementsShown) {   // the RetroAchievements row, just above the Start button
         const Rect row{col.x, limit + gap - t.px(10) - rowH, col.w, rowH};
         ActionButtonExtra ach;

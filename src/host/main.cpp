@@ -421,6 +421,7 @@ void usage() {
         "mister-gui [options]\n"
         "  --frames N                               render N frames, then exit\n"
         "  --dump PATH                              write the finished canvas to PATH\n"
+        "  --shots DIR                              screenshot session: --press may hold shot:NAME (write DIR/NAME.raw) and reset (start tab again); exits at the end\n"
         "  --size WxH                               draw for a screen of this size, copy nothing to the framebuffer (screenshots, e.g. 640x240)\n"
         "  --press LIST                             feed button presses first, e.g. down,select,confirm\n"
         "  --dry-run                                print the MGL instead of loading it\n"
@@ -445,6 +446,8 @@ bool parse(int argc, char **argv, App::Options &options) {
             options.exitAfterFrames = std::atoi(argv[++i]);
         } else if (arg == "--dump" && hasValue) {
             options.dumpPath = argv[++i];
+        } else if (arg == "--shots" && hasValue) {
+            options.shotsDir = argv[++i];
         } else if (arg == "--size" && hasValue) {
             const char *value = argv[++i];
             int w = 0, h = 0;

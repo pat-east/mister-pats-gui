@@ -95,9 +95,13 @@ void drawActionButton(Painter &p, const Theme &t, const Rect &r, const std::stri
             drawConfirmGlyph(p, t, right, r, t.text(TextTier::Muted));
             right -= (t.compact() ? t.size(TextRole::Small) + 6 : t.px(26)) + t.px(12);
         }
-        if (!extra.value.empty()) {   // a value at the right, e.g. "1 / 7"
-            const int w = labelWidth(p, t, extra.value, TextRole::Body, false);
-            drawLabelColor(p, t, {right - w, r.y, w, r.h}, extra.value, TextRole::Body, ready ? t.palette.accentText : t.text(TextTier::Muted), Align::Right, false);
+        if (!extra.value.empty()) {   // a value at the right, e.g. "1 / 7"; a long one (a ROM version with its size) is cut so the label keeps its room
+            const int room = right - (r.x + blockW + t.px(20));
+            std::string value = extra.value;
+            if (labelWidth(p, t, value, TextRole::Body, false) > room * 62 / 100)
+                value = p.elide(FontRole::Regular, t.size(TextRole::Body), value, room * 62 / 100);
+            const int w = labelWidth(p, t, value, TextRole::Body, false);
+            drawLabelColor(p, t, {right - w, r.y, w, r.h}, value, TextRole::Body, ready ? t.palette.accentText : t.text(TextTier::Muted), Align::Right, false);
             right -= w + t.px(14);
         }
         if (extra.chevrons) {   // Left / Right step the version: the two chevrons stand before the key

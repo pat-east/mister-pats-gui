@@ -10,6 +10,20 @@
 #   tools/screenshot.sh crt480 [name ...]   the CRT pictures of a Full HD device: the copy of the GUI draws for a 640x480 (crt480) or a
 #   tools/screenshot.sh crt240 [name ...]   640x240 (crt240, 15 kHz) screen (mister-gui --size) and copies nothing to the television.
 #                                        No MiSTer.ini change, no restart. crt-*.png and crt240-*.png (every line written twice).
+#   tools/screenshot.sh survey [name ...]    the wide survey: every tab, view, Settings page, sub-menu and dialog that key presses reach
+#   tools/screenshot.sh survey480 [name ...] and that shows no personal data, in one display: Full HD (survey, needs a Full HD device),
+#   tools/screenshot.sh survey240 [name ...] CRT 480p (survey480) or CRT 240p (survey240, every line twice). Into build/survey/{full,crt480,crt240}/
+#   tools/screenshot.sh survey-all [name ...]   (not screenshots/, no README change) plus an overview build/survey/index.html with one row per
+#   tools/screenshot.sh survey-list          screen and one column per display. survey-all runs the three one after the other (Full HD device).
+#                                        survey-list prints the names. The pictures only read: the key that starts a scan, an install, a
+#                                        sign-in, a backup or a reboot is never pressed.
+#                                        survey ... --session (or SHOT_SESSION=1): ONE copy of the GUI takes all the pictures of a run,
+#                                        going back to the start tab ("reset") between them, instead of one copy per picture. Much faster
+#                                        (no start, no ssh round trips per picture); the default way stays the one picture per copy. Only
+#                                        for the survey: set, crt480, crt240 and one are not affected. SHOT_SETTLE (frames, default 30)
+#                                        is the most a picture waits after its last key; the per-picture frame counts are only an upper bound.
+#                                        In a session every wait:N of a recipe runs at SHOT_WAIT_PCT percent (default 50) of N. Fewer frames are a
+#                                        quicker picture and sometimes a half loaded one: raise it when something is missing.
 #   tools/screenshot.sh one NAME FRAMES [gui arguments ...]
 #                                        render any one screen into build/shots/NAME.png
 #   tools/screenshot.sh live [NAME]      photograph what the running GUI shows right now
@@ -50,17 +64,19 @@
 # sub-devices such as "Motion Sensors", so look at Settings -> Controllers first.
 #
 # Environment:
-#   DEVICE          ssh target                         (default root@192.168.64.163)
+#   DEVICE          ssh target                         (default root@192.168.64.191)
 #   REMOTE          the GUI's directory on the device  (default /media/fat/mister-pat)
 #   GUI             the binary inside REMOTE           (default mister-gui)
 #   CONTROLLER_ROW  see above                          (default 0)
 #   SHOT_START_VIEW see above                          (default: read from the device)
+#   SHOT_BIOS_ROW   1 when Settings -> System shows the "BIOS files" row, else 0   (default 0; survey only)
+#   SHOT_OUT        folder of the survey                (default build/survey)
 #
 # Only the GUI that is on the device is used, so deploy a build first (tools/deploy.sh). It
 # must be one that knows --press; older ones ignore it and show the screen they started on.
 set -e
 
-DEVICE=${DEVICE:-root@192.168.64.163}
+DEVICE=${DEVICE:-root@192.168.64.191}
 REMOTE=${REMOTE:-/media/fat/mister-pat}
 GUI=${GUI:-mister-gui}
 CONTROLLER_ROW=${CONTROLLER_ROW:-0}
@@ -442,6 +458,279 @@ shot_set() {
 }
 
 # ---------------------------------------------------------------------------------------
+# survey: the wide set for looking at every display (not the README set)
+# ---------------------------------------------------------------------------------------
+# One recipe per screen: NAME -> "frames|press list|extra gui arguments". The same recipe is drawn for Full HD, CRT 480p and CRT 240p;
+# where the compact display moves differently (the Systems grid has four columns, Y cycles only Grid, List and Sliding) the recipe asks
+# $COMPACT. Settings is "next" x6 from Home (Home, Favorites, Playlists, Systems, Arcade, Games, Settings: make a playlist first, as above).
+# Settings categories, top to bottom: Library 0, Game data 1, RetroAchievements 2, Controllers 3, Interface 4, Accessibility 5, Updates 6,
+# System 7. Row numbers count the rows that can take the cursor (headings do not), from 0, with the device in its usual state; a missing
+# disc drive, a BIOS row (SHOT_BIOS_ROW) or an adapter that is not there changes the rows below it, so look at the first run.
+#
+# Safe by construction: a recipe stops on the first page of a flow (an introduction, an offer, a question), never on the key that
+# starts a scan, an install, a sign-in, a backup or a reboot, and the device's own files are put back afterwards (state_save).
+SURVEY_TABS="survey-home survey-favorites survey-playlists survey-systems survey-arcade survey-games survey-disc survey-profile"
+SURVEY_GAMES="survey-snes-grid survey-snes-small survey-snes-list survey-snes-sliding survey-snes-filter survey-snes-letters survey-snes-options survey-snes-search"
+SURVEY_HOME="survey-home-options survey-home-add-to survey-home-section"
+SURVEY_SETTINGS="survey-settings survey-settings-library survey-settings-library-end survey-lib-build survey-lib-boxart survey-lib-missing survey-lib-core-updates survey-lib-extra-cores survey-lib-playlists
+survey-settings-game-data survey-gd-info survey-gd-tgdb-key survey-gd-ss-user survey-gd-videos survey-settings-game-data-end
+survey-settings-ra survey-ra-account survey-ra-api-key survey-ra-cores survey-ra-main
+survey-settings-controllers survey-controllers-list survey-controllers-test survey-controllers-deadzone survey-controllers-wizard survey-controllers-bluetooth
+survey-settings-interface survey-interface-consoles survey-settings-interface-end
+survey-settings-accessibility survey-settings-accessibility-end
+survey-settings-updates survey-updates-changelog
+survey-settings-system survey-sys-info survey-sys-main survey-sys-disc survey-sys-disc-cores survey-sys-bios survey-sys-display survey-sys-all survey-sys-all-group survey-sys-review survey-sys-reboot survey-sys-timezone survey-sys-wifi survey-settings-system-end"
+SURVEY_ALL="$SURVEY_TABS $SURVEY_GAMES $SURVEY_HOME $SURVEY_SETTINGS"
+
+# Settings: the press list that opens category N with the cursor on its first row; settings_row adds R rows down and then EXTRA.
+SETTINGS_KEYS="next,next,next,next,next,next"
+settings_cat() { echo "$SETTINGS_KEYS$(downs "$1"),right,wait:5"; }
+settings_row() { echo "$(settings_cat "$1")$(downs "$2")$3"; }
+# SNES in Systems: five right and one down in the Full HD grid, three right and two down in the compact grid of four columns.
+snes_keys() {
+    if [ -n "${COMPACT:-}" ]; then echo "next,next,next,right,right,right,down,down,confirm,wait:150"
+    else echo "next,next,next,right,right,right,right,right,down,confirm,wait:150"; fi
+}
+view_keys() { if [ -n "${COMPACT:-}" ]; then crt_views "$1"; else views "$1"; fi; }
+sys_row() { echo $(( $1 + ${SHOT_BIOS_ROW:-0} )); }   # a System row below the BIOS row
+
+# survey_recipe NAME -> "FRAMES|PRESS|ARGS", or nothing where the picture does not exist
+survey_recipe() {
+    n=${1#survey-}
+    snes=$(snes_keys)
+    case $n in
+    # ---- the tabs
+    home)        echo "120|wait:10|--no-grab" ;;
+    favorites)   echo "120|next,wait:10|--no-grab" ;;
+    playlists)   echo "150|next,next,right,right,wait:20|--no-grab" ;;
+    systems)     echo "500|next,next,next,wait:400|--no-grab" ;;
+    # No --boxart-only here: it checks every Arcade game's cover files on the card in one go (about 2 minutes); games without a cover show as empty tiles.
+    arcade)      echo "400|next,next,next,next,wait:100,$(navigate 4 3 4)|--no-grab" ;;
+    games)       echo "150|next,next,next,next,next,wait:30|--no-grab" ;;
+    disc)        echo "150|prev,wait:20|--no-grab" ;;
+    profile)     echo "600|prev,prev,wait:400|--no-grab" ;;
+    # ---- the game lists of one system and what opens over them
+    snes-grid)   echo "300|$snes$(pre "$(view_keys grid)"),$(navigate 1 3 3 1)|--no-grab" ;;
+    snes-small)  [ -n "${COMPACT:-}" ] || echo "300|$snes$(pre "$(view_keys small)"),$(navigate 2 3 3 1)|--no-grab" ;;
+    snes-list)   echo "300|$snes$(pre "$(view_keys list)"),$(navigate 3 3 0)|--no-grab" ;;
+    snes-sliding) echo "250|$snes$(pre "$(view_keys sliding)"),$(steps down 5),wait:40|--no-grab" ;;
+    snes-filter) echo "400|$snes$(pre "$(view_keys grid)"),start,x,right,down,confirm,wait:20|--no-grab" ;;
+    snes-letters) echo "300|$snes$(pre "$(view_keys list)"),jumpnext,jumpnext,wait:10|--no-grab" ;;     # the letter jump of a long list
+    # snes-options IS the detail view of a game (Select opens it); never "confirm" on it, that starts the game
+    snes-options) echo "400|$snes$(pre "$(view_keys grid)"),right,right,select,wait:300|--no-grab" ;;    # Select: the game's options
+    snes-search) echo "300|$snes$(pre "$(view_keys grid)"),up,up,confirm,wait:20|--no-grab" ;;           # the search field opens the keyboard
+    # ---- Home: the focused game's options, Add to list, the sections
+    home-options) echo "300|wait:20,select,wait:200|--no-grab" ;;
+    home-add-to)  echo "150|wait:10,fav,wait:20|--no-grab" ;;
+    home-section) echo "150|wait:10,down,down,wait:10|--no-grab" ;;
+    # ---- Settings, Library (0)
+    settings)    echo "100|$SETTINGS_KEYS,wait:10|--no-grab" ;;
+    settings-library) echo "100|$(settings_cat 0)|--no-grab" ;;
+    settings-library-end) echo "100|$(settings_cat 0)$(downs 12)|--no-grab" ;;
+    lib-build)   echo "100|$(settings_row 0 0 ",confirm,wait:30")|--no-grab" ;;
+    lib-boxart)  echo "100|$(settings_row 0 1 ",confirm,wait:30")|--no-grab" ;;
+    lib-missing) echo "100|$(settings_row 0 2 ",confirm,wait:30")|--no-grab" ;;
+    lib-core-updates) echo "100|$(settings_row 0 4 ",confirm,wait:20")|--no-grab" ;;
+    lib-extra-cores) echo "120|$(settings_row 0 5 ",confirm,wait:40")|--no-grab" ;;
+    lib-playlists) echo "150|$(settings_row 0 7 ",confirm,wait:20")|--no-grab" ;;
+    # ---- Game data (1)
+    settings-game-data) echo "100|$(settings_cat 1)|--no-grab" ;;
+    gd-info)     echo "100|$(settings_row 1 0 ",confirm,wait:20")|--no-grab" ;;
+    gd-tgdb-key) echo "100|$(settings_row 1 3 ",confirm,wait:20")|--no-grab" ;;                # the on-screen keyboard
+    gd-ss-user)  echo "100|$(settings_row 1 6 ",confirm,wait:20")|--no-grab" ;;
+    gd-videos)   echo "100|$(settings_row 1 10 ",confirm,wait:30")|--no-grab" ;;
+    settings-game-data-end) echo "100|$(settings_cat 1)$(downs 14)|--no-grab" ;;
+    # ---- RetroAchievements (2)
+    settings-ra) echo "100|$(settings_cat 2)|--no-grab" ;;
+    ra-account)  echo "100|$(settings_row 2 2 ",confirm,wait:20")|--no-grab" ;;                # the sign-in form; nothing is sent
+    ra-api-key)  echo "100|$(settings_row 2 4 ",confirm,wait:20")|--no-grab" ;;
+    ra-cores)    echo "100|$(settings_row 2 5 ",confirm,wait:40")|--no-grab" ;;
+    ra-main)     echo "100|$(settings_row 2 6 ",confirm,wait:30")|--no-grab" ;;
+    # ---- Controllers (3); the controller input test needs the pad (no --no-grab)
+    settings-controllers) echo "100|$(settings_cat 3)|--no-grab" ;;
+    controllers-list)  echo "100|$(settings_row 3 0 ",confirm,wait:20")|--no-grab" ;;
+    controllers-test)  echo "100|$(settings_row 3 0 ",confirm,wait:5$(downs "$CONTROLLER_ROW"),confirm,wait:20")|" ;;
+    controllers-deadzone) echo "100|$(settings_row 3 0 ",confirm,wait:5$(downs "$CONTROLLER_ROW"),x,wait:20")|--no-grab" ;;
+    controllers-wizard) echo "100|$(settings_row 3 0 ",confirm,wait:5$(downs "$CONTROLLER_ROW"),view,wait:20")|--no-grab" ;;
+    controllers-bluetooth) echo "100|$(settings_row 3 0 ",confirm,wait:5$(downs 40),wait:10")|--no-grab" ;;   # the last row of the list
+    # ---- Interface (4)
+    settings-interface) echo "100|$(settings_cat 4)|--no-grab" ;;
+    interface-consoles) echo "100|$(settings_row 4 0 ",confirm,wait:30")|--no-grab" ;;
+    settings-interface-end) echo "100|$(settings_cat 4)$(downs 13)|--no-grab" ;;
+    # ---- Accessibility (5)
+    settings-accessibility) echo "100|$(settings_cat 5)|--no-grab" ;;
+    settings-accessibility-end) echo "100|$(settings_cat 5)$(downs 5)|--no-grab" ;;
+    # ---- Updates (6)
+    settings-updates) echo "120|$(settings_cat 6),wait:30|--no-grab" ;;
+    updates-changelog) echo "150|$(settings_cat 6)$(downs 40),confirm,wait:60|--no-grab" ;;   # the last row: Read full changelog
+    # ---- System (7); the rows below the BIOS row move by SHOT_BIOS_ROW
+    settings-system) echo "100|$(settings_cat 7)|--no-grab" ;;
+    sys-info)    echo "100|$(settings_row 7 0 ",confirm,wait:30")|--no-grab" ;;
+    sys-main)    echo "100|$(settings_row 7 1 ",confirm,wait:30")|--no-grab" ;;
+    sys-disc)    echo "100|$(settings_row 7 2 ",confirm,wait:30")|--no-grab" ;;
+    sys-disc-cores) echo "100|$(settings_row 7 3 ",confirm,wait:30")|--no-grab" ;;
+    sys-bios)    [ "${SHOT_BIOS_ROW:-0}" = 1 ] && echo "100|$(settings_row 7 4 ",confirm,wait:30")|--no-grab" ;;
+    sys-display) echo "100|$(settings_row 7 "$(sys_row 4)" ",confirm,wait:5,confirm,wait:10")|--no-grab" ;;    # the warning is the first confirm
+    sys-all)     echo "100|$(settings_row 7 "$(sys_row 5)" ",confirm,wait:5,confirm,wait:5,confirm,wait:10")|--no-grab" ;;
+    sys-all-group) echo "100|$(settings_row 7 "$(sys_row 5)" ",confirm,wait:5,confirm,wait:5,confirm,wait:10,down,confirm,wait:10")|--no-grab" ;;
+    sys-review)  echo "100|$(settings_row 7 "$(sys_row 6)" ",confirm,wait:30")|--no-grab" ;;               # reads MiSTer.ini and compares; nothing is saved
+    sys-reboot)  echo "100|$(settings_row 7 "$(sys_row 8)" ",confirm,wait:10")|--no-grab" ;;               # the question only, never answered
+    sys-timezone) echo "100|$(settings_row 7 "$(sys_row 10)" ",confirm,wait:30")|--no-grab" ;;
+    sys-wifi)    echo "100|$(settings_row 7 "$(sys_row 11)" ",confirm,wait:40")|--no-grab" ;;               # needs an adapter, else the row is off
+    settings-system-end) echo "100|$(settings_cat 7)$(downs 60)|--no-grab" ;;
+    esac
+    return 0
+}
+
+survey_index() {   # SURVEY_DIR -> index.html: one row per screen, one column per display
+    d=$1
+    {
+        echo '<!DOCTYPE html><meta charset="utf-8"><title>Screenshot survey</title>'
+        echo '<style>body{font:14px system-ui;background:#111;color:#ddd;margin:16px}table{border-collapse:collapse}td,th{padding:6px;vertical-align:top;border-bottom:1px solid #333}'
+        echo 'img{display:block;max-width:560px}a{color:#7ab}th{text-align:left;position:sticky;top:0;background:#111}</style>'
+        echo '<h1>Screenshot survey</h1><p>Full HD, CRT 480p and CRT 240p side by side. Made by tools/screenshot.sh survey.</p><table>'
+        echo '<tr><th>Screen</th><th>Full HD</th><th>CRT 480p</th><th>CRT 240p</th></tr>'
+        for name in $SURVEY_ALL; do
+            [ -e "$d/full/$name.png" ] || [ -e "$d/crt480/crt-$name.png" ] || [ -e "$d/crt240/crt240-$name.png" ] || continue
+            printf '<tr><td>%s</td>' "${name#survey-}"
+            for cell in "full/$name.png" "crt480/crt-$name.png" "crt240/crt240-$name.png"; do
+                if [ -e "$d/$cell" ]; then printf '<td><a href="%s"><img src="%s" loading="lazy"></a></td>' "$cell" "$cell"; else printf '<td></td>'; fi
+            done
+            echo '</tr>'
+        done
+        echo '</table>'
+    } > "$d/index.html"
+}
+
+# survey_session MODE OUTDIR "NAMES": all the pictures in one run of the GUI (--shots), grouped by the GUI arguments they need
+# (a picture that needs the pad is not drawn with --no-grab, so it gets a run of its own). Returns the number of failed pictures in $failed.
+survey_session() {
+    mode=$1; sout=$2; snames=$3
+    # ssh -n: no ssh in here may read stdin (one that did ate the archive stream of the fetch below)
+    SSHQ="ssh -n -o BatchMode=yes -o LogLevel=ERROR $DEVICE"
+    settle=${SHOT_SETTLE:-30}
+    pct=${SHOT_WAIT_PCT:-50}   # the "wait:N" steps of a recipe run at this percentage of N in a session (and the settle at the end is 30 frames, was 60)
+    nl='
+'
+    groups=""
+    for name in $snames; do
+        r=$(survey_recipe "$name"); a=${r#*|}; a=${a#*|}; a=${a:--}
+        case "$nl$groups$nl" in *"$nl$a$nl"*) ;; *) groups="${groups:+$groups$nl}$a" ;; esac
+    done
+    size_arg=""; [ -z "${CRT_SIZE:-}" ] || size_arg="--size $CRT_SIZE"
+    OLDIFS=$IFS; IFS=$nl
+    for g in $groups; do
+        IFS=$OLDIFS
+        [ "$g" != - ] || g=""
+        script=""; list=""; cap=300
+        for name in $snames; do
+            r=$(survey_recipe "$name"); frames=${r%%|*}; r=${r#*|}; press=${r%%|*}; a=${r#*|}
+            [ "${a:--}" = "${g:--}" ] || continue
+            nm=$prefix$name
+            used=$(printf '%s' "$press" | awk -F, '{ n = 0; for (i = 1; i <= NF; i++) n += ($i ~ /^wait:/) ? substr($i, 6) + 0 : 1; print n }')
+            trail=$(( frames - used )); [ "$trail" -le "$settle" ] || trail=$settle; [ "$trail" -ge 10 ] || trail=10
+            press=$(printf '%s' "$press" | awk -F, -v OFS=, -v pct="$pct" '{ for (i = 1; i <= NF; i++) if ($i ~ /^wait:/) { n = int(substr($i, 6) * pct / 100); $i = "wait:" (n < 1 ? 1 : n) } print }')
+            seg="$press,wait:$trail,shot:$nm"
+            script="${script:+$script,reset,}$seg"
+            list="$list $nm"; cap=$(( cap + used + trail + 5 ))
+        done
+        [ -n "$list" ] || { IFS=$nl; continue; }
+        set -- $list; total=$#
+        maxwait=$(( ${SHOT_WAIT:-40} * total ))
+        what="session ($total)"; name="${g:-no GUI arguments}"
+        t0=$(date +%s)
+        $SSHQ "rm -rf /tmp/shots /tmp/shots.log /tmp/shots.pid; mkdir -p /tmp/shots
+              $REMOTE/$GUI --frames $cap --dry-run --shots /tmp/shots $g --press '$script' $size_arg > /tmp/shots.log 2>&1 < /dev/null &
+              echo \$! > /tmp/shots.pid" > "$sout/session.log" 2>&1 \
+            || { echo "  could not start the GUI on the device"; failed=$((failed + total)); continue; }
+        state=run; got=0
+        while :; do
+            poll=$($SSHQ 'n=$(ls /tmp/shots 2>/dev/null | wc -l); if kill -0 $(cat /tmp/shots.pid) 2>/dev/null; then echo "run $n"; else echo "dead $n"; fi' 2>/dev/null) || poll="run $got"
+            state=${poll%% *}; got=${poll#* }
+            i=$(( $(date +%s) - t0 ))
+            [ "$state" = run ] || break
+            [ $UI_TTY = 1 ] && printf '\r\033[K  %s  %d/%d pictures  %ss' "$(spin_char)" "$got" "$total" "$i"
+            SPIN_I=$((SPIN_I + 1))
+            [ "$i" -lt "$maxwait" ] || { echo "  stopped after ${maxwait}s (SHOT_WAIT raises the limit per picture)"; break; }
+            sleep 2
+        done
+        [ $UI_TTY = 1 ] && printf '\r\033[K'
+        $SSHQ 'kill -9 $(cat /tmp/shots.pid) 2>/dev/null; true' > /dev/null 2>&1
+        took=$(( $(date +%s) - t0 ))
+        # fetch: one tar archive, then convert here
+        rawdir="$sout/.raw"; rm -rf "$rawdir"; mkdir -p "$rawdir"
+        $SSHQ 'cd /tmp/shots && tar cf - .' 2>/dev/null | tar xf - -C "$rawdir" || echo "  the fetch failed"
+        fetched=$(ls "$rawdir" | wc -l | tr -d ' ')
+        [ "$fetched" -ge "$total" ] || echo "  fetched $fetched of $total pictures (the device wrote $got)"
+        log=$($SSHQ 'cat /tmp/shots.log' 2>/dev/null)
+        for nm in $list; do
+            what="session"; name=$nm; PIC_N=$((PIC_N + 1))
+            if [ ! -s "$rawdir/$nm.raw" ]; then
+                printf '  %s%s%s  %-34s no picture\n' "$c_bad" "$SYM_BAD" "$c_0" "$nm"; failed=$((failed + 1)); continue
+            fi
+            size=$(printf '%s\n' "$log" | sed -n "s|.*canvas written to /tmp/shots/$nm.raw (\([0-9]*\)x\([0-9]*\)).*|\1 \2|p" | head -n 1)
+            set -- $size; width=${1:-1920}; height=${2:-1080}
+            outname=$nm; repeat=1
+            case $nm in
+            crt-*) [ "$height" -le 600 ] || { printf '  %s%s%s  %-34s refused, the device runs %sx%s\n' "$c_bad" "$SYM_BAD" "$c_0" "$nm" "$width" "$height"; failed=$((failed + 1)); continue; }
+                   if [ "$height" -le 300 ]; then outname=crt240-${nm#crt-}; repeat=2; fi ;;
+            *)     [ "$height" -gt 600 ] || { printf '  %s%s%s  %-34s refused, the device runs the compact display\n' "$c_bad" "$SYM_BAD" "$c_0" "$nm"; failed=$((failed + 1)); continue; } ;;
+            esac
+            python3 "$HERE/tools/fbshot.py" "$rawdir/$nm.raw" "$sout/$outname.png" "$width" "$height" "$repeat" > /dev/null
+            printf '  %s%s%s  %s\n' "$c_ok" "$SYM_OK" "$c_0" "$outname"
+        done
+        rm -rf "$rawdir"
+        say "$total pictures in one run: ${took}s on the device, about $(( took / total ))s each"
+        IFS=$nl
+    done
+    IFS=$OLDIFS
+}
+
+# shot_survey MODE [names]: MODE full, crt480 or crt240
+shot_survey() {
+    mode=$1; shift
+    wanted=${*:-$SURVEY_ALL}
+    out=${SHOT_OUT:-$HERE/build/survey}
+    case $mode in
+    full)   CRT_SIZE=""; COMPACT=""; prefix="" ;;
+    crt480) CRT_SIZE=640x480; COMPACT=1; prefix="crt-" ;;
+    crt240) CRT_SIZE=640x240; COMPACT=1; prefix="crt-" ;;
+    esac
+    # Only the pictures that exist in this display (a recipe is empty where it does not apply, e.g. the small grid in the compact display).
+    list=""
+    for name in $wanted; do
+        case $name in survey-*) ;; *) name=survey-$name ;; esac
+        [ -n "$(survey_recipe "$name")" ] && list="$list $name"
+    done
+    PIC_TOTAL=$(set -- $list; echo $#); PIC_N=0
+    [ "$PIC_TOTAL" -gt 0 ] || { echo "  nothing to draw (survey-list shows the names)"; return 1; }
+    mkdir -p "$out/$mode"
+    echo ""
+    box "MiSTer screenshot survey, $mode" "$PIC_TOTAL pictures from $DEVICE" "saved in ${out#$HERE/}/$mode/, overview in ${out#$HERE/}/index.html"
+    echo ""
+    state_save
+    trap state_restore EXIT INT TERM
+    failed=0
+    if [ -n "${SESSION:-}" ]; then survey_session "$mode" "$out/$mode" "$list"; list=""; fi
+    for name in $list; do
+        PIC_N=$((PIC_N + 1))
+        r=$(survey_recipe "$name")
+        frames=${r%%|*}; r=${r#*|}; press=${r%%|*}; args=${r#*|}
+        # The picture is called crt-NAME for the compact displays: render() then picks the size and the file name (crt-, crt240-).
+        # A failing picture is reported and the survey goes on with the next one.
+        # shellcheck disable=SC2086
+        (render "$prefix$name" "$frames" "$out/$mode" $args --press "$press") || failed=$((failed + 1))
+    done
+    echo ""
+    printf '  %s%s%s  %s%d pictures%s in %s' "$c_ok" "$SYM_OK" "$c_0" "$c_b" "$((PIC_TOTAL - failed))" "$c_0" "$(mmss $(( $(date +%s) - T_START )))"
+    [ "$failed" -eq 0 ] || printf ', %d failed' "$failed"
+    echo ""
+    survey_index "$out"
+    say "overview: ${out#$HERE/}/index.html"
+    state_restore
+}
+
+# ---------------------------------------------------------------------------------------
 # live: what the running GUI shows right now
 # ---------------------------------------------------------------------------------------
 shot_live() {
@@ -451,11 +740,10 @@ shot_live() {
     # Prefers asking the running GUI for its own canvas (SIGUSR1), which is exact and cannot
     # be disturbed by anything else drawing. Falls back to reading the framebuffer directly,
     # which also captures foreign output — useful for seeing what is really on the television.
-    # Developer mode adds CPU and RAM to the footer and a Developer category: pictures must be taken without it. "set" and "one"
-    # start a copy of the GUI that ignores it; the running GUI does not, so refuse until the marker file is gone.
+    # A live picture shows what the running GUI shows, with developer mode on as well (owner decision 2026-12-21). "set" and "one"
+    # start a copy of the GUI that ignores it.
     if $SSH "[ -e $REMOTE/developer-mode ]"; then
-        echo "developer mode is on (the running GUI would show it): remove $REMOTE/developer-mode and restart the GUI first"
-        exit 1
+        echo "note: developer mode is on, the picture shows what the running GUI shows"
     fi
     SIZE=$($SSH 'cat /sys/class/graphics/fb0/virtual_size 2>/dev/null' | tr -d '\r')
     WIDTH=${SIZE%%,*}
@@ -490,9 +778,26 @@ shot_live() {
     echo "$SHOTS/$NAME.png  (source: $SOURCE)"
 }
 
+# --session belongs to the survey only: take it out of the arguments there (the other commands see their arguments unchanged).
+SESSION=${SHOT_SESSION:-}
+case "${1:-}" in
+survey*)
+    n=$#
+    while [ "$n" -gt 0 ]; do
+        a=$1; shift
+        if [ "$a" = --session ]; then SESSION=1; else set -- "$@" "$a"; fi
+        n=$((n - 1))
+    done
+ ;;
+esac
 case "${1:-}" in
 crt480) shift; CRT_SIZE=640x480; shot_set ${*:-$CRT_STANDARD} ;;   # the copy of the GUI draws for that screen size: no MiSTer.ini change, no restart
 crt240) shift; CRT_SIZE=640x240; shot_set ${*:-$CRT_STANDARD} ;;
+survey)    shift; shot_survey full "$@" ;;
+survey480) shift; shot_survey crt480 "$@" ;;
+survey240) shift; shot_survey crt240 "$@" ;;
+survey-all) shift; shot_survey full "$@"; shot_survey crt480 "$@"; shot_survey crt240 "$@" ;;
+survey-list) for n in $SURVEY_ALL; do echo "${n#survey-}"; done ;;
 set)   shift; shot_set "$@" ;;
 set-crt) shift
     SIZE=$($SSH 'cat /sys/class/graphics/fb0/virtual_size 2>/dev/null' | tr -d '\r')

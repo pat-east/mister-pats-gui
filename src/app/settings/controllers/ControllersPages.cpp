@@ -86,11 +86,21 @@ public:
         const Rect detail{list.right() + t.gap(), body.y, body.w - listWidth - t.gap(), body.h};
 
         layout_.configure({list.x, list.y, std::max(0, list.w - ui::scrollbarGutter(t)), list.h}, ui::listItemFrameHeight(t, false), ui::listItemPitch(t, false));
-        layout_.ensureVisible(flow_->cursor);
-        const int count = itemCount();
-        for (int i = 0; i < count; ++i) {
-            if (!layout_.visible(i)) continue;
+        const int count = displayCount();
+        const int first = displayRow(flow_->cursor);
+        if (flow_->cursor == 0 || flow_->cursor == int(rows.size())) layout_.ensureVisible(first - 1);   // the group's heading stays in view
+        layout_.ensureVisible(first);
+        for (int row = 0; row < count; ++row) {
+            if (!layout_.visible(row)) continue;
             ui::ListItemSpec spec;
+            if (isHeading(row)) {   // a group's heading is a row of its own that the cursor skips
+                spec.kind = ui::ListItemKind::Heading;
+                spec.title = ui::Text::key(row == 0 && !rows.empty() ? "settings.controllers.list.groupControllers" : "settings.controllers.list.groupSettings");
+                ui::ListItemState none;
+                ui::drawListItem(p, t, layout_.row(row), spec, none);
+                continue;
+            }
+            const int i = logicalOf(row);
             if (i < int(rows.size())) {
                 spec.kind = ui::ListItemKind::Nav;      // A opens the input test
                 spec.title = ui::Text::data(rows[size_t(i)].name);
@@ -104,7 +114,7 @@ public:
             }
             ui::ListItemState st;
             st.cursor = i == flow_->cursor;
-            ui::drawListItem(p, t, layout_.row(i), spec, st);
+            ui::drawListItem(p, t, layout_.row(row), spec, st);
         }
         ui::drawScrollbar(p, t, list, count, layout_.visibleRows(), layout_.scroll());
 
@@ -199,6 +209,13 @@ public:
 private:
     // The controllers, then the per-port mapping switch, then (with a Bluetooth adapter) the pairing row.
     int itemCount() const { return int(svc_.controllers().size()) + 1 + (bluetooth_ ? 1 : 0); }
+    // The list on screen has two headings, "Controllers" (only when there is a controller) and "Settings". The cursor and every
+    // other part of the page count the items without them; these three turn one into the other.
+    int headingsBefore() const { return svc_.controllers().empty() ? 0 : 1; }
+    int displayCount() const { return itemCount() + headingsBefore() + 1; }
+    int displayRow(int item) const { return item < int(svc_.controllers().size()) ? item + headingsBefore() : item + headingsBefore() + 1; }
+    bool isHeading(int row) const { return (headingsBefore() == 1 && row == 0) || row == int(svc_.controllers().size()) + headingsBefore(); }
+    int logicalOf(int row) const { return row - headingsBefore() - (row > int(svc_.controllers().size()) + headingsBefore() ? 1 : 0); }
     // controller_unique_mapping changes every mapping file's name, so every controller has to be mapped again: ask first.
     void askUniqueMapping(PageStack &stack) {
         const bool turnOn = !svc_.uniqueMappingOn();
@@ -475,6 +492,8 @@ void registerPageStrings(ui::Catalog &c) {
     c.set("settings.controllers.list.count", "{1} controllers");
     c.set("settings.controllers.hint.connect", "Connect controller");
     c.set("settings.controllers.hint.change", "Change");
+    c.set("settings.controllers.list.groupControllers", "Controllers");
+    c.set("settings.controllers.list.groupSettings", "Settings");
     c.set("settings.controllers.list.unique", "Mapping per port");
     c.set("settings.controllers.unique.stateOn", "On: each controller keeps its own mapping for each USB port.");
     c.set("settings.controllers.unique.stateOff", "Off: controllers of the same model share one mapping.");

@@ -93,6 +93,7 @@ void AppControllersSettings::refreshControllers() {
     Input *in = input();
     if (!in) return;
     for (const Input::DeviceInfo &d : in->listDevices()) {
+        if (d.name.find("pico_ir_keyboard") != std::string::npos) continue;   // an IR receiver that shows up as a pad: not a controller (owner, 2026-12-21)
         patsgui::ControllerInfo c = infoOf(d);
         int32_t lo = 0, hi = 0;
         c.hasAnalogStick = in->absInfo(in->findSlot(d.eventNumber), ABS_X, lo, hi);

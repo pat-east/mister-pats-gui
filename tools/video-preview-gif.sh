@@ -6,8 +6,8 @@
 # How to make it (last done 2026-12-12 for 0.9.18; the Classic-style key walk to the game is not needed):
 #
 #   1. On the MiSTer, open Nintendo 64 in the List view, Super Mario 64 selected (244 of 298), and leave it.
-#      Developer mode must be off (tools/screenshot.sh refuses otherwise; remove /media/fat/mister-pat/developer-mode
-#      and restart the GUI yourself, never script that).
+#      Developer mode should be off for a picture that is published (tools/screenshot.sh only warns; remove
+#      /media/fat/mister-pat/developer-mode and restart the GUI yourself, never script that).
 #   2. Wait until the video plays (the status line "Video plays in: 5 s" is gone), then take the picture of the
 #      running GUI. Read only, nothing is started on the device:
 #          DEVICE=root@192.168.64.191 tools/screenshot.sh live mario-play      -> build/shots/mario-play.png

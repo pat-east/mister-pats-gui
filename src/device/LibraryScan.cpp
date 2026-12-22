@@ -13,6 +13,7 @@
 #include <sys/stat.h>
 
 #include "DebugLog.h"
+#include "DiscFolders.h"
 #include "Paths.h"
 
 namespace {
@@ -20,45 +21,6 @@ namespace {
 bool isDirectory(const std::string &path) {
     struct stat st {};
     return stat(path.c_str(), &st) == 0 && S_ISDIR(st.st_mode);
-}
-
-// A disc-based system's BIOS commonly sits in region folders right next to the games —
-// MegaCD/Europe, MegaCD/Japan, MegaCD/USA, each holding nothing but a cd_bios.rom — which
-// otherwise look exactly like any other disc folder from the outside. Peeking inside for an
-// actual disc image is what tells the two apart.
-bool folderHasGame(const std::string &path, const std::vector<std::string> &extensions) {
-    DIR *d = opendir(path.c_str());
-    if (!d) return false;
-
-    bool found = false;
-    while (dirent *entry = readdir(d)) {
-        const std::string name = entry->d_name;
-        if (name.empty() || name[0] == '.') continue;
-        if (SystemCatalog::looksLikeGame(name, extensions)) { found = true; break; }
-    }
-    closedir(d);
-    return found;
-}
-
-// The folder that holds the disc image: `path` itself, or - when someone unpacked a download
-// into a folder of the same name, Game/Game/Game.cue - the single level below it. A multi-disc game
-// kept as Game/Disc1/, Game/Disc2/ is `path` itself (the discs are found below it when it is
-// started). Empty when none holds one. Only one level, for the same reason the scan never recurses.
-std::string discFolder(const std::string &path, const std::vector<std::string> &extensions) {
-    if (folderHasGame(path, extensions)) return path;
-    DIR *d = opendir(path.c_str());
-    if (!d) return std::string();
-    std::string found;
-    int count = 0;
-    while (dirent *entry = readdir(d)) {
-        const std::string name = entry->d_name;
-        if (name.empty() || name[0] == '.') continue;
-        if (SystemCatalog::isIgnoredDirectory(name)) continue;
-        const std::string inner = path + "/" + name;
-        if (isDirectory(inner) && folderHasGame(inner, extensions)) { if (++count == 1) found = inner; }
-    }
-    closedir(d);
-    return count > 1 ? path : found;
 }
 
 } // namespace
@@ -185,13 +147,23 @@ std::vector<std::string> LibraryScan::scanOne(const CatalogEntry &system) const 
         if (isDirectory(full)) {
             if (SystemCatalog::isIgnoredDirectory(name)) continue;
 
-            // A CD game is a folder of tracks, so the folder is the game — but only if it
-            // actually holds one; a BIOS folder (MegaCD/Europe, /Japan, /USA, each holding
-            // nothing but cd_bios.rom) looks exactly like one from the outside otherwise.
-            // For everything else a folder is just how someone chose to organise their ROMs.
+            // A CD game is a folder of tracks, so the folder is the game, but only if it
+            // actually holds one: a BIOS folder (MegaCD/Europe, /Japan, /USA, each holding
+            // nothing but cd_bios.rom) looks exactly like one from the outside otherwise. A folder
+            // that only sorts games (PSX/NTSC/, PSX/PAL/) is not a game; the games in it are.
+            // See DiscFolders.h. For everything else a folder is just how someone chose to
+            // organise their ROMs.
             if (system.discBased) {
-                const std::string folder = discFolder(full, system.extensions);
-                if (!folder.empty()) games.push_back(folder);
+                discfolders::Rules rules;
+                rules.isImage = [&system](const std::string &file) {
+                    return SystemCatalog::looksLikeGame(file, system.extensions) &&
+                           !SystemCatalog::isSystemFile(system.key, file);
+                };
+                rules.isIgnoredDir = [](const std::string &folder) {
+                    return SystemCatalog::isIgnoredDirectory(folder);
+                };
+                for (const std::string &game : discfolders::gamesIn(full, rules)) games.push_back(game);
+                if (maxTitlesPerSystem_ && games.size() > maxTitlesPerSystem_) games.resize(maxTitlesPerSystem_);
             } else {
                 subdirectories.push_back(full);
             }

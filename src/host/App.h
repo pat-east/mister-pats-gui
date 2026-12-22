@@ -46,6 +46,9 @@ public:
         bool readInput = true;   // open the input devices at all
         bool exclusive = true;   // GUI owns controller input until exit or core handoff
         std::string dumpPath;    // writes the finished canvas here before exiting
+        std::string shotsDir;    // --shots DIR: a screenshot session. The --press list may hold "shot:NAME" (write DIR/NAME.raw from the
+                                 // screen as it is then) and "reset" (back to the start tab, as after a fresh start); the GUI exits when the list
+                                 // is done. One run takes many pictures, tools/screenshot.sh --session. Off by default.
         int virtualWidth = 0, virtualHeight = 0;   // --size WxH: draw for this screen size, copy nothing to the framebuffer (screenshots of other screens)
         bool dryRun = false;     // builds the MGL and prints it instead of loading the core
         bool incremental = true; // redraw and transfer only what changed
@@ -102,6 +105,9 @@ private:
     void drawErrorOver(ui::Canvas &canvas);
     void renderActiveWhole();
     void runScript();
+    bool capturing() const { return !options_.dumpPath.empty() || !options_.shotsDir.empty(); }   // a screenshot copy
+    void writePendingShot();   // a "shot:NAME" step waits for the frame that shows what the presses before it did
+    std::string pendingShot_;
     void activateSpaceGrotesk();
     std::string spaceGroteskStatus() const;
 

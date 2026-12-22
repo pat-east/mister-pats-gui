@@ -86,7 +86,7 @@ bool App::initialize(const Options &options) {
     // Grab pads before the splash can show anything they type into the MiSTer terminal or
     // OSD. This is released automatically on exit, and explicitly on the core handoff below.
     if (options_.readInput) {
-        if (options_.dumpPath.empty()) console_.acquire();
+        if (!capturing()) console_.acquire();
         input_.setExclusive(options_.exclusive);
         input_.rescan();
     }
@@ -153,7 +153,7 @@ bool App::initialize(const Options &options) {
         context_->boxartChooser = boxartChooser_.get();
     }
     // What the new GUI's Settings adapters (src/host/bridge/settings/) use of App (Context::settingsHost).
-    context_->settingsHost.captureMode = !options_.dumpPath.empty();   // a screenshot copy: developer mode stays off
+    context_->settingsHost.captureMode = capturing();   // a screenshot copy: developer mode stays off
     context_->settingsHost.scan = &scan_;
     context_->settingsHost.scraper = &scraper_;
     {   // Where a cover comes from when libretro has none: TheGamesDB (the user's key), then ScreenScraper.fr (the user's account, the switch on)
@@ -470,6 +470,19 @@ void App::runScript() {
             scriptWait_ = std::atoi(token.c_str() + 5);
             return;
         }
+        // Screenshot session (--shots): "reset" is the state after a fresh start (start tab, no page or dialog open, nothing selected), "shot:NAME"
+        // writes the canvas of the frame drawn from here on.
+        if (!options_.shotsDir.empty()) {
+            if (token == "reset") {
+                context_->errorActive = false;
+                openPatsGui(true);
+                return;
+            }
+            if (token.compare(0, 5, "shot:") == 0) {
+                pendingShot_ = token.substr(5);
+                return;
+            }
+        }
 
         static const struct { const char *name; Action action; } kNames[] = {
             {"up", Action::Up},           {"down", Action::Down},
@@ -488,6 +501,14 @@ void App::runScript() {
         // One press per frame, so each has its effect applied before the next arrives.
         return;
     }
+    // The list is done: a session ends after the last picture was written (the frame of "shot:" has been drawn by now).
+    if (!options_.shotsDir.empty() && pendingShot_.empty()) stop();
+}
+
+void App::writePendingShot() {
+    if (pendingShot_.empty()) return;
+    if (ui::Canvas *canvas = surface()) writeCanvas(*canvas, options_.shotsDir + "/" + pendingShot_ + ".raw");
+    pendingShot_.clear();
 }
 
 void App::dispatch(Action action) {
@@ -656,6 +677,12 @@ int App::run() {
         if (signalStopRequested_) { running_ = false; break; }
 
         // A core was started: hand the devices and the console straight back.
+        if (context_->standDown && !options_.shotsDir.empty()) {
+            // A screenshot session (--shots) takes many pictures in one run: a game that a key press "started" (dry run, nothing was sent) must not
+            // end it. The picture goes on; the history entry the launch wrote is put back by tools/screenshot.sh.
+            context_->standDown = false;
+            std::printf("app: a launch in a screenshot session, ignored\n");
+        }
         if (context_->standDown) {
             if (preferences_.menuSoundsEnabled()) UiSounds::playGameLaunch();
             input_.releaseAll();
@@ -1068,6 +1095,7 @@ int App::run() {
                     takeoverErrorKey_ = key;
                     needsFullRedraw_ = false;
                 }
+                writePendingShot();
                 if (options_.exitAfterFrames > 0 && ++frame >= options_.exitAfterFrames) break;
                 continue;
             }
@@ -1091,6 +1119,7 @@ int App::run() {
                         std::chrono::steady_clock::now() - presentStart).count());
             }
             needsFullRedraw_ = false;
+            writePendingShot();
             if (screenshotRequested_) {
                 screenshotRequested_ = 0;
                 if (ui::Canvas *canvas = surface()) writeCanvas(*canvas, kScreenshotPath);

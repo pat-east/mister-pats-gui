@@ -17,7 +17,7 @@ MiSTer still loads and runs the games; this project makes the experience around 
 ---
 
 **Free and open source, and it stays that way.**
-Following the project on [Patreon](https://www.patreon.com/misterpatsgui) is free and already helps: it shows me that people use the GUI and that it is worth the time. If you want to do more, a pledge pays for the hours that go into it.
+Following the project on [Patreon](https://www.patreon.com/misterpatsgui) is free and already helps: it shows me that people use the GUI and that it is worth the time. 
 
 ---
 
@@ -57,7 +57,7 @@ Every system's games in the presentation you prefer — Y cycles through them. H
 | --- | --- |
 | ![The filter dialog of the Games tab: the filters, the values of the selected one and the number of matching games](screenshots/snes-filter.png) | ![Choose version for Adventures of Batman & Robin on Game Gear](screenshots/select-version.png) |
 
-With video previews on, the box art turns into the game's preview video after a few seconds, taken from [ScreenScraper.fr](https://screenscraper.fr). The animation is the real video placed into a screenshot of the List view:
+With video previews on, the box art turns into the game's preview video after a few seconds, taken from [ScreenScraper.fr](https://screenscraper.fr).
 
 ![List view of Nintendo 64: the box art of Super Mario 64 is replaced by its preview video](screenshots/video-preview.gif)
 

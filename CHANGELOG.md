@@ -7,6 +7,16 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- **A box art you set by hand was gone after a restart.** Set different box art (and the API call that sets a cover) saved the picture, but the saved list of artwork that the next start trusts was only written
+  when a library reload ended. Reset the MiSTer before that and the new cover counted as missing until a game was played. The list is now written as soon as the cover is stored (not while a scan is
+  still reading, which writes its own result at the end). A cover that was already lost this way: set it again.
+- **Games sorted into folders on disc systems.** On PlayStation, Saturn and the other disc systems, every folder below the system folder counted as one game. Folders that only sort,
+  such as `PSX/NTSC/` and `PSX/PAL/` with a folder per game inside, showed up as one game each. Now the games inside are listed, down to three folder levels. Loose disc images of several
+  titles in one folder are listed one by one. A multi-disc game stays one game, whether its discs are files named `(Disc 1)`, `(Disc 2)` or folders named `Disc 1`, `CD2` and so on.
+  A game kept as `Game/PAL/` and `Game/NTSC/` is one game with the regions as versions. Rebuild the game list to pick it up.
+
 ## [0.10.6] - 2026-12-21
 
 ### Added

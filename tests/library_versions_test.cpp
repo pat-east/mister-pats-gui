@@ -53,6 +53,53 @@ int main() {
         check(out3.size() == 3, "two possible games: nothing is guessed");
     }
 
+    {   // A disc game filed as Game/PAL/ and Game/NTSC/ is one game with the regions as versions.
+        GameSystem psx;
+        psx.name = "PlayStation";
+        psx.discBased = true;
+        psx.romDirs = {"/media/usb0/games/PSX"};
+        const std::string base = "/media/usb0/games/PSX/";
+        check(Library::nameFor(psx, base + "Crash/PAL") == "Crash (PAL)", "Game/PAL is named after the game");
+        check(Library::nameFor(psx, base + "PAL") == "PAL", "a region folder in the system folder keeps its name");
+        check(Library::nameFor(psx, base + "NTSC/PAL") == "PAL", "a region inside a region folder is not renamed");
+        check(Library::nameFor(snes, "/media/usb0/games/SNES/Zelda/PAL") == "PAL", "only disc systems are renamed");
+        std::vector<Game> in;
+        for (const char *region : {"PAL", "NTSC", "NTSC-J"}) {
+            Game g;
+            g.path = base + "Crash/" + region;
+            g.name = Library::nameFor(psx, g.path);
+            in.push_back(g);
+        }
+        Game other;
+        other.path = base + "Spyro/PAL";
+        other.name = Library::nameFor(psx, other.path);
+        in.push_back(other);
+        const std::vector<Game> out = Library::organizeGames(psx, in);
+        const Game *crash = find(out, "Crash");
+        check(crash && crash->versions.size() == 3, "three regions of one game: one entry with three versions");
+        check(crash && crash->versions.size() == 3 && crash->versions[1].label == "NTSC", "the version is labelled with the region");
+        const Game *spyro = find(out, "Spyro");
+        check(spyro && spyro->versions.empty(), "a game with one region: one entry, no choice");
+    }
+
+    {   // The discs of one game as folders side by side: one game, each disc a choice (the detail view lists them as discs).
+        GameSystem psx;
+        psx.name = "PlayStation";
+        psx.discBased = true;
+        psx.romDirs = {"/media/usb0/games/PSX"};
+        std::vector<Game> in;
+        for (const char *folder : {"Final Fantasy VII (CD 1)", "Final Fantasy VII (CD 2)", "Final Fantasy VII (Disc 3)", "Crash Bandicoot"}) {
+            Game g;
+            g.path = std::string("/media/usb0/games/PSX/") + folder;
+            g.name = Library::nameFor(psx, g.path);
+            in.push_back(g);
+        }
+        const std::vector<Game> out = Library::organizeGames(psx, in);
+        const Game *ff = find(out, "Final Fantasy VII");
+        check(out.size() == 2 && ff && ff->versions.size() == 3, "(CD 1), (CD 2), (Disc 3) folders: one game with three discs");
+        check(ff && ff->versions[0].label == "CD 1", "each disc is labelled with its marker");
+    }
+
     {   // The version the user chose last is what a plain start takes next time (VersionChoice).
         const std::string file = "/tmp/version-choice-test-" + std::to_string(getpid()) + ".txt";
         std::remove(file.c_str());

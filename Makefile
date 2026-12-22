@@ -67,7 +67,7 @@ LIBRARY_LDFLAGS := -shared -static-libstdc++ -static-libgcc -Wl,--build-id=sha1 
 LIBRARY_LIBS := -lfreetype -lpng16 -ljpeg -lavformat -lavcodec -lswscale -lswresample -lavutil -lz -lm -pthread
 LOADER_LDFLAGS := -Wl,--build-id=sha1 -ldl
 
-DEVICE ?= root@192.168.64.163
+DEVICE ?= root@192.168.64.191
 REMOTE ?= /media/fat/mister-pat
 
 .PHONY: all clean deps deploy run poc-video poc-saverbench package-release FORCE
