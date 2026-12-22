@@ -128,7 +128,7 @@ $(ARCADESCAN): arcade_scan_test.cpp ../src/device/LibraryScan.cpp ../src/device/
 $(LIBRARYSCAN): library_scan_test.cpp ../src/device/LibraryScan.cpp ../src/device/ArcadeScan.cpp ../src/device/ArcadeCheckCache.cpp ../src/device/MraFile.cpp \
                 ../src/device/Archive.cpp ../src/device/GameDatabase.cpp ../src/device/SafeFileWrite.cpp \
                 ../src/device/SystemCatalog.cpp ../src/device/CoreIndex.cpp ../src/device/DebugLog.cpp ../src/device/Library.cpp ../src/device/Launcher.cpp \
-                ../src/device/LibraryScan.h ../src/device/DiscFolders.h ../src/device/GameDatabase.h ../src/device/SystemCatalog.h ../src/device/Library.h ../src/device/Launcher.h
+                ../src/device/LibraryScan.h ../src/device/DiscFolders.h ../src/device/GameDatabase.h ../src/device/SystemCatalog.h ../src/device/Library.h ../src/device/Launcher.h ../src/device/Archive.h
 	@mkdir -p $(BUILDDIR)
 	$(CXX) $(CXXFLAGS) library_scan_test.cpp ../src/device/LibraryScan.cpp ../src/device/ArcadeScan.cpp ../src/device/ArcadeCheckCache.cpp \
 	    ../src/device/MraFile.cpp ../src/device/Archive.cpp ../src/device/GameDatabase.cpp ../src/device/SafeFileWrite.cpp \

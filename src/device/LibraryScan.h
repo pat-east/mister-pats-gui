@@ -123,6 +123,7 @@ private:
     CoreIndex cores_;
     std::vector<std::string> roots_;
     std::vector<CatalogEntry> queue_;
+    std::vector<CatalogEntry> rivals_;   // the other folders of systems found twice (see SystemCatalog::discover)
     size_t position_ = 0;
     size_t written_ = 0;
     size_t games_ = 0;

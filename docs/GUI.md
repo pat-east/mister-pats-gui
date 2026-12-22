@@ -89,6 +89,22 @@ factor, centered). That would be the first lever to pull if the frame rate does 
 
 All of this has been verified to exist on the device — we are not inventing formats of our own.
 
+### Game folders and their systems
+
+A system is a games folder (`games/<System>` or `<System>` on the SD card or a USB volume) with an
+installed core of that name. The folder name is the system's key: it names the saved game list and
+selects the file extensions, the system files to leave out and the metadata tables.
+
+A folder known under a second name belongs to the system of the usual name and uses its key:
+
+| Folder | System (key) | Started by |
+|---|---|---|
+| `games/Genesis` | Mega Drive (`MegaDrive`) | a `Genesis` core if one is installed, otherwise the `MegaDrive` core |
+
+When a system has two folders (`games/Genesis` beside `games/MegaDrive`, or the same folder on the
+SD card and on a USB drive), it is listed once, and the scan reads the folder that holds more
+games. The games of the other folder are not listed.
+
 ### Historical source: Console Mode's section files
 
 The current GUI builds its own game database; it can use older Console Mode data as a
