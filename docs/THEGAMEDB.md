@@ -21,6 +21,13 @@ Libretro's `Named_Snaps` index over HTTPS. The index is saved once per platform 
 matches are remembered for 30 days. The lookup does not fetch ROMs or BIOS files and does not
 block controller input or rendering.
 
+## Description of a library game
+
+The same `Games/ByGameName` call that finds a game's screenshots (see above) also asks for `players` and `overview`. When the title matches, the description, the player count and the
+release year are written to `game-info/<key>.txt` (see `GameInfoStore.h`), next to ScreenScraper's part and never mixed with it. The Game options show the description below the picture;
+the screen asks again every two seconds for a minute after opening, since the lookup runs in the background. A game whose screenshots are already cached is not asked again, so it has no description until the screenshot cache entry is gone.
+TheGamesDB's `rating` is the age rating (ESRB), not stars, and is not stored. The library's facts and stars come from ScreenScraper, libretro and LaunchBox.
+
 ## Zweck und Ablauf
 
 TheGamesDB ergänzt die Disc-Ansicht um Boxart, Ingame-Screenshots und Spieldaten. Die vorhandene Libretro-Suche bleibt der Fallback, wenn TheGamesDB keinen passenden Treffer oder kein verwendbares Bild liefert.

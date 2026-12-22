@@ -70,6 +70,7 @@ private:
 
     void begin(const GameSystem *system, const Game *game);
     void startNow();
+    void requestInfo();   // the description and facts of the focused game, when the video request does not bring them
     void setMode(Mode mode, const std::string &text);
     void setText(const std::string &text);
     // Whether a preview applies: not at all (the feature is off: silent), not for this game (the
@@ -87,6 +88,9 @@ private:
     std::string key_;            // identifies the game this state belongs to
     std::string systemKey_, titleKey_, searchTitle_, title_;
     int systemId_ = 0;
+    std::string infoKey_;        // where the game's description and facts are stored (gameScreenshotKey)
+    bool infoPending_ = false;   // ScreenScraper's information for this game is not stored yet
+    float infoRemaining_ = 0.0f;
     float remaining_ = 0.0f;
     unsigned requestId_ = 0;
     bool focusedThisFrame_ = false;

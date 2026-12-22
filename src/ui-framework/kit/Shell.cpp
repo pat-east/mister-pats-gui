@@ -89,7 +89,28 @@ void drawNavItem(Painter &p, const Theme &t, int x, int y, int width, const NavI
 
 }  // namespace
 
+void drawShellOverlayNote(Painter &p, const Theme &t, const ShellSpec &spec) {
+    if (!t.noBottomBar()) return;
+    for (const FooterTextSpec &f : spec.footer) {
+        if (f.overlayText.empty()) continue;
+        const TextRole role = TextRole::Small;
+        const Rect all = p.bounds();
+        const int pad = 5, iconSize = 14, iconGap = 5;   // real pixels: the screen it is for is a 240 line one
+        const std::string text = f.overlayText.str();
+        const int textW = labelWidth(p, t, text, role);
+        const int h = p.lineHeight(FontRole::Regular, t.size(role)) + 2 * pad;
+        const int w = pad + iconSize + iconGap + textW + pad;
+        const Rect box{all.w - 6 - w, all.h - 4 - h, w, h};   // a small chip, so the text reads over any picture
+        p.fillRoundedRect(box, 5, t.palette.background.withAlpha(235));
+        const Color c = t.tone(Tone::Warning);
+        drawIcon(p, IconId::Alert, {box.x + pad, box.y + (h - iconSize) / 2, iconSize, iconSize}, c, 2);
+        drawLabelColor(p, t, {box.x + pad + iconSize + iconGap, box.y, textW, h}, text, role, t.text(TextTier::Primary), Align::Left);
+        return;
+    }
+}
+
 void drawShellBottomBar(Painter &p, const Theme &t, const ShellSpec &spec) {
+    if (t.noBottomBar()) return;
     const TextRole footRole = TextRole::Small;   // (compact display: Small has a floor of 14 px in the theme)
     const Rect all = p.bounds();
     const int W = all.w, H = all.h;

@@ -39,6 +39,10 @@ public:
     void setDarkMode(bool on) override;
     bool showBoxArt() const override;
     void setShowBoxArt(bool on) override;
+    bool showScreenshots() const override;
+    void setShowScreenshots(bool on) override;
+    bool showDescriptions() const override;
+    void setShowDescriptions(bool on) override;
     bool loadSmallBoxartsInGridView() const override;
     void setLoadSmallBoxartsInGridView(bool on) override;
     bool startSound() const override;

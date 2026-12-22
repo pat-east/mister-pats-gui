@@ -125,7 +125,7 @@ std::string romInside(const std::string &key, const std::string &zipPath) {
 int main() {
     const std::string base = "/tmp/mister-gui-library-scan-test-" + std::to_string(getpid());
     const std::string dir = base + "-db";
-    const std::string clean = "'" + base + "-share' '" + base + "-classic' '" + base + "-genesis' '" + base + "-megadrive' '" + base + "-both' '" + base + "-oldcore' '" + base + "-card' '" + base + "-drive' '" + dir + "' '" + dir + ".new' '" + dir + ".old'";
+    const std::string clean = "'" + base + "-share' '" + base + "-classic' '" + base + "-genesis' '" + base + "-megadrive' '" + base + "-both' '" + base + "-oldcore' '" + base + "-card' '" + base + "-drive' '" + base + "-amiga' '" + dir + "' '" + dir + ".new' '" + dir + ".old'";
     wipe(clean);
 
     // ---- A share per system, mounted one level below the core's folder: games/PSX/NAS/*.chd.
@@ -299,6 +299,18 @@ int main() {
 
         check(Launcher::discImages(psx + "Charlie").size() == 2, "classic: a game of disc folders still finds both discs");
         check(Launcher::discImages(psx + "Delta").size() == 2, "classic: a game of two images still finds both discs");
+    }
+
+    // ---- games/Amiga with the core Minimig: the folder and the core have different names.
+    {
+        const std::string card = base + "-amiga";
+        touch(card + "/_Computer/Minimig_20260101.rbf");
+        touch(card + "/games/Amiga/Lemmings.adf");
+        touch(card + "/games/Amiga/Sort/Turrican II.adf");
+        const Scanned s = scan(card, dir);
+        check(s.done && s.has("Amiga", "games/Amiga/Lemmings.adf"), "amiga: games/Amiga is found with the Minimig core");
+        const DatabaseSystem *amiga = systemOf(s, "Amiga");
+        check(amiga && amiga->core == "_Computer/Minimig", "amiga: and is started by that core");
     }
 
     // ---- games/Genesis only, with the MegaDrive core: the folder MiSTer's older Genesis core used, kept by many libraries.

@@ -73,8 +73,11 @@ public:
     struct Request {
         // BoxartRegions: finds the game like Boxart and lists the regions that have a front cover, downloads nothing (the picker asks one region
         // after the other with BoxartMedia, `gameId` and `mediaRegion`, so each picture is its own request at the service's pace).
-        enum class Kind { Video, Boxart, BoxartRegions, BoxartMedia };
+        enum class Kind { Video, Boxart, BoxartRegions, BoxartMedia, Info };
         Kind kind = Kind::Video;
+        // Info: the description and facts of the game, from the same search a video needs (so a video asked for afterwards finds the answer in the
+        // cache). Written to the game info store under `infoKey` (gameScreenshotKey of the system and title), for a Video request too.
+        std::string infoKey;
         // Boxart: the front cover of the game (type "box-2D"), written to `outPath`; nothing is stored in the cache (the box art run keeps its
         // own list of titles without a cover). Searched by title and system like a video; for Arcade by the ROM's zip name (`romName`, "sf2.zip")
         // with jeuInfos, because an .mra's name is not a game's title.

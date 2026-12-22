@@ -1,4 +1,5 @@
 #include "ScreenScraperService.h"
+#include "GameInfoStore.h"
 
 #include <algorithm>
 #include <cctype>
@@ -450,7 +451,20 @@ void ScreenScraperService::runRequest(const Request &request, unsigned id) {
     // 1. What do we already know about this game?
     ScreenScraperResult result;
     bool known = cache_.find(request.systemKey, key, result);
-    if (known && result.status != ScreenScraperResult::Status::Video) {
+    const bool infoOnly = request.kind == Request::Kind::Info;
+    GameInfoStore::Info stored;
+    const bool haveInfo = request.infoKey.empty() ||
+        GameInfoStore::load(GameInfoStore::directory(), request.infoKey, GameInfoStore::Source::ScreenScraper, stored);
+    // An information request asks again for a game whose stored answer came before information was kept, and never for one it knows
+    // or one ScreenScraper has no entry for.
+    if (infoOnly && known && (haveInfo || result.status == ScreenScraperResult::Status::NoGame)) {
+        done.phase = Phase::NotAvailable;
+        done.fromStore = true;
+        done.title = result.title;
+        finish(id, done);
+        return;
+    }
+    if (known && !infoOnly && result.status != ScreenScraperResult::Status::Video) {
         done.phase = Phase::NotAvailable;
         done.fromStore = true;
         done.title = result.title;
@@ -459,7 +473,7 @@ void ScreenScraperService::runRequest(const Request &request, unsigned id) {
     }
 
     // 2. Ask ScreenScraper. Only the answer "no such game / no video / here is a video" is stored.
-    if (!known) {
+    if (!known || (infoOnly && !haveInfo && result.status != ScreenScraperResult::Status::NoGame)) {
         std::string message;
         if (!gate(id, message)) {
             done.phase = Phase::Failed;
@@ -533,6 +547,9 @@ void ScreenScraperService::runRequest(const Request &request, unsigned id) {
         } else {
             result.gameId = (*match)["id"].asInteger();
             result.title = pickName(*match, request.region);
+            if (!request.infoKey.empty())
+                GameInfoStore::save(GameInfoStore::directory(), request.infoKey, GameInfoStore::Source::ScreenScraper,
+                                    GameInfoStore::fromScreenScraper(*match, request.region), static_cast<long long>(std::time(nullptr)));
             // The smaller "normalized" video is preferred; the plain one is the fallback.
             const JsonValue *chosen = nullptr;
             std::string chosenType;
@@ -557,6 +574,12 @@ void ScreenScraperService::runRequest(const Request &request, unsigned id) {
             }
         }
         cache_.store(request.systemKey, key, result);
+        if (infoOnly) {
+            done.phase = result.status == ScreenScraperResult::Status::NoGame ? Phase::NotAvailable : Phase::Ready;
+            done.title = result.title;
+            finish(id, done);
+            return;
+        }
         if (result.status != ScreenScraperResult::Status::Video) {
             done.phase = Phase::NotAvailable;
             done.title = result.title;

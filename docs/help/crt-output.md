@@ -40,7 +40,7 @@ The 480 line choice sets `video_mode=6`. The 240 line choice sets a 15 kHz `vide
 ## What the compact layout changes
 
 - Tabs and the profile are icons. The clock shows the time only. Storage shows name and percent without bars.
-- The bottom line shows no key hints while you browse. A wizard or a dialog shows its own keys.
+- The bottom line shows no key hints while you browse. A wizard or a dialog shows its own keys. On the 240 line screen there is no bottom line at all, so the content has more room; only "Update available" shows at the bottom right while an update waits.
 - Type is larger.
 - Covers are not scaled. A grid holds four covers per row.
 - Views are Grid, List and Sliding. The small grid does not exist.

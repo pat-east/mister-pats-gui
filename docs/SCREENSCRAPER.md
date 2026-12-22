@@ -49,6 +49,13 @@ An account is free at screenscraper.fr. Without one the feature stays off and sa
    refused with a reason. Sound goes to `aplay` as raw PCM at the chosen volume. MP3 audio is not
    supported and plays silent.
 
+## Description and facts
+
+The search that finds a game's video (`jeuRecherche`) also carries its description (`synopsis`, English, else the first language), genres, developer, publisher, players, the 0 to 20 note (shown as 0 to 5 stars)
+and the release dates (the year of the preferred region). These are written to `/media/fat/mister-pat/game-info/<key>.txt` (`GameInfoStore.h`), so the Game options can show them. For a game whose video answer is already stored,
+or whose video is on the card, a request of its own (`Kind::Info`) asks once after the preview delay; a game ScreenScraper has no entry for is not asked again. Nothing here has a switch of its own: it follows
+**Video previews** and the account. ScreenScraper's values are preferred; TheGamesDB, libretro and LaunchBox fill what it lacks (see `AppLibraryAdapter::detail()`).
+
 ## Box art (0.9.15)
 
 The same service also fetches a game's front cover (`box-2D`) for the box art run when libretro has none (see [BOXART.md](BOXART.md)): `jeuRecherche` by title

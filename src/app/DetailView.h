@@ -44,8 +44,10 @@ struct DetailSubject {
     std::string title;
     std::vector<DetailFact> facts;
     std::string warning;                 // a technical reason in warning tone (data), e.g. a read error
+    ui::Text readMoreLabel;              // "Read more...", offered when the description does not fit under the picture
     ui::Text overviewLabel;
     std::string overview;                // data; shown when there is room
+    bool overviewUnderPicture = false;   // the Game options: the text stands below the picture (as on the CRT displays) and not in the text column, which is full there
 
     // The ROMs of the game, listed top right (read-only, a round mark on the one that starts). With several, the Start button names the chosen one and Left / Right step it.
     ui::Text versionsLabel;                  // the caption of the list ("Available ROMs")
@@ -77,7 +79,7 @@ class DetailView {
 public:
     static constexpr int kMaxShots = 4;
 
-    enum class Action { None, Start, ShowShot, VersionChosen, Achievements, Boxart };
+    enum class Action { None, Start, ShowShot, VersionChosen, Achievements, Boxart, ReadMore };
     struct Result {
         bool used = false;               // the view used the event (a move or a press)
         Action action = Action::None;
@@ -112,10 +114,12 @@ private:
     static constexpr int kShotBase = 100;
     static constexpr int kAchievements = 50;   // the Achievements row, above the box art row
     static constexpr int kBoxart = 60;         // the "Set different box art" row, just above the Start button
+    static constexpr int kReadMore = 70;       // "Read more...", a button under the picture when the description does not fit there; reached with Left from the first screenshot, or Down from Start
     int shownShots(const DetailSubject &s) const;
     bool shotsFocusable(const DetailSubject &s) const { return s.shotsPhase == ShotsPhase::Ready && shownShots(s) > 0; }
 
     int cursor_ = 0;
+    bool readMore_ = false;   // the last draw cut the description short and offered "Read more..." (the focus stop exists only then)
     int selected_ = 0;
     int versionCount_ = 0;   // how many versions the last draw / event saw (the hints are asked without a subject)
     ui::Rect picture_;

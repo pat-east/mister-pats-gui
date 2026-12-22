@@ -100,7 +100,9 @@ public:
     int marginY() const { return px(32); }
     int topBarHeight() const { return px(96); }
     // Compact display (CRT.md): a bottom bar of real pixels for two lines of Body text; the design 72 would be 32 px at 480 lines.
-    int bottomBarHeight() const { return compact_ ? 40 : px(72); }
+    // The 240 line screen has no bottom bar at all (owner, 2026-12-22): the content takes the room; only an update note stands over it.
+    bool noBottomBar() const { return compact_ && fontFactor_ >= 180; }
+    int bottomBarHeight() const { return noBottomBar() ? 0 : compact_ ? 40 : px(72); }
     // `factor`: the type of the compact display in percent of the Full HD size (a 240 line screen needs more than a 480 line one).
     // A large type factor (the 240 line screen) takes the titles down a little: 80 % of the heading size, so a title fits in its column.
     void setCompact(bool on, int factor = kCompactFontFactor) { compact_ = on; fontFactor_ = on ? factor : 100; headingShare_ = on && factor >= 180 ? 80 : 100; }

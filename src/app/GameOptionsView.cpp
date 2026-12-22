@@ -28,6 +28,7 @@ void GameOptionsView::registerStrings(ui::Catalog &c) {
     c.set("options.field.year", "Year");
     c.set("options.field.players", "Players");
     c.set("options.field.rating", "Rating");
+    c.set("options.field.overview", "Overview");
     c.set("options.screenshots", "Screenshots");
     c.set("options.versions", "Available ROMs");   // sentence case is the framework rule
     c.set("options.discs", "Available discs");
@@ -65,6 +66,8 @@ void GameOptionsView::open(const GameRef &game) {
     view_.setVersionCount(int(detail_.versions.size()));
     achievements_.setImages([this](const std::string &path) { return library_.achievementImage(path); });
     library_.gameScreenshots(game_);   // starts the online lookup for this game only
+    infoWait_ = 0.f;
+    infoAge_ = 0.f;
     open_ = true;
 }
 
@@ -83,6 +86,29 @@ void GameOptionsView::close() {
 bool GameOptionsView::update(float dt) {
     // The Achievements row appears (or changes) when RetroAchievements has answered: a redraw then, not at the next key press.
     bool changed = false;
+    // The description and facts arrive from the online lookups after the panel is open: look again every two seconds, for a minute.
+    // Only the facts are taken over; the versions and the selection stay as they are.
+    if (open_ && infoAge_ < 60.f) {
+        infoAge_ += dt;
+        infoWait_ += dt;
+        if (infoWait_ >= 2.f) {
+            infoWait_ = 0.f;
+            const GameDetail fresh = library_.detail(game_);
+            if (fresh.overview != detail_.overview || fresh.year != detail_.year || fresh.players != detail_.players ||
+                fresh.genre != detail_.genre || fresh.developer != detail_.developer || fresh.publisher != detail_.publisher ||
+                fresh.rating != detail_.rating) {
+                detail_.overview = fresh.overview;
+                detail_.year = fresh.year;
+                detail_.players = fresh.players;
+                detail_.genre = fresh.genre;
+                detail_.developer = fresh.developer;
+                detail_.publisher = fresh.publisher;
+                detail_.rating = fresh.rating;
+                detail_.ratingVotes = fresh.ratingVotes;
+                changed = true;
+            }
+        }
+    }
     // A was pressed while the screenshot was still loading: open the viewer as soon as a picture is there (not forever: ten seconds).
     if (shotPending_) {
         shotWait_ += dt;
@@ -146,6 +172,13 @@ DetailSubject GameOptionsView::subject() {
     s.pictureNoneText = Text::key("picture.none");
     s.pictureStatus = slot_.status();
     s.title = detail_.info.title;
+    // The CRT displays (480p, 240p) show neither the description nor the screenshots: there is little room, and the settings for them are off there.
+    if (!detail_.overview.empty() && !compactDisplay()) {   // the description, once a service has told it (DetailView shows it where there is room)
+        s.overviewLabel = Text::key("options.field.overview");
+        s.readMoreLabel = Text::key("detail.readMore");
+        s.overview = detail_.overview;
+        s.overviewUnderPicture = true;
+    }
     {   // the game's facts (libretro database, Settings -> Game data -> Game info); a fact that is unknown is not shown
         auto add = [&](const char *labelKey, const std::string &value) {
             DetailFact f;
@@ -196,6 +229,7 @@ DetailSubject GameOptionsView::subject() {
         case ScreenshotState::Phase::Missing: s.shotsPhase = ShotsPhase::Missing; break;
     }
     s.shotCount = shots.count;
+    if (!library_.showGameScreenshots() || compactDisplay()) s.shotsPhase = ShotsPhase::None;   // no strip: the room goes to the rest
     s.shot = [this](int index, ArtSize size) { return library_.gameScreenshot(game_, index, size, true); };
     return s;
 }
@@ -251,6 +285,10 @@ bool GameOptionsView::handle(Event event) {
     if (r.action == DetailView::Action::Start) start();
     else if (r.action == DetailView::Action::ShowShot) { if (!openViewer()) { shotPending_ = true; shotWait_ = 0; } }
     else if (r.action == DetailView::Action::Boxart) boxart_.open(game_);
+    else if (r.action == DetailView::Action::ReadMore) {   // the whole description in a panel of its own (the viewer's stack holds any modal; A or B closes it)
+        viewer_.push(ui::Modal::read(Text::key("options.field.overview"), Text::data(detail_.overview)));
+        viewerComplete_ = true;
+    }
     else if (r.action == DetailView::Action::Achievements) achievements_.open(library_.gameAchievements(game_, selectedVersionId()));
     return true;   // tabs, Select and the rest wait until the panel is closed
 }

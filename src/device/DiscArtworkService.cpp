@@ -20,6 +20,7 @@
 #include <vector>
 
 #include "Downloader.h"
+#include "GameInfoStore.h"
 #include "Image.h"
 #include "LibretroIndex.h"
 #include "TitleVariants.h"
@@ -1821,13 +1822,13 @@ GameScreenshotService::Snapshot GameScreenshotService::fetch(const Request &requ
     if (query.empty()) return fallback();
     const std::string searchUrl = "https://api.thegamesdb.net/v1.1/Games/ByGameName?apikey=" +
         encodedKey + "&name=" + Downloader::encodeComponent(query) +
-        "&fields=alternates&filter%5Bplatform%5D=" + platformId;
+        "&fields=players%2Coverview%2Calternates&filter%5Bplatform%5D=" + platformId;
     if (!fetchJson(searchUrl, 512u * 1024u, body)) {
         DebugLog::warn("game screenshots: title search failed (network, HTTP or API limit); using the fallback");
         return fallback();
     }
     const std::string wanted = titleKey(query);
-    std::string gameId;
+    std::string gameId, matchedGame;
     for (const std::string &game : objectsFromArray(body, "games")) {
         if (jsonNumberAt(game, "platform") != platformId) continue;
         bool titleMatches = titleKey(jsonStringAt(game, "game_title")) == wanted;
@@ -1835,7 +1836,17 @@ GameScreenshotService::Snapshot GameScreenshotService::fetch(const Request &requ
             for (const std::string &alternate : stringsFromArray(game, "alternates"))
                 if (titleKey(alternate) == wanted) { titleMatches = true; break; }
         }
-        if (titleMatches) { gameId = jsonNumberAt(game, "id"); break; }
+        if (titleMatches) { gameId = jsonNumberAt(game, "id"); matchedGame = game; break; }
+    }
+    if (!gameId.empty() && !cancel_.load()) {
+        // The same answer carries the description and the player count: keep them for good, next to what ScreenScraper may have told.
+        GameInfoStore::Info info;
+        info.overview = GameInfoStore::clipOverview(GameInfoStore::plainText(jsonStringAt(matchedGame, "overview")));
+        info.players = jsonNumberAt(matchedGame, "players");
+        const std::string released = jsonStringAt(matchedGame, "release_date");
+        if (released.size() >= 4 && released.find_first_not_of("0123456789") >= 4) info.year = released.substr(0, 4);
+        GameInfoStore::save(GameInfoStore::directory(), request.key, GameInfoStore::Source::TheGamesDB, info,
+                            static_cast<long long>(time(nullptr)));
     }
     const auto recordMissing = [&] {
         if (!cancel_.load()) writeTextAtomically(checkedPath,

@@ -13,7 +13,8 @@ every folder there as a system, when a core for that name is known. Names are ma
 regard to case or punctuation, so `PSX`, `psx` and `PlayStation` find the same core. A folder
 that starts with `.`, `_` or `$` is no system. If the same system exists twice (for example a
 stray empty folder on the SD card and the real one on a USB drive), the one with more entries
-wins.
+wins (more games, not more files). Two folder names are read as another system: `Genesis` is the
+Mega Drive, and the `Amiga` folder belongs to the Minimig core, whose name does not match.
 
 Everything below describes what happens inside one system folder, `<drive>/games/<System>/`.
 
@@ -43,6 +44,9 @@ folders directly inside it, **one level**:
 
 The scan does not follow folders deeper than one level, because a recursive walk over a large
 drive is the access pattern the scan avoids.
+
+On the computer systems a game with several floppy disks is not one game yet: every disk image
+is listed on its own and no boot disk is chosen (see the roadmap in the README).
 
 ## Disc systems
 

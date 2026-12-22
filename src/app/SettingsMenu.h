@@ -27,6 +27,7 @@ enum class OptionSource { Own, ColorThemes, HighlightColors };
 // When a row is shown or enabled. Evaluated against MenuState. Developer-only things use DevBuild.
 enum class Cond {
     Always,
+    FullDisplay,           // not on the CRT displays (480p and 240p), where the room is short
     Never,                 // always disabled (Classic draws the row greyed out and gives it no action)
     DevBuild,              // development builds only (the Developer category)
     DiscDrive,             // an optical drive is present

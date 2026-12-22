@@ -42,7 +42,8 @@ A fourth display for a handheld is planned for the day the Retro Remake handheld
 
 - **Frame.** The tabs are icons, the profile is an icon, the clock shows the time only. The footer shows storage as name and
   percent, without the bars. The bottom line has no key hints while you browse. A wizard, a dialog or the first start shows its own
-  keys (A, B, Start).
+  keys (A, B, Start). The 240 line screen has no bottom bar at all: no storage, network, version or key hints, and the content takes
+  the room. Only a waiting update shows, as "Update available" with a warning symbol over the content at the bottom right.
 - **Type.** One factor for the whole display: every text is 1.6 times the Full HD size at the same screen height (`Theme::kCompactFontFactor`),
   because a 480 line screen shows little of the design size.
 - **Covers.** Box art and video are never scaled while drawing. A grid holds four covers of 128 px in a row; the cell is the cover plus 8 px.

@@ -4,6 +4,8 @@
 #include <cmath>
 
 #include "DebugLog.h"
+#include "GameInfoStore.h"
+#include "GameScreenshotService.h"
 #include "ScreenScraperNames.h"
 
 namespace {
@@ -125,6 +127,15 @@ void GamePreview::begin(const GameSystem *system, const Game *game) {
     titleKey_ = ScreenScraperNames::titleKey(game->name);
     title_ = game->name;
     requestId_ = 0;
+    // The video request brings the game's description and facts with it. A game whose video answer is stored (or whose video is on the
+    // card) asks for them on their own, after the same delay, once.
+    infoKey_ = gameScreenshotKey(systemKey_, game->name);
+    GameInfoStore::Info storedInfo;
+    ScreenScraperResult storedResult;
+    infoPending_ = systemId_ > 0 && !titleKey_.empty() &&
+        !GameInfoStore::load(GameInfoStore::directory(), infoKey_, GameInfoStore::Source::ScreenScraper, storedInfo) &&
+        !(service_.cache().find(systemKey_, titleKey_, storedResult) && storedResult.status == ScreenScraperResult::Status::NoGame);
+    infoRemaining_ = float(preferences_.screenScraperDelay());
     if (titleKey_.empty()) { mode_ = Mode::Off; key_.clear(); setText(""); return; }
 
     // A stored "no video" answer is shown at once: nothing will play, so no countdown.
@@ -148,9 +159,12 @@ void GamePreview::startNow() {
         player_.start(service_.cache().videoPath(stored.gameId, stored.videoType),
                       slotWidth_, slotHeight_, kPlays, preferences_.screenScraperVolume() > 0, preferences_.screenScraperVolume());
         setMode(Mode::Opening, "Video found: verifying...");
+        if (infoPending_) { infoPending_ = false; requestInfo(); }
         return;
     }
+    infoPending_ = false;   // this request brings the information with it
     ScreenScraperService::Request request;
+    request.infoKey = infoKey_;
     request.systemKey = systemKey_;
     request.systemId = systemId_;
     request.searchTitle = searchTitle_;
@@ -162,11 +176,30 @@ void GamePreview::startNow() {
     setMode(Mode::Working, "Scraping game info ...");
 }
 
+void GamePreview::requestInfo() {
+    ScreenScraperService::Request request;
+    request.kind = ScreenScraperService::Request::Kind::Info;
+    request.infoKey = infoKey_;
+    request.systemKey = systemKey_;
+    request.systemId = systemId_;
+    request.searchTitle = searchTitle_;
+    request.titleKey = titleKey_;
+    request.region = preferences_.screenScraperRegion();
+    service_.request(request);
+}
+
 void GamePreview::update(float deltaSeconds, bool suspended) {
     if (!focusedThisFrame_ || suspended) deactivate();
     focusedThisFrame_ = false;
 
     switch (mode_) {
+    case Mode::Known: {
+        // No video to wait for, but the game's information may still be missing: ask for it after the delay, once.
+        if (!infoPending_) break;
+        infoRemaining_ -= deltaSeconds;
+        if (infoRemaining_ <= 0.0f) { infoPending_ = false; requestInfo(); }
+        break;
+    }
     case Mode::Countdown: {
         remaining_ -= deltaSeconds;
         if (remaining_ <= 0.0f) { startNow(); break; }

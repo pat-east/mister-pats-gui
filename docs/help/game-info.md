@@ -24,6 +24,12 @@ Game info adds facts to the games in your library: developer, publisher, genre, 
 
 Games are matched by their title, never by file content. Where both sources know a game, libretro's values are used and LaunchBox fills in what is empty. A rating shows once a game has at least 20 votes.
 
+## Description and facts from the scrapers
+
+Opening a game's options also asks TheGamesDB and, with your ScreenScraper.fr login, ScreenScraper.fr for the game. What they know (description, developer, publisher, genre, year, players, rating) is stored once per game in `/media/fat/mister-pat/game-info/` and not asked again. ScreenScraper's values come first, TheGamesDB fills the gaps, and the facts of the two downloads below stay for what neither has.
+
+The description shows under the picture only with **Settings → Interface → Look and feel → Show available descriptions in game options** (off by default). A long text ends with **Read more…**; **Y** opens it in full. On the CRT displays the description is always off.
+
 ## Fetch the facts
 
 1. Open **Settings → Game data → Game info**.

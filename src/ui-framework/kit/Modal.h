@@ -24,6 +24,8 @@ class Modal {
 public:
     // Information: something to read, nothing to decide. A or B closes it.
     static Modal info(const Text &title, const Text &body);
+    // Read: a longer text on a wide panel (1120 x 760). A or B closes it.
+    static Modal read(const Text &title, const Text &body);
     // Confirm: an action that needs a yes. A confirms, B cancels.
     static Modal confirm(const Text &title, const Text &body);
     // Error: what went wrong in plain words, what was or was not changed, a small Details line.

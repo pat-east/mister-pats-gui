@@ -82,6 +82,7 @@ private:
     bool open_ = false;
     GameRef game_;
     GameDetail detail_;
+    float infoWait_ = 0.f, infoAge_ = 0.f;   // the look for a description that arrives later (update())
     ui::ModalStack viewer_;  // the screenshot viewer
     // The viewer holds every screenshot at once: a large picture that has not arrived yet stands in as its thumbnail, and while any is missing
     // the viewer is rebuilt in place (update()), keeping the picture shown. viewerShots_: the screenshot number of each viewer position.

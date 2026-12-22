@@ -62,6 +62,10 @@ void AppInterfaceSettings::setDarkMode(bool on) {
 
 bool AppInterfaceSettings::showBoxArt() const { return env_.context.preferences.showBoxArt(); }
 void AppInterfaceSettings::setShowBoxArt(bool on) { env_.context.preferences.setShowBoxArt(on); }
+bool AppInterfaceSettings::showScreenshots() const { return env_.context.preferences.showScreenshots(); }
+void AppInterfaceSettings::setShowScreenshots(bool on) { env_.context.preferences.setShowScreenshots(on); }
+bool AppInterfaceSettings::showDescriptions() const { return env_.context.preferences.showDescriptions(); }
+void AppInterfaceSettings::setShowDescriptions(bool on) { env_.context.preferences.setShowDescriptions(on); }
 bool AppInterfaceSettings::loadSmallBoxartsInGridView() const { return env_.context.preferences.loadSmallBoxartsInGridView(); }
 void AppInterfaceSettings::setLoadSmallBoxartsInGridView(bool on) { env_.context.preferences.setLoadSmallBoxartsInGridView(on); }
 bool AppInterfaceSettings::startSound() const { return env_.context.preferences.startSoundEnabled(); }

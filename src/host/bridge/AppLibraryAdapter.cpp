@@ -1,4 +1,5 @@
 #include "GameFacts.h"
+#include "GameInfoStore.h"
 #include "bridge/AppLibraryAdapter.h"
 #include "bridge/settings/BiosReportAdapter.h"
 
@@ -1396,6 +1397,23 @@ GameDetail AppLibraryAdapter::detail(const GameRef &ref) {
             d.rating = m.rating;
             d.ratingVotes = m.ratingVotes;
         }
+    }
+    {   // what ScreenScraper and TheGamesDB told when the game was looked at: ScreenScraper first; the libretro and LaunchBox facts above stay
+        // for what it does not have, and TheGamesDB fills what is still empty (it has no genre, developer or stars of the kind shown here)
+        const std::string key = gameScreenshotKey(sys->dbKey.empty() ? sys->name : sys->dbKey, game->name);
+        GameInfoStore::Info fromSs, fromTgdb;
+        GameInfoStore::load(GameInfoStore::directory(), key, GameInfoStore::Source::ScreenScraper, fromSs);
+        GameInfoStore::load(GameInfoStore::directory(), key, GameInfoStore::Source::TheGamesDB, fromTgdb);
+        const auto prefer = [](std::string &field, const std::string &better) { if (!better.empty()) field = better; };
+        prefer(d.developer, fromSs.developer);
+        prefer(d.publisher, fromSs.publisher);
+        prefer(d.genre, fromSs.genre);
+        prefer(d.year, fromSs.year);
+        prefer(d.players, fromSs.players);
+        if (!fromSs.rating.empty()) { d.rating = fromSs.rating; d.ratingVotes.clear(); }
+        if (d.year.empty()) d.year = fromTgdb.year;
+        if (d.players.empty()) d.players = fromTgdb.players;
+        if (context_.preferences.showDescriptions()) d.overview = GameInfoStore::merged(fromSs, fromTgdb).overview;
     }
     if (const ArcadeEntry *entry = arcadeFor(*game)) d.romFile = entry->romName;
     if (sys->isArcade) d.coreFile = coreFileOf(game->path);

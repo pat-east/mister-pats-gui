@@ -288,6 +288,27 @@ steps() {   # steps KEY COUNT -> "key,key,..." (empty for 0)
     echo "$s"
 }
 
+# The keys that move the Systems tab's cursor from the first tile to a system, found by its name on the device (the tile order is the Systems
+# tab's: group, then name; Arcade has its own tab). The positions used to be counted by hand, and the Amiga, which sorts first, moved them all.
+# 6 tiles per row in Full HD, 4 in the compact grid. Prints nothing and returns 1 when the device does not list the system.
+system_tiles() {   # system_tiles NAME -> "right,right,down,..."
+    cols=6; [ -z "${COMPACT:-}" ] || cols=4
+    idx=$($SSH 'T=$(sed -n "s/^token=//p" '"$REMOTE"'/api.txt); P=$(sed -n "s/^port=//p" '"$REMOTE"'/api.txt); curl -s -H "Authorization: Bearer $T" "http://127.0.0.1:${P:-8080}/api/v1/systems?includeHidden=false"' 2>/dev/null |
+        python3 -c '
+import json, sys
+name = sys.argv[1].lower()
+items = [i for i in json.load(sys.stdin)["items"] if not i.get("arcade")]
+items.sort(key=lambda i: (i.get("group", ""), i["name"].lower()))
+for n, i in enumerate(items):
+    if i["name"].lower() == name:
+        print(n)
+        break
+' "$1" 2>/dev/null)
+    [ -n "$idx" ] || return 1
+    r=$(steps right $((idx % cols))); d=$(steps down $((idx / cols)))
+    echo "${r}${r:+${d:+,}}${d}"
+}
+
 pre() {   # pre LIST -> ",LIST" (nothing for an empty list), to append to a press list
     [ -n "$1" ] && echo ",$1"
     return 0
@@ -363,15 +384,15 @@ shot_set() {
         games)       render $name 150 "$SET_DIR" --no-grab --press "next,next,next,next,next" ;;
         # Systems -> SNES (the confirm opens that system's games and only that), then the view the picture is about.
         snes-grid)   (render $name 300 "$SET_DIR" --no-grab \
-                         --press "next,next,next,right,right,right,right,right,down,confirm,wait:150$(pre "$(views grid)"),$(navigate 1 3 3 1)") ;;
+                         --press "next,next,next,$(system_tiles SNES),confirm,wait:150$(pre "$(views grid)"),$(navigate 1 3 3 1)") ;;
         snes-small)  (render $name 300 "$SET_DIR" --no-grab \
-                         --press "next,next,next,right,right,right,right,right,down,confirm,wait:150$(pre "$(views small)"),$(navigate 2 3 3 1)") ;;
+                         --press "next,next,next,$(system_tiles SNES),confirm,wait:150$(pre "$(views small)"),$(navigate 2 3 3 1)") ;;
         snes-list)   (render $name 300 "$SET_DIR" --no-grab \
-                         --press "next,next,next,right,right,right,right,right,down,confirm,wait:150$(pre "$(views list)"),$(navigate 3 3 0)") ;;
+                         --press "next,next,next,$(system_tiles SNES),confirm,wait:150$(pre "$(views list)"),$(navigate 3 3 0)") ;;
         snes-sliding) (render $name 250 "$SET_DIR" --no-grab \
-                         --press "next,next,next,right,right,right,right,right,down,confirm,wait:150$(pre "$(views sliding)"),$(steps down 5),wait:40") ;;
+                         --press "next,next,next,$(system_tiles SNES),confirm,wait:150$(pre "$(views sliding)"),$(steps down 5),wait:40") ;;
         snes-filter) (render $name 400 "$SET_DIR" --no-grab \
-                         --press "next,next,next,right,right,right,right,right,down,confirm,wait:150$(pre "$(views grid)"),start,x,right,down,confirm,wait:20") ;;
+                         --press "next,next,next,$(system_tiles SNES),confirm,wait:150$(pre "$(views grid)"),start,x,right,down,confirm,wait:20") ;;
         game-achievements)
             # From Home: the first game of "Recently played" (history.txt, newest first) whose title matches SHOT_ACHIEVEMENT_GAME (a regex,
             # default: SNES games the device's RetroAchievements list gives achievements). Select opens its options, which start on
@@ -384,11 +405,11 @@ shot_set() {
             (render $name 600 "$SET_DIR" --no-grab \
                 --press "${ach_keys:+$ach_keys,}select,wait:300,up,confirm,wait:300") ;;
         select-version)
-            # Systems -> Game Gear (third "right" from the first system... fourth tile) -> Adventures of Batman & Robin (third game) -> Select. The
+            # Systems -> Game Gear (found by name, system_tiles) -> Adventures of Batman & Robin (third game) -> Select. The
             # "confirm" opens a system and only that; no confirm follows on a game. The long wait lets the video check settle. The Grid view first: there Right
             # moves one game, in the List and Sliding views ten.
             (render $name 900 "$SET_DIR" --no-grab \
-                --press "next,next,next,right,right,right,confirm,wait:150$(pre "$(views grid)"),right,right,select,wait:700") ;;
+                --press "next,next,next,$(system_tiles "Game Gear"),confirm,wait:150$(pre "$(views grid)"),right,right,select,wait:700") ;;
         profile)     render $name 600 "$SET_DIR" --no-grab --press "prev,prev,wait:400" ;;
         settings)    render $name 100 "$SET_DIR" --no-grab --press "next,next,next,next,next,next,right,wait:5" ;;
         settings-game-data)
@@ -432,11 +453,11 @@ shot_set() {
         crt-arcade)  render $name 400 "$SET_DIR" --no-grab --boxart-only --press "next,next,next,next,wait:100" ;;
         crt-games)   render $name 150 "$SET_DIR" --no-grab --press "next,next,next,next,next,wait:30" ;;
         crt-snes-grid) (render $name 300 "$SET_DIR" --no-grab \
-                         --press "next,next,next,right,right,right,down,down,confirm,wait:150$(pre "$(crt_views grid)"),$(navigate 1 3 3 1)") ;;
+                         --press "next,next,next,$(COMPACT=1 system_tiles SNES),confirm,wait:150$(pre "$(crt_views grid)"),$(navigate 1 3 3 1)") ;;
         crt-snes-list) (render $name 300 "$SET_DIR" --no-grab \
-                         --press "next,next,next,right,right,right,down,down,confirm,wait:150$(pre "$(crt_views list)"),$(navigate 3 3 0)") ;;
+                         --press "next,next,next,$(COMPACT=1 system_tiles SNES),confirm,wait:150$(pre "$(crt_views list)"),$(navigate 3 3 0)") ;;
         crt-snes-sliding) (render $name 300 "$SET_DIR" --no-grab \
-                         --press "next,next,next,right,right,right,down,down,confirm,wait:150$(pre "$(crt_views sliding)"),$(steps down 5),wait:40") ;;
+                         --press "next,next,next,$(COMPACT=1 system_tiles SNES),confirm,wait:150$(pre "$(crt_views sliding)"),$(steps down 5),wait:40") ;;
         crt-profile) render $name 600 "$SET_DIR" --no-grab --press "prev,prev,wait:400" ;;
         crt-settings) render $name 100 "$SET_DIR" --no-grab --press "next,next,next,next,next,next,wait:10" ;;            # the rail unfolded
         crt-settings-rows) render $name 100 "$SET_DIR" --no-grab --press "next,next,next,next,next,next,right,down,wait:10" ;;
@@ -488,8 +509,7 @@ settings_cat() { echo "$SETTINGS_KEYS$(downs "$1"),right,wait:5"; }
 settings_row() { echo "$(settings_cat "$1")$(downs "$2")$3"; }
 # SNES in Systems: five right and one down in the Full HD grid, three right and two down in the compact grid of four columns.
 snes_keys() {
-    if [ -n "${COMPACT:-}" ]; then echo "next,next,next,right,right,right,down,down,confirm,wait:150"
-    else echo "next,next,next,right,right,right,right,right,down,confirm,wait:150"; fi
+    echo "next,next,next,$(system_tiles SNES),confirm,wait:150"
 }
 view_keys() { if [ -n "${COMPACT:-}" ]; then crt_views "$1"; else views "$1"; fi; }
 sys_row() { echo $(( $1 + ${SHOT_BIOS_ROW:-0} )); }   # a System row below the BIOS row

@@ -19,6 +19,7 @@ ALPHABET := $(BUILDDIR)/alphabet_test
 DISCFOLDERS := $(BUILDDIR)/disc_folders_test
 GAMESDB  := $(BUILDDIR)/gamesdb_test
 MISTERINI := $(BUILDDIR)/mister_ini_test
+GAMEINFO := $(BUILDDIR)/game_info_test
 INIEDIT  := $(BUILDDIR)/ini_edit_test
 INIGUARD := $(BUILDDIR)/ini_guard_test
 CONTROLLERMAP := $(BUILDDIR)/controller_map_test
@@ -85,6 +86,12 @@ $(GAMESDB): gamesdb_test.cpp ../src/device/GameDatabase.cpp ../src/device/System
 $(LIBVERSIONS): library_versions_test.cpp ../src/device/Library.cpp ../src/device/Library.h ../src/device/VersionChoice.cpp ../src/device/VersionChoice.h
 	@mkdir -p $(BUILDDIR)
 	$(CXX) $(CXXFLAGS) library_versions_test.cpp ../src/device/Library.cpp ../src/device/DebugLog.cpp ../src/device/MraFile.cpp ../src/device/Archive.cpp ../src/device/SystemCatalog.cpp ../src/device/CoreIndex.cpp ../src/device/GameDatabase.cpp ../src/device/SafeFileWrite.cpp ../src/device/VersionChoice.cpp -o $@
+
+$(GAMEINFO): game_info_test.cpp ../src/device/GameInfoStore.cpp ../src/device/GameInfoStore.h ../src/device/MiniJson.cpp ../src/device/SafeFileWrite.cpp \
+             ../src/device/ScreenScraperNames.cpp
+	@mkdir -p $(BUILDDIR)
+	$(CXX) $(CXXFLAGS) game_info_test.cpp ../src/device/GameInfoStore.cpp ../src/device/MiniJson.cpp ../src/device/SafeFileWrite.cpp \
+	    ../src/device/ScreenScraperNames.cpp -o $@
 
 $(MISTERINI): mister_ini_test.cpp ../src/device/MisterIni.cpp ../src/device/IniEdit.cpp ../src/device/SafeFileWrite.cpp \
               ../src/device/MisterIni.h ../src/device/SafeFileWrite.h ../src/device/Paths.h
@@ -251,7 +258,7 @@ $(DISCBACKUP): disc_backup_test.cpp ../src/device/DiscBackup.cpp ../src/device/D
 	@mkdir -p $(BUILDDIR)
 	$(CXX) $(CXXFLAGS) disc_backup_test.cpp ../src/device/DiscBackup.cpp -o $@
 
-run: $(APITEST) $(APICONTROL) $(PLAYLISTS) $(DISCBACKUP) $(KIOSKLOCK) $(ATTRACT) $(TRIGGERPROBE) $(KEYTEXT) $(APIKEYFILE) $(DIRLOCK) $(EXTRACHECKS) $(EXTRACORE) $(MAINBIN) $(RAFILES) $(BOXARTFB) $(UISOUNDS) $(DAMAGE) $(ALPHABET) $(DISCFOLDERS) $(GAMESDB) $(MISTERINI) $(INIEDIT) $(INIGUARD) $(CONTROLLERMAP) $(ARCHIVE) $(LIBVERSIONS) $(MSUCHEATS) $(MRAFILE) $(ARCADESCAN) $(LIBRARYSCAN) $(LIBRETRO) $(LRMETA) $(LBMETA) $(RELEASEINFO) $(IMAGECACHE) $(SSNAMES) $(SSSTORE)
+run: $(APITEST) $(APICONTROL) $(PLAYLISTS) $(DISCBACKUP) $(KIOSKLOCK) $(ATTRACT) $(TRIGGERPROBE) $(KEYTEXT) $(APIKEYFILE) $(DIRLOCK) $(EXTRACHECKS) $(EXTRACORE) $(MAINBIN) $(RAFILES) $(BOXARTFB) $(UISOUNDS) $(DAMAGE) $(ALPHABET) $(DISCFOLDERS) $(GAMESDB) $(MISTERINI) $(GAMEINFO) $(INIEDIT) $(INIGUARD) $(CONTROLLERMAP) $(ARCHIVE) $(LIBVERSIONS) $(MSUCHEATS) $(MRAFILE) $(ARCADESCAN) $(LIBRARYSCAN) $(LIBRETRO) $(LRMETA) $(LBMETA) $(RELEASEINFO) $(IMAGECACHE) $(SSNAMES) $(SSSTORE)
 	@$(APITEST)
 	@echo
 	@$(APICONTROL)
@@ -284,6 +291,9 @@ run: $(APITEST) $(APICONTROL) $(PLAYLISTS) $(DISCBACKUP) $(KIOSKLOCK) $(ATTRACT)
 	@$(GAMESDB)
 	@echo
 	@$(MISTERINI)
+	@echo
+	@$(GAMEINFO)
+	@echo
 	@$(INIEDIT)
 	@$(INIGUARD)
 	@echo

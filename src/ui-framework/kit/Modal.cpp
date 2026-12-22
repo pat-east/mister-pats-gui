@@ -15,6 +15,12 @@ Modal Modal::info(const Text &title, const Text &body) {
     return m;
 }
 
+Modal Modal::read(const Text &title, const Text &body) {
+    Modal m = info(title, body);
+    m.size_ = ModalSize::Medium;
+    return m;
+}
+
 Modal Modal::confirm(const Text &title, const Text &body) {
     Modal m;
     m.kind_ = ModalKind::Confirm;

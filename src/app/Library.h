@@ -411,6 +411,8 @@ public:
     virtual void chooseBoxart(const GameRef &game, const std::string &id) { (void)game; (void)id; }
     virtual BoxartSave boxartSave() { return BoxartSave::Idle; }
     virtual ScreenshotState gameScreenshots(const GameRef &game) { (void)game; return ScreenshotState(); }
+    // Settings > Interface > "Show screenshots in game options": the strip of screenshots in the panel. The lookup still runs (it also brings the description).
+    virtual bool showGameScreenshots() const { return true; }
     // The RetroAchievements of a game (0.9.1): found by the ROM's hash and asked at RetroAchievements, only for the game whose Game options are
     // open. `versionId` is the chosen ROM version (empty: the game's own). Phase Unsupported (the default) means there is nothing to show.
     virtual RaGameProgress gameAchievements(const GameRef &game, const std::string &versionId) { (void)game; (void)versionId; return RaGameProgress(); }

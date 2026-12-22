@@ -3,6 +3,7 @@
 #include <initializer_list>
 #include <string>
 
+#include "app/Library.h"
 #include "ui-framework/kit/Palettes.h"
 
 namespace patsgui {
@@ -21,6 +22,7 @@ bool holds(Cond cond, const MenuState &s) {
     switch (cond) {
         case Cond::Always: return true;
         case Cond::Never: return false;
+        case Cond::FullDisplay: return !compactDisplay();
         case Cond::DevBuild: return s.devBuild;
         case Cond::DiscDrive: return s.discDrive;
         case Cond::WifiAdapter: return s.wifiAdapter;

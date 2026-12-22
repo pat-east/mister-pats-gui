@@ -53,6 +53,10 @@ public:
     virtual void setDarkMode(bool on) = 0;
     virtual bool showBoxArt() const = 0;
     virtual void setShowBoxArt(bool on) = 0;
+    virtual bool showScreenshots() const = 0;
+    virtual void setShowScreenshots(bool on) = 0;
+    virtual bool showDescriptions() const = 0;
+    virtual void setShowDescriptions(bool on) = 0;
     virtual bool loadSmallBoxartsInGridView() const = 0;
     virtual void setLoadSmallBoxartsInGridView(bool on) = 0;
     virtual bool startSound() const = 0;

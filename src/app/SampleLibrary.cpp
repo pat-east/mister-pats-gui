@@ -451,7 +451,13 @@ GameDetail SampleLibrary::detail(const GameRef &game) {
         const int n = std::atoi(game.id.c_str());
         if (n % 3 != 0) { d.rating = std::to_string(3 + n % 3) + "." + std::to_string(n % 10) + "0"; d.ratingVotes = std::to_string(120 + n * 7); }
     }
-    d.overview = "A generic description of a sample title. It exists only to fill the layout.";
+    if (showDescriptions_) {   // every other sample game has a long one, to show the "Read more..." row
+        d.overview = "A generic description of a sample title. It exists only to fill the layout.";
+        if (std::atoi(game.id.c_str()) % 2 == 1)
+            d.overview += " It goes on for a while, as a real one does: the story of the game, who plays whom, where it happens, what the player does there and why. "
+                          "It mentions the levels, the bosses and the music, and it is far too long to stand below the picture in full. Then it tells how the game was made, by whom "
+                          "and in which year, how it was received at the time and what the critics wrote about it, and which of the sequels is the one to play first.";
+    }
     return d;
 }
 

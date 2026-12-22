@@ -39,6 +39,7 @@ void registerStrings() {
     c.set("nav.offline", "Offline");
     c.set("footer.version", "v{1}");
     c.set("footer.cpu", "CPU");
+    c.set("footer.updateAvailable", "Update available");
     c.set("footer.ram", "RAM");
     c.set("shell.noTab.title", "Nothing to show here");
     c.set("shell.noTab.why", "This tab has no content in this build.");
@@ -539,6 +540,7 @@ ui::ShellSpec shellFor(const State &state, const SystemValues &values, const Ass
         n.text = note;
         n.tone = ui::Tone::Action;
         n.line = 1;
+        n.overlayText = ui::Text::key("footer.updateAvailable");   // the 240 line screen: no bar, this over the content
         spec.footer.push_back(n);
     }
     return spec;
@@ -561,6 +563,7 @@ bool redrawPreview(State &state, ui::Painter &p, const ui::Theme &t, ui::Rect &d
 
 void drawOverlays(ui::Painter &p, const ui::Theme &t, State &state, const ui::ShellSpec &spec) {
     const TabView *view = activeView(state);
+    if (state.leaveMenu.empty() && !state.firstRun.active()) ui::drawShellOverlayNote(p, t, spec);
     if (!toastSuppressed(state)) state.notice.get().draw(p, t, p.bounds());   // over the page, never over a dialog
     if (state.leaveMenu.empty() && !state.firstRun.active() && (!view || !view->locked())) return;
     // A dialog dims the screen; the help bar stays readable above it and shows the dialog's own help.

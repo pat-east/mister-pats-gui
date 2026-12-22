@@ -57,7 +57,7 @@ Every system's games in the presentation you prefer — Y cycles through them. H
 | --- | --- |
 | ![The filter dialog of the Games tab: the filters, the values of the selected one and the number of matching games](screenshots/snes-filter.png) | ![Choose version for Adventures of Batman & Robin on Game Gear](screenshots/select-version.png) |
 
-With video previews on, the box art turns into the game's preview video after a few seconds, taken from [ScreenScraper.fr](https://screenscraper.fr).
+With video previews on, the box art turns into the game's preview video after a few seconds, taken from [ScreenScraper.fr](https://screenscraper.fr). The animation is the real video placed into a screenshot of the List view:
 
 ![List view of Nintendo 64: the box art of Super Mario 64 is replaced by its preview video](screenshots/video-preview.gif)
 
@@ -264,7 +264,10 @@ Everything the GUI does, including where to find each setting.
 - **Review a game before starting it:** open a detail panel with large box art, sorted ROM
   versions and up to four screenshots fetched from TheGamesDB when an API key is configured (enter it in Settings → Game data → TheGamesDB → API key).
   Without a key or a match, it shows existing local artwork or fetches one Libretro screenshot.
-  The panel starts focused on **Start game**; choose a screenshot to view it larger.
+  The panel starts focused on **Start game**; choose a screenshot to view it larger. With **Settings → Interface → Look and
+  feel → Show available descriptions in game options** (off by default) it also shows the description and facts
+  that TheGamesDB and ScreenScraper.fr have for the game; **Y** opens a long text in full. **Show screenshots in game
+  options** turns the row of screenshots off. Both are always off on the CRT displays.
 - **Watch a preview video:** in the List view and the game's detail panel, the box art turns into
   a short video of the game after a few seconds, fetched from ScreenScraper.fr with your own free
   account, cached on the card and played unscaled, with optional sound. Set it up in Settings →
@@ -433,7 +436,7 @@ the controller-management feature this is building towards.
 | `/media/fat/mister-pat/systems.conf` | Per-system loader slot overrides, see [the example](assets/systems.conf.example) |
 | `/media/fat/mister-pat/icons/` | Console icons |
 | `/media/fat/mister-pat/gamesdb/` | The game database: `catalog.tsv`, `roots.tsv` and one `<System>.tsv` per system |
-| `/media/fat/mister-pat/game-info/` | Game information from libretro (developer, publisher, genre, year, players), one `<System>.tsv` per system, written by Settings → Game data → Game info |
+| `/media/fat/mister-pat/game-info/` | Game information from libretro (developer, publisher, genre, year, players), one `<System>.tsv` per system, written by Settings → Game data → Game info; also one `<game>.txt` per game with the description and facts from TheGamesDB and ScreenScraper.fr, written when the game's options are opened |
 | `/media/fat/mister-pat/game-info-launchbox/` | The same facts and the rating from LaunchBox, one `<System>.tsv` per system, written by the same flow; `<System>.names.tsv` holds the games' other names, which the box art search uses |
 | `/media/fat/mister-pat/logs/crash.log` | Fatal error details, when a crash log could be written |
 
@@ -517,6 +520,20 @@ dated. Finished work is recorded in [CHANGELOG.md](CHANGELOG.md), not here.
       SSH recovery without sourcing or managing ROM or BIOS files.
 - [ ] **Games on a NAS.** Use game collections on a network share (`/media/network`, CIFS/Samba) as
       library roots, next to the SD card and USB drives.
+- [ ] **Read both folders of one system.** A system found in two places (`games/Genesis` beside
+      `games/MegaDrive`, or the same folder on the SD card and on a USB drive) is read from the folder
+      that holds more games; the other one is left out. An option to merge them instead needs more than
+      a switch: the saved list, the artwork folders and the scrapers work with one folder per system,
+      and the same game on both drives has to be handled. Until then the GUI should at least say that a
+      second folder is not read.
+- [ ] **ScreenScraper for the computer systems.** Game information and video previews come from ScreenScraper
+      only for systems the GUI knows a ScreenScraper ID for. The computer systems (Amiga, C64, ZX81 and the
+      like, whose "games" are often disks) have none yet, and a game with several disks needs a rule for
+      which one to look up.
+- [ ] **Multi-disk games on floppy systems.** On C64, Amiga and the other floppy systems every disk image
+      is listed as its own game, also when a folder holds all disks of one title (including save disks), and
+      no boot disk is chosen. Grouping the disks like the discs of a CD game needs a rule for the many
+      naming schemes (Disk 1, Side A, _a, save disks without a number); sample folders are wanted first.
 - [ ] **Zaparoo.** Work together with Zaparoo: launches started by Zaparoo (NFC tags and similar) must
       not conflict with the GUI, and the GUI must be reachable again afterwards.
 - [ ] **Localisation.** Everything is English today, with the strings still inline; extracting

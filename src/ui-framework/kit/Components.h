@@ -116,6 +116,9 @@ struct FooterTextSpec {
     bool leading = false;
     // An item that stands at the right end of the block on its line (the clock above the version in the compact layout).
     bool atEnd = false;
+    // Without a bottom bar (the 240 line screen) this is the only footer item that is shown: this text, with a warning symbol, at the
+    // bottom right over the content ("Update available"). Empty = the item is not shown there.
+    Text overlayText;
 };
 
 // ---- Shell: the main-screen layout (docs/components/Shell.md)
@@ -154,6 +157,9 @@ struct ShellSpec {
 // Draws only the bottom bar (the help on the left, the static footer on the right): a modal redraws it above
 // its scrim so the help shown is the top modal's.
 void drawShellBottomBar(Painter &p, const Theme &t, const ShellSpec &spec);
+// Without a bottom bar (Theme::noBottomBar): the note of the footer item with an `overlayText`, over the content at the bottom right.
+// Draw it after the page. Does nothing with a bottom bar.
+void drawShellOverlayNote(Painter &p, const Theme &t, const ShellSpec &spec);
 // Draws page background, top bar and bottom bar; returns the rect of the content window.
 Rect drawShell(Painter &p, const Theme &t, const ShellSpec &spec);
 

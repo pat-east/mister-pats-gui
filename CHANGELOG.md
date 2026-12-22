@@ -5,7 +5,24 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.10.8] - 2026-12-22
+
+### Added
+
+- **A description for the games of the library.** The Game options show a description below the picture (and the facts that ScreenScraper knows: genre, developer, publisher, year, players, rating). The text
+  comes from TheGamesDB, from the same lookup that already finds the screenshots when you open a game (the request now asks for the description and player count too, so it costs no further call), and from
+  ScreenScraper.fr when you have set up its login: the lookup that finds the video preview brings the information with it, and a game whose video answer is already stored asks once, after the preview delay.
+  ScreenScraper's values come first, TheGamesDB fills what is missing, and the libretro and LaunchBox facts stay for what neither has. Everything is stored for good in `/media/fat/mister-pat/game-info/` and asked once per game.
+  Games you opened before have no description until their lookup runs again. It is shown only with **Settings -> Interface -> Look and feel -> Show available descriptions in game options** (Off by default,
+  because the picture gets a little smaller for it). A description that does not fit below the picture ends with **Read more…**, which opens the whole text in a panel; Y opens it from anywhere in the options, and the hint at the bottom says so (the text is cut at about 1200 characters when stored). On the CRT displays (480p and 240p) the description and the screenshots are always off, and their rows in Settings say so; the lookups follow the ScreenScraper.fr switch and login and the TheGamesDB key. See [docs/THEGAMEDB.md](docs/THEGAMEDB.md) and [docs/SCREENSCRAPER.md](docs/SCREENSCRAPER.md).
+- **Show screenshots in game options.** A new switch under Settings -> Interface -> Look and feel (On by default). Off, the game options have no row of screenshots, which gives the rest of the panel room, most of all on the small CRT display.
+
+### Changed
+
+- **No bottom bar on the 240 line display.** The content uses the room of the bar. Only a waiting update still shows, as "Update available" over the content at the bottom right.
+- **Controllers on the CRT displays.** The explanation of **Mapping per port** is shorter, so it fits the small screen. The input test shows Vendor ID and Product ID on separate lines instead of cutting them off, and leaves out the list of codes and the press history, which were not readable at that size.
+- **The preview's status line stands on the picture.** "Video plays in: 5 s", "No video found" and the other notes under the picture now stand on a dark band at its foot (Game options, list detail and Disc tab), so the layout around the
+  picture no longer moves when the text comes and goes.
 
 ### Fixed
 
@@ -16,6 +33,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   such as `PSX/NTSC/` and `PSX/PAL/` with a folder per game inside, showed up as one game each. Now the games inside are listed, down to three folder levels. Loose disc images of several
   titles in one folder are listed one by one. A multi-disc game stays one game, whether its discs are files named `(Disc 1)`, `(Disc 2)` or folders named `Disc 1`, `CD2` and so on.
   A game kept as `Game/PAL/` and `Game/NTSC/` is one game with the regions as versions. Rebuild the game list to pick it up.
+- **The Amiga is found.** The games in `games/Amiga` belong to the Minimig core, whose name does not match the folder, so the system was missing from the library.
 - **Games in `games/Genesis` are found.** A library that keeps its Mega Drive games in `games/Genesis` (the folder of MiSTer's older Genesis core) was skipped when the installed core is `MegaDrive`, and with a `Genesis` core its zipped games
   failed with "no ROM inside". The folder is now read as the Mega Drive, with its extensions, system files and metadata. If both `games/Genesis` and `games/MegaDrive` exist, the one that holds more games is used.
 - **A system with two folders uses the one that holds more games**, not the one that holds more files. A folder with nothing but a mounted share in it used to lose against a folder of a few support files, and its games did not appear.

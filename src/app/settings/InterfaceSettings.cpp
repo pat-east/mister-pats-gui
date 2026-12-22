@@ -65,6 +65,23 @@ const MenuCategory &table() {
                    "Use dark backgrounds when On. Turn it Off for light backgrounds and dark text. High contrast keeps its black background.",
                    true),
             toggle("interface.boxart", "Show box art", "Show or hide cover pictures while browsing games.", true),
+            [] {
+                MenuRow r = enabledWhen(toggle("interface.screenshots", "Show screenshots in game options",
+                                               "Show the row of screenshots in the game options. Turn it Off to give the rest of the panel more room. "
+                                               "Always off on the CRT displays, where there is little of it.", true), Cond::FullDisplay);
+                r.disabledValue = "settings.value.crtOff";
+                r.reason = "The CRT displays have no room for it.";
+                return r;
+            }(),
+            [] {
+                MenuRow r = enabledWhen(toggle("interface.descriptions", "Show available descriptions in game options",
+                                               "Show a game's description below its picture in the game options. The text comes from TheGamesDB or ScreenScraper.fr, "
+                                               "so one of them has to be set up, and a game has it only after it has been looked up. The picture is a little smaller "
+                                               "while a description is shown. Always off on the CRT displays, where there is little room.", false), Cond::FullDisplay);
+                r.disabledValue = "settings.value.crtOff";
+                r.reason = "The CRT displays have no room for it.";
+                return r;
+            }(),
             toggle("interface.smallgrid", "Load small boxarts in grid-view",
                    "Use smaller cover images in Grid view. This can noticeably reduce image loading time.", false),
             toggle("interface.startsound", "Start sound", "Play a sound after the GUI finishes starting.", true),
@@ -81,6 +98,7 @@ const MenuCategory &table() {
 
 void strings(ui::Catalog &c) {
     registerTable(c, table());
+    c.set("settings.value.crtOff", "Off on CRT");
     c.set("settings.interface.gameview.toast", "Game view: {1}");            // App::cycleDefaultView: notify("Game view: ...")
     c.set("settings.interface.consoles.title", "Manage Consoles");           // the row's name (Classic's screen says "Systems")
     c.set("settings.interface.consoles.count", "{1} of {2} shown");
@@ -109,6 +127,8 @@ int InterfaceSettings::current(const std::string &id) const {
     if (id == "interface.theme") return s->colorTheme();
     if (id == "interface.dark") return s->darkMode() ? 1 : 0;
     if (id == "interface.boxart") return s->showBoxArt() ? 1 : 0;
+    if (id == "interface.screenshots") return s->showScreenshots() ? 1 : 0;
+    if (id == "interface.descriptions") return s->showDescriptions() ? 1 : 0;
     if (id == "interface.smallgrid") return s->loadSmallBoxartsInGridView() ? 1 : 0;
     if (id == "interface.startsound") return s->startSound() ? 1 : 0;
     if (id == "interface.gameview") return indexOf(kGameViewValues, s->gameView());
@@ -131,6 +151,8 @@ void InterfaceSettings::changed(const std::string &id, int value) {
     else if (id == "interface.theme") s->setColorTheme(value);
     else if (id == "interface.dark") s->setDarkMode(on);
     else if (id == "interface.boxart") s->setShowBoxArt(on);
+    else if (id == "interface.screenshots") s->setShowScreenshots(on);
+    else if (id == "interface.descriptions") s->setShowDescriptions(on);
     else if (id == "interface.smallgrid") s->setLoadSmallBoxartsInGridView(on);
     else if (id == "interface.startsound") s->setStartSound(on);
     else if (id == "interface.gameview") {                                   // App::cycleDefaultView

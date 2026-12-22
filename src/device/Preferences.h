@@ -42,6 +42,12 @@ public:
     void setTabDisplay(TabDisplay display);
 
     bool showBoxArt() const { return showBoxArt_; }
+    // The description of a game in its options (from TheGamesDB or ScreenScraper.fr). Off: the options keep their calm layout.
+    bool showDescriptions() const { return showDescriptions_; }
+    // The screenshot strip of the game options. Off: the room goes to the rest (the CRT displays have little of it).
+    bool showScreenshots() const { return showScreenshots_; }
+    void setShowScreenshots(bool show);
+    void setShowDescriptions(bool show);
     void setShowBoxArt(bool show);
 
     bool loadSmallBoxartsInGridView() const { return loadSmallBoxartsInGridView_; }
@@ -158,6 +164,8 @@ private:
     TabDisplay tabDisplay_ = TabDisplay::Names;
     std::string startTab_ = "home";
     bool showBoxArt_ = true;
+    bool showDescriptions_ = false;
+    bool showScreenshots_ = true;
     bool loadSmallBoxartsInGridView_ = false;
     bool startSoundEnabled_ = true;
     bool menuSoundsEnabled_ = true;

@@ -17,7 +17,7 @@ namespace patsgui {
 
 class SampleInterfaceService : public InterfaceService, public SampleControl {
 public:
-    bool gamesTab = true, favoritesTab = true, playlistsTab = true, arcadeTab = true, arcadeInConsoles = false, dark = true, boxArt = true, smallGrid = false,
+    bool gamesTab = true, favoritesTab = true, playlistsTab = true, arcadeTab = true, arcadeInConsoles = false, dark = true, boxArt = true, descriptions = false, screenshots = true, smallGrid = false,
          startSnd = true, menuSnd = true;
     bool hasArcade = true;            // the library has an Arcade system (Classic: Library::arcadeSystem() != nullptr)
     bool printSounds = false;         // --set interface.soundlog=1: every played sound goes to stdout
@@ -54,6 +54,10 @@ public:
     void setDarkMode(bool on) override { dark = on; }
     bool showBoxArt() const override { return boxArt; }
     void setShowBoxArt(bool on) override { boxArt = on; }
+    bool showScreenshots() const override { return screenshots; }
+    void setShowScreenshots(bool on) override { screenshots = on; }
+    bool showDescriptions() const override { return descriptions; }
+    void setShowDescriptions(bool on) override { descriptions = on; }
     bool loadSmallBoxartsInGridView() const override { return smallGrid; }
     void setLoadSmallBoxartsInGridView(bool on) override { smallGrid = on; }
     bool startSound() const override { return startSnd; }
@@ -100,6 +104,8 @@ public:
         if (key == "interface.theme") { theme = std::atoi(v.c_str()); return true; }
         if (key == "interface.dark") { dark = on; return true; }
         if (key == "interface.boxart") { boxArt = on; return true; }
+        if (key == "interface.descriptions") { descriptions = on; return true; }
+        if (key == "interface.screenshots") { screenshots = on; return true; }
         if (key == "interface.smallgrid") { smallGrid = on; return true; }
         if (key == "interface.startsound") { startSnd = on; return true; }
         if (key == "interface.menusounds") { menuSnd = on; return true; }
@@ -113,7 +119,7 @@ public:
                 "interface.arcade=0|1  the library has Arcade games (the Arcade tab needs them)",
                 "interface.gamestab=0|1  interface.arcadetab=0|1  interface.arcadeconsoles=0|1",
                 "interface.starttab=home|favorites|systems|games|arcade  interface.tabdisplay=names|icons|both",
-                "interface.theme=<0..21>  interface.dark=0|1  interface.boxart=0|1  interface.smallgrid=0|1",
+                "interface.theme=<0..21>  interface.dark=0|1  interface.boxart=0|1  interface.smallgrid=0|1  interface.descriptions=0|1  interface.screenshots=0|1",
                 "interface.startsound=0|1  interface.menusounds=0|1  interface.soundlog=0|1 (prints played sounds)",
                 "interface.gameview=grid|small|list|individual"};
     }

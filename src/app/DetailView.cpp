@@ -22,6 +22,8 @@ void DetailView::registerStrings(ui::Catalog &c) {
     c.set("detail.hint.changeVersion", "Change version");
     c.set("detail.hint.achievements", "Show achievements");
     c.set("detail.hint.boxart", "Choose box art");
+    c.set("detail.readMore", "Read more\xE2\x80\xA6");
+    c.set("detail.hint.readMore", "Read more");
 }
 
 void DetailView::reset() {
@@ -45,22 +47,28 @@ DetailView::Result DetailView::handle(Event event, const DetailSubject &s) {
     if (cursor_ >= kShotBase && (!shotsFocusable(s) || cursor_ - kShotBase >= shots)) cursor_ = 0;
     if (cursor_ == kAchievements && !achievements) cursor_ = 0;
     if (cursor_ == kBoxart && !boxart) cursor_ = 0;
-    if (cursor_ != 0 && cursor_ != kAchievements && cursor_ != kBoxart && cursor_ < kShotBase) cursor_ = 0;
+    if (cursor_ == kReadMore && !readMore_) cursor_ = 0;
+    if (cursor_ != 0 && cursor_ != kAchievements && cursor_ != kBoxart && cursor_ != kReadMore && cursor_ < kShotBase) cursor_ = 0;
     switch (event) {
         case Event::Up:
             if (cursor_ == 0) {
                 if (achievements) { cursor_ = kAchievements; r.used = true; }
                 else if (boxart) { cursor_ = kBoxart; r.used = true; }
             } else if (cursor_ == kAchievements) { if (boxart) { cursor_ = kBoxart; r.used = true; } }
-            else if (cursor_ >= kShotBase) { cursor_ = 0; r.used = true; }
+            else if (cursor_ >= kShotBase || cursor_ == kReadMore) { cursor_ = 0; r.used = true; }
             return r;
         case Event::Down:
-            if (cursor_ == 0) { if (shotsFocusable(s)) { cursor_ = kShotBase; r.used = true; } }
+            if (cursor_ == 0) {
+                if (shotsFocusable(s)) { cursor_ = kShotBase; r.used = true; }
+                else if (readMore_) { cursor_ = kReadMore; r.used = true; }   // no screenshots in the row: the button under the picture is next
+            }
             else if (cursor_ == kAchievements) { cursor_ = 0; r.used = true; }
             else if (cursor_ == kBoxart) { cursor_ = achievements ? kAchievements : 0; r.used = true; }
             return r;
         case Event::Left:
-            if (cursor_ > kShotBase) { --cursor_; r.used = true; }
+            // "Read more..." stands under the picture, in the row of the screenshots and left of them: Left from the first screenshot reaches it.
+            if (cursor_ == kShotBase && readMore_) { cursor_ = kReadMore; r.used = true; }
+            else if (cursor_ > kShotBase) { --cursor_; r.used = true; }
             else if (cursor_ == 0 && versions > 1) {   // on the Start button: the ROM version it starts, stepped round
                 selected_ = (selected_ + versions - 1) % versions;
                 r.used = true;
@@ -69,7 +77,8 @@ DetailView::Result DetailView::handle(Event event, const DetailSubject &s) {
             }
             return r;
         case Event::Right:
-            if (cursor_ >= kShotBase && cursor_ - kShotBase + 1 < shots) { ++cursor_; r.used = true; }
+            if (cursor_ == kReadMore) { cursor_ = shotsFocusable(s) ? kShotBase : 0; r.used = true; }
+            else if (cursor_ >= kShotBase && cursor_ - kShotBase + 1 < shots) { ++cursor_; r.used = true; }
             else if (cursor_ == 0 && versions > 1) {
                 selected_ = (selected_ + 1) % versions;
                 r.used = true;
@@ -77,11 +86,15 @@ DetailView::Result DetailView::handle(Event event, const DetailSubject &s) {
                 r.index = selected_;
             }
             return r;
+        case Event::Y:   // the shortcut: the whole description, from wherever the focus is
+            if (readMore_) { r.used = true; r.action = Action::ReadMore; }
+            return r;
         case Event::Confirm:
             r.used = true;
             if (cursor_ >= kShotBase) { r.action = Action::ShowShot; r.index = cursor_ - kShotBase; }
             else if (cursor_ == kAchievements) { r.action = Action::Achievements; }
             else if (cursor_ == kBoxart) { r.action = Action::Boxart; }
+            else if (cursor_ == kReadMore) { r.action = Action::ReadMore; }
             else { r.action = Action::Start; }
             return r;
         default:
@@ -102,7 +115,10 @@ std::vector<ui::Hint> DetailView::hints(const DetailSubject &s) const {
         o.push_back(ui::hint(ui::HintKey::A, "detail.hint.achievements", true));
     } else if (cursor_ == kBoxart) {
         o.push_back(ui::hint(ui::HintKey::A, "detail.hint.boxart", true));
+    } else if (cursor_ == kReadMore) {
+        o.push_back(ui::hint(ui::HintKey::A, "detail.hint.readMore", true));
     }
+    if (readMore_ && cursor_ != kReadMore) o.push_back(ui::hint(ui::HintKey::Y, "detail.hint.readMore"));
     (void)s;
     return o;
 }
@@ -118,7 +134,8 @@ void DetailView::draw(ui::Painter &p, const ui::Theme &t, const ui::Rect &area, 
     const int statusH = bodyH;
     const int pictureW = compact ? area.w * 3 / 10 : std::min(t.px(744), area.w * 2 / 5);
     // CRT: the picture takes the upper part of the left column; the overview text stands below it (there is no room for it beside the facts).
-    const int pictureH = compact && !s.overview.empty() ? area.h * 11 / 20 : std::max(0, area.h - statusH - t.px(8));
+    const bool under = (compact || s.overviewUnderPicture) && !s.overview.empty();   // the overview stands below the picture
+    const int pictureH = under ? area.h * (compact ? 11 : 14) / 20 : std::max(0, area.h);
     picture_ = {area.x, area.y, pictureW, pictureH};
     drawSurface(p, t, picture_, SurfaceRole::Faint, t.px(Radius::row));
     if (s.picture && s.picture->valid()) {
@@ -131,16 +148,44 @@ void DetailView::draw(ui::Painter &p, const ui::Theme &t, const ui::Rect &area, 
         drawLabel(p, t, picture_.inset(t.px(16)), word.str(), TextRole::Body, TextTier::Muted, Align::Center);
         p.popClip();
     }
-    if (!s.pictureStatus.empty())
-        drawLabel(p, t, {picture_.x, picture_.bottom() + t.px(8), picture_.w, statusH}, s.pictureStatus, TextRole::Body,
-                  TextTier::Muted);
+    if (!s.pictureStatus.empty()) {
+        // The preview's status ("Video plays in: 5 s", "No video found") stands on the picture, on a dark band at its foot, so the layout around it
+        // does not move when the text comes and goes.
+        const int bandH = statusH + t.px(10);
+        const Rect band{picture_.x, picture_.bottom() - bandH, picture_.w, bandH};
+        p.pushClip(picture_);
+        p.fillRect(band, Color{0, 0, 0, 190});
+        drawLabel(p, t, band.inset(t.px(6)), s.pictureStatus, TextRole::Body, TextTier::Primary, Align::Center);
+        p.popClip();
+    }
 
-    if (compact && !s.overview.empty()) {
-        const int top = picture_.bottom() + (s.pictureStatus.empty() ? 6 : statusH + 10);
-        const int line = p.lineHeight(FontRole::Regular, t.size(TextRole::Small)) + t.px(Space::lineExtra);
+    if (under) {
+        const TextRole role = compact ? TextRole::Small : TextRole::Body;
+        const int top = picture_.bottom() + t.px(8);
+        const int line = p.lineHeight(FontRole::Regular, t.size(role)) + t.px(Space::lineExtra);
         const int room = area.bottom() - top;
-        if (room >= 2 * line)
-            drawTextBlock(p, t, {area.x, top, pictureW, room}, s.overview, TextRole::Small, TextTier::Muted, false, room / line);
+        // The same row height as the buttons in the right column.
+        const int buttonH = std::max(t.px(50), p.lineHeight(FontRole::Bold, t.size(TextRole::Body)) + t.px(16));
+        readMore_ = false;
+        if (room >= 2 * line) {
+            int fit = room / line;
+            // The text is cut short when it does not fit: a "Read more..." button below it (the focus reaches it with Left, from the right column)
+            // opens the whole text.
+            if (int(wrapText(p, t, s.overview, role, false, pictureW).size()) > fit && !s.readMoreLabel.empty() && room >= buttonH + t.px(8) + 2 * line) {
+                readMore_ = true;
+                fit = std::max(1, (room - buttonH - t.px(8)) / line);
+            }
+            drawTextBlock(p, t, {area.x, top, pictureW, room}, s.overview, role, TextTier::Muted, false, fit);
+            if (readMore_) {
+                ActionButtonExtra more;
+                more.icon = "card-text";
+                more.secondary = true;
+                drawActionButton(p, t, {area.x, area.bottom() - buttonH, pictureW, buttonH}, s.readMoreLabel.str(), ButtonState::Ready,
+                                 cursor_ == kReadMore, more);
+            }
+        }
+    } else {
+        readMore_ = false;
     }
 
     // ---- Right column, laid out from the bottom: the screenshot strip, then the Start button.
@@ -281,7 +326,7 @@ void DetailView::draw(ui::Painter &p, const ui::Theme &t, const ui::Rect &area, 
 
     const TextRole overviewRole = compact ? TextRole::Small : TextRole::Body;
     const int overviewH = compact ? p.lineHeight(FontRole::Regular, t.size(overviewRole)) : bodyH;
-    if (!compact && !s.overview.empty() && textLimit - y >= 2 * overviewH) {
+    if (!compact && !under && !s.overview.empty() && textLimit - y >= 2 * overviewH) {
         const int labelH = smallH + t.px(Space::lineExtra);
         if (!s.overviewLabel.empty() && !compact) {   // CRT: the text speaks for itself
             drawLabel(p, t, {col.x, y, col.w, labelH}, s.overviewLabel.str(), TextRole::Small, TextTier::Muted, Align::Left, true);

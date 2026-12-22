@@ -48,6 +48,10 @@ public:
     // The Interface settings that reach the covers (the real adapter reads them from Preferences): "Show box art" and
     // "Load small boxarts in grid-view". The host runner sets them from the sample Interface service.
     void setCoverSettings(bool showBoxArt, bool smallGrid) { showBoxArt_ = showBoxArt; smallGrid_ = smallGrid; }
+    // Settings > Interface > "Show available descriptions in game options": a game has its description in the options only when on.
+    void setShowDescriptions(bool on) { showDescriptions_ = on; }
+    void setShowScreenshots(bool on) { showScreenshots_ = on; }
+    bool showGameScreenshots() const override { return showScreenshots_; }
     // The sizes gameArt() was asked for since the counter was reset (a test of "Load small boxarts").
     int askedGrid = 0, askedSmall = 0;
     int arcadeView() override { return arcadeView_; }
@@ -164,7 +168,7 @@ private:
     ui::ImagePtr previewImage_;
     void paintPreviewFrame();
     int gamesViews_[2] = {0, 0};
-    bool showBoxArt_ = true, smallGrid_ = false;
+    bool showBoxArt_ = true, smallGrid_ = false, showDescriptions_ = false, showScreenshots_ = true;
     int arcadeView_ = 0;
     Art coverArt(const GameRef &game, ArtSize size);
     int homeView_ = 0;

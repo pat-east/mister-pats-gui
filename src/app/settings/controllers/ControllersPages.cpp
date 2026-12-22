@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdio>
 
+#include "app/Library.h"
 #include "app/settings/StandardPages.h"
 #include "app/settings/controllers/PadDiagram.h"
 #include "app/settings/controllers/PadLogic.h"
@@ -340,6 +341,22 @@ private:
             rows.push_back(e);
         };
         heading("settings.controllers.test.padHeading");
+        if (compactDisplay()) {
+            // The CRT displays: no room for the code list and the press history. The two IDs stand one under the other (label, then value), so
+            // neither is cut off.
+            const int used = ui::drawKeyValueList(p, t, {body.x, top, side, height}, rows);
+            int y = top + used + t.px(6);
+            const int small = p.lineHeight(ui::FontRole::Regular, t.size(ui::TextRole::Small));
+            const int body1 = p.lineHeight(ui::FontRole::Regular, t.size(ui::TextRole::Body));
+            for (const auto &id : {std::make_pair("settings.controllers.test.vendor", hex4(dev_.vendor)),
+                                   std::make_pair("settings.controllers.test.product", hex4(dev_.product))}) {
+                ui::drawLabel(p, t, {body.x, y, side, small}, tr(id.first), ui::TextRole::Small, ui::TextTier::Muted);
+                y += small + t.px(2);
+                ui::drawLabel(p, t, {body.x, y, side, body1}, id.second, ui::TextRole::Body, ui::TextTier::Primary);
+                y += body1 + t.px(8);
+            }
+            return;
+        }
         row(tr("settings.controllers.test.vendor"), hex4(dev_.vendor));
         row(tr("settings.controllers.test.product"), hex4(dev_.product));
         ui::KeyValueEntry gapRow;
@@ -495,10 +512,10 @@ void registerPageStrings(ui::Catalog &c) {
     c.set("settings.controllers.list.groupControllers", "Controllers");
     c.set("settings.controllers.list.groupSettings", "Settings");
     c.set("settings.controllers.list.unique", "Mapping per port");
-    c.set("settings.controllers.unique.stateOn", "On: each controller keeps its own mapping for each USB port.");
-    c.set("settings.controllers.unique.stateOff", "Off: controllers of the same model share one mapping.");
-    c.set("settings.controllers.unique.what", "Use it when two identical controllers need different buttons. A controller then has to stay in the port it was set up in.");
-    c.set("settings.controllers.unique.cost", "Changing it makes every controller's mapping start over: set up the buttons of each one again.");
+    c.set("settings.controllers.unique.stateOn", "On: one mapping per USB port.");
+    c.set("settings.controllers.unique.stateOff", "Off: one mapping per model.");
+    c.set("settings.controllers.unique.what", "For two identical controllers with different buttons. Each stays in its port.");
+    c.set("settings.controllers.unique.cost", "Changing it resets all mappings.");
     c.set("settings.controllers.unique.askOn.title", "Mapping per port?");
     c.set("settings.controllers.unique.askOn.body", "It is necessary to remap all of your controllers. Also remember to plug in controllers into the same physical USB port again.");
     c.set("settings.controllers.unique.askOn.confirm", "Turn on");

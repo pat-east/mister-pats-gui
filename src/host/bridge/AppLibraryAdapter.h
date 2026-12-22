@@ -78,6 +78,7 @@ public:
     int arcadeView() override;                          // Arcade tab: the global Game view, Grid in Individual mode
     void setGamesView(bool oneSystem, int view) override;
     patsgui::ScreenshotState gameScreenshots(const patsgui::GameRef &game) override;
+    bool showGameScreenshots() const override { return context_.preferences.showScreenshots(); }
     // A different box art (BoxartChooser): the sources are asked while the picker is open, the chosen cover replaces the game's files.
     bool canChooseBoxart(const patsgui::GameRef &game) override;
     void startBoxartSearch(const patsgui::GameRef &game) override;

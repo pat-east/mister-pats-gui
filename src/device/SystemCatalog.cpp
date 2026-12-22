@@ -78,6 +78,18 @@ const FolderAlias kFolderAliases[] = {
     {"Genesis", "MegaDrive"},
 };
 
+// A system whose core is named differently from its games folder. MiSTer keeps the Amiga games
+// in games/Amiga, and the core that plays them is called Minimig. The core is looked for under
+// its own name after the folder's names have found nothing.
+struct CoreAlias {
+    const char *key;
+    const char *core;
+};
+
+const CoreAlias kCoreAliases[] = {
+    {"Amiga", "Minimig"},
+};
+
 // Extensions per system, lower case, no dot. A system not listed here falls back to the
 // deny-list in looksLikeGame, which is permissive on purpose: a missing entry should mean
 // "show the games anyway", not "show nothing".
@@ -371,7 +383,10 @@ std::vector<CatalogEntry> SystemCatalog::discover(const std::vector<std::string>
                 // name (games/Genesis) is started by a core of its own name when there is one,
                 // and by its system's core otherwise.
                 const std::string key = keyFor(name);
-                const std::string core = cores.find({name, key, displayName(key)});
+                std::vector<std::string> coreNames = {name, key, displayName(key)};
+                for (const CoreAlias &alias : kCoreAliases)
+                    if (CoreIndex::normalise(alias.key) == CoreIndex::normalise(key)) coreNames.push_back(alias.core);
+                const std::string core = cores.find(coreNames);
                 if (core.empty()) continue;
 
                 CatalogEntry system;

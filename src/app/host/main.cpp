@@ -306,6 +306,8 @@ int main(int argc, char **argv) {
             state.tabDisplay = display == 1 ? ui::TabDisplay::Icons : display == 2 ? ui::TabDisplay::Both : ui::TabDisplay::Names;
             patsgui::compactDisplay() = compactDisplay;
             library.setCoverSettings(sampleSettings.interfaceUi.boxArt, sampleSettings.interfaceUi.smallGrid || compactDisplay);
+            library.setShowDescriptions(sampleSettings.interfaceUi.descriptions);
+            library.setShowScreenshots(sampleSettings.interfaceUi.screenshots);
             const ShellSpec shell = patsgui::shellFor(state, values, assets);
             const Rect content = drawShell(painter, theme, shell);
             patsgui::drawTab(painter, theme, state, content);
