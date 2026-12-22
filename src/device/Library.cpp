@@ -13,6 +13,7 @@
 #include <fstream>
 #include <iomanip>
 #include <map>
+#include <set>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -20,7 +21,7 @@ namespace {
 
 constexpr const char *kArcadeKey = "Arcade";
 constexpr const char *kVersionCacheDir = MISTER_PAT_ROOT "/version-groups";
-constexpr unsigned kVersionCacheFormat = 2;   // 2: an MSU-1 title is grouped with the game it is a short name of
+constexpr unsigned kVersionCacheFormat = 3;   // 2: an MSU-1 title is grouped with the game it is a short name of; 3: a folder of disks is one game, TOSEC names
 
 uint64_t hashText(uint64_t hash, const std::string &text) {
     for (unsigned char c : text) {
@@ -154,8 +155,29 @@ std::string trim(const std::string &s) {
 // Region, revision and language tags live at the end of ROM filenames. Remove all
 // consecutive trailing parenthetical tags for the browser title while retaining the
 // original path and each tag as the launch choice.
+// TOSEC names put the year and the publisher in two groups right behind the title: "Alter Ego Female (1985)(Activision)(Disk 1 of 3 Side A)[Up]".
+// Both are cut out (with the groups glued together, there is no space between them), so the title and what tells the files apart are left.
+std::string withoutYearAndPublisher(const std::string &name, bool &found) {
+    found = false;
+    for (size_t at = name.find('('); at != std::string::npos; at = name.find('(', at + 1)) {
+        const size_t close = name.find(')', at);
+        if (close == std::string::npos) break;
+        const std::string year = name.substr(at + 1, close - at - 1);
+        const bool isYear = year.size() >= 4 && (year.compare(0, 2, "19") == 0 || year.compare(0, 2, "20") == 0) &&
+            std::all_of(year.begin() + 2, year.begin() + 4, [](unsigned char c) { return std::isdigit(c) || c == 'x' || c == 'X' || c == '?'; }) &&
+            (year.size() == 4 || year[4] == '-');
+        if (!isYear || at == 0 || name[at - 1] != ' ' || close + 1 >= name.size() || name[close + 1] != '(') continue;
+        const size_t end = name.find(')', close + 2);
+        if (end == std::string::npos) break;
+        found = true;
+        return trim(name.substr(0, at)) + (end + 1 < name.size() && name[end + 1] == '(' ? " " : "") + name.substr(end + 1);
+    }
+    return name;
+}
+
 std::string versionTitle(const std::string &name, std::vector<std::string> *labels) {
-    std::string title = name;
+    bool tosec = false;   // the name has the TOSEC year and publisher: its [...] tags are dump tags, whatever stands in front of them
+    std::string title = withoutYearAndPublisher(name, tosec);
     // GoodTools-style names commonly end in a mixture such as "(USA) [!]". Strip one
     // recognized suffix at a time from the right so the region tag is reached after the
     // trailing dump tag, regardless of their order or count.
@@ -173,8 +195,18 @@ std::string versionTitle(const std::string &name, std::vector<std::string> *labe
         }
         if (title.back() == ']') {
             const size_t open = title.find_last_of('[');
-            if (open == std::string::npos || open == 0 || title[open - 1] != ' ') break;
+            if (open == std::string::npos || open == 0) break;
             const std::string tag = title.substr(open + 1, title.size() - open - 2);
+            if (tosec || title[open - 1] == ')' || title[open - 1] == ']') {
+                // A TOSEC dump tag glued to the group before it ("(Side A)[cr BB]", "[Up]"): not part of the title. A save disk is a version of its own.
+                std::string lower = tag;
+                for (char &c : lower) c = char(std::tolower(static_cast<unsigned char>(c)));
+                if (lower.compare(0, 4, "save") == 0) labels->insert(labels->begin(), "Save disk");
+                title.erase(open);
+                while (!title.empty() && title.back() == ' ') title.pop_back();
+                continue;
+            }
+            if (title[open - 1] != ' ') break;
             const bool numericRomTag = tag.size() == 4 &&
                 std::all_of(tag.begin(), tag.end(), [](unsigned char c) { return std::isdigit(c); });
             const bool dumpTag = tag == "!" || numericRomTag || (!tag.empty() &&
@@ -751,6 +783,65 @@ std::vector<Game> Library::organizeGames(const GameSystem &system, std::vector<G
         games = std::move(arcadeGroups);
         games.insert(games.end(), std::make_move_iterator(ungroupedAlternatives.begin()),
                      std::make_move_iterator(ungroupedAlternatives.end()));
+    }
+
+    // A folder below the system's folder that holds the disks (or tapes, or files) of one game is that game, named like the folder: the folder says which files
+    // belong together, whatever they are called. It counts when it holds several files and all of them are one title once the tags and the disk are
+    // left out. A folder with several titles only sorts: each file stays a game.
+    if (!system.isArcade && !system.discBased) {
+        static const std::set<std::string> kinds = {"d64", "g64", "d81", "d71", "t64", "tap", "adf", "adz", "dms", "ipf", "st", "msa", "dim", "dsk", "do",
+                                                    "po", "nib", "woz", "d88", "ssd", "dsd", "atr", "xfd", "p", "cas", "cdt", "tzx"};
+        const auto isDiskFile = [](const std::string &path) {
+            const size_t dot = path.find_last_of('.');
+            if (dot == std::string::npos) return false;
+            std::string ext = path.substr(dot + 1);
+            for (char &c : ext) c = char(std::tolower(static_cast<unsigned char>(c)));
+            return kinds.count(ext) > 0;
+        };
+        std::set<std::string> top;   // the system's folder, also the same folder on another drive (games/C64 on the SD card and on USB)
+        for (std::string dir : system.romDirs) { dir = stripTrailingSlash(dir); top.insert(dir); top.insert(lastComponent(dir)); }
+        std::map<std::string, std::vector<size_t>> folders;   // folder -> its files in `games`
+        for (size_t i = 0; i < games.size(); ++i) {
+            if (!games[i].versions.empty() || !isDiskFile(games[i].path)) continue;
+            const size_t slash = games[i].path.find_last_of('/');
+            if (slash == std::string::npos) continue;
+            const std::string folder = games[i].path.substr(0, slash);
+            if (!top.count(folder) && !top.count(lastComponent(folder))) folders[folder].push_back(i);
+        }
+        std::set<size_t> merged;
+        std::map<size_t, Game> replacement;   // the place of the folder's first file -> the game
+        for (const auto &entry : folders) {
+            if (entry.second.size() < 2) continue;
+            std::set<std::string> titles;
+            for (size_t i : entry.second) {
+                std::vector<std::string> ignored;
+                titles.insert(versionKey(versionTitle(games[i].name, &ignored)));
+            }
+            if (titles.size() != 1) continue;
+            Game folderGame;
+            folderGame.name = lastComponent(entry.first);
+            std::vector<size_t> order = entry.second;
+            std::sort(order.begin(), order.end(), [&](size_t a, size_t b) { return games[a].path < games[b].path; });
+            for (size_t i : order) {
+                std::vector<std::string> labels;
+                versionTitle(games[i].name, &labels);
+                std::string label;
+                for (const std::string &part : labels) label += (label.empty() ? "" : ", ") + part;
+                folderGame.versions.push_back({games[i].path, label.empty() ? "Standard" : label});
+            }
+            folderGame.path = folderGame.versions.front().path;
+            for (size_t i : entry.second) merged.insert(i);
+            replacement[order.front()] = std::move(folderGame);
+        }
+        if (!merged.empty()) {
+            std::vector<Game> rebuilt;
+            for (size_t i = 0; i < games.size(); ++i) {
+                const auto found = replacement.find(i);
+                if (found != replacement.end()) { rebuilt.push_back(std::move(found->second)); continue; }
+                if (!merged.count(i)) rebuilt.push_back(std::move(games[i]));
+            }
+            games = std::move(rebuilt);
+        }
     }
 
     // An MSU-1 patch often carries a shorter name than the game ("R-Type III (USA) (MSU1)" for "R-Type III - The Third Lightning (USA)"). When every file

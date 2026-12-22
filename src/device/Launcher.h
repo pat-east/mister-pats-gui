@@ -42,6 +42,18 @@ public:
     // counts (a .cue wins over the raw tracks beside it). Empty when `folder` is not a folder or holds none.
     static std::vector<std::string> discImages(const std::string &folder);
 
+    // The slot of the core menu a game is handed to. Normally the system's own (`system.fileIndex`, `fileType`); the Commodore 64 core has
+    // two: a disk image (.d64 .g64 .t64 .d81) is mounted in drive #8 (disk slot 0, "S0"), a cartridge or tape (.crt .tap) is loaded
+    // through file slot 1 ("F1"). `romPath` is the file handed over; inside a zip, the file in it counts.
+    static void slotFor(const GameSystem &system, const std::string &romPath, int &index, char &type);
+
+    // Commodore 64: after a disk was started (the core is loading), types LOAD"*",8,1 and RUN on a virtual keyboard from a helper process
+    // (`mister-gui --type-keys`, which outlives the GUI), so the first program of the disk starts without a keyboard. Only for a disk image
+    // of the C64 that is not a save disk; false (and nothing typed) otherwise or in a dry run. The key sequence is autoStartKeys().
+    bool autoStartDisk(const GameSystem &system, const std::string &romPath);
+    static bool wantsAutoStart(const GameSystem &system, const std::string &romPath);
+    static std::vector<std::string> autoStartKeys();
+
     const std::string &lastError() const { return error_; }
     const std::string &lastMgl() const { return mgl_; }
 

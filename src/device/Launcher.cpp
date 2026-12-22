@@ -9,6 +9,7 @@
 #include <fcntl.h>
 #include <fstream>
 #include <sys/stat.h>
+#include <sys/wait.h>
 #include <unistd.h>
 #include <vector>
 
@@ -207,6 +208,22 @@ std::string Launcher::resolveDisc(const std::string &path) {
     return path;
 }
 
+void Launcher::slotFor(const GameSystem &system, const std::string &romPath, int &index, char &type) {
+    index = system.fileIndex;
+    type = system.fileType;
+    std::string key = system.dbKey;
+    if (key.empty()) {   // no database entry: the core's own name ("_Computer/C64")
+        const size_t slash = system.core.find_last_of('/');
+        key = slash == std::string::npos ? system.core : system.core.substr(slash + 1);
+    }
+    for (char &c : key)
+        if (c >= 'A' && c <= 'Z') c = char(c + 32);
+    if (key != "c64") return;
+    const std::string ext = extensionOf(romPath);
+    if (ext == "d64" || ext == "g64" || ext == "t64" || ext == "d81") { index = 0; type = 's'; }
+    else if (ext == "crt" || ext == "tap") { index = 1; type = 'f'; }
+}
+
 std::string Launcher::buildMgl(const std::string &core, const std::string &romPath, int fileIndex, char fileType) {
     std::string content = "<mistergamedescription>\n\t<rbf>" + xmlEscape(core) + "</rbf>\n";
 
@@ -253,7 +270,10 @@ bool Launcher::prepare(const GameSystem &system, const Game &game, Prepared &out
         romPath += "/" + inner;
     }
     out.isMra = false;
-    out.value = buildMgl(coreFor(system), romPath, system.fileIndex, system.fileType);
+    int index = 0;
+    char type = 'f';
+    slotFor(system, romPath, index, type);
+    out.value = buildMgl(coreFor(system), romPath, index, type);
     return true;
 }
 
@@ -325,10 +345,66 @@ bool Launcher::launchGame(const GameSystem &system, const Game &game) {
         romPath += "/" + inner;
     }
 
-    if (!writeMgl(coreFor(system), romPath, system.fileIndex, system.fileType)) return false;
+    int index = 0;
+    char type = 'f';
+    slotFor(system, romPath, index, type);
+    if (!writeMgl(coreFor(system), romPath, index, type)) return false;
     if (!sendCommand(std::string("load_core ") + kMglPath)) return false;
     rememberStarted(system.name, game.path, game.name);
     return true;
+}
+
+// A disk of the Commodore 64 that is a program to start: not a save disk, not a cartridge or tape.
+bool Launcher::wantsAutoStart(const GameSystem &system, const std::string &romPath) {
+    int index = 0;
+    char type = 'f';
+    slotFor(system, romPath, index, type);
+    if (type != 's') return false;
+    std::string key = system.dbKey;
+    if (key.empty()) {
+        const size_t slash = system.core.find_last_of('/');
+        key = slash == std::string::npos ? system.core : system.core.substr(slash + 1);
+    }
+    for (char &c : key) c = char(std::tolower(static_cast<unsigned char>(c)));
+    if (key != "c64") return false;
+    std::string name = romPath.substr(romPath.find_last_of('/') == std::string::npos ? 0 : romPath.find_last_of('/') + 1);
+    for (char &c : name) c = char(std::tolower(static_cast<unsigned char>(c)));
+    return name.find("save") == std::string::npos;
+}
+
+// Seconds the core needs to show the DolphinDOS prompt after the start, and to load the first program.
+std::vector<std::string> Launcher::autoStartKeys() {
+    return {"wait:7", "l", "o", "a", "d", "shift+2", "shift+8", "shift+2", "comma", "8", "comma", "1", "enter",
+            "wait:5", "r", "u", "n", "enter"};
+}
+
+bool Launcher::autoStartDisk(const GameSystem &system, const std::string &romPath) {
+    if (dryRun_ || !wantsAutoStart(system, romPath)) return false;
+    char self[1024];
+    const ssize_t length = readlink("/proc/self/exe", self, sizeof(self) - 1);
+    if (length <= 0) return false;
+    self[length] = '\0';
+    // Everything the child needs is ready before the fork, because the GUI has threads.
+    std::vector<std::string> words = {"mister-gui", "--type-keys"};
+    for (const std::string &key : autoStartKeys()) words.push_back(key);
+    std::vector<char *> argv;
+    for (std::string &word : words) argv.push_back(&word[0]);
+    argv.push_back(nullptr);
+    const pid_t first = fork();
+    if (first < 0) return false;
+    if (first == 0) {
+        setsid();
+        const pid_t second = fork();
+        if (second != 0) _exit(second < 0 ? 1 : 0);
+        const int null = open("/dev/null", O_RDWR);
+        if (null >= 0) { dup2(null, 0); dup2(null, 1); dup2(null, 2); }
+        for (int fd = 3; fd < 256; ++fd) close(fd);
+        execv(self, argv.data());
+        _exit(127);
+    }
+    int status = 0;
+    waitpid(first, &status, 0);
+    return WIFEXITED(status) && WEXITSTATUS(status) == 0;
 }
 
 bool Launcher::launchArcade(const std::string &mraPath, const std::string &name) {

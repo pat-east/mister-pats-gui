@@ -298,7 +298,7 @@ system_tiles() {   # system_tiles NAME -> "right,right,down,..."
 import json, sys
 name = sys.argv[1].lower()
 items = [i for i in json.load(sys.stdin)["items"] if not i.get("arcade")]
-items.sort(key=lambda i: (i.get("group", ""), i["name"].lower()))
+items.sort(key=lambda i: i["name"].lower())
 for n, i in enumerate(items):
     if i["name"].lower() == name:
         print(n)

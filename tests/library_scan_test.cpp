@@ -423,6 +423,50 @@ int main() {
               "two drives: the folder with more games is read, not the one with more files");
     }
 
+    // ---- The Commodore 64 core has two slots: disks are mounted (S0), cartridges and tapes are loaded (F1). Other systems keep theirs.
+    {
+        GameSystem c64;
+        c64.name = "Commodore 64";
+        c64.dbKey = "C64";
+        c64.core = "_Computer/C64";
+        int index = -1;
+        char type = '?';
+        Launcher::slotFor(c64, "/g/C64/Game.zip/Game.d64", index, type);
+        check(index == 0 && type == 's', "c64: a .d64 is mounted in disk slot 0");
+        Launcher::slotFor(c64, "/g/C64/Game.zip/Game.D81", index, type);
+        check(index == 0 && type == 's', "c64: a .d81 (any case) is mounted in disk slot 0");
+        Launcher::slotFor(c64, "/g/C64/Game.g64", index, type);
+        check(index == 0 && type == 's', "c64: a .g64 is mounted");
+        Launcher::slotFor(c64, "/g/C64/Game.t64", index, type);
+        check(index == 0 && type == 's', "c64: a .t64 is mounted");
+        Launcher::slotFor(c64, "/g/C64/Game.zip/Game.crt", index, type);
+        check(index == 1 && type == 'f', "c64: a .crt goes to file slot 1");
+        Launcher::slotFor(c64, "/g/C64/Game.tap", index, type);
+        check(index == 1 && type == 'f', "c64: a .tap goes to file slot 1");
+        check(Launcher::wantsAutoStart(c64, "/g/C64/Game (USA) (Disk 1).d64"), "c64: a disk is typed in automatically");
+        check(!Launcher::wantsAutoStart(c64, "/g/C64/Game.crt"), "c64: a cartridge is not");
+        check(!Launcher::wantsAutoStart(c64, "/g/C64/Game (USA) (Save Disk).d64"), "c64: a save disk is not");
+        GameSystem other;
+        other.name = "SNES";
+        other.dbKey = "SNES";
+        check(!Launcher::wantsAutoStart(other, "/g/SNES/Game.d64"), "another system is not");
+        const std::vector<std::string> keys = Launcher::autoStartKeys();
+        check(keys.size() > 10 && keys.front().compare(0, 5, "wait:") == 0 && keys.back() == "enter", "the key sequence waits first and ends with Return");
+        c64.dbKey.clear();
+        Launcher::slotFor(c64, "/g/C64/Game.d64", index, type);
+        check(index == 0 && type == 's', "c64: found by the core's name when there is no database key");
+        GameSystem snes;
+        snes.name = "SNES";
+        snes.dbKey = "SNES";
+        snes.core = "_Console/SNES";
+        Launcher::slotFor(snes, "/g/SNES/Game.sfc", index, type);
+        check(index == 1 && type == 'f', "other systems keep their own slot");
+        snes.fileIndex = 0;
+        snes.fileType = 's';
+        Launcher::slotFor(snes, "/g/SNES/Game.d64", index, type);
+        check(index == 0 && type == 's', "a system with its own slot is not changed by the extension");
+    }
+
     wipe(clean);
     std::printf("\n%s\n", failures ? "FAILURES" : "all good");
     return failures ? 1 : 0;

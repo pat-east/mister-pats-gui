@@ -125,6 +125,7 @@ struct GameDetail {
     std::string file;        // file name of the representative ROM
     std::vector<GameVersion> versions;   // empty when there is only one
     bool discBased = false;              // a disc system (PlayStation, Saturn, ...): the versions are the game's discs ("Disc 1", "Disc 2")
+    bool floppyBased = false;            // a computer game whose versions are all disk images ("Disk 1", "Side B"): the versions are its floppies
     // Metadata that exists today. Empty strings are unknown; nothing is invented.
     std::string year, players, rating, overview;
     // rating: the average of 1 to 5 stars from LaunchBox ("4.69"), only with enough votes behind it; ratingVotes: how many ("1036").

@@ -25,12 +25,13 @@ public:
     void onShow() override;
     std::vector<std::string> pageIds() const override;
     bool openPage(const std::string &pageId, PageStack &pages) override;
+    // The Disc drive status page; the row is in the Cores category (CoresSettings), the page and its live facts stay here.
+    static void openDiscPage(SystemService &service, PageStack &pages);
 
 private:
     SystemService *service() const { return usable(env().services.systemService); }
     bool refresh(bool force);   // copies the service state into MenuState; true when something changed
     void reportBackup(SystemService *s);
-    void openDiscPage(PageStack &pages);
     void openInfoPage(PageStack &pages);
 
     MisterSettings &mister() const;   // Settings -> System -> MiSTer (mister/MisterPages.h), bound to this category's environment on first use

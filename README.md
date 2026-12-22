@@ -303,7 +303,7 @@ Everything the GUI does, including where to find each setting.
   (eight options). Also choose which tab opens at startup, tab names or icons, larger text, larger button hints, and separate startup
   and menu sounds. Settings includes clock and time-zone controls, Wi-Fi setup, asset downloads,
   artwork visibility and a confirmed reboot action.
-- **Keep official cores current:** Settings → Library → Core and MRA updates compares
+- **Keep official cores current:** Settings → Cores → Core and MRA updates compares
   the official MiSTer distribution with what is installed, lets you pick what to update and
   verifies every download against the official hash before it replaces anything. No BIOS files,
   ROMs or system files are touched.
@@ -530,10 +530,9 @@ dated. Finished work is recorded in [CHANGELOG.md](CHANGELOG.md), not here.
       only for systems the GUI knows a ScreenScraper ID for. The computer systems (Amiga, C64, ZX81 and the
       like, whose "games" are often disks) have none yet, and a game with several disks needs a rule for
       which one to look up.
-- [ ] **Multi-disk games on floppy systems.** On C64, Amiga and the other floppy systems every disk image
-      is listed as its own game, also when a folder holds all disks of one title (including save disks), and
-      no boot disk is chosen. Grouping the disks like the discs of a CD game needs a rule for the many
-      naming schemes (Disk 1, Side A, _a, save disks without a number); sample folders are wanted first.
+- [ ] **More naming schemes on floppy systems.** Disks named "(Disk 1)", "(Side A)", the TOSEC style, save disks
+      and one folder per game are one game with a choice of floppy. A folder whose files carry different titles
+      ("Boot.d64", "Data.d64") is still read file by file, and so are `_a` style names; sample folders are wanted.
 - [ ] **Zaparoo.** Work together with Zaparoo: launches started by Zaparoo (NFC tags and similar) must
       not conflict with the GUI, and the GUI must be reachable again afterwards.
 - [ ] **Localisation.** Everything is English today, with the strings still inline; extracting

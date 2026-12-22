@@ -546,6 +546,8 @@ int mister_gui_main_v1(int argc, char **argv) noexcept {
     if (argc >= 2 && std::strcmp(argv[1], "--attract") == 0) return attract::attractMain(argc, argv);
     // The API as a second process of this binary (docs/API.md): started by the GUI, it outlives it. Decided here, before the GUI's own set-up.
     if (argc >= 2 && std::strcmp(argv[1], "--api-service") == 0) return api::apiServiceMain(argc, argv);
+    // The keys of a Commodore 64 disk's automatic start, typed by a short-lived process (Launcher::autoStartDisk).
+    if (argc >= 2 && std::strcmp(argv[1], "--type-keys") == 0) return api::typeKeysMain(argc, argv);
     try {
         return runGui(argc, argv);
     } catch (const std::exception &error) {

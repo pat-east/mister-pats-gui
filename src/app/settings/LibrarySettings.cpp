@@ -28,9 +28,6 @@ const MenuCategory &table() {
             action("library.reload", "Reload saved game list",
                    "Reload the saved game list and rebuild the box-art index for the next startup. This does not search for newly added games.",
                    "Classic: reloads at once, shows a toast"),
-            action("library.coreupdates", "Core and MRA updates",
-                   "Check and update official Arcade, Console, Computer, Other, Service and Utility cores and Arcade MRAs.",
-                   "Classic: modal flow Intro, Checking, List (filters, select), Review, Installing, Result"),
             action("library.arcade", "Arcade game status",
                    "See which Arcade games are ready to launch and why others are unavailable.",
                    "Classic: opens the Arcade status screen (onManageArcade)"),
@@ -134,7 +131,6 @@ bool LibrarySettings::activate(const std::string &rowId, PageStack &pages) {
         pages.toast(ui::Text::key("settings.library.reload.done"));
         return true;
     }
-    if (rowId == "library.coreupdates") { library::openCoreUpdater(*s, pages); return true; }
     if (rowId == "library.extragames") {
         ExtraGamesService *e = usable(env().services.extraGamesService);
         if (!e) return false;

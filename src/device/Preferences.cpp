@@ -104,6 +104,7 @@ bool Preferences::load(const std::string &file) {
     showBoxArt_ = true;
     showDescriptions_ = false;
     showScreenshots_ = true;
+    autoStartDisks_ = false;
     loadSmallBoxartsInGridView_ = false;
     startSoundEnabled_ = true;
     menuSoundsEnabled_ = true;
@@ -163,6 +164,7 @@ bool Preferences::load(const std::string &file) {
         else if (line == "showBoxArt=0") showBoxArt_ = false;
         else if (line == "showDescriptions=1") showDescriptions_ = true;
         else if (line == "showScreenshots=0") showScreenshots_ = false;
+        else if (line == "autoStartDisks=1") autoStartDisks_ = true;
         else if (line == "loadSmallBoxartsInGridView=1") loadSmallBoxartsInGridView_ = true;
         else if (line == "startSound=0") startSoundEnabled_ = false;
         else if (line == "menuSounds=0") menuSoundsEnabled_ = false;
@@ -322,6 +324,11 @@ void Preferences::setTabDisplay(TabDisplay display) {
 
 void Preferences::setShowBoxArt(bool show) {
     showBoxArt_ = show;
+    save();
+}
+
+void Preferences::setAutoStartDisks(bool on) {
+    autoStartDisks_ = on;
     save();
 }
 
@@ -566,6 +573,7 @@ bool Preferences::save() const {
     if (!showBoxArt_) out << "showBoxArt=0\n";
     if (showDescriptions_) out << "showDescriptions=1\n";
     if (!showScreenshots_) out << "showScreenshots=0\n";
+    if (autoStartDisks_) out << "autoStartDisks=1\n";
     if (loadSmallBoxartsInGridView_) out << "loadSmallBoxartsInGridView=1\n";
     if (!startSoundEnabled_) out << "startSound=0\n";
     if (!menuSoundsEnabled_) out << "menuSounds=0\n";

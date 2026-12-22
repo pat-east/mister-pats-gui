@@ -1,6 +1,7 @@
 #include "app/GameOptionsView.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cstdio>
 
 #include "app/ListDetail.h"
@@ -12,6 +13,53 @@ namespace patsgui {
 namespace {
 
 using ui::Text;
+
+// "Disk 2" before "Disk 10": digit runs compare as numbers, the rest without regard to case.
+bool naturalLess(const std::string &a, const std::string &b) {
+    size_t i = 0, j = 0;
+    while (i < a.size() && j < b.size()) {
+        const unsigned char x = static_cast<unsigned char>(a[i]), y = static_cast<unsigned char>(b[j]);
+        if (std::isdigit(x) && std::isdigit(y)) {
+            size_t ie = i, je = j;
+            while (ie < a.size() && std::isdigit(static_cast<unsigned char>(a[ie]))) ++ie;
+            while (je < b.size() && std::isdigit(static_cast<unsigned char>(b[je]))) ++je;
+            size_t is = i, js = j;
+            while (is + 1 < ie && a[is] == '0') ++is;
+            while (js + 1 < je && b[js] == '0') ++js;
+            if (ie - is != je - js) return ie - is < je - js;
+            const int c = a.compare(is, ie - is, b, js, je - js);
+            if (c != 0) return c < 0;
+            i = ie; j = je;
+            continue;
+        }
+        const int lx = std::tolower(x), ly = std::tolower(y);
+        if (lx != ly) return lx < ly;
+        ++i; ++j;
+    }
+    return a.size() - i < b.size() - j;
+}
+
+// Which floppy of a set starts first: lower is better. A boot disk, then disk 1, then side A, then the rest in order; a save disk never.
+int floppyStartRank(const std::string &label) {
+    std::string l = label;
+    for (char &c : l) c = char(std::tolower(static_cast<unsigned char>(c)));
+    if (l.find("save") != std::string::npos) return 1000;
+    const auto has = [&l](const char *word) { return l.find(word) != std::string::npos; };
+    const auto numbered = [&l](const char *word, char digit) {   // "disk 1" or "file 1", not "disk 10"
+        for (size_t at = l.find(word); at != std::string::npos; at = l.find(word, at + 1)) {
+            size_t i = at + std::string(word).size();
+            while (i < l.size() && l[i] == ' ') ++i;
+            if (i < l.size() && l[i] == digit && (i + 1 >= l.size() || !std::isdigit(static_cast<unsigned char>(l[i + 1])))) return true;
+        }
+        return false;
+    };
+    int rank = 100;
+    if (has("boot")) rank = 0;
+    else if (numbered("disk", '1') || numbered("disc", '1') || numbered("file", '1')) rank = 10;
+    else if (has("side a")) rank = 20;
+    if (has("side b")) ++rank;
+    return rank;
+}
 
 }  // namespace
 
@@ -32,6 +80,7 @@ void GameOptionsView::registerStrings(ui::Catalog &c) {
     c.set("options.screenshots", "Screenshots");
     c.set("options.versions", "Available ROMs");   // sentence case is the framework rule
     c.set("options.discs", "Available discs");
+    c.set("options.floppies", "Available floppies");
     c.set("options.standard", "Standard");
     c.set("options.achievements", "Achievements");
     c.set("options.boxart", "Set different box art");
@@ -48,7 +97,7 @@ void GameOptionsView::open(const GameRef &game) {
     // Classic lists the versions by label; the game's own path is the one preselected. Versions that differ in their core only (an
     // arcade game in _Arcade and in _Extra) list the newest core first, and the newest core is the one preselected.
     std::stable_sort(detail_.versions.begin(), detail_.versions.end(), [](const GameVersion &a, const GameVersion &b) {
-        if (a.group != b.group) return a.group < b.group;
+        if (a.group != b.group) return naturalLess(a.group, b.group);
         return a.coreDate > b.coreDate;
     });
     view_.reset();
@@ -60,6 +109,12 @@ void GameOptionsView::open(const GameRef &game) {
         for (size_t i = 0; i < detail_.versions.size(); ++i)   // sorted: the first of the group is its newest core
             if (detail_.versions[i].group == group) { selected = int(i); break; }
         view_.setSelectedVersion(selected);
+    }
+    if (detail_.floppyBased) {   // the floppies of a game: the one to start from is preselected (boot disk, disk 1, side A), a save disk never
+        size_t best = 0;
+        for (size_t i = 1; i < detail_.versions.size(); ++i)
+            if (floppyStartRank(detail_.versions[i].label) < floppyStartRank(detail_.versions[best].label)) best = i;
+        view_.setSelectedVersion(int(best));
     }
     for (size_t i = 0; i < detail_.versions.size(); ++i)   // an MSU-1 patched version is the one to start, whatever else is remembered
         if (isMsuVersion(detail_.versions[i].id)) { view_.setSelectedVersion(int(i)); break; }
@@ -198,7 +253,7 @@ DetailSubject GameOptionsView::subject() {
         s.versionSizes.push_back(sizeText(v.sizeBytes));
     }
     if (s.versions.empty()) { s.versions.push_back(Text::key("options.standard").str()); s.versionSizes.push_back(std::string()); }   // one ROM: one row, as in Classic
-    s.versionsLabel = Text::key(detail_.discBased ? "options.discs" : "options.versions");
+    s.versionsLabel = Text::key(detail_.discBased ? "options.discs" : detail_.floppyBased ? "options.floppies" : "options.versions");
     s.startLabel = Text::key("hint.startGame");
     s.boxartShown = library_.canChooseBoxart(game_);
     s.boxartLabel = Text::key("options.boxart");

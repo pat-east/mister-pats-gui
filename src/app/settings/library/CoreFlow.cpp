@@ -482,7 +482,7 @@ void registerCoreStrings(ui::Catalog &c) {
     c.set("settings.library.cores.result.done", "Updates installed");
     c.set("settings.library.cores.result.installed.one", "{1} file was installed.");
     c.set("settings.library.cores.result.installed.other", "{1} files were installed.");
-    c.set("settings.library.cores.result.next", "You can check again any time under Settings \xE2\x86\x92 Library \xE2\x86\x92 Core and MRA updates.");
+    c.set("settings.library.cores.result.next", "You can check again any time under Settings \xE2\x86\x92 Cores \xE2\x86\x92 Core and MRA updates.");
     c.set("settings.library.cores.result.some", "Some updates could not be installed");
     c.set("settings.library.cores.result.none", "No update could be installed");
     c.set("settings.library.cores.result.kept", "Files that could not be installed were left as they were.");

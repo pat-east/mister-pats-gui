@@ -39,7 +39,7 @@ The detailed frame and icon benchmarks below are historical measurements. The 0.
   Boxart small 128×128, List detail up to 689×624), preserving aspect ratio and keeping
   legacy JPEG/PNG files as fallbacks when a BMP is missing;
 - sends cover decoding to one lazy worker with at most 32 queued requests; the decoded
-  cache is capped at 120 entries and 32 MiB, and completed images enter it on the app
+  cache is capped at 400 entries and 48 MiB (raised from 120 and 32 MiB in 0.9.4), and completed images enter it on the app
   thread. The focused image is prioritized, queued requests are discarded after each
   frame, and in-flight decoding is allowed to finish safely;
 - computes the scraper ETA from whole-run elapsed time and the displayed progress counts:

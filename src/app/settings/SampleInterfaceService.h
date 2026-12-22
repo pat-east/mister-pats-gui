@@ -17,7 +17,7 @@ namespace patsgui {
 
 class SampleInterfaceService : public InterfaceService, public SampleControl {
 public:
-    bool gamesTab = true, favoritesTab = true, playlistsTab = true, arcadeTab = true, arcadeInConsoles = false, dark = true, boxArt = true, descriptions = false, screenshots = true, smallGrid = false,
+    bool gamesTab = true, favoritesTab = true, playlistsTab = true, arcadeTab = true, arcadeInConsoles = false, dark = true, boxArt = true, descriptions = false, screenshots = true, autoStart = false, smallGrid = false,
          startSnd = true, menuSnd = true;
     bool hasArcade = true;            // the library has an Arcade system (Classic: Library::arcadeSystem() != nullptr)
     bool printSounds = false;         // --set interface.soundlog=1: every played sound goes to stdout
@@ -56,6 +56,8 @@ public:
     void setShowBoxArt(bool on) override { boxArt = on; }
     bool showScreenshots() const override { return screenshots; }
     void setShowScreenshots(bool on) override { screenshots = on; }
+    bool autoStartDisks() const override { return autoStart; }
+    void setAutoStartDisks(bool on) override { autoStart = on; }
     bool showDescriptions() const override { return descriptions; }
     void setShowDescriptions(bool on) override { descriptions = on; }
     bool loadSmallBoxartsInGridView() const override { return smallGrid; }
@@ -106,6 +108,7 @@ public:
         if (key == "interface.boxart") { boxArt = on; return true; }
         if (key == "interface.descriptions") { descriptions = on; return true; }
         if (key == "interface.screenshots") { screenshots = on; return true; }
+        if (key == "interface.autostartdisks") { autoStart = on; return true; }
         if (key == "interface.smallgrid") { smallGrid = on; return true; }
         if (key == "interface.startsound") { startSnd = on; return true; }
         if (key == "interface.menusounds") { menuSnd = on; return true; }

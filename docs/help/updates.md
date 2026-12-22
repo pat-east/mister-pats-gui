@@ -58,4 +58,4 @@ To have the GUI look by itself, turn on **Check for updates automatically**. It 
 - **Pinned version.** If an older version is pinned, **Version used on next start** says "Pinned v...". The restart choice then offers **Use newest version and restart**, and **Use newest installed version** in Settings → Updates removes the pin.
 - **Kiosk mode** locks Settings, so Updates is locked with it.
 - An assistant connected through the API can run the same update when **Allow control** is on. See the guide "api-and-assistants".
-- Core and arcade updates are separate: **Settings → Library → Core and MRA updates**. Full technical notes on those: `docs/UPDATER.md` in the repository.
+- Core and arcade updates are separate: **Settings → Cores → Core and MRA updates**. Full technical notes on those: `docs/UPDATER.md` in the repository.

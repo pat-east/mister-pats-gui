@@ -55,6 +55,8 @@ public:
     virtual void setShowBoxArt(bool on) = 0;
     virtual bool showScreenshots() const = 0;
     virtual void setShowScreenshots(bool on) = 0;
+    virtual bool autoStartDisks() const = 0;     // Commodore 64: type LOAD"*",8,1 and RUN after a disk was started
+    virtual void setAutoStartDisks(bool on) = 0;
     virtual bool showDescriptions() const = 0;
     virtual void setShowDescriptions(bool on) = 0;
     virtual bool loadSmallBoxartsInGridView() const = 0;

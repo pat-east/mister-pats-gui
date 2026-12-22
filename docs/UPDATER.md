@@ -118,7 +118,7 @@ state; file size alone never authorizes installation.
 
 ## User flow
 
-The entry is **Settings → Library → Core and MRA updates**. Selecting it opens a dialog over
+The entry is **Settings → Cores → Core and MRA updates**. Selecting it opens a dialog over
 Settings; there are no buttons in the dialogs, the actions are in the footer hints (see
 [DESIGN.md](DESIGN.md)). The separate Arcade readiness overview is named **Arcade game status**.
 The steps are:

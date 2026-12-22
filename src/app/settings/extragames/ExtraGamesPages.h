@@ -19,7 +19,7 @@ namespace patsgui {
 namespace extragames {
 
 // Shown while Extra Cores are being tested on the owner's device. False holds the row back from a release; decide before the release package.
-constexpr bool kShownInSettings = true;
+constexpr bool kShownInSettings = false;
 
 void openExtraGames(ExtraGamesService &svc, PageStack &pages);   // A on "Extra games"
 

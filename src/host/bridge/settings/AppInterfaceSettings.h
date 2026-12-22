@@ -41,6 +41,8 @@ public:
     void setShowBoxArt(bool on) override;
     bool showScreenshots() const override;
     void setShowScreenshots(bool on) override;
+    bool autoStartDisks() const override;
+    void setAutoStartDisks(bool on) override;
     bool showDescriptions() const override;
     void setShowDescriptions(bool on) override;
     bool loadSmallBoxartsInGridView() const override;

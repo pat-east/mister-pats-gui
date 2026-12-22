@@ -122,7 +122,7 @@ const Extensions kExtensions[] = {
     {"MegaDuck", "bin"},                 {"Gamate", "bin"},
     {"GameCom", "bin"},                  {"SuperVision", "sv,bin"},
     {"MSX", "rom,dsk,cas,mx1,mx2"},      {"MSX1", "rom,dsk,cas,mx1"},
-    {"C64", "prg,crt,d64,t64,tap,g64"},  {"VIC20", "prg,crt,d64,tap"},
+    {"C64", "crt,d64,g64,t64,d81,tap"},   {"VIC20", "prg,crt,d64,tap"},
     {"C16", "prg,d64,tap"},              {"Amiga", "adf,hdf"},
     {"Spectrum", "tap,tzx,z80,trd,sna"}, {"ZX81", "p,o,80"},
     {"Amstrad", "dsk,cdt,sna"},          {"AtariST", "st,msa,dim"},

@@ -45,8 +45,19 @@ folders directly inside it, **one level**:
 The scan does not follow folders deeper than one level, because a recursive walk over a large
 drive is the access pattern the scan avoids.
 
-On the computer systems a game with several floppy disks is not one game yet: every disk image
-is listed on its own and no boot disk is chosen (see the roadmap in the README).
+On the computer systems the disks of one game are one game when their names differ only in the trailing
+tags: "Game (USA) (Disk 1).d64", "Game (USA) (Disk 2).d64" and "Game (Europe) (Side A).d64" are grouped like
+the regions of a ROM (switch: Organize game-versions). Game options list them as **Available floppies**
+("USA, Disk 1", "USA, Disk 2, Data"), in numeric order, and the one you pick is inserted into the first
+drive. The C64 core shows the DolphinDOS prompt after the start and loads nothing by itself; the switch **Load and run automatically** (Settings -> Cores -> Core - Commodore 64, Off by default) types `LOAD"*",8,1` and `RUN` about 7 seconds after the
+start, on the virtual keyboard of the API (`mister-gui --type-keys`, a helper process). TOSEC names (`Game (1985)(Publisher)(Disk 1 of 3 Side A)[cr Group].d64`) are read the same way: year,
+publisher and dump tags are left out, `[save disk ...]` becomes the version "Save disk". The floppy to start is
+preselected, and a plain start takes it: a disk named "Boot", else disk 1 (or file 1), else side A; a save disk
+never. A folder below the system's folder that holds several disk, tape or program files (`.d64`, `.adf`, `.dsk`, `.tap`, `.p` ...) of
+one title is one game named like the folder, so the folder says which files belong together and the names can be anything; the
+title test is the one above (tags, year, publisher and disk left out). A folder of different titles only sorts, and its files stay
+games of their own. This follows the Organize game-versions switch. Names without a disk, side or save marker (a `_a` suffix)
+outside such a folder stay separate games.
 
 ## Disc systems
 

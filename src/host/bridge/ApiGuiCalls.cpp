@@ -447,7 +447,7 @@ int discStart(patsgui::Library *library, std::string &body) {
     const patsgui::DiscStatus d = library->disc();
     if (d.backupBusy) return fail(body, 409, "busy", "A disc backup is using the drive");
     if (d.media != patsgui::DiscStatus::Media::Readable) return fail(body, 409, "no_disc", "There is no readable disc");
-    if (!d.coreReady) return fail(body, 409, "core_missing", "The core for this disc is not installed", "Install the Disc cores in Settings → System.");
+    if (!d.coreReady) return fail(body, 409, "core_missing", "The core for this disc is not installed", "Install the Disc cores in Settings → Cores.");
     if (!d.canStart()) return fail(body, 409, "busy", "The disc cannot be started right now", "Try again in a moment.");
     library->startDisc();
     return 202;

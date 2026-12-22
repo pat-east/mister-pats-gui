@@ -37,20 +37,6 @@ const MenuCategory &table() {
             status("system.main", "MiSTer Main",
                    "The MiSTer Main is the program that starts this GUI and runs your games. Open this to see whether it is the newest one and to install the newest one from the latest release. A restart is needed afterwards.",
                    "0.9.1: check against the newest release, then install"),
-            [] {
-                // Owner decision (2026-11-23): the row reads "Disc drive status" with the A button, like the other
-                // action rows (Classic shows the value "A Status", which the framework cannot draw inside a value).
-                MenuRow r = enabledWhen(action("system.disc", "Disc drive status",
-                                               "Show the optical drive, disc status and detected PlayStation and Saturn discs.",
-                                               "Classic: Disc drive status panel (drive, disc, Physical-Disc package files)"),
-                                        Cond::DiscDrive);
-                r.disabledValue = "settings.value.noDrive";
-                r.reason = "No optical drive is connected.";
-                return r;
-            }(),
-            status("system.disccores", "Install/update Disc cores",
-                   "Download the newest Physical Disc package, verify its checksums, back up managed files and MiSTer.ini, then configure only [CD-*]. Open it again during a download to see the progress or cancel.",
-                   "Classic: confirmation, then download/verify/install; value is the package state"),
             shown(status("system.bios", "BIOS files",
                          "Checks the BIOS and boot files your cores need and says which ones are missing or are another version. It only checks: copy the files yourself into the folder shown, with a card reader, FTP or SSH.",
                          "docs/API.md: the check, no download"), Cond::BiosAvailable),
@@ -472,8 +458,6 @@ bool SystemSettings::activate(const std::string &rowId, PageStack &pages) {
     if (rowId == "system.mister.display" || rowId == "system.mister.all" || rowId == "system.mister.review") return mister().activate(rowId.substr(7), pages);
     SystemService *s = service();
     if (!s) return false;
-    if (rowId == "system.disc") { openDiscPage(pages); return true; }
-    if (rowId == "system.disccores") { openDiscInstallFlow(*s, pages); return true; }
     if (rowId == "system.main") {
         if (MainProgramService *m = usable(env().services.mainProgramService)) mainprogram::openMainProgram(*m, pages);
         return true;
@@ -569,9 +553,8 @@ void SystemSettings::reportBackup(SystemService *s) {
     }
 }
 
-void SystemSettings::openDiscPage(PageStack &pages) {
-    SystemService *s = service();
-    if (!s) return;
+void SystemSettings::openDiscPage(SystemService &service, PageStack &pages) {
+    SystemService *s = &service;
     InfoSpec spec;
     spec.title = ui::Text::key("settings.system.disc.title");
     spec.footer = ui::Text::key("settings.system.disc.footer");
@@ -599,7 +582,7 @@ bool SystemSettings::openPage(const std::string &pageId, PageStack &pages) {
     if (pageId.compare(0, 7, "mister.") == 0) return mister().openPage(pageId.substr(7), pages);
     SystemService *s = service();
     if (!s) return false;
-    if (pageId == "disc") { openDiscPage(pages); return true; }
+    if (pageId == "disc") { openDiscPage(*s, pages); return true; }
     if (pageId == "info") { openInfoPage(pages); return true; }
     if (pageId == "api.failed") {
         ResultSpec spec;

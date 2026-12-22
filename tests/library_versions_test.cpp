@@ -53,6 +53,64 @@ int main() {
         check(out3.size() == 3, "two possible games: nothing is guessed");
     }
 
+    {   // The floppies of a C64 game are the versions of one game, one label each.
+        GameSystem c64;
+        c64.name = "C64";
+        const auto disk = [](const std::string &name) { Game g; g.name = name; g.path = "/media/usb0/games/C64/" + name + ".D64"; return g; };
+        const std::vector<Game> out = Library::organizeGames(c64, {disk("221B Baker Street (USA) (Disk 1)"), disk("221B Baker Street (USA) (Disk 2) (Case Disk 1)"),
+                                                                   disk("Alice in Videoland (Europe) (Side A)"), disk("Alice in Videoland (Europe) (Side B)"),
+                                                                   disk("Pitstop II (USA)")});
+        const Game *baker = find(out, "221B Baker Street");
+        check(out.size() == 3 && baker && baker->versions.size() == 2, "C64: the disks of one title are one game");
+        check(baker && baker->versions[0].label == "USA, Disk 1" && baker->versions[1].label == "USA, Disk 2, Case Disk 1", "...labelled with the disk");
+        const Game *alice = find(out, "Alice in Videoland");
+        check(alice && alice->versions.size() == 2 && alice->versions[1].label == "Europe, Side B", "...and the sides");
+        check(find(out, "Pitstop II (USA)") || find(out, "Pitstop II"), "a single disk stays a game of its own");
+    }
+
+    {   // TOSEC names: year and publisher are left out, the dump tags too, and a save disk is a version of its own.
+        GameSystem c64;
+        c64.name = "C64";
+        const auto disk = [](const std::string &name) { Game g; g.name = name; g.path = "/media/usb0/games/C64/" + name + ".d64"; return g; };
+        const std::vector<Game> out = Library::organizeGames(c64, {
+            disk("Alter Ego Female (1985)(Activision)(Disk 1 of 3 Side A)[Up]"), disk("Alter Ego Female (1985)(Activision)(Disk 1 of 3 Side B)[Down]"),
+            disk("Alter Ego Female (1985)(Activision)(Disk 2 of 3 Side A)[Up]"),
+            disk("Maniac Mansion (1987)(Lucasfilm Games)(de)(Side A)[cr BB]"), disk("Maniac Mansion (1987)(Lucasfilm Games)(de)(Side B)[cr BB]"),
+            disk("Ultima II - The Revenge of the Enchantress! (1984)(Sierra Online)(Side A)(Boot Disk)[cr Rik]"),
+            disk("Ultima II - The Revenge of the Enchantress! (1984)(Sierra Online)(Side B)(Player Disk)[cr Rik]"),
+            disk("Bard's Tale II, The - The Destiny Knight (1988)(Electronic Arts)"),
+            disk("Bard's Tale II, The - The Destiny Knight (1988)(Electronic Arts)[save disk - Character Disk]"),
+            disk("Bard's Tale III, The - Thief of Fate (1991)(Electronic Arts)(Disk 1 of 2)(Thief)[cr RZR]"),
+            disk("Bard's Tale III, The - Thief of Fate (1991)(Electronic Arts)(Disk 2 of 2)(Data)")});
+        check(out.size() == 5, "TOSEC: five games from eleven files");
+        const Game *alter = find(out, "Alter Ego Female");
+        check(alter && alter->versions.size() == 3 && alter->versions[0].label == "Disk 1 of 3 Side A", "TOSEC: year, publisher and [Up] are not in the label");
+        const Game *maniac = find(out, "Maniac Mansion");
+        check(maniac && maniac->versions.size() == 2 && maniac->versions[1].label == "de, Side B", "TOSEC: [cr BB] is dropped, the language stays");
+        const Game *ultima = find(out, "Ultima II - The Revenge of the Enchantress!");
+        check(ultima && ultima->versions.size() == 2 && ultima->versions[0].label == "Side A, Boot Disk", "TOSEC: a boot disk is labelled so");
+        const Game *bard2 = find(out, "Bard's Tale II, The - The Destiny Knight");
+        check(bard2 && bard2->versions.size() == 2 && bard2->versions[0].label == "Standard" && bard2->versions[1].label == "Save disk", "TOSEC: a save disk is a version");
+        const Game *bard3 = find(out, "Bard's Tale III, The - Thief of Fate");
+        check(bard3 && bard3->versions.size() == 2 && bard3->versions[0].label == "Disk 1 of 2, Thief", "TOSEC: more labels stay");
+    }
+
+    {   // A folder holding the disks of one game is that game, named like the folder; a folder that only sorts is not.
+        GameSystem c64;
+        c64.name = "C64";
+        c64.romDirs = {"/media/usb0/games/C64"};
+        const auto in = [](const std::string &folder, const std::string &file) {
+            Game g; g.name = file; g.path = "/media/usb0/games/C64/" + folder + (folder.empty() ? "" : "/") + file + ".d64"; return g; };
+        const std::vector<Game> out = Library::organizeGames(c64, {
+            in("Maniac Mansion", "Maniac Mansion (1987)(Lucasfilm Games)(de)(Side A)[cr BB]"), in("Maniac Mansion", "Maniac Mansion (1987)(Lucasfilm Games)(de)(Side B)[cr BB]"),
+            in("Sorted A", "Aztec Challenge (USA)"), in("Sorted A", "Archon (USA)"),
+            in("", "Pitstop II (USA)")});
+        const Game *maniac = find(out, "Maniac Mansion");
+        check(maniac && maniac->versions.size() == 2 && maniac->path.find("Side A") != std::string::npos, "a folder of disks is one game named like the folder");
+        check(find(out, "Aztec Challenge (USA)") || find(out, "Aztec Challenge"), "a folder of different titles only sorts: the files stay games");
+        check(out.size() == 4, "...four games in all");
+    }
+
     {   // A disc game filed as Game/PAL/ and Game/NTSC/ is one game with the regions as versions.
         GameSystem psx;
         psx.name = "PlayStation";

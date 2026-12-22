@@ -4,6 +4,7 @@
 #include <cerrno>
 #include <cstdio>
 #include <cstdlib>
+#include <algorithm>
 #include <cstring>
 #include <dirent.h>
 #include <fstream>
@@ -323,6 +324,12 @@ bool GameDatabase::load() {
 
         if (system.count) systems_.push_back(system);
     }
+
+    // The order of the Systems tab: by name, as the user reads it. A full scan writes the systems in another order, and a partial scan writes
+    // the systems it carries over first and the rebuilt ones after them, so the file's order cannot be relied on.
+    std::stable_sort(systems_.begin(), systems_.end(), [](const DatabaseSystem &a, const DatabaseSystem &b) {
+        return strcasecmp(a.name.c_str(), b.name.c_str()) < 0;
+    });
 
 
     char summary[160];

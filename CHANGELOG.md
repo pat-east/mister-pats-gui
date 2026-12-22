@@ -5,6 +5,22 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.10.10] - 2026-12-22
+
+### Added
+
+- **Multi-disk games on floppy systems.** Disk images whose names differ only in the trailing tags ("Game (USA) (Disk 1).d64", "Game (USA) (Disk 2).d64", "Game (Europe) (Side A).d64") are one game, as the regions of a ROM are. Game options show them as **Available floppies** in numeric order ("USA, Disk 1", "USA, Disk 2, Data"), and the floppy you choose is inserted into the drive. Rebuild the game list to pick it up. TOSEC names work too: the year and publisher (`(1985)(Activision)`) and dump tags (`[cr BB]`, `[Up]`) are left out of the title and the label, and a `[save disk ...]` file is a version labelled "Save disk". The floppy to start is preselected (a boot disk, else disk 1, else side A; a save disk never), and a plain start with A takes it. A folder below the system's folder that holds the disks (or tapes) of one game is that game, named like the folder, whatever the files are called; a folder with several different titles only sorts, and its files stay games of their own. Names without a disk or side in them, outside such a folder, stay separate games. See [docs/LIBRARY.md](docs/LIBRARY.md).
+- **Load and run automatically (Commodore 64).** A new switch under Settings -> Cores -> Core - Commodore 64 (Off by default). On, the GUI types `LOAD"*",8,1` and `RUN` for you a few seconds after a C64 disk was started, so the first program of the disk starts without a keyboard. A cartridge, a tape and a save disk are left alone. It does not suit a disk that only holds data or a game with its own loader, and a game that asks for the next disk still needs the core's menu (Mount #8). The keys are typed by a short helper process on the virtual keyboard of the API, so it also works with the API switched off.
+- **A new Settings category, Cores.** It holds **Core and MRA updates** (General, moved from Library) and **Disc drive status** and **Install/update Disc cores** (Disc, moved from System), and one group for each core with a setting of its own, today Core - Commodore 64. Extra Cores stay hidden for now.
+
+### Fixed
+
+- **Systems tab order after scanning single systems.** After a scan of only some systems, those appeared at the end of the Systems tab. The tab is now always sorted alphabetically by name.
+
+### Changed
+
+- **Commodore 64: disks are mounted, programs are left out.** A disk image (`.d64`, `.g64`, `.t64`, `.d81`) is now handed to the core's disk slot (drive #8) instead of the file slot, where it did nothing. Cartridges (`.crt`) and tapes (`.tap`) keep using the file slot. The disk is only inserted; you start it in the core with `LOAD"*",8,1`, or let the GUI type that for you (Settings -> Cores). `.prg` files are no longer listed for the C64, and `.d81` files are now found. Rebuild the game list to pick it up.
+
 ## [0.10.8] - 2026-12-22
 
 ### Added

@@ -64,6 +64,8 @@ bool AppInterfaceSettings::showBoxArt() const { return env_.context.preferences.
 void AppInterfaceSettings::setShowBoxArt(bool on) { env_.context.preferences.setShowBoxArt(on); }
 bool AppInterfaceSettings::showScreenshots() const { return env_.context.preferences.showScreenshots(); }
 void AppInterfaceSettings::setShowScreenshots(bool on) { env_.context.preferences.setShowScreenshots(on); }
+bool AppInterfaceSettings::autoStartDisks() const { return env_.context.preferences.autoStartDisks(); }
+void AppInterfaceSettings::setAutoStartDisks(bool on) { env_.context.preferences.setAutoStartDisks(on); }
 bool AppInterfaceSettings::showDescriptions() const { return env_.context.preferences.showDescriptions(); }
 void AppInterfaceSettings::setShowDescriptions(bool on) { env_.context.preferences.setShowDescriptions(on); }
 bool AppInterfaceSettings::loadSmallBoxartsInGridView() const { return env_.context.preferences.loadSmallBoxartsInGridView(); }

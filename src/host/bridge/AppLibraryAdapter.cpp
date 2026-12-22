@@ -4,6 +4,7 @@
 #include "bridge/settings/BiosReportAdapter.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cstdlib>
 #include <cstring>
 #include <iterator>
@@ -37,6 +38,52 @@ ArtworkVariant variantFor(ArtSize size) {
         case ArtSize::Detail: return ArtworkVariant::Detail;
     }
     return ArtworkVariant::Grid;
+}
+
+// A disk image of a computer's floppy drive; a game whose versions are all such files has the floppies of one game as versions.
+bool isFloppyImage(const std::string &path) {
+    const size_t dot = path.find_last_of('.');
+    if (dot == std::string::npos) return false;
+    std::string ext = path.substr(dot + 1);
+    for (char &c : ext) c = char(std::tolower(static_cast<unsigned char>(c)));
+    static const std::set<std::string> kinds = {"d64", "g64", "d81", "d71", "adf", "adz", "dms", "ipf", "st", "msa", "dim", "dsk",
+                                                "do", "po", "nib", "woz", "d88", "ssd", "dsd", "atr", "xfd"};
+    return kinds.count(ext) > 0;
+}
+
+// Which floppy of a set starts first: lower is better. A boot disk, then disk 1, then side A, then the rest in order; a save disk never.
+int floppyStartRank(const std::string &label) {
+    std::string l = label;
+    for (char &c : l) c = char(std::tolower(static_cast<unsigned char>(c)));
+    if (l.find("save") != std::string::npos) return 1000;
+    const auto has = [&l](const char *word) { return l.find(word) != std::string::npos; };
+    const auto numbered = [&l](const char *word, char digit) {   // "disk 1" or "file 1", not "disk 10"
+        for (size_t at = l.find(word); at != std::string::npos; at = l.find(word, at + 1)) {
+            size_t i = at + std::strlen(word);
+            while (i < l.size() && l[i] == ' ') ++i;
+            if (i < l.size() && l[i] == digit && (i + 1 >= l.size() || !std::isdigit(static_cast<unsigned char>(l[i + 1])))) return true;
+        }
+        return false;
+    };
+    int rank = 100;
+    if (has("boot")) rank = 0;
+    else if (numbered("disk", '1') || numbered("disc", '1') || numbered("file", '1')) rank = 10;
+    else if (has("side a")) rank = 20;
+    if (has("side b")) ++rank;
+    return rank;
+}
+
+// The floppies of one game, not only its regions: every version is a disk image and a label names a disk, a side or a save disk.
+bool isFloppySet(const std::vector<std::pair<std::string, std::string>> &versions) {   // path, label
+    if (versions.size() < 2) return false;
+    bool named = false;
+    for (const auto &v : versions) {
+        if (!isFloppyImage(v.first)) return false;
+        std::string l = v.second;
+        for (char &c : l) c = char(std::tolower(static_cast<unsigned char>(c)));
+        if (l.find("disk") != std::string::npos || l.find("disc") != std::string::npos || l.find("side") != std::string::npos) named = true;
+    }
+    return named;
 }
 
 std::string baseName(const std::string &path) {
@@ -1468,6 +1515,11 @@ GameDetail AppLibraryAdapter::detail(const GameRef &ref) {
         }
         d.versions.push_back({version.path, label, version.label, date, size});
     }
+    {
+        std::vector<std::pair<std::string, std::string>> files;
+        for (const GameVersion &v : d.versions) files.push_back({v.id, v.label});
+        d.floppyBased = isFloppySet(files);
+    }
     return d;
 }
 
@@ -1515,6 +1567,17 @@ LaunchResult AppLibraryAdapter::launch(const GameRef &ref, const std::string &ve
                 choice.load();
                 std::string recent = choice.lookup(sys->name, game->name, candidates);   // the version the user chose last, then the last one played
                 if (recent.empty()) recent = context_.history.mostRecentVersion(sys->name, game->name, candidates);
+                if (recent.empty()) {
+                    // The floppies of one game: the boot disk (or disk 1, or side A) starts, a save disk never; the others are one step away in Game options.
+                    std::vector<std::pair<std::string, std::string>> files;
+                    for (const Game::Variant &v : game->versions) files.push_back({v.path, v.label});
+                    if (isFloppySet(files)) {
+                        int best = 0;
+                        for (size_t i = 1; i < files.size(); ++i)
+                            if (floppyStartRank(files[i].second) < floppyStartRank(files[size_t(best)].second)) best = int(i);
+                        recent = files[size_t(best)].first;
+                    }
+                }
                 if (recent.empty()) { result.status = LaunchStatus::NeedsVersion; return result; }
                 selected.path = recent;
             }
@@ -1534,6 +1597,11 @@ LaunchResult AppLibraryAdapter::launch(const GameRef &ref, const std::string &ve
         MsuCheats::link("/media/fat/cheats/SNES", selected.path, inner);
     }
     if (context_.launcher.launchGame(*sys, selected)) {
+        if (context_.preferences.autoStartDisks()) {   // a C64 disk: LOAD"*",8,1 and RUN are typed once the core is up
+            std::string file = selected.path;
+            if (selected.isArchive()) file += "/" + Archive::findRom(selected.path, sys->romExts);
+            context_.launcher.autoStartDisk(*sys, file);
+        }
         // A disc is remembered under its game folder, the id the library knows; the disc file chosen in Game options is only how it was started.
         context_.history.remember(sys->name, sys->discBased ? ref.id : selected.path, selected.name);
         if (severalVersions && !versionId.empty()) {

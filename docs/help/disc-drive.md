@@ -18,8 +18,8 @@ Nothing is copied unless you ask for a backup. Other disc systems are not suppor
 ## Set it up
 
 1. Connect the drive and wait a few seconds.
-2. Open **Settings → System → Disc drive status**. The rows show the drive, the disc, the Physical-Disc Main, the two launch files (MGL) and the two cores (RBF). The row is greyed out with "No optical drive is connected" when no drive is found.
-3. Open **Settings → System → Install/update Disc cores** and confirm. The MiSTer needs internet for this. It downloads the newest package from GitHub, checks the two SHA-256 sums that GitHub publishes for it, saves the files it replaces, and then writes only `MiSTer-disc`, the two launch files and the `[CD-*]` lines of `MiSTer.ini`. You can cancel while it downloads and checks.
+2. Open **Settings → Cores → Disc drive status**. The rows show the drive, the disc, the Physical-Disc Main, the two launch files (MGL) and the two cores (RBF). The row is greyed out with "No optical drive is connected" when no drive is found.
+3. Open **Settings → Cores → Install/update Disc cores** and confirm. The MiSTer needs internet for this. It downloads the newest package from GitHub, checks the two SHA-256 sums that GitHub publishes for it, saves the files it replaces, and then writes only `MiSTer-disc`, the two launch files and the `[CD-*]` lines of `MiSTer.ini`. You can cancel while it downloads and checks.
 4. Insert a disc. The **Disc** tab appears at the far left once a drive and the package are there. Choose **Start game** when the status says "Disc ready".
 
 ## What the words mean

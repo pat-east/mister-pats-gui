@@ -47,6 +47,9 @@ public:
     // The screenshot strip of the game options. Off: the room goes to the rest (the CRT displays have little of it).
     bool showScreenshots() const { return showScreenshots_; }
     void setShowScreenshots(bool show);
+    // A Commodore 64 disk is typed in after the start: LOAD"*",8,1 and RUN, so a game starts without a keyboard. Off by default.
+    bool autoStartDisks() const { return autoStartDisks_; }
+    void setAutoStartDisks(bool on);
     void setShowDescriptions(bool show);
     void setShowBoxArt(bool show);
 
@@ -166,6 +169,7 @@ private:
     bool showBoxArt_ = true;
     bool showDescriptions_ = false;
     bool showScreenshots_ = true;
+    bool autoStartDisks_ = false;
     bool loadSmallBoxartsInGridView_ = false;
     bool startSoundEnabled_ = true;
     bool menuSoundsEnabled_ = true;
