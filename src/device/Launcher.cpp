@@ -14,6 +14,8 @@
 #include <vector>
 
 #include "Archive.h"
+#include "CoreIndex.h"
+#include "MraFile.h"
 #include "Library.h"
 #include "DebugLog.h"
 
@@ -225,7 +227,9 @@ void Launcher::slotFor(const GameSystem &system, const std::string &romPath, int
 }
 
 std::string Launcher::buildMgl(const std::string &core, const std::string &romPath, int fileIndex, char fileType) {
-    std::string content = "<mistergamedescription>\n\t<rbf>" + xmlEscape(core) + "</rbf>\n";
+    // "_Console/Atari 2600" is a shortcut MGL of the distribution, no rbf: its own rbf and set name go into this MGL.
+    const std::string shortcut = CoreIndex::shortcutLines(core, MraFile::mountedRoots());
+    std::string content = "<mistergamedescription>\n" + (shortcut.empty() ? "\t<rbf>" + xmlEscape(core) + "</rbf>\n" : shortcut);
 
     if (!romPath.empty()) {
         content += std::string("\t<file delay=\"2\" type=\"") + fileType + "\" index=\"" +

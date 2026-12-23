@@ -46,6 +46,11 @@ public:
     // system can be given; they are never found by name for a system.
     static const char *retroAchievementsDirectory() { return "mister-pat/retroachievements/cores"; }
 
+    // The distribution has MGL files in _Console that only point at a core ("Atari 2600.mgl": the Atari7800 core, set name Atari2600). A core path
+    // like "_Console/Atari 2600" is no rbf, so Main finds nothing for it. When `<volume>/<core>.mgl` exists, this gives its <rbf> and <setname> as the
+    // lines of an MGL (what has to stand in the generated MGL instead of <rbf><core>), else an empty string.
+    static std::string shortcutLines(const std::string &core, const std::vector<std::string> &roots);
+
     // "_Console/PSX" -> "Consoles". Empty for a path that carries no group.
     static std::string groupOf(const std::string &relPath);
 
@@ -70,6 +75,7 @@ private:
         std::string stem;     // the file without its extension: "SNES_20261024_512d970_DB9"
         std::string group;    // "Consoles"; "RetroAchievements" for the cores of that program
         bool manual = false;  // only for the user to choose: never what a system is matched with by name
+        bool shortcut = false;  // an .mgl file that points at an rbf ("Atari 2600.mgl"), not a core file itself
     };
 
     // What an MGL names for this entry (see Build::path).

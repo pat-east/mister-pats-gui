@@ -4,6 +4,8 @@
 #include <cstdio>
 #include <cstring>
 #include <dirent.h>
+#include <fstream>
+#include <iterator>
 #include <strings.h>
 #include <sys/stat.h>
 #include <ctime>
@@ -152,7 +154,8 @@ void CoreIndex::scan(const std::vector<std::string> &roots) {
                 core.name = file.name;
                 core.variant = file.variant;
                 core.date = file.date;
-                core.stem = hasSuffix(filename, ".rbf") ? file.stem : file.name;
+                core.shortcut = !hasSuffix(filename, ".rbf");
+                core.stem = core.shortcut ? file.name : file.stem;
                 core.group = groupOf(core.relPath);
                 if (!core.key.empty()) cores_.push_back(core);
             }
@@ -206,11 +209,58 @@ std::string CoreIndex::labelOf(const std::string &name, const std::string &varia
     return variant.empty() ? name : name + " (" + variant + ")";
 }
 
+namespace {
+// The text between "<tag ...>" and "</tag>", and the whole element as it stands (attributes kept, as Main reads them).
+bool xmlElement(const std::string &xml, const std::string &tag, std::string &content, std::string &element) {
+    const std::string open = "<" + tag;
+    size_t at = 0;
+    for (;;) {
+        at = xml.find(open, at);
+        if (at == std::string::npos) return false;
+        const char next = at + open.size() < xml.size() ? xml[at + open.size()] : '\0';
+        if (next == '>' || next == ' ' || next == '\t' || next == '\n' || next == '\r') break;
+        at += open.size();
+    }
+    const size_t head = xml.find('>', at);
+    const size_t close = xml.find("</" + tag + ">", at);
+    if (head == std::string::npos || close == std::string::npos || close < head) return false;
+    content = xml.substr(head + 1, close - head - 1);
+    element = xml.substr(at, close + tag.size() + 3 - at);
+    return true;
+}
+}  // namespace
+
+std::string CoreIndex::shortcutLines(const std::string &core, const std::vector<std::string> &roots) {
+    if (core.empty() || core.find("..") != std::string::npos) return std::string();
+    for (const std::string &root : roots) {
+        std::ifstream in(root + "/" + core + ".mgl", std::ios::binary);
+        if (!in) continue;
+        std::string xml((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        if (xml.size() > 64 * 1024) continue;
+        std::string content, element;
+        if (!xmlElement(xml, "rbf", content, element) || content.empty()) continue;
+        std::string lines = "\t" + element + "\n";
+        std::string setContent, setElement;
+        if (xmlElement(xml, "setname", setContent, setElement)) lines += "\t" + setElement + "\n";
+        return lines;
+    }
+    return std::string();
+}
+
 std::string CoreIndex::pathOf(const Entry &entry) const {
-    // One variant of the name in this folder: Main finds the newest file of it by the name alone.
-    for (const Entry &other : cores_)
-        if (&other != &entry && other.dir == entry.dir && other.key == entry.key && other.variant != entry.variant)
-            return entry.dir + "/" + entry.stem;
+    // Main finds a core by the name alone in the folder: the greatest file name that starts with the name and goes on with "." or "_" wins
+    // (mra_loader.cpp, get_rbf). That is this entry only when no other variant of the name is there and no longer name that begins the same
+    // way sorts after it ("GBA_accuracy_..." beats "GBA_2026..."); otherwise the MGL has to name the file.
+    const std::string mine = entry.stem + ".rbf";
+    const size_t length = entry.name.size();
+    for (const Entry &other : cores_) {
+        if (&other == &entry || other.dir != entry.dir || other.shortcut) continue;
+        if (other.key == entry.key && other.variant != entry.variant) return entry.dir + "/" + entry.stem;
+        const std::string file = other.stem + ".rbf";
+        if (file.size() <= length || strncasecmp(file.c_str(), entry.name.c_str(), length) != 0) continue;
+        if (file[length] != '.' && file[length] != '_') continue;
+        if (file > mine) return entry.dir + "/" + entry.stem;
+    }
     return entry.relPath;
 }
 

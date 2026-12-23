@@ -84,6 +84,7 @@ private:
     Presentation renderLogical(int width, int height, bool fullRedraw, std::vector<ui::Rect> &regions);
     std::unique_ptr<ui::RetainedFrame> frame_;   // the display list and tile hashes of what canvas_ shows
     std::unique_ptr<ui::Theme> theme_;
+    bool sampleHinted_ = false;           // the toast that a game list built under the sample data shows after a restart was shown
     uint64_t noticeSerial_ = 0;           // Context::messageSerial already shown as a toast
     patsgui::LookSettings appliedLook_;   // what theme_ and the fonts show now
     patsgui::Assets assets_;

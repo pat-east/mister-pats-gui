@@ -105,8 +105,9 @@ A core is told from its file name: the name up to the date (`GBA`), the date, an
 commit hash as the variant (`GBA_20261024_512d970_DB9.rbf` is `GBA`, variant `DB9`). Several dates of one core are one
 core; a variant is a core of its own, shown as `GBA (DB9)`. A system plays with the closest-named core, and with the plain
 one before its variants. A user's choice of a core per system is kept in `mister-pat/core-associations.txt` (build id
-per system key) and wins over the automatic core while that build is installed. Where one name has several variants, the
-MGL names the file of the build, because Main would pick between them by their commit hash. A folder of a known system
+per system key) and wins over the automatic core while that build is installed. Where one name has several variants, or another file of the folder begins with the same name (`GBA_accuracy_...` beside `GBA_...`), the
+MGL names the file of the build, because Main takes the file that sorts last. A name in `_Console` that is a shortcut MGL of the distribution
+(`Atari 2600.mgl`) is no rbf: the generated MGL copies its `<rbf>` and `<setname>`. A folder of a known system
 without any core is listed without one. With RetroAchievements on, the automatic core of a system is its RetroAchievements core when
 one is installed (`mister-pat/retroachievements/cores/`, group "RetroAchievements" in the choice list); a core chosen by hand is
 never swapped. The attract mode resolves the core of each system the same way before it starts a game.

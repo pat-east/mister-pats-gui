@@ -120,6 +120,7 @@ const SlotDefault kSlotDefaults[] = {
     {"NEO GEO CD", 1, 's'},
     {"3DO", 0, 's'},
     {"TURBOGRAFX-16", 0, 'f'},
+    {"AMIGA", 0, 'f'},   // Minimig: the first floppy drive (DF0:); slot 1 put the disk into DF1: (found with #7)
     {"NES", 0, 'f'},   // FS,NESFDSNSF: no number after FS, so the ROM slot is 0 (slot 1 matches no entry and the game is never loaded)
 };
 

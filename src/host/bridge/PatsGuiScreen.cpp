@@ -145,6 +145,7 @@ void PatsGuiScreen::open(bool atStart) {
     splashSeconds_ = 0.0f;
     lastMinute_ = -1;
     firstRunSeen_ = false;
+    sampleHinted_ = false;
     dirty_ = true;
 }
 
@@ -374,6 +375,12 @@ void PatsGuiScreen::update(float deltaSeconds) {
     if (firstRunSeen_ && !patsgui::firstRunActive(state_)) {
         firstRunSeen_ = false;
         open(true);
+    }
+    // The screen was opened with sample data (nothing scanned yet) and a scan has built the library since: the real games show after the next start.
+    if (!sampleHinted_ && !splash_ && library_ && !dynamic_cast<AppLibraryAdapter *>(library_.get()) && AppLibraryAdapter::ready(context_)) {
+        sampleHinted_ = true;
+        state_.notice.toast(ui::Text::data("Your game list is ready. Restart the MiSTer to see your games."), ui::Tone::Done, 10.0f);
+        dirty_ = true;
     }
     syncLook();
     // Every Classic notify() (an App-level task finishing, a service the new GUI's pages started) is a toast here:

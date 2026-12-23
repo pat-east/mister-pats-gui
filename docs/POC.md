@@ -302,6 +302,9 @@ with PlayStation: we sent `type="f"`, while the core expects `type="s"`.
 | TurboGrafx-16 | `FS0,PCEBIN,Load TurboGrafx` | `f` | 0 |
 | Nintendo 64 | `FS1,N64z64n64v64,Load` | `f` | 1 |
 | NES | `FS,NESFDSNSF` | `f` | 0 |
+| Amiga | Minimig has no file entry in its menu (the floppies are Main's own); `f` 0 puts the disk into DF0: (1 would be DF1:) | `f` | 0 |
+
+The Amiga row is not read from a core menu: reported with #7, tested with the Minimig DB9 core (slot 1 mounted the ADF in DF1:).
 
 Two reading traps: the `S` in `FS1` is not part of the number, it announces save support
 (`menu.cpp:2110` skips one optional `S` and one optional `C`). And prefixes such as `H7` are

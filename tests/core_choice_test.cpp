@@ -122,6 +122,34 @@ int main() {
         check(foreign.chosen("GBA").empty(), "a file that is not ours is not read");
     }
 
+    // ---- A name that begins another one: GBA beside GBA_accuracy, and the shortcut MGLs of the distribution.
+    {
+        const std::string only = base + "/only";
+        touch(only + "/_Console/GBA_20261024_512d970_DB9.rbf");
+        touch(only + "/_Console/GBA2P_20261024_5237288_DB9.rbf");
+        touch(only + "/_Console/GBA_accuracy_20261024_8d3c74d_DB9.rbf");
+        touch(only + "/_Console/Gameboy_20261024.rbf");
+        std::ofstream(only + "/_Console/Atari 2600.mgl") << "<mistergamedescription>\n\t<rbf>_Console/Atari7800</rbf>\n\t<setname>Atari2600</setname>\n</mistergamedescription>\n";
+        std::ofstream(only + "/_Console/GameboyColor.mgl") << "<mistergamedescription><rbf>_Console/Gameboy</rbf><setname same_dir=\"1\">GBC</setname></mistergamedescription>";
+        CoreIndex index;
+        index.scan({only});
+        const std::vector<CoreIndex::Build> list = index.builds();
+        const CoreIndex::Build *gba = byLabel(list, "GBA (DB9)");
+        const CoreIndex::Build *accuracy = byLabel(list, "GBA_accuracy (DB9)");
+        check(gba && gba->path == "_Console/GBA_20261024_512d970_DB9", "GBA names its file: GBA_accuracy would win the name alone");
+        check(accuracy && accuracy->path == "_Console/GBA_accuracy", "GBA_accuracy has nothing after it and keeps the short name");
+        check(index.find({"GBA"}) == "_Console/GBA_20261024_512d970_DB9", "a system found as GBA starts the GBA file");
+        const CoreIndex::Build *plain = byLabel(list, "Gameboy");
+        check(plain && plain->path == "_Console/Gameboy", "a core nothing else begins with keeps the short name");
+
+        check(CoreIndex::shortcutLines("_Console/Atari 2600", {only}) == "\t<rbf>_Console/Atari7800</rbf>\n\t<setname>Atari2600</setname>\n",
+              "a shortcut MGL gives its rbf and set name");
+        check(CoreIndex::shortcutLines("_Console/GameboyColor", {only}) == "\t<rbf>_Console/Gameboy</rbf>\n\t<setname same_dir=\"1\">GBC</setname>\n",
+              "attributes of the set name stay");
+        check(CoreIndex::shortcutLines("_Console/Gameboy", {only}).empty(), "a core that is no shortcut gives nothing");
+        check(CoreIndex::shortcutLines("../x", {only}).empty(), "a path that leaves the folder gives nothing");
+    }
+
     std::printf("%s\n", failures ? "FAILURES" : "all good");
     return failures ? 1 : 0;
 }

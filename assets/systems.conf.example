@@ -17,6 +17,7 @@
 #
 #   SNES, NINTENDO 64 and the other cartridge systems        1   f
 #   NES                                                      0   f
+#   AMIGA                                                    0   f
 #   PLAYSTATION                                              1   s
 #   NEO GEO CD                                               1   s
 #   SATURN, MEGA CD, TURBOGRAFX-16 CD, 3DO                   0   s
