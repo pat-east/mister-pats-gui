@@ -536,11 +536,28 @@ dated. Finished work is recorded in [CHANGELOG.md](CHANGELOG.md), not here.
       ("Boot.d64", "Data.d64") is still read file by file, and so are `_a` style names; sample folders are wanted.
 - [ ] **Zaparoo.** Work together with Zaparoo: launches started by Zaparoo (NFC tags and similar) must
       not conflict with the GUI, and the GUI must be reachable again afterwards.
+- [ ] **Faster start-up.** The GUI needs 5 to 6 seconds to start, after a cold boot and after a game (the cold boot itself
+      takes about 13 seconds, of which about 7 are Linux and Main). The time goes to the game database, the version groups, the
+      cover index and a fixed one-second wait for the USB drives. Loading the cover index and the version groups after the
+      first screen, ending the wait as soon as the drives answer and sparing the API service a second parse of the library
+      could bring it down to about 2 to 4 seconds. The measurements and the plan are in
+      [PERFORMANCE.md](docs/PERFORMANCE.md#01013-start-up-time-measured-2026-12-23).
 - [ ] **Localisation.** Everything is English today, with the strings still inline; extracting
       them is the prerequisite.
 - [ ] **A web interface for managing the library** from a computer or phone, rather than with
       a game pad: a better search, uploading new games to the MiSTer, deleting and renaming
       them, managing box art, and editing favourites.
+
+### Ideas
+
+Not decided yet; each one waits for a decision before it gets a place in the backlog.
+
+- **Arcade ROM validation as a hint, not a filter** ([#10](https://github.com/pat-east/mister-pats-gui/issues/10)).
+  Today a game whose ROM check fails is left out of the Arcade tab. The idea is to list every `.mra` that Update All maintains,
+  including the alternatives, and to mark a missing ROM or core on the game, or to make the check an optional filter. That would
+  stop valid games from disappearing silently when the check and Main's loader differ.
+- **Game libraries made of MGL launchers** ([#7](https://github.com/pat-east/mister-pats-gui/issues/7)). Libraries made of
+  one MGL launcher per game (a DOS collection in `_DOS Games`) are not read yet, and the question is how they fit the library.
 
 ## Acknowledgements
 

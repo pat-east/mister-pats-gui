@@ -340,6 +340,11 @@ FIFO. Verified on a real device.
 the core is present and its resolved filename, whether the ROM zip is present, whether every
 part's CRC matches, and the ROM zip name(s) the `.mra` itself asks for.
 
+**How a part is found** (as Main does, `mra_loader.cpp` and `FileOpenZip`): the part looks in the zips of its list one after the other
+(`zip="dino.zip|qsound.zip"`; a `zip` on the part replaces the list of its block), and in a zip it is found by its CRC first, wherever it
+sits (a merged set keeps the files of a clone in a folder of the zip), and only then by its name, which must then have the same CRC. A zip
+of the list that is not there is skipped; "ROM zip present" means that every part has at least one zip of its list.
+
 **New files:**
 
 - `src/device/MraFile.h/.cpp` — parses one `.mra` (a small hand-rolled tag scanner, not a general XML

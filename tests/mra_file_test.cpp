@@ -285,6 +285,47 @@ int main() {
     check(missingZip.romName == "nosuch.zip",
           "the rom name column stays informative even when nothing was found");
 
+    // Several zips ("dino.zip|qsound.zip"): a part is looked for in each of them, as Main does.
+    writeFile(root + "/games/mame/dino.zip", buildFakeZip({{"cpu.bin", 0xA1A1A1A1}}));
+    writeFile(root + "/games/mame/qsound.zip", buildFakeZip({{"dl-1425.bin", 0xD6CF5EF5}}));
+    ArcadeEntry twoZips;
+    twoZips.root = root;
+    twoZips.romBlocks.push_back({0, "dino.zip|qsound.zip", {{"cpu.bin", 0xA1A1A1A1, true, ""}, {"dl-1425.bin", 0xD6CF5EF5, true, ""}}});
+    MraFile::resolveRom(twoZips, {root});
+    check(twoZips.romFound && twoZips.romCrcOk, "a part that sits in the second zip of the list is found");
+
+    ArcadeEntry oneOfTwo;
+    oneOfTwo.root = root;
+    oneOfTwo.romBlocks.push_back({0, "dino.zip|nosuch.zip", {{"cpu.bin", 0xA1A1A1A1, true, ""}}});
+    MraFile::resolveRom(oneOfTwo, {root});
+    check(oneOfTwo.romFound && oneOfTwo.romCrcOk, "a zip of the list that is missing does not matter when the part is in another");
+
+    ArcadeEntry nothingThere;
+    nothingThere.root = root;
+    nothingThere.romBlocks.push_back({0, "nosuch.zip|nosuch2.zip", {{"cpu.bin", 0xA1A1A1A1, true, ""}}});
+    MraFile::resolveRom(nothingThere, {root});
+    check(!nothingThere.romFound, "no zip of the list there: missing");
+
+    // A merged set keeps the files of a clone in a folder of the zip; the CRC finds them.
+    writeFile(root + "/games/mame/ffight.zip", buildFakeZip({{"ffightu/ffu_43.12h", 0x4CA65947}, {"ff_36.11f", 0x11223344}}));
+    ArcadeEntry merged;
+    merged.root = root;
+    merged.romBlocks.push_back({0, "ffight.zip", {{"ffu_43.12h", 0x4CA65947, true, ""}, {"ff_36.11f", 0x11223344, true, ""}}});
+    MraFile::resolveRom(merged, {root});
+    check(merged.romFound && merged.romCrcOk, "a part in a folder of a merged zip is found by its CRC");
+
+    ArcadeEntry mergedWrong;
+    mergedWrong.root = root;
+    mergedWrong.romBlocks.push_back({0, "ffight.zip", {{"ffu_43.12h", 0x0BADC0DE, true, ""}}});
+    MraFile::resolveRom(mergedWrong, {root});
+    check(mergedWrong.romFound && !mergedWrong.romCrcOk, "a CRC that no file of the zip has is still caught");
+
+    ArcadeEntry partZip;
+    partZip.root = root;
+    partZip.romBlocks.push_back({0, "dino.zip", {{"dl-1425.bin", 0xD6CF5EF5, true, "qsound.zip"}}});
+    MraFile::resolveRom(partZip, {root});
+    check(partZip.romFound && partZip.romCrcOk, "the zip of a part replaces the zips of its block");
+
     ArcadeEntry noBlocks;
     noBlocks.root = root;
     MraFile::resolveRom(noBlocks, {root});

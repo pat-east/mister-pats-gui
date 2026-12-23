@@ -7,8 +7,13 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [0.10.13] - 2026-12-23
 
+### Changed
+
+- **Start-up times in the log.** `logs/debug.log` has `boot:` lines now: how long the library, the version groups and the cover index took during the splash. See [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
+
 ### Fixed
 
+- **Arcade games and alternatives that were left out (#10).** The ROM check looked for the parts of a game only in the first zip of the list (`dino.zip|qsound.zip` found `dino.zip` and never looked into `qsound.zip`), and only by file name. Main looks into every zip of the list and finds a part by its CRC first, so files in a folder of a merged set count, too. The check follows that now, so games and alternatives that start fine are no longer hidden. Rebuild the arcade list to pick it up.
 - **A core whose name begins another one (#7).** With `GBA_20261024_512d970_DB9.rbf` and `GBA_accuracy_20261024_8d3c74d_DB9.rbf` side by side, Main loads the file that sorts last when a core is named by its short name, so GBA started GBA_accuracy. The generated MGL now names the file itself whenever another file of the folder would win the short name.
 - **Shortcut MGLs of the distribution (#7).** `_Console/Atari 2600.mgl`, `GameboyColor.mgl`, Game Gear and others only point at another core and give a set name. The GUI named them as an rbf, and Main answered "No RBF found". The generated MGL now takes the rbf and the set name from that file.
 - **A game list built under the sample games.** On a first start, when the list was built outside the first-start guide, the GUI kept showing the sample games until the next start. A message now says that the games show after a restart.

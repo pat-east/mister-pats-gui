@@ -432,6 +432,7 @@ void PatsGuiScreen::update(float deltaSeconds) {
         // The splash stays until the console icons are in memory (the library decodes them meanwhile), so the Systems tab has them at once.
         if (splashSeconds_ >= kSplashSeconds && (!library_ || library_->ready())) {
             splash_ = false;
+            DebugLog::info("boot: splash over after " + std::to_string(int(splashSeconds_ * 1000.0f)) + " ms");
             patsgui::playStartSound(state_);   // Classic: after the splash; plays only when this GUI owns the sounds (it does not while hosted by App)
         }
         dirty_ = true;

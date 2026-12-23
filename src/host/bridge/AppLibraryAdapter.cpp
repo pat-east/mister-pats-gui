@@ -351,7 +351,10 @@ void AppLibraryAdapter::warmSystemIcons(float deltaSeconds) {
         if (!context_.library.hasGames(sys) || context_.hiddenSystems.contains(sys.name) || context_.icons.pathFor(sys.name).empty()) continue;
         if (!systemArt(sys.name, ArtSize::Grid).image) all = false;
     }
-    if (all || warmSeconds_ > 8.0f) iconsWarm_ = true;
+    if (all || warmSeconds_ > 8.0f) {
+        iconsWarm_ = true;
+        DebugLog::info("boot: console icons ready after " + std::to_string(int(warmSeconds_ * 1000.0f)) + " ms" + (all ? "" : " (gave up)"));
+    }
 }
 
 void AppLibraryAdapter::update(float deltaSeconds) {

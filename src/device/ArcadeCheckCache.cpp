@@ -7,7 +7,8 @@
 #include "SafeFileWrite.h"
 
 namespace {
-constexpr const char *kHeader = "arcade-check 1";
+// 2: the ROM check follows Main (every zip of the list, parts found by CRC); a file of version 1 holds verdicts of the old rule and is not read.
+constexpr const char *kHeader = "arcade-check 2";
 }
 
 bool ArcadeCheckCache::plain(const std::string &s) {

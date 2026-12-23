@@ -4,6 +4,47 @@ All numbers measured on real hardware (DE10-Nano, dual-core Cortex-A9 @ 800 MHz,
 framebuffer 1920×1080 × 32 bpp). Target: **smooth 30 fps at native 1080p**, i.e. ≤ 33 ms
 per frame.
 
+## 0.10.13 Start-up time (measured 2026-12-23)
+
+The question behind it: how long until the GUI is usable after a cold boot, and after a game, when the GUI comes back. The log
+(`logs/debug.log`) has `boot:` lines since 0.10.13, so each start can be read off it. Times below are from the test MiSTer
+(43 systems, 14 706 games, 108 202 cover names, USB drive, SD card, API on).
+
+**Where the time goes** (a start of our process, version 0.10.13):
+
+| Step | Time |
+| --- | --- |
+| Open the framebuffer, the controllers, the disc drive; read preferences and the list of icon files | well under a second |
+| Splash: wait for the USB drives to settle (fixed) | 1.0 s |
+| Splash task: load the game database (`library`) | 0.33 to 0.37 s |
+| Splash task: group the versions of a game (`version groups`) | 1.05 to 1.10 s |
+| Splash task: load the cover index (`cover index`, 108 202 names) | 2.17 to 2.20 s |
+| Favorites, history, API start, update state, open the GUI | the rest, roughly 0.5 to 1 s (the total minus the steps above) |
+| **From `starting mister-gui` to `run: entering frame loop`** | **5 to 6 s** |
+
+- The GUI is on screen at kernel uptime 13.0 to 13.1 s after a cold boot. Roughly 7 s of that (13 s minus our 5 to 6 s) is Linux, the FPGA and Main starting
+  before our process exists; the GUI cannot change that part.
+- When the GUI comes back after a game, the same 4 to 5 s apply (older logs: `starting mister-gui` to `entering frame loop` 4 s on
+  0.10.8 and 0.10.9, 5 to 6 s on 0.10.13, which has more games and a bigger cover index). The time from the exit until `starting
+  mister-gui` is not in the log and was not measured.
+- A second process, the API service, loads the whole library again about 9 s after the start (the second `loaded:` line in the
+  log). It runs after the GUI is up, but it shares the two cores with it.
+
+**The console icons are not part of it.** An option "Load system artworks on boot" was built and measured: the splash does not wait for
+the icons of the Systems tab at all when the GUI starts (it waits only when the screen is opened from somewhere else than the start). The icons
+are decoded on a worker thread after the first frame; with the option On they were ready 4.9 s after the frame loop began, with Off
+they were not preloaded. The GUI was on screen at kernel uptime 13.0 s (On) and 13.1 s (Off): no difference. The option was removed.
+
+**What would save time, in order** (none of it is done yet):
+
+1. The cover index (2.2 s) could be read after the first frame on a worker thread. Covers and tiles would come as it arrives; the
+   tiles without covers have to look right in all three display modes.
+2. The version groups (1.1 s) are needed for the game lists, not for Home; they could be built when the first list asks.
+3. The fixed 1.0 s wait for the drives could end as soon as the drives answer.
+4. The API service could wait until the GUI is up (or read the library from the GUI's file) instead of parsing it a second time.
+
+Together they would bring the 5 to 6 s down to about 2 s. The 1 s wait and the groups are the cheapest to change.
+
 ## 0.7.0 List rendering
 
 List view no longer requests or draws the selected game's background artwork. The selected

@@ -105,17 +105,23 @@ bool App::initialize(const Options &options) {
                      [this](const std::function<void(float)> &progress) {
                          // The stages and their share of the bar (what the log shows: loading about a second, the groups, the cover index the most).
                          progress(0.0f);
+                         const int64_t t0 = nowMs();
                          library_.load();
+                         const int64_t t1 = nowMs();
                          progress(0.25f);
                          if (preferences_.organizeGameVersions())
                              library_.prepareGameCache(true, [&](float p) { progress(0.25f + 0.30f * p); });
+                         const int64_t t2 = nowMs();
                          progress(0.55f);
                          // Load the saved box-art index, or scan the folders while the splash
                          // is still up when no usable index exists.
                          const auto directories = artworkDirectories(library_.systems());
                          if (!ArtworkIndex::instance().loadPersistent(directories))
                              ArtworkIndex::instance().build(directories, true);
+                         const int64_t t3 = nowMs();
                          progress(1.0f);
+                         DebugLog::info("boot: splash task: library " + std::to_string(t1 - t0) + " ms, version groups " + std::to_string(t2 - t1) +
+                                        " ms, cover index " + std::to_string(t3 - t2) + " ms");
                      });
         if (preferences_.startSoundEnabled()) UiSounds::play();
     } else {

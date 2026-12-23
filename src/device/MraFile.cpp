@@ -143,15 +143,6 @@ std::vector<std::string> splitZipAlternates(const std::string &value) {
     return out;
 }
 
-// First alternate that actually exists under `mameDir`, or empty.
-std::string resolveZipFile(const std::string &mameDir, const std::string &zipAttr) {
-    for (const std::string &name : splitZipAlternates(zipAttr)) {
-        const std::string full = mameDir + "/" + name;
-        if (fileExists(full)) return full;
-    }
-    return std::string();
-}
-
 std::unordered_map<std::string, std::vector<ArchiveEntry>> g_zipLists;
 std::unordered_map<std::string, std::string> g_zipListStamp;
 bool g_zipListCacheOn = false;
@@ -421,32 +412,40 @@ void MraFile::resolveRom(ArcadeEntry &entry, const std::vector<std::string> &gam
     bool allFound = true;
     bool allCrcOk = true;
 
+    // Main's own search (mra_loader.cpp, then FileOpenZip): a part looks in the zips of its list ("dino.zip|qsound.zip"; the part's own zip
+    // attribute replaces the block's list) one after the other, and in a zip it is found by its CRC first, wherever it sits (a merged set keeps
+    // it in a folder of the zip), and only then by its name. A zip of the list that is not there is skipped.
     for (const ArcadeRomBlock &block : entry.romBlocks) {
-        const std::string resolvedZip = resolveZipFile(mameDir, block.zip);
-        if (resolvedZip.empty()) {
-            allFound = false;
-            allCrcOk = false;
+        const std::vector<std::string> blockZips = splitZipAlternates(block.zip);
+        if (block.parts.empty()) {
+            bool any = false;
+            for (const std::string &name : blockZips) any = any || fileExists(mameDir + "/" + name);
+            if (!any) { allFound = false; allCrcOk = false; }
             continue;
         }
 
-        const std::vector<ArchiveEntry> &blockEntries = zipList(resolvedZip);
-
         for (const ArcadeRomPart &part : block.parts) {
-            const std::vector<ArchiveEntry> *entries = &blockEntries;
-
-            if (!part.zip.empty() && part.zip != block.zip) {
-                const std::string overrideZip = resolveZipFile(mameDir, part.zip);
-                if (overrideZip.empty()) {
-                    allFound = false;
-                    allCrcOk = false;
-                    continue;
+            const std::vector<std::string> zips = part.zip.empty() || part.zip == block.zip ? blockZips : splitZipAlternates(part.zip);
+            bool zipThere = false;
+            bool matched = false;
+            for (const std::string &name : zips) {
+                const std::string full = mameDir + "/" + name;
+                if (!fileExists(full)) continue;
+                zipThere = true;
+                const std::vector<ArchiveEntry> &entries = zipList(full);
+                const bool byCrc = part.hasCrc && part.crc != 0;
+                if (byCrc) {
+                    for (const ArchiveEntry &candidate : entries)
+                        if (candidate.crc32 == part.crc) { matched = true; break; }
                 }
-                entries = &zipList(overrideZip);
+                if (!matched) {
+                    const ArchiveEntry *byName = findByName(entries, part.name);
+                    if (byName && (!byCrc || byName->crc32 == part.crc)) matched = true;
+                }
+                if (matched) break;
             }
-
-            const ArchiveEntry *match = findByName(*entries, part.name);
-            if (!match) { allCrcOk = false; continue; }
-            if (part.hasCrc && match->crc32 != part.crc) allCrcOk = false;
+            if (!zipThere) { allFound = false; allCrcOk = false; }
+            else if (!matched) allCrcOk = false;
         }
     }
 
