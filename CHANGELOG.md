@@ -9,10 +9,18 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **CRT: type sizes.** On the CRT displays Font size has its own steps: Standard 115 %, Larger 130 %, Largest 140 % (Full HD stays 100, 115, 130). Standard on a CRT is now as large as Larger was.
+- **CRT: Disc tab like Game options.** The Disc tab no longer shows the description and the screenshots on the CRT displays, the same as Game options.
+- **CRT: Home.** A closed section shows only its header with the count, not its first game.
+- **CRT: Profile.** The played games are tiles, three in a row and three rows, the first one stays "Latest". A opens the achievements of the focused tile in a window, B closes it.
+- **CRT: splash screen.** The logo and the loading bar are much larger on the CRT displays.
+- **CRT: Settings.** The explanation under the rows always has room for three lines at any type size, and seven help texts were shortened to fit. Hint size is left out on the CRT displays (there is no hint bar to size). The Cores category has its own icon in the rail instead of a dot.
+- **Game options.** The headings are "ROMs", "Discs" and "Floppies" (no "Available"), and the file size no longer stands behind a version.
 - **Start-up times in the log.** `logs/debug.log` has `boot:` lines now: how long the library, the version groups and the cover index took during the splash. See [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
 
 ### Fixed
 
+- **Boxart screensaver on 240 lines.** The covers had the wrong proportions on a 240 line screen, where a pixel is twice as high as wide. They keep their proportions now.
 - **Arcade games and alternatives that were left out (#10).** The ROM check looked for the parts of a game only in the first zip of the list (`dino.zip|qsound.zip` found `dino.zip` and never looked into `qsound.zip`), and only by file name. Main looks into every zip of the list and finds a part by its CRC first, so files in a folder of a merged set count, too. The check follows that now, so games and alternatives that start fine are no longer hidden. Rebuild the arcade list to pick it up.
 - **A core whose name begins another one (#7).** With `GBA_20261024_512d970_DB9.rbf` and `GBA_accuracy_20261024_8d3c74d_DB9.rbf` side by side, Main loads the file that sorts last when a core is named by its short name, so GBA started GBA_accuracy. The generated MGL now names the file itself whenever another file of the folder would win the short name.
 - **Shortcut MGLs of the distribution (#7).** `_Console/Atari 2600.mgl`, `GameboyColor.mgl`, Game Gear and others only point at another core and give a set name. The GUI named them as an rbf, and Main answered "No RBF found". The generated MGL now takes the rbf and the set name from that file.
