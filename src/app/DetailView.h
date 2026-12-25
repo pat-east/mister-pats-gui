@@ -50,7 +50,7 @@ struct DetailSubject {
     bool overviewUnderPicture = false;   // the Game options: the text stands below the picture (as on the CRT displays) and not in the text column, which is full there
 
     // The ROMs of the game, listed top right (read-only, a round mark on the one that starts). With several, the Start button names the chosen one and Left / Right step it.
-    ui::Text versionsLabel;                  // the caption of the list ("Available ROMs")
+    ui::Text versionsLabel;                  // the caption of the list ("ROMs")
     std::vector<std::string> versions;       // data
     std::vector<std::string> versionSizes;   // data, parallel to `versions` ("424 MB"); empty text = not known
 

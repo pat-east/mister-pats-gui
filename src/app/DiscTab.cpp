@@ -505,8 +505,11 @@ private:
         add("disc.field.rating", disc.rating);
         add("disc.field.drive", disc.model);
         s.warning = disc.error;
-        s.overviewLabel = ui::Text::key("disc.field.overview");
-        s.overview = disc.overview;
+        // The CRT displays show the disc like the Game options do: neither the description nor the screenshots (little room).
+        if (!compactDisplay()) {
+            s.overviewLabel = ui::Text::key("disc.field.overview");
+            s.overview = disc.overview;
+        }
         s.startLabel = ui::Text::key(startLabelKey(disc));
         s.startReady = disc.canStart();
         // Screenshots follow the same rule as the Game options: found ones only, "loading" while the lookup
@@ -521,6 +524,7 @@ private:
         }
         s.shotCount = disc.screenshotCount;
         s.shot = [this](int index, ArtSize size) { return library_.discScreenshot(index, size); };
+        if (compactDisplay()) s.shotsPhase = ShotsPhase::None;
         return s;
     }
 

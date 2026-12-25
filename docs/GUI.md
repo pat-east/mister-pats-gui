@@ -311,7 +311,7 @@ Two columns: the list on the left, a large presentation of the focused game on t
 ```
 
 - **Centered list.** The focused entry is always in the middle of the list (15 rows), in large (36 px), bold, white type, like "Start game" in the
-  Game options. The other entries are grey, as "Available ROMs" is, and get smaller towards the ends (22 px next to the cursor, then 20, 18 and 16 px: five sizes
+  Game options. The other entries are grey, as "ROMs" is, and get smaller towards the ends (22 px next to the cursor, then 20, 18 and 16 px: five sizes
   in all, because every size is a glyph set that has to be drawn once). The last five rows at each end fade out towards the background (the outermost keeps 20 % of the grey: a deliberate exception to
   the faint floor, they are scenery and the cursor row stays fully readable). No fill, no bar, no frame. The rows glide past the cursor (about
   100 ms, eased; a jump of more than four rows lands at once); the tab is redrawn while they move. Not yet measured on the device.

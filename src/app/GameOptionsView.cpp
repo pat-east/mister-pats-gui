@@ -78,9 +78,9 @@ void GameOptionsView::registerStrings(ui::Catalog &c) {
     c.set("options.field.rating", "Rating");
     c.set("options.field.overview", "Overview");
     c.set("options.screenshots", "Screenshots");
-    c.set("options.versions", "Available ROMs");   // sentence case is the framework rule
-    c.set("options.discs", "Available discs");
-    c.set("options.floppies", "Available floppies");
+    c.set("options.versions", "ROMs");   // sentence case is the framework rule
+    c.set("options.discs", "Discs");
+    c.set("options.floppies", "Floppies");
     c.set("options.standard", "Standard");
     c.set("options.achievements", "Achievements");
     c.set("options.boxart", "Set different box art");
@@ -203,19 +203,6 @@ bool GameOptionsView::update(float dt) {
     return changed;
 }
 
-namespace {
-// "3.0 MB", "424 MB", "1.4 GB" (binary units like the rest of the GUI); empty when the size is not known.
-std::string sizeText(long long bytes) {
-    if (bytes <= 0) return std::string();
-    char text[32];
-    const double mb = double(bytes) / (1024.0 * 1024.0);
-    if (mb >= 1024.0) std::snprintf(text, sizeof(text), "%.1f GB", mb / 1024.0);
-    else if (mb >= 10.0) std::snprintf(text, sizeof(text), "%.0f MB", mb);
-    else if (mb >= 0.1) std::snprintf(text, sizeof(text), "%.1f MB", mb);
-    else std::snprintf(text, sizeof(text), "%lld KB", (bytes + 1023) / 1024);
-    return text;
-}
-}  // namespace
 
 DetailSubject GameOptionsView::subject() {
     DetailSubject s;
@@ -250,7 +237,7 @@ DetailSubject GameOptionsView::subject() {
     }
     for (const GameVersion &v : detail_.versions) {
         s.versions.push_back(v.label.empty() ? Text::key("options.standard").str() : v.label);
-        s.versionSizes.push_back(sizeText(v.sizeBytes));
+        s.versionSizes.push_back(std::string());   // the file size is not shown (nobody needs it)
     }
     if (s.versions.empty()) { s.versions.push_back(Text::key("options.standard").str()); s.versionSizes.push_back(std::string()); }   // one ROM: one row, as in Classic
     s.versionsLabel = Text::key(detail_.discBased ? "options.discs" : detail_.floppyBased ? "options.floppies" : "options.versions");

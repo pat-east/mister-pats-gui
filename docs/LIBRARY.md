@@ -47,7 +47,7 @@ drive is the access pattern the scan avoids.
 
 On the computer systems the disks of one game are one game when their names differ only in the trailing
 tags: "Game (USA) (Disk 1).d64", "Game (USA) (Disk 2).d64" and "Game (Europe) (Side A).d64" are grouped like
-the regions of a ROM (switch: Organize game-versions). Game options list them as **Available floppies**
+the regions of a ROM (switch: Organize game-versions). Game options list them as **Floppies**
 ("USA, Disk 1", "USA, Disk 2, Data"), in numeric order, and the one you pick is inserted into the first
 drive. The C64 core shows the DolphinDOS prompt after the start and loads nothing by itself; the switch **Load and run automatically** (Settings -> Cores -> Core - Commodore 64, Off by default) types `LOAD"*",8,1` and `RUN` about 7 seconds after the
 start, on the virtual keyboard of the API (`mister-gui --type-keys`, a helper process). TOSEC names (`Game (1985)(Publisher)(Disk 1 of 3 Side A)[cr Group].d64`) are read the same way: year,

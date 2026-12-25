@@ -7,6 +7,7 @@
 #include "SpaceGroteskDownload.h"
 #include "bridge/HostScreens.h"
 #include "bridge/ImageConvert.h"
+#include "bridge/LineSqueeze.h"
 #include "Version.h"
 
 #include <algorithm>
@@ -779,7 +780,10 @@ int App::run() {
                 framebufferResCount_ = count;
             }
         }
-        const int screenHeight = framebuffer_.height();
+        // A 15 kHz screen (240 lines): a pixel is twice as high as it is wide. The GUI is laid out for twice the lines and squeezed
+        // (PatsGuiScreen); the screensaver draws on the squeezed picture itself, so it sizes in 480-line terms and halves its covers' height.
+        const bool halfLines = framebuffer_.height() <= lines240::kMaxFramebufferLines;
+        const int screenHeight = halfLines ? framebuffer_.height() * 2 : framebuffer_.height();
         const auto px = [screenHeight](int design) {   // design pixels (1080p) to real pixels
             const int scaled = int(long(design) * screenHeight / 1080);
             return (design > 0 && scaled < 1) ? 1 : scaled;
@@ -854,7 +858,18 @@ int App::run() {
             // The cover as the framework's image (a copy, once per cover): null while it is still loading.
             const auto loadCover = [&]() -> ui::ImagePtr {
                 const ImagePtr image = images_.requestAsyncCandidates(screensaverArtCandidates_, requestW, requestH);
-                return image ? toUiImage(*image) : ui::ImagePtr();
+                if (!image) return ui::ImagePtr();
+                ui::ImagePtr cover = toUiImage(*image);
+                if (halfLines && cover && cover->valid() && cover->height() >= 2) {
+                    // Half the height for the squeezed picture, so the cover keeps its proportions on the television.
+                    ui::Canvas flat(cover->width(), cover->height() / 2);
+                    flat.clear(ui::Color::rgb(0x000000));
+                    flat.drawImage(*cover, flat.bounds(), 255, 0);
+                    auto out = std::make_shared<ui::Image>(flat.width(), flat.height());
+                    for (int y = 0; y < flat.height(); ++y) std::memcpy(out->row(y), flat.row(y), size_t(flat.width()) * 4);
+                    cover = out;
+                }
+                return cover;
             };
 
             const auto nextRandom = [this]() {

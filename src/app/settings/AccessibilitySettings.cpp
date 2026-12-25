@@ -21,15 +21,19 @@ const MenuCategory &table() {
                        Cond::FontAvailable, 1),
             cycle("accessibility.fontsize", "Font size",
                   "Change text size across the interface. The new size takes effect immediately.", kSizes, PATSGUI_COUNT(kSizes)),
-            cycle("accessibility.hintsize", "Hint size",
-                  "Change the size of the button hints at the bottom left: Standard, Larger or Largest. Long hints shrink a little if they would not fit.",
-                  kSizes, PATSGUI_COUNT(kSizes)),
+            [] {
+                MenuRow r = cycle("accessibility.hintsize", "Hint size",
+                                  "Change the size of the button hints at the bottom left: Standard, Larger or Largest. Long hints shrink a little if they would not fit.",
+                                  kSizes, PATSGUI_COUNT(kSizes));
+                r.show = Cond::FullDisplay;   // the CRT displays have no hint bar to size: the row is left out, not greyed out
+                return r;
+            }(),
             toggle("accessibility.contrast", "High contrast",
-                   "Black background, brighter text, a highlight color of your choice for the selection and progress, and white borders around the search bar and the Settings lists. With White as the highlight color the extra borders are left out.",
+                   "Black background, brighter text, your choice of highlight color for the selection and progress, and white borders around the search bar and the lists.",
                    false),
             because(enabledWhen([] {
                 MenuRow r = cycle("accessibility.contrastcolor", "High contrast color",
-                                  "Choose the color High contrast uses for the selection outline, progress bars and highlighted values: White, Pink, Yellow, Cyan, Lime Green, Electric Blue, Orange or Lavender. Pick the one you see best. Turn on High contrast first.",
+                                  "The color High contrast uses for the selection, progress bars and highlighted values. Pick the one you see best. Turn on High contrast first.",
                                   nullptr, 0);
                 r.source = OptionSource::HighlightColors;
                 r.initial = 2;   // Yellow, the framework default

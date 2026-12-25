@@ -20,6 +20,7 @@
 #include "ui-framework/kit/Components.h"
 #include "ui-framework/kit/EmptyPage.h"
 #include "ui-framework/kit/Icon.h"
+#include "ui-framework/kit/List.h"
 #include "ui-framework/kit/PageHeader.h"
 #include "ui-framework/kit/Primitives.h"
 #include "ui-framework/kit/Text.h"
@@ -40,6 +41,7 @@ public:
         userRefresh_ = false;
         cursor_ = -1;       // "Latest achievements", once the list is known
         grid_.reset();
+        scrollRow_ = 0;
         forget();
         if (RetroAchievementsService *s = service()) s->refreshProfile(false);   // the host decides whether the saved answer is fresh
     }
@@ -106,11 +108,24 @@ public:
         const RaProfile profile = s->profile();
         clampCursor(profile);
         if (pane_ == Pane::Detail) {
-            if (event == Event::Back || event == Event::Left) { pane_ = Pane::List; detail_.setFocused(false); return true; }
-            if (event == Event::Right || event == Event::Confirm) return true;
+            const bool modal = compactDisplay();   // CRT: the achievements are a window over the tiles; B closes it (Left is for the list there)
+            if (event == Event::Back || (!modal && event == Event::Left)) { pane_ = Pane::List; detail_.setFocused(false); return true; }
+            if (event == Event::Right || event == Event::Confirm || (modal && event == Event::Left)) return true;
             return detail_.handle(event);
         }
         const int count = tileCount(profile);
+        if (compactDisplay()) {   // CRT: four tiles in a row; A opens the achievements of the focused tile in a window
+            switch (event) {
+                case Event::Up: return moveCompact(profile, 0, -1);
+                case Event::Down: return moveCompact(profile, 0, 1);
+                case Event::Left: return moveCompact(profile, -1, 0);
+                case Event::Right: return moveCompact(profile, 1, 0);
+                case Event::LetterPrev: for (int k = 0; k < kCompactRows; ++k) moveCompact(profile, 0, -1); return true;
+                case Event::LetterNext: for (int k = 0; k < kCompactRows; ++k) moveCompact(profile, 0, 1); return true;
+                case Event::Confirm: openModal(profile); return true;
+                default: return false;
+            }
+        }
         switch (event) {
             case Event::Up: return moveCursor(profile, 0, -1);
             case Event::Down: return moveCursor(profile, 0, 1);
@@ -131,7 +146,7 @@ public:
         if (pane_ == Pane::Detail)
             return {ui::hint(ui::HintKey::UpDown, "hint.move"), ui::hint(ui::HintKey::Triggers, "hint.page"), ui::hint(ui::HintKey::B, "hint.back", true)};
         std::vector<ui::Hint> h{ui::hint(ui::HintKey::Dpad, "hint.move")};
-        if (detail_.isOpen()) h.push_back(ui::hint(ui::HintKey::A, "hint.open", true));
+        if (detail_.isOpen() || compactDisplay()) h.push_back(ui::hint(ui::HintKey::A, "hint.open", true));
         h.push_back(ui::hint(ui::HintKey::Y, "hint.refresh"));
         return h;
     }
@@ -147,7 +162,8 @@ public:
             ? p.lineHeight(ui::FontRole::Bold, t.size(ui::TextRole::Heading)) + t.px(4) + p.lineHeight(ui::FontRole::Regular, t.size(ui::TextRole::Small))
             : t.px(72);
         drawWho(p, t, body, icon, account, profile);
-        const ui::Rect lists{body.x, body.y + icon + t.px(24), body.w, body.h - icon - t.px(24)};
+        const int whoGap = compactDisplay() ? 6 : t.px(24);
+        const ui::Rect lists{body.x, body.y + icon + whoGap, body.w, body.h - icon - whoGap};
 
         if (profile.state == State::NeedsKey) {
             ui::drawEmptyState(p, t, lists, ui::Catalog::get().tr("profile.nokey.title"), ui::Catalog::get().tr("profile.nokey.why"),
@@ -188,6 +204,11 @@ public:
             ui::drawLabelColor(p, t, {lists.x + iconBox + t.px(14), top, lists.w - iconBox - t.px(14), bannerH}, text, ui::TextRole::Body, tone);
             top += bannerH + t.px(16);
         }
+        if (compactDisplay()) {
+            clampCursor(profile);
+            drawCompact(p, t, {lists.x, top, lists.w, lists.bottom() - top}, profile);
+            return;
+        }
         const int gap = t.px(compactDisplay() ? 16 : 48);
         const int leftW = (lists.w - gap) * (compactDisplay() ? 25 : 42) / 100;   // compact: the achievements get the room
         const ui::Rect left{lists.x, top, leftW, lists.bottom() - top};
@@ -216,6 +237,106 @@ private:
     static int tileCount(const RaProfile &profile) { return int(profile.games.size()) + (hasLatest(profile) ? 1 : 0); }
     static bool isLatest(const RaProfile &profile, int tile) { return hasLatest(profile) && tile == 0; }
     static int gameOf(const RaProfile &profile, int tile) { return tile - (hasLatest(profile) ? 1 : 0); }
+
+    // ---- The CRT displays: the games are three tiles in a row, three rows, the first tile "Latest". A opens a window with the achievements.
+    static constexpr int kCompactCols = 3, kCompactRows = 3;
+
+    bool moveCompact(const RaProfile &profile, int dx, int dy) {
+        const int count = tileCount(profile);
+        if (count == 0) return true;
+        int c = cursor_ < 0 ? 0 : cursor_;
+        if (dx) c = std::max(0, std::min(count - 1, c + dx));
+        if (dy) {
+            const int next = c + dy * kCompactCols;
+            c = next < 0 ? c : next >= count ? (c / kCompactCols < (count - 1) / kCompactCols ? count - 1 : c) : next;
+        }
+        if (c != cursor_) {
+            cursor_ = c;
+            forget();
+            syncDetail(profile);
+        }
+        return true;
+    }
+
+    // A: the achievements of the focused tile, once its set is there (it is asked for at once; the window opens when it has arrived).
+    void openModal(const RaProfile &profile) {
+        dwell_ = kDwell;   // no waiting: the user asked for it
+        syncDetail(profile);
+        if (detail_.isOpen()) { pane_ = Pane::Detail; detail_.setFocused(true); }
+    }
+
+    void drawCompact(ui::Painter &p, const ui::Theme &t, const ui::Rect &area, const RaProfile &profile) {
+        const int count = tileCount(profile);
+        if (count == 0) { drawTiles(p, t, area, profile); return; }   // the empty page
+        const int lineH = p.lineHeight(ui::FontRole::Bold, t.size(ui::TextRole::Body));
+        const int footerH = lineH + 6;
+        const int bar = ui::scrollbarGutter(t);
+        const ui::Rect grid{area.x, area.y, area.w - bar, area.h - footerH};
+        const int gap = 6;
+        const int cellW = (grid.w - gap * (kCompactCols - 1)) / kCompactCols;
+        const int cellH = (grid.h - gap * (kCompactRows - 1)) / kCompactRows;
+        const int totalRows = (count + kCompactCols - 1) / kCompactCols;
+        const int cursorRow = std::max(0, cursor_) / kCompactCols;
+        if (cursorRow < scrollRow_) scrollRow_ = cursorRow;
+        if (cursorRow >= scrollRow_ + kCompactRows) scrollRow_ = cursorRow - kCompactRows + 1;
+        scrollRow_ = std::max(0, std::min(scrollRow_, std::max(0, totalRows - kCompactRows)));
+        tilesPending_ = false;
+        const bool active = pane_ == Pane::List;
+        for (int r = 0; r < kCompactRows; ++r) {
+            for (int c = 0; c < kCompactCols; ++c) {
+                const int i = (scrollRow_ + r) * kCompactCols + c;
+                if (i >= count) break;
+                const ui::Rect cell{grid.x + c * (cellW + gap), grid.y + r * (cellH + gap), cellW, cellH};
+                ui::drawSurface(p, t, cell, ui::SurfaceRole::Faint, t.px(ui::Radius::chip));
+                const int pad = 5;
+                const int pic = cellH - 2 * pad;
+                const ui::Rect box{cell.x + pad, cell.y + pad, pic, pic};
+                std::string sub;
+                float progress = -1.0f;
+                if (isLatest(profile, i)) {
+                    const int side = std::max(8, pic - 10);
+                    if (!trophy_ || trophySize_ != side) { trophy_ = ui::makeBootstrapIcon("trophy", side, side); trophySize_ = side; }
+                    trophy_->draw(p, box.x + (pic - side) / 2, box.y + (pic - side) / 2, t.text(ui::TextTier::Muted));
+                    sub = ui::Catalog::get().tr("profile.latest.short");
+                } else {
+                    const RaRecentGame &g = profile.games[size_t(gameOf(profile, i))];
+                    ui::ImagePtr img = (!g.icon.empty() && service()) ? service()->image(g.icon) : ui::ImagePtr();
+                    if (!img && !g.icon.empty()) tilesPending_ = true;
+                    if (img && img->valid()) p.drawImage(*img, box, 255, t.px(ui::Radius::chip));
+                    else ui::drawSurface(p, t, box, ui::SurfaceRole::Raised, t.px(ui::Radius::chip));
+                    if (g.total > 0) { sub = std::to_string(g.earned) + "/" + std::to_string(g.total); progress = float(g.earned) / float(g.total); }
+                }
+                const int tx = box.right() + pad + 2;
+                const ui::Rect text{tx, cell.y + pad, cell.right() - tx - pad, cellH - 2 * pad};
+                const int subH = p.lineHeight(ui::FontRole::Regular, t.size(ui::TextRole::Small));
+                const int barH = 6;
+                const int blockH = subH + (progress >= 0 ? barH + 4 : 0);
+                const int y = text.y + (text.h - blockH) / 2;
+                ui::drawLabel(p, t, {text.x, y, text.w, subH}, sub, ui::TextRole::Small, ui::TextTier::Primary);
+                if (progress >= 0) {
+                    const ui::Rect pb{text.x, y + subH + 4, text.w, barH};
+                    ui::drawProgressBar(p, t, pb, progress, false);
+                }
+                if (i == cursor_) p.strokeRoundedRect(cell, t.px(ui::Radius::chip), 2, active ? t.palette.focus : t.palette.textMuted);
+            }
+        }
+        if (totalRows > kCompactRows) ui::drawScrollbar(p, t, {grid.x, grid.y, grid.w + bar, grid.h}, totalRows, kCompactRows, scrollRow_);
+        // The focused tile's name (the tiles are too small for it).
+        std::string name = ui::Catalog::get().tr("profile.latest");
+        if (cursor_ >= 0 && !isLatest(profile, cursor_) && gameOf(profile, cursor_) < int(profile.games.size()))
+            name = profile.games[size_t(gameOf(profile, cursor_))].title;
+        ui::drawLabel(p, t, {area.x, area.bottom() - lineH, area.w, lineH}, name, ui::TextRole::Body, ui::TextTier::Primary, ui::Align::Left, true);
+        if (pane_ == Pane::Detail && detail_.isOpen()) drawModal(p, t);
+    }
+
+    void drawModal(ui::Painter &p, const ui::Theme &t) {
+        const ui::Rect all = p.bounds();
+        p.fillRect(all, ui::Color{0, 0, 0, 170});
+        const ui::Rect panel = all.inset(std::max(12, all.w / 32));
+        ui::drawSurface(p, t, panel, ui::SurfaceRole::Raised, t.px(ui::Radius::panel));
+        const ui::Rect inner = panel.inset(14);
+        detail_.draw(p, t, inner);   // the list has its own heading (the game's title)
+    }
 
     // The cursor is a tile index; -1 = not set yet: the first tile, "Latest achievements" (else the first game).
     void clampCursor(const RaProfile &profile) {
@@ -418,6 +539,7 @@ private:
     Pane pane_ = Pane::List;
     int cursor_ = -1;                  // tile index (see tileCount); -1 = not set yet
     GridPage grid_;
+    int scrollRow_ = 0;                // compact: the first tile row shown
     bool userRefresh_ = false;         // Refresh (Y) was pressed and the answer is not here yet: only then "Loading..." is shown above the tiles
     bool tilesPending_ = false;        // a cover of a tile on screen has not arrived yet
     float pollBudget_ = 20.0f, pollClock_ = 0.0f;   // seconds left to redraw for a missing picture; time since the last such redraw

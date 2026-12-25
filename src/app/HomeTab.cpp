@@ -425,8 +425,8 @@ private:
         const int leftW = c.w * 2 / 5;
         const ui::Rect detail{c.x + leftW + gap, c.y, c.w - leftW - gap, c.h};
         const ui::Rect left{c.x, c.y, leftW, c.h};
-        const int peekH = lineH + t.px(4);
-        const int bodyH = std::max(1, c.h - 2 * headerH - peekH - gap);
+        // A closed section is its header only (with the count): no first entry peeking out of it, that says nothing.
+        const int bodyH = std::max(1, c.h - 2 * headerH - gap);
         auto section = [&](int &y, bool open, bool recent) {
             const std::vector<GameInfo> &list = recent ? recents_ : favorites_;
             const char *title = recent ? "home.recent.title" : "tab.favorites";
@@ -441,10 +441,12 @@ private:
             icon.drawIn(p, {hr.x + 8, hr.y + (hr.h - chev) / 2, chev, chev}, focus_ == me ? t.palette.textPrimary : t.palette.textMuted);
             drawSectionHeader(p, t, {hr.x + 8 + chev + 6, hr.y, hr.w - 8 - chev - 6, hr.h}, title, me);
             y += headerH;
-            const int h = open ? bodyH : peekH;
-            if (list.empty()) {
+            const int h = open ? bodyH : 0;
+            if (!open) {
+                // closed: nothing below the header
+            } else if (list.empty()) {
                 drawLine(p, t, {left.x, y, left.w, lineH}, recent ? "home.recent.empty" : "home.favorites.empty");
-            } else if (open) {
+            } else {
                 ListDetail::Options o;
                 o.favoriteMark = recent;
                 o.detailRect = detail;
@@ -454,9 +456,6 @@ private:
                     g = list[size_t(i)];
                     return true;
                 });
-            } else {
-                const GameInfo &g = list[size_t(recent ? recentCursor_ : favoriteCursor_)];
-                ui::drawLabel(p, t, {left.x + 8, y, left.w - 8, lineH}, ui::joinParts({g.title, g.systemName}), ui::TextRole::Body, ui::TextTier::Muted);
             }
             y += h + gap / 2;
         };

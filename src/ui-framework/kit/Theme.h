@@ -56,6 +56,9 @@ public:
     void setTextScale(int percent) { textScale_ = percent; }
     void setHintScale(int percent) { hintScale_ = percent; }
     int textScale() const { return textScale_; }
+    // The type size the chosen step really gives, in percent. Full HD: the step itself (100, 115, 130). The CRT displays have their own
+    // steps (owner, 2026-12-25): Standard 115, Larger 130, Largest 140; the compact factor (fontFactor_) comes on top as before.
+    int typeScale() const { return !compact_ ? textScale_ : textScale_ <= 100 ? 115 : textScale_ <= 115 ? 130 : 140; }
 
     // A text size that is not a role (the centered list scales its rows), with the Text size setting applied.
     int textPx(int designPx) const { return fontPx(designPx); }
@@ -68,7 +71,7 @@ public:
             case TextRole::Tab:     return fontPx(27);
             case TextRole::Body:    return fontPx(21);
             case TextRole::Small:   return fontPx(17);
-            case TextRole::Hint:    return px(17 * textScale_ * hintScale_ * fontFactor_ / 1000000);
+            case TextRole::Hint:    return px(17 * typeScale() * hintScale_ * fontFactor_ / 1000000);
         }
         return fontPx(21);
     }
@@ -122,7 +125,7 @@ private:
 
     // The font size factor of the display mode (percent): FHD 100, compact 160 (the scaling alone gives 7 to 9 px at 480 lines). One factor per
     // mode instead of sizes per mode: every text keeps its place in the scale, so nothing gets the wrong size by accident.
-    int fontPx(int designPx) const { return px(designPx * textScale_ * fontFactor_ / 10000); }
+    int fontPx(int designPx) const { return px(designPx * typeScale() * fontFactor_ / 10000); }
 
     const ColorTheme *themes_ = nullptr;
     int themeCount_ = 0;

@@ -50,10 +50,11 @@ A fourth display for a handheld is planned for the day the Retro Remake handheld
   Systems and Playlists are grids as well. A scrollbar has its own strip next to the tiles.
 - **Views.** Grid, List and Sliding. The list is a plain one, drawn as in Settings; its details stand on the right. The small grid does not exist here.
 - **Home.** The sections are a list with headers. A on a header opens or closes it, the last open section stays open, the details of
-  the focused game fill the right side.
+  the focused game fill the right side. A closed section shows only its header.
 - **Settings.** Two columns: a rail of icons for the categories, which unfolds with the focus, and the rows beside it. The explanation
   of the focused row is a bar below.
-- **Details.** The picture is narrower, and the description stands below it.
+- **Details.** The picture is narrower. The description and the screenshots are not shown (Game options and the Disc tab alike).
+- **Profile.** The played games are tiles, three in a row and three rows, the first one "Latest". A opens the achievements of the focused tile in a window, B closes it.
 
 ## Rules for changes
 

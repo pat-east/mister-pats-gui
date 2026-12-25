@@ -23,7 +23,7 @@ const MenuCategory &table() {
                    "Download missing covers and make copies sized for each view. Covers already on your drives are kept.",
                    "Classic: starts the artwork job (onFetchArtwork)"),
             action("library.missing", "Missing box art",
-                   "The games no cover was found for. The box art run asks libretro, then TheGamesDB (with your API key) and ScreenScraper.fr (with your account), and a game ends up here when none of them had one. Try one or all of them again.",
+                   "The games none of libretro, TheGamesDB and ScreenScraper.fr had a cover for. Try one or all of them again.",
                    "New: list of the games without a cover, with the way to ask again"),
             action("library.reload", "Reload saved game list",
                    "Reload the saved game list and rebuild the box-art index for the next startup. This does not search for newly added games.",

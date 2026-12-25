@@ -75,9 +75,8 @@ const MenuCategory &table() {
             }(),
             [] {
                 MenuRow r = enabledWhen(toggle("interface.descriptions", "Show available descriptions in game options",
-                                               "Show a game's description below its picture in the game options. The text comes from TheGamesDB or ScreenScraper.fr, "
-                                               "so one of them has to be set up, and a game has it only after it has been looked up. The picture is a little smaller "
-                                               "while a description is shown. Always off on the CRT displays, where there is little room.", false), Cond::FullDisplay);
+                                               "Show a game's description below its picture in the game options. It comes from TheGamesDB or ScreenScraper.fr, "
+                                               "so one of them has to be set up. Always off on the CRT displays.", false), Cond::FullDisplay);
                 r.disabledValue = "settings.value.crtOff";
                 r.reason = "The CRT displays have no room for it.";
                 return r;

@@ -396,7 +396,10 @@ void SettingsTab::drawPanes(ui::Painter &p, const ui::Theme &t, const ui::Rect &
     // Compact display (CRT.md prototype): two columns. The categories are a rail of icons; with the focus on the rail it unfolds
     // over the rows and shows the names. The explanation is a bar under the rows (it is mandatory, so it always has room).
     const bool compact = compactDisplay();
-    const int railFolded = 56, railOpen = 220, helpBarH = 84;
+    const int railFolded = 56, railOpen = 220;
+    // The explanation may take three lines at most and always gets room for all three, at any type size (it was a fixed 84: longer texts were cut off).
+    const int helpStep = p.lineHeight(ui::FontRole::Regular, t.size(ui::TextRole::Body)) + t.px(ui::Space::lineExtra);
+    const int helpBarH = 3 * helpStep + 12;
     const int catW = compact ? (inRows_ ? railFolded : railOpen) : std::max(0, usable / 3);
     const int rowW = compact ? body.w - railFolded - gap : catW;   // Classic: three equal columns
     const int mainH = compact ? body.h - helpBarH - gap : body.h;
@@ -431,7 +434,7 @@ void SettingsTab::drawPanes(ui::Painter &p, const ui::Theme &t, const ui::Rect &
         // The rail: icons; unfolded (focus on the rail) it is a panel over the rows with the names beside the icons.
         static std::map<std::string, ui::IconPtr> icons;
         static const std::map<std::string, const char *> names = {
-            {"library", "collection"}, {"gamedata", "images"}, {"retroachievements", "trophy"}, {"interface", "palette"},
+            {"library", "collection"}, {"gamedata", "images"}, {"cores", "motherboard"}, {"retroachievements", "trophy"}, {"interface", "palette"},
             {"accessibility", "universal-access"}, {"controllers", "controller"}, {"system", "cpu"}, {"updates", "arrow-repeat"},
             {"developer", "code-slash"}};
         ui::drawSurface(p, t, catPanel, inRows_ ? ui::SurfaceRole::Faint : ui::SurfaceRole::Raised, t.px(ui::Radius::panel));
@@ -522,7 +525,7 @@ void SettingsTab::drawPanes(ui::Painter &p, const ui::Theme &t, const ui::Rect &
         if (r.row->help) {
             top += ui::drawTextBlock(p, t, {inner.x, inner.y + top, inner.w, std::max(0, inner.h - top)},
                                      ui::Text::key((std::string("settings.") + r.row->id + ".help").c_str()).str(),
-                                     ui::TextRole::Body, ui::TextTier::Primary);
+                                     ui::TextRole::Body, ui::TextTier::Primary, false, compact ? 3 : 0);
         }
         if (!r.enabled && r.row->reason) {   // why the row does nothing: words, not only a grey row
             top += t.px(ui::Space::titleGap);

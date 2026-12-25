@@ -462,11 +462,15 @@ Rect drawShell(Painter &p, const Theme &t, const ShellSpec &spec) {
 void drawSplash(Painter &p, const Theme &t, const Image *logo, float fraction, const std::string &status) {
     const Rect all = p.bounds();
     p.clear(t.palette.background);
-    const int logoSize = t.px(128);
+    // Full HD: sizes in design pixels. The compact display (CRT) shrinks design pixels, which left the logo and the bar tiny:
+    // there they follow the screen (logo 40 % of the height, bar 60 % of the width, a bar as thick as a row needs).
+    // (The host's start splash has a theme that is not marked compact, so the screen's height decides: 600 lines or less.)
+    const bool compact = t.compact() || all.h <= 600;
+    const int logoSize = compact ? std::min(all.h * 40 / 100, all.w / 3) : t.px(128);
     const Rect logoArea{(all.w - logoSize) / 2, (all.h - logoSize) / 2 - t.px(30), logoSize, logoSize};
     if (logo && logo->valid()) p.drawImage(*logo, logoArea, 255, t.px(16));
-    const int barW = t.px(280);
-    const Rect bar{all.w / 2 - barW / 2, logoArea.bottom() + t.px(40), barW, t.px(12)};
+    const int barW = compact ? all.w * 60 / 100 : t.px(280);
+    const Rect bar{all.w / 2 - barW / 2, logoArea.bottom() + (compact ? all.h / 14 : t.px(40)), barW, compact ? std::max(12, all.h / 32) : t.px(12)};
     drawProgressBar(p, t, bar, fraction, false);
     if (!status.empty()) {
         const int line = p.lineHeight(FontRole::Regular, t.size(TextRole::Body));
