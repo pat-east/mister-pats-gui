@@ -111,6 +111,13 @@ when the page names no A or B; a Capture page names everything. A page that list
 `canContinue(reason)` is false the hint of the page's `continueKey()` (A, or Start) is removed, the key is swallowed and the
 reason is the one line at the bottom of the frame. `Start` is listed only where A is overloaded and names its action.
 
+**The continue button (issue #11).** A Step page shows a button at the right of the title row, in every display mode: `[>] Next (A)` where A
+continues, `[check] Begin (Start)` where A is taken for selecting and Start continues. The label is the page's own word for that key when its hints
+have one ("Search"), else Next or Begin. It is greyed while `canContinue` is false. **Up** from the top of the page moves the cursor to it (the
+wizard sees that an Up moved nothing: a page part that moves a cursor or a scroll calls `wizardNoteMoved()`), **A** presses it in both forms (the page
+gets the key of its `continueKey()`), **Down** goes back to the page, B still goes back. While the button has the cursor the hint bar says `A Continue`.
+Busy, Result and Capture pages have no button.
+
 ## States
 
 ```

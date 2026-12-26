@@ -7,8 +7,17 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [0.10.13] - 2026-12-23
 
+### Added
+
+- **A continue button in every wizard and flow (#11).** The title row of a step has a button at the right: **Next (A)** where A continues, **Begin (Start)** where A is taken for selecting several rows and only Start continued before (build the game list, box art download, game info sources, the core list). Press Up from the top of the page to reach it, and A to press it in both forms; Down returns to the page. It is greyed while the step cannot continue. A page that only says "Continue" gets the button's own word.
+
+- **Search depth for the game list (#7).** Build the game list has a last step, "How deep should folders be searched?", with 1, 2, 3, 5, 8 or 13 folder levels below a system's folder, the cursor on 3. A collection sorted into folders within folders (genre, then letter range) is found now. Depth 1 is what the scan read before. The disc systems read at least three levels. The folders are walked only during this scan, never while browsing; a scan started by the API or the first-start guide still reads one level.
+
 ### Changed
 
+- **Build the game list and Prepare box art: shorter pages.** The explanations under "Which drives should be searched?", "Which systems should be searched?" and "Which systems should get box art?" are gone, so the list starts right under the question and more rows fit, on the CRT displays most of all.
+- **CRT: Arcade game status.** The table keeps the status mark (without a label), the name and the three checks Core, ROM and CRC. Year, manufacturer and ROM file are left out.
+- **CRT: check and cross marks in tables.** The marks are much larger with a heavier stroke on the CRT displays, in every table (Arcade game status, Extra games, BIOS).
 - **CRT: type sizes.** On the CRT displays Font size has its own steps: Standard 115 %, Larger 130 %, Largest 140 % (Full HD stays 100, 115, 130). Standard on a CRT is now as large as Larger was.
 - **CRT: Disc tab like Game options.** The Disc tab no longer shows the description and the screenshots on the CRT displays, the same as Game options.
 - **CRT: Home.** A closed section shows only its header with the count, not its first game.

@@ -49,6 +49,7 @@ public:
     bool saveScreenScraperLogin(bool user, const std::string &value) override;
     std::vector<std::string> scanRoots() const override;
     patsgui::DriveSpace driveSpace(const std::string &root) const override;
+    void setScanDepth(int levels) override { scanDepth_ = levels < 1 ? 1 : levels; }
     void startScan(const std::vector<std::string> &roots) override;
     void startScanSystems(const std::vector<std::string> &roots, const std::vector<std::string> &systemKeys) override;
     std::vector<patsgui::ArtworkSystem> scanSystems() const override;
@@ -95,6 +96,7 @@ private:
     std::string user_;                   // read once, so drawing never touches the card
     bool passwordSet_ = false;
 
+    unsigned scanDepth_ = 1;             // set by setScanDepth() for the next scan only
     bool scanWatched_ = false;           // a scan was started here and its end has not been handled yet (onFinished_)
     bool gameInfoRan_ = false;           // a game-info job started here: the library reads the files again when it ends
     bool artworkRan_ = false;            // a box-art job started here since the last libraryTaskClosed()

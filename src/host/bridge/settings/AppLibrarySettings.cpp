@@ -320,13 +320,15 @@ patsgui::DriveSpace AppLibrarySettings::driveSpace(const std::string &root) cons
 
 void AppLibrarySettings::startScan(const std::vector<std::string> &roots) {
     if (!env_.context.settingsHost.scan) return;
-    env_.context.settingsHost.scan->start(roots);
+    env_.context.settingsHost.scan->start(roots, {}, scanDepth_);
+    scanDepth_ = 1;
     scanWatched_ = true;
 }
 
 void AppLibrarySettings::startScanSystems(const std::vector<std::string> &roots, const std::vector<std::string> &systemKeys) {
     if (!env_.context.settingsHost.scan) return;
-    env_.context.settingsHost.scan->start(roots, systemKeys);
+    env_.context.settingsHost.scan->start(roots, systemKeys, scanDepth_);
+    scanDepth_ = 1;
     scanWatched_ = true;
 }
 

@@ -31,7 +31,7 @@ bool WizardScrollText::handle(WizardEvent event) {
     const int page = std::max(1, visible_ - 1);
     const int last = std::max(0, total_ - visible_);
     switch (event) {
-        case WizardEvent::Up:          scroll_ = std::max(0, scroll_ - 1); return true;
+        case WizardEvent::Up:          if (scroll_ > 0) wizardNoteMoved(); scroll_ = std::max(0, scroll_ - 1); return true;
         case WizardEvent::Down:        scroll_ = std::min(last, scroll_ + 1); return true;
         case WizardEvent::Left:
         case WizardEvent::TriggerPrev: scroll_ = std::max(0, scroll_ - page); return true;
@@ -212,7 +212,7 @@ ChooseOutcome ChooseList::handle(WizardEvent event) {
     const int page = layout_.pageStep();
     int next = cursor_;
     switch (event) {
-        case WizardEvent::Up:          next = ListLayout::move(cursor_, count, -1); break;
+        case WizardEvent::Up:          next = ListLayout::move(cursor_, count, -1); if (next != cursor_) wizardNoteMoved(); break;
         case WizardEvent::Down:        next = ListLayout::move(cursor_, count, 1); break;
         case WizardEvent::TriggerPrev: next = jumpByLetter_ ? letterJump(-1) : ListLayout::move(cursor_, count, -page); break;
         case WizardEvent::TriggerNext: next = jumpByLetter_ ? letterJump(1) : ListLayout::move(cursor_, count, page); break;
@@ -361,7 +361,7 @@ int drawWizardResult(Painter &p, const Theme &t, const Rect &body, const WizardR
 
 void ResultPage::handle(WizardEvent event, Wizard &w) {
     const int count = int(result_.items.size());
-    if (event == WizardEvent::Up) { first_ = std::max(0, first_ - 1); return; }
+    if (event == WizardEvent::Up) { if (first_ > 0) wizardNoteMoved(); first_ = std::max(0, first_ - 1); return; }
     if (event == WizardEvent::Down) { if (first_ + shown_ < count) ++first_; return; }
     if (event == WizardEvent::Y && !result_.action.empty() && onAction) { onAction(w); return; }
     if (event != WizardEvent::Confirm) return;
@@ -540,7 +540,7 @@ void EntryPage::draw(Painter &p, const Theme &t, const Rect &body) {
 void EntryPage::handle(WizardEvent event, Wizard &w) {
     TextEntryEvent te;
     switch (event) {
-        case WizardEvent::Up:      te = TextEntryEvent::Up; break;
+        case WizardEvent::Up:      te = TextEntryEvent::Up; wizardNoteMoved(); break;   // the keyboard keeps Up for its rows
         case WizardEvent::Down:    te = TextEntryEvent::Down; break;
         case WizardEvent::Left:    te = TextEntryEvent::Left; break;
         case WizardEvent::Right:   te = TextEntryEvent::Right; break;

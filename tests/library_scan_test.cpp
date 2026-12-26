@@ -90,11 +90,12 @@ struct Scanned {
 };
 
 // `systemKeys` makes it a scan of those systems only, on top of the list the scan before it saved.
-Scanned scan(const std::string &root, const std::string &dir, const std::vector<std::string> &systemKeys = {}, size_t maxTitlesPerSystem = 0) {
+Scanned scan(const std::string &root, const std::string &dir, const std::vector<std::string> &systemKeys = {}, size_t maxTitlesPerSystem = 0,
+             unsigned depth = 1) {
     if (systemKeys.empty()) wipe("'" + dir + "' '" + dir + ".new' '" + dir + ".old'");
     LibraryScan run(dir);
     if (maxTitlesPerSystem) run.startJumpStart({root}, maxTitlesPerSystem, maxTitlesPerSystem);
-    else run.start({root}, systemKeys);
+    else run.start({root}, systemKeys, depth);
     for (int guard = 0; run.running() && guard < 100000; ++guard) run.step();
 
     Scanned out(dir);
@@ -127,8 +128,29 @@ std::string romInside(const std::string &key, const std::string &zipPath) {
 int main() {
     const std::string base = "/tmp/mister-gui-library-scan-test-" + std::to_string(getpid());
     const std::string dir = base + "-db";
-    const std::string clean = "'" + base + "-share' '" + base + "-classic' '" + base + "-genesis' '" + base + "-megadrive' '" + base + "-both' '" + base + "-oldcore' '" + base + "-card' '" + base + "-drive' '" + base + "-amiga' '" + dir + "' '" + dir + ".new' '" + dir + ".old'";
+    const std::string clean = "'" + base + "-share' '" + base + "-classic' '" + base + "-genesis' '" + base + "-megadrive' '" + base + "-both' '" + base + "-oldcore' '" + base + "-card' '" + base + "-drive' '" + base + "-amiga' '" + base + "-deep' '" + dir + "' '" + dir + ".new' '" + dir + ".old'";
     wipe(clean);
+
+    // ---- Search depth: a collection sorted into folders within folders (category, then letter range) needs more than the first level.
+    {
+        const std::string card = base + "-deep";
+        touch(card + "/_Console/SNES_20260101.rbf");
+        touch(card + "/games/SNES/Top.sfc");
+        touch(card + "/games/SNES/Action/One.sfc");
+        touch(card + "/games/SNES/Action/A-K/Two.sfc");
+        touch(card + "/games/SNES/Action/A-K/Zed/Three.sfc");
+        touch(card + "/games/SNES/Action/A-K/Zed/Deeper/Four.sfc");
+
+        const Scanned one = scan(card, dir);
+        check(one.count("SNES") == 2 && one.has("SNES", "games/SNES/Top.sfc") && one.has("SNES", "games/SNES/Action/One.sfc"),
+              "depth 1 (the default): the folder and the folders in it, as always");
+        const Scanned three = scan(card, dir, {}, 0, 3);
+        check(three.count("SNES") == 4 && three.has("SNES", "games/SNES/Action/A-K/Zed/Three.sfc") && !three.has("SNES", "games/SNES/Action/A-K/Zed/Deeper/Four.sfc"),
+              "depth 3: three folder levels below the system's folder");
+        const Scanned five = scan(card, dir, {}, 0, 5);
+        check(five.count("SNES") == 5 && five.has("SNES", "games/SNES/Action/A-K/Zed/Deeper/Four.sfc"), "depth 5: the game five folders below is found");
+        wipe("'" + card + "'");
+    }
 
     // ---- A share per system, mounted one level below the core's folder: games/PSX/NAS/*.chd.
     {

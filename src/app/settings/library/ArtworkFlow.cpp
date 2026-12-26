@@ -70,11 +70,10 @@ void addOffer(WizardFlowPage &flow, LibraryService *svc, VisitPtr visit, ui::Pag
             ui::WizardCentered c;
             c.icon = ui::IconId::Search;
             c.headline = ui::Text::key("settings.library.artwork.offer.headline.all");
-            c.lines = {ui::Text::key("settings.library.artwork.offer.line")};
             ui::drawWizardCentered(p, t, area, c);
         } else {
             drawQuestionList(p, t, area, ui::Text::key("settings.library.artwork.offer.headline"),
-                             ui::Text::key("settings.library.artwork.offer.line"), data->list, 0);
+                             ui::Text(), data->list, 0);
         }
         ui::drawWizardStatus(p, t, {body.x, body.bottom() - statusH, body.w, statusH}, ui::Tone::Neutral, ui::Text(),
                              ui::Text::data(ui::format("settings.library.artwork.offer.scope", {std::to_string(scopeGames(svc, *data))})));
@@ -198,7 +197,6 @@ void registerArtworkStrings(ui::Catalog &c) {
     c.set("settings.library.artwork.offer.title", "Prepare box art");
     c.set("settings.library.artwork.offer.headline", "Which systems should get box art?");
     c.set("settings.library.artwork.offer.headline.all", "Get box art for your games?");
-    c.set("settings.library.artwork.offer.line", "Missing covers are downloaded; covers already on your drives are prepared too. No account is needed. Needs an Internet connection for missing covers.");
     c.set("settings.library.artwork.offer.all", "All systems");
     c.set("settings.library.artwork.offer.scope", "Covers checked for {1} games");
     c.set("settings.library.artwork.offer.download", "Download");

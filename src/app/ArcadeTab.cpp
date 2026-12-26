@@ -262,6 +262,10 @@ void ArcadeTab::drawStatus(ui::Painter &p, const ui::Theme &t, const ui::Rect &c
     cols.push_back({"arcade.col.rom", 7, flagKind, 'r'});
     cols.push_back({"arcade.col.crc", 7, flagKind, 'x'});
     cols.push_back({"arcade.col.romFile", 17, CellKind::Text, 'z'});
+    if (t.compact()) {   // CRT: what decides whether a game works. No label over the status marks, no year, manufacturer or ROM file.
+        cols = {{"", 8, flagKind, 'w'}, {"arcade.col.name", 47, CellKind::Text, 'n'}, {"arcade.col.core", 15, flagKind, 'k'},
+                {"arcade.col.rom", 15, flagKind, 'r'}, {"arcade.col.crc", 15, flagKind, 'x'}};
+    }
     int sum = 0;
     for (const Col &col : cols) sum += col.weight;
     cols[1].weight += 100 - sum;                    // the name takes what the hidden columns leave
@@ -269,7 +273,7 @@ void ArcadeTab::drawStatus(ui::Painter &p, const ui::Theme &t, const ui::Rect &c
     std::vector<TableColumn> columns;
     for (const Col &col : cols) {
         TableColumn tc;
-        tc.header = Text::key(col.key);
+        tc.header = col.key[0] ? Text::key(col.key) : Text::data("");
         tc.weight = col.weight;
         tc.kind = col.kind;
         columns.push_back(tc);

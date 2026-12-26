@@ -34,7 +34,9 @@ public:
     // the scan to those systems: only their folders are read, only their lists are rebuilt, and every other system (and Arcade, unless it is named)
     // is carried over from the saved game list unchanged. It needs that saved list, with every one of its drives connected; otherwise the scan fails
     // with a message that says so (a scan of everything has no such need). Empty: everything, as always.
-    void start(const std::vector<std::string> &roots = {}, const std::vector<std::string> &systemKeys = {});
+    // `depth`: how many folder levels below a system's folder are read (1: the folder and the folders directly in it, as always; the disc systems read
+    // at least three). Only the scan walks the folders, never browsing.
+    void start(const std::vector<std::string> &roots = {}, const std::vector<std::string> &systemKeys = {}, unsigned depth = 1);
     // First-use sample with bounded titles per console and working Arcade entries.
     void startJumpStart(const std::vector<std::string> &roots = {},
                         size_t maxTitlesPerSystem = 20, size_t maxArcadeTitles = 20);
@@ -80,7 +82,7 @@ public:
 private:
     std::vector<std::string> scanOne(const CatalogEntry &system) const;
     void startWithLimits(const std::vector<std::string> &roots, size_t maxTitlesPerSystem,
-                         size_t maxArcadeTitles, const std::vector<std::string> &systemKeys = {});
+                         size_t maxArcadeTitles, const std::vector<std::string> &systemKeys = {}, unsigned depth = 1);
     bool carryOverStep();   // one saved list copied into the new database (a partial scan); false once nothing is left
     bool partial() const { return !onlyKeys_.empty(); }
     void fail(std::string message);
@@ -108,6 +110,7 @@ private:
     bool arcadePrepared_ = false;
     bool hasArcade_ = false;
     size_t maxTitlesPerSystem_ = 0;
+    unsigned depth_ = 1;   // folder levels read below a system folder (start())
     // A partial scan: the systems to rebuild (lower case), and what is carried over from the saved list while it runs.
     std::vector<std::string> onlyKeys_;
     std::vector<DatabaseSystem> carry_;

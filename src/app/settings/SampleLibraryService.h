@@ -257,6 +257,8 @@ public:
         if (root == "/media/usb1") return {512 * gb, 12 * gb};
         return {};   // "/media/usb2": unknown, the page shows the path only
     }
+    int scanDepthSet = 1;   // the depth the last scan was started with (setScanDepth)
+    void setScanDepth(int levels) override { scanDepthSet = levels; }
     void startScan(const std::vector<std::string> &r) override {
         ++scanStarts;
         jumpScan = false;

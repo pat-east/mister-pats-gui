@@ -106,6 +106,8 @@ void registerFrameworkStrings() {
     c.set("hint.select", "Select");
     c.set("hint.back", "Back");
     c.set("hint.close", "Close");
+    c.set("wizard.next", "Next");         // the button in the title row of a step: A continues
+    c.set("wizard.proceed", "Begin");     // the same where A selects and Start continues
     c.set("hint.cancel", "Cancel");
     c.set("hint.changeTab", "Change tab");
     c.set("hint.leave", "Leave");

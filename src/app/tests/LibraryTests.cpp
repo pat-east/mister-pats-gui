@@ -9,7 +9,7 @@ namespace tt {
 namespace {
 
 // The page ids of the flows (src/app/settings/library/ScanFlow.cpp, ArtworkFlow.cpp, CoreFlow.cpp).
-enum { kStart = 0, kDrives = 1, kWork = 2, kOffer = 3, kArtWork = 4, kScanDone = 5, kSystems = 6 };            // Build game list
+enum { kStart = 0, kDrives = 1, kWork = 2, kOffer = 3, kArtWork = 4, kScanDone = 5, kSystems = 6, kDepth = 7 };            // Build game list
 enum { kArtOffer = 0, kArtWorking = 1, kArtDone = 2 };                                          // Prepare box art on its own
 enum { kIntro = 0, kChecking = 1, kList = 2, kReview = 3, kInstalling = 4, kResult = 5, kFailed = 6 };   // Core and MRA updates
 
@@ -36,8 +36,12 @@ TEST(scan_happy_path) {
     CHECK_EQ(r.id(), int(kSystems));                // with a saved game list: which systems? (All systems by default)
     CHECK_EQ(r.lib().scanStarts, 0);
     r.keys("start");
+    CHECK_EQ(r.id(), int(kDepth));                  // how deep: 1, 2, 3, 5, 8, 13, the cursor on 3
+    CHECK_EQ(r.lib().scanStarts, 0);
+    r.keys("a");
     CHECK_EQ(r.id(), int(kWork));
     CHECK_EQ(r.lib().scanStarts, 1);
+    CHECK_EQ(r.lib().scanDepthSet, 3);
     CHECK_EQ(r.lib().lastScanRoots.size(), size_t(2));
     CHECK(r.lib().lastScanSystems.empty());         // everything
     CHECK(r.cancellableBusy());
@@ -55,10 +59,47 @@ TEST(scan_happy_path) {
     CHECK_EQ(r.lib().artworkStarts, 0);
 }
 
+TEST(scan_depth_page_offers_the_levels_and_starts_with_the_chosen_one) {
+    {   // down twice from 3: 8 levels; the systems chosen before are kept
+        Rig r;
+        r.open("library", "library.build");
+        r.keys("a,start,down,down,a,start");        // SNES only
+        CHECK_EQ(r.id(), int(kDepth));
+        r.keys("down,down,a");                      // 3 -> 5 -> 8
+        CHECK_EQ(r.id(), int(kWork));
+        CHECK_EQ(r.lib().scanDepthSet, 8);
+        CHECK_EQ(r.lib().lastScanSystems.size(), size_t(1));
+    }
+    {   // the first row is 1, the last 13
+        Rig r;
+        r.open("library", "library.build");
+        r.keys("a,start,start,up,up,a");
+        CHECK_EQ(r.lib().scanDepthSet, 1);
+        Rig q;
+        q.open("library", "library.build");
+        q.keys("a,start,start,down,down,down,down,a");
+        CHECK_EQ(q.lib().scanDepthSet, 13);
+    }
+    {   // B goes back to the systems; nothing was started
+        Rig r;
+        r.open("library", "library.build");
+        r.keys("a,start,start,b");
+        CHECK_EQ(r.id(), int(kSystems));
+        CHECK_EQ(r.lib().scanStarts, 0);
+    }
+    {   // without a saved game list B goes back to the drives
+        Rig r;
+        r.set("library.systems", "none");
+        r.open("library", "library.build");
+        r.keys("a,start,b");
+        CHECK_EQ(r.id(), int(kDrives));
+    }
+}
+
 TEST(scan_with_box_art_to_the_end) {
     Rig r;
     r.open("library", "library.build");
-    r.keys("a,start,start");
+    r.keys("a,start,start,a");
     r.wait(4.0f);
     CHECK_EQ(r.id(), int(kOffer));
     r.keys("start");                                // all systems
@@ -76,7 +117,7 @@ TEST(scan_with_box_art_to_the_end) {
 TEST(scan_done_shows_rows_and_offers_the_missing_box_art_list) {
     Rig r;
     r.open("library", "library.build");
-    r.keys("a,start,start,wait4,start,wait3");      // the scan, then the box art run of all systems
+    r.keys("a,start,start,a,wait4,start,wait3");      // the scan, then the box art run of all systems
     CHECK_EQ(r.id(), int(kScanDone));
     ui::WizardResult *res = r.result();
     CHECK(res != nullptr);
@@ -97,7 +138,7 @@ TEST(scan_drives_toggling) {
     r.open("library", "library.build");
     r.keys("a");
     // uncheck the first drive: only /media/usb0 is searched
-    r.keys("a,start,start");
+    r.keys("a,start,start,a");
     CHECK_EQ(r.id(), int(kWork));
     CHECK_EQ(r.lib().lastScanRoots.size(), size_t(1));
     CHECK_EQ(r.lib().lastScanRoots[0], std::string("/media/usb0"));
@@ -114,7 +155,7 @@ TEST(scan_all_drives_unchecked_blocks_start) {
     CHECK_EQ(r.lib().scanStarts, 0);
     r.keys("a");                                    // check the second again
     CHECK(r.hasHint(K::Start));
-    r.keys("start,start");
+    r.keys("start,start,a");
     CHECK_EQ(r.id(), int(kWork));
     CHECK_EQ(r.lib().scanStarts, 1);
     CHECK_EQ(r.lib().lastScanRoots.size(), size_t(1));
@@ -135,7 +176,7 @@ TEST(scan_no_drives) {
     r.set("library.roots", "two");
     r.keys("a");                                    // Try again: the drives are read anew
     CHECK(r.hasHint(K::Start));
-    r.keys("start,start");
+    r.keys("start,start,a");
     CHECK_EQ(r.id(), int(kWork));
     CHECK_EQ(r.lib().scanStarts, 1);
 }
@@ -148,7 +189,7 @@ TEST(scan_systems_page_chooses_what_to_read_again) {
         CHECK_EQ(r.id(), int(kSystems));
         CHECK(r.hasHint(K::Start));
         r.keys("down,down,a");                      // All systems, NES, SNES: choosing SNES clears All systems
-        r.keys("start");
+        r.keys("start,a");                          // then the depth page
         CHECK_EQ(r.id(), int(kWork));
         CHECK_EQ(r.lib().scanStarts, 1);
         CHECK_EQ(r.lib().lastScanSystems.size(), size_t(1));
@@ -160,7 +201,7 @@ TEST(scan_systems_page_chooses_what_to_read_again) {
         r.open("library", "library.build");
         r.keys("a,start,down,a,down,a");
         r.keys("up,up,a");                          // All systems clears the others
-        r.keys("start");
+        r.keys("start,a");
         CHECK_EQ(r.id(), int(kWork));
         CHECK(r.lib().lastScanSystems.empty());
     }
@@ -175,7 +216,7 @@ TEST(scan_systems_page_chooses_what_to_read_again) {
         Rig r;
         r.set("library.systems", "none");
         r.open("library", "library.build");
-        r.keys("a,start");
+        r.keys("a,start,a");
         CHECK_EQ(r.id(), int(kWork));
         CHECK_EQ(r.lib().scanStarts, 1);
     }
@@ -204,7 +245,7 @@ TEST(scan_back_at_every_step) {
     {   // Working: B stops the scan; the result says Stopped (a Warning, not a failure) and A ends the visit
         Rig r;
         r.open("library", "library.build");
-        r.keys("a,start,start,wait0.5,b");
+        r.keys("a,start,start,a,wait0.5,b");
         CHECK_EQ(r.id(), int(kScanDone));
         expectResult(r, ui::Tone::Warning, "stopped scan");
         CHECK(r.result() && !r.result()->status.empty());   // its own status word ("Stopped")
@@ -217,7 +258,7 @@ TEST(scan_back_at_every_step) {
     {   // Offer: B is Skip and shows what the scan did
         Rig r;
         r.open("library", "library.build");
-        r.keys("a,start,start,wait4");
+        r.keys("a,start,start,a,wait4");
         CHECK_EQ(r.id(), int(kOffer));
         CHECK_EQ(r.hintWord(K::B), std::string("Skip"));
         r.keys("b");
@@ -227,7 +268,7 @@ TEST(scan_back_at_every_step) {
     {   // Box-art working: B stops it; the finished scan stays a success
         Rig r;
         r.open("library", "library.build");
-        r.keys("a,start,start,wait4,start,wait0.5,b");
+        r.keys("a,start,start,a,wait4,start,wait0.5,b");
         CHECK_EQ(r.id(), int(kScanDone));
         expectResult(r, ui::Tone::Done, "scan ok, art stopped");
         r.keys("a");
@@ -240,7 +281,7 @@ TEST(scan_failed_and_try_again) {
     Rig r;
     r.set("library.scan.ends", "failed");
     r.open("library", "library.build");
-    r.keys("a,start,start");
+    r.keys("a,start,start,a");
     r.wait(4.0f);
     CHECK_EQ(r.id(), int(kScanDone));
     expectResult(r, ui::Tone::Error, "scan failed");
@@ -251,7 +292,7 @@ TEST(scan_failed_and_try_again) {
     r.keys("a");                                           // Try again goes back to the drives
     CHECK_EQ(r.id(), int(kDrives));
     CHECK_EQ(r.lib().tasksClosed, 0);                      // the visit goes on
-    r.keys("start,start");
+    r.keys("start,start,a");
     r.wait(4.0f);
     CHECK_EQ(r.id(), int(kOffer));
     CHECK_EQ(r.lib().scanStarts, 2);
@@ -264,7 +305,7 @@ TEST(scan_no_drives_found_by_the_scan) {
     Rig r;
     r.set("library.scan.ends", "nodrives");
     r.open("library", "library.build");
-    r.keys("a,start,start,wait1.5");
+    r.keys("a,start,start,a,wait1.5");
     CHECK_EQ(r.id(), int(kScanDone));
     expectResult(r, ui::Tone::Error, "nodrives");
     r.keys("b");
@@ -275,7 +316,7 @@ TEST(scan_no_drives_found_by_the_scan) {
 TEST(scan_gui_closes_while_working) {
     Rig r;
     r.open("library", "library.build");
-    r.keys("a,start,start,wait0.5");
+    r.keys("a,start,start,a,wait0.5");
     r.guiCloses();
     CHECK(r.stack().empty());
     CHECK_MSG(r.lib().scan().state != ScanProgress::State::Discovering && r.lib().scan().state != ScanProgress::State::Scanning,
@@ -285,8 +326,8 @@ TEST(scan_gui_closes_while_working) {
 
 TEST(scan_task_closed_once_on_every_end) {
     // every way the visit can end: libraryTaskClosed() exactly once
-    const char *paths[] = {"b", "a,b,b,b", "a,start,start,wait0.5,b,a", "a,start,start,wait4,b,a", "a,start,start,wait4,b,b", "a,start,start,wait4,start,wait3,a",
-                           "a,start,start,wait4,start,wait0.5,b,b"};
+    const char *paths[] = {"b", "a,b,b,b", "a,start,start,a,wait0.5,b,a", "a,start,start,a,wait4,b,a", "a,start,start,a,wait4,b,b", "a,start,start,a,wait4,start,wait3,a",
+                           "a,start,start,a,wait4,start,wait0.5,b,b"};
     for (const char *p : paths) {
         Rig r;
         r.open("library", "library.build");

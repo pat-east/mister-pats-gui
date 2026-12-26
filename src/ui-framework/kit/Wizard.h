@@ -45,6 +45,10 @@ enum class WizardEvent { Up, Down, Left, Right, Confirm, Back, X, Y, Start, Shou
 
 class Wizard;
 
+// A page part that handled an Up and moved something (a cursor, a scroll) calls this. When Up moved nothing, the wizard takes the focus to the
+// button in the title row (the way to continue where A is taken for selecting).
+void wizardNoteMoved();
+
 class WizardPage {
 public:
     // Step    asks or informs         A continues (the page calls w.go), B goes to back() (the previous page; the first page closes)
@@ -156,12 +160,16 @@ public:
 
 private:
     void transition(PageId target, bool cancelled, bool remember);
+    bool showsButton(const WizardPage &pg) const;
+    Text buttonLabel(const WizardPage &pg) const;
+    Rect buttonRect(Painter &p, const Theme &t, const Rect &panel, int titleH, int progressW) const;
     int reasonStrip(Painter &p, const Theme &t) const;
 
     WizardFrame frame_;
     std::map<PageId, std::unique_ptr<WizardPage>> pages_;
     PageId page_ = kClosed;
     std::vector<PageId> history_;           // depth 8
+    bool buttonFocused_ = false;            // the cursor is on the continue button in the title row
 };
 
 // ---- FnPage: a page defined with lambdas (a flow is a few lambdas around a shared struct). Every hook is optional

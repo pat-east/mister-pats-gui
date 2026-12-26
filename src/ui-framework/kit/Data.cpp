@@ -65,9 +65,10 @@ int drawTable(Painter &p, const Theme &t, const Rect &areaIn, const std::vector<
                     drawLabel(p, t, chip, cell.text, TextRole::Small, TextTier::Faint, Align::Center);
                 }
             } else if (columns[c].kind == CellKind::Flag) {
-                const int icon = t.px(20);
+                // On a compact display (CRT) the glyph fills most of the row, with a heavier stroke: a thin 20 px mark is not readable there.
+                const int icon = t.compact() ? rowH * 7 / 10 : t.px(20);
                 drawIcon(p, cell.flag ? IconId::Check : IconId::Cross, {box.x + (box.w - icon) / 2, y + (rowH - icon) / 2, icon, icon},
-                         cell.flag ? t.tone(Tone::Done) : t.tone(Tone::Warning), std::max(2, t.px(2)));
+                         cell.flag ? t.tone(Tone::Done) : t.tone(Tone::Warning), t.compact() ? std::max(3, icon / 6) : std::max(2, t.px(2)));
             } else {
                 drawLabel(p, t, {box.x, box.y, box.w - t.px(6), box.h}, cell.text, TextRole::Body,
                           cell.dim ? TextTier::Muted : TextTier::Primary, Align::Left, cell.bold);

@@ -2,6 +2,11 @@
 
 #include <algorithm>
 
+#include "ui-framework/kit/Buttons.h"
+#include "ui-framework/kit/Icon.h"
+#include "ui-framework/kit/Input.h"
+#include "ui-framework/kit/Primitives.h"
+
 namespace ui {
 
 namespace {
@@ -13,7 +18,11 @@ bool isContinue(const WizardPage &page, WizardEvent e) {
     if (e == WizardEvent::Start) return k == HintKey::Start;
     return false;
 }
+
+bool gMoved = false;   // set by a page part that moved something on Up (see wizardNoteMoved)
 }  // namespace
+
+void wizardNoteMoved() { gMoved = true; }
 
 void WizardPage::cancel(Wizard &w) { w.cancelTo(back()); }
 
@@ -26,6 +35,7 @@ WizardPage *Wizard::page(PageId id) const {
 
 void Wizard::open(PageId first) {
     history_.clear();
+    buttonFocused_ = false;
     WizardPage *pg = page(first);
     if (!pg) { page_ = kClosed; return; }
     page_ = first;
@@ -50,6 +60,7 @@ void Wizard::transition(PageId target, bool cancelled, bool remember) {
         cur->leave(cancelled);
         return;
     }
+    buttonFocused_ = false;
     // Only a page the user can return to is remembered: a Busy or Result page is never a Back target.
     if (remember && (cur->kind() == WizardPage::Kind::Step || cur->kind() == WizardPage::Kind::Capture)) {
         history_.push_back(page_);
@@ -90,7 +101,24 @@ bool Wizard::handle(WizardEvent event) {
         case WizardPage::Kind::Step: {
             if (event == WizardEvent::Back) { cancelTo(pg->back()); break; }
             Text reason;
+            if (buttonFocused_) {   // the cursor is on the button in the title row: A continues, Down goes back to the page
+                if (event == WizardEvent::Down) { buttonFocused_ = false; break; }
+                if (event == WizardEvent::Confirm) {
+                    if (pg->canContinue(reason)) pg->handle(pg->continueKey() == HintKey::Start ? WizardEvent::Start : WizardEvent::Confirm, *this);
+                    break;
+                }
+                if (event == WizardEvent::Up || event == WizardEvent::Left || event == WizardEvent::Right ||
+                    event == WizardEvent::TriggerPrev || event == WizardEvent::TriggerNext) break;
+            }
             if (isContinue(*pg, event) && !pg->canContinue(reason)) break;   // swallowed; the reason line says why
+            if (event == WizardEvent::Up) {
+                const PageId before = page_;
+                gMoved = false;
+                pg->handle(event, *this);
+                // Nothing moved on Up: the top of the page. The button is next, when there is one to press.
+                if (page_ == before && !gMoved && showsButton(*pg) && pg->canContinue(reason)) buttonFocused_ = true;
+                break;
+            }
             pg->handle(event, *this);
             break;
         }
@@ -120,6 +148,11 @@ std::vector<Hint> Wizard::hints() const {
     if (stepLike && !pg->canContinue(reason)) {
         const HintKey key = pg->continueKey();
         own.erase(std::remove_if(own.begin(), own.end(), [key](const Hint &h) { return h.key == key; }), own.end());
+    }
+    if (buttonFocused_ && stepLike) {   // on the button A continues, whatever it did on the page
+        const HintKey key = pg->continueKey();
+        own.erase(std::remove_if(own.begin(), own.end(), [key](const Hint &h) { return h.key == key || h.key == HintKey::A; }), own.end());
+        own.push_back(hint(HintKey::A, "hint.continue", true));
     }
     bool hasA = false, hasB = false;
     for (const Hint &h : own) {
@@ -175,6 +208,32 @@ Rect Wizard::bodyRect(Painter &p, const Theme &t, const Rect &canvas) const {
     return body;
 }
 
+// The button in the title row: only on a Step page (a Capture page takes raw input, a Busy or Result page has its own way on).
+bool Wizard::showsButton(const WizardPage &pg) const { return pg.kind() == WizardPage::Kind::Step; }
+
+// What the key does here, in the page's own word when its hints give one ("Install"), else Next (A) or Begin (Start).
+Text Wizard::buttonLabel(const WizardPage &pg) const {
+    const HintKey key = pg.continueKey();
+    const std::string generic = Text::key("hint.continue").str();   // "Continue" says nothing the button's own word does not
+    for (const Hint &h : pg.hints())
+        if (h.key == key && !h.action.empty() && h.action.str() != generic) return h.action;
+    return Text::key(key == HintKey::Start ? "wizard.proceed" : "wizard.next");
+}
+
+Rect Wizard::buttonRect(Painter &p, const Theme &t, const Rect &panel, int titleH, int progressW) const {
+    const WizardPage *pg = current();
+    const int pad = t.px(Space::pad);
+    const TextRole role = TextRole::Body;
+    const std::string label = buttonLabel(*pg).str();
+    const bool start = pg->continueKey() == HintKey::Start;
+    const std::string key = "(" + (start ? std::string("Start") : buttonName(t.buttonLayout(), PadButton::A)) + ")";
+    const int h = titleH;
+    const int icon = std::max(12, h * 55 / 100);
+    const int w = t.px(12) + icon + t.px(8) + labelWidth(p, t, label, role, true) + t.px(12) + labelWidth(p, t, key, TextRole::Small, true) + t.px(20);
+    const int right = panel.right() - pad - (progressW > 0 ? progressW + t.px(8) : 0);
+    return {right - w, panel.y + pad, w, h};
+}
+
 void Wizard::draw(Painter &p, const Theme &t, const Rect &canvas) const {
     WizardPage *pg = current();
     if (!pg) return;
@@ -197,7 +256,32 @@ void Wizard::draw(Painter &p, const Theme &t, const Rect &canvas) const {
         drawLabel(p, t, {panel.right() - pad - progressW + t.px(16), panel.y + pad, progressW - t.px(16), titleH}, progress,
                   TextRole::Small, TextTier::Muted, Align::Right);
     }
-    drawLabel(p, t, {panel.x + pad, panel.y + pad, inner - progressW, titleH}, pg->title().str(), TextRole::Heading,
+    int buttonW = 0;
+    Text reasonNow;
+    if (showsButton(*pg)) {
+        // The way on, always in sight: [>] Next (A) where A continues, [check] Begin (Start) where A selects. Up from the top of the page
+        // moves the cursor here, and A presses it, in both forms.
+        const bool ready = pg->canContinue(reasonNow);
+        const Rect r = buttonRect(p, t, panel, titleH, progressW);
+        const std::string label = buttonLabel(*pg).str();
+        const bool start = pg->continueKey() == HintKey::Start;
+        const ButtonColors colors = readyButtonColors(t.palette);
+        const bool focused = buttonFocused_ && ready;
+        const Color fill = ready ? (focused ? colors.fill : Color::lerp(t.palette.surfaceHi, colors.fill, 0.35f)) : Color::lerp(t.palette.surfaceHi, Color::rgb(0xFFFFFF), 0.06f);
+        const Color ink = ready ? (focused ? colors.text : t.palette.textPrimary) : t.text(TextTier::Muted);
+        p.fillRoundedRect(r, r.h / 2, fill);
+        if (focused) p.strokeRoundedRect(r, r.h / 2, std::max(1, t.px(Stroke::focus)), t.palette.focus);
+        const int icon = std::max(12, r.h * 55 / 100);
+        BootstrapIcon glyph(start ? "check-lg" : "chevron-right", icon, icon);
+        glyph.drawIn(p, {r.x + t.px(12), r.y + (r.h - icon) / 2, icon, icon}, ink);
+        const int lw = labelWidth(p, t, label, TextRole::Body, true);
+        drawLabelColor(p, t, {r.x + t.px(12) + icon + t.px(8), r.y, lw, r.h}, label, TextRole::Body, ink, Align::Left, true);
+        const std::string key = start ? std::string("Start") : buttonName(t.buttonLayout(), PadButton::A);
+        const int kx = r.x + t.px(12) + icon + t.px(8) + lw + t.px(12);
+        drawLabelColor(p, t, {kx, r.y, r.right() - kx - t.px(10), r.h}, "(" + key + ")", TextRole::Small, ink, Align::Left, true);
+        buttonW = r.w + t.px(16);
+    }
+    drawLabel(p, t, {panel.x + pad, panel.y + pad, inner - progressW - buttonW, titleH}, pg->title().str(), TextRole::Heading,
               TextTier::Primary, Align::Left, true);
 
     const Rect body = bodyRect(p, t, canvas);

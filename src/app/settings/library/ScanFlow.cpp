@@ -4,8 +4,9 @@
 // pages only read its state, as ScanScreen::update() does. The state machine is Classic's, with one owner-approved addition:
 // the Drives step (Classic scans every detected root without asking).
 //
-//   Start -A-> Drives -Start-> Systems -Start-> Working -(scan done)-> box-art Offer (ArtworkFlow.cpp) -A-> box-art Working -(ended)-> Done
-// (Systems: "All systems" or only some, so a few new games do not mean reading everything again; a drive step without a saved game list goes straight on.)
+//   Start -A-> Drives -Start-> Systems -Start-> Depth -A-> Working -(scan done)-> box-art Offer (ArtworkFlow.cpp) -A-> box-art Working -(ended)-> Done
+// (Systems: "All systems" or only some, so a few new games do not mean reading everything again; a drive step without a saved game list goes
+// straight to Depth: how many folder levels below a system's folder are searched, for collections sorted into folders within folders.)
 //                                        \-(failed or cancelled)-> Done
 // Back: Start "Close" (= Classic's "Do this later"), Drives "Back" (to Start), Working "Cancel" (stops the scan, then the page
 // ends with the scan), Offer "Skip" (Done: a scan ran). The Done result ends the visit; "Try again" after a failed scan goes
@@ -23,7 +24,7 @@ namespace library {
 namespace {
 
 // The ids of the pages of "Build game list" (the box-art pages are kOffer and kOffer + 1).
-enum { kStart = 0, kDrives = 1, kWork = 2, kOffer = 3, kDone = 5, kSystems = 6 };
+enum { kStart = 0, kDrives = 1, kWork = 2, kOffer = 3, kDone = 5, kSystems = 6, kDepth = 7 };
 
 bool scanRunning(const ScanProgress &s) {
     return s.state == ScanProgress::State::Discovering || s.state == ScanProgress::State::Scanning ||
@@ -67,7 +68,8 @@ struct DrivesData {
     ui::ChooseList list{ui::ChooseMode::Multiple};
 };
 
-void addDrivesPage(WizardFlowPage &flow, LibraryService *svc, VisitPtr visit, std::shared_ptr<std::vector<std::string>> chosenRoots) {
+void addDrivesPage(WizardFlowPage &flow, LibraryService *svc, VisitPtr visit, std::shared_ptr<std::vector<std::string>> chosenRoots,
+                   std::shared_ptr<std::vector<std::string>> chosenKeys) {
     auto data = std::make_shared<DrivesData>();
     std::unique_ptr<ui::FnPage> page(new ui::FnPage(ui::WizardPage::Kind::Step, ui::Text::key("settings.library.scan.title")));
     page->continueKey_ = ui::HintKey::Start;
@@ -104,15 +106,15 @@ void addDrivesPage(WizardFlowPage &flow, LibraryService *svc, VisitPtr visit, st
             return;
         }
         drawQuestionList(p, t, body, ui::Text::key("settings.library.scan.drives.headline"),
-                         ui::Text::key("settings.library.scan.drives.p1"), data->list, 0);
+                         ui::Text(), data->list, 0);
     };
-    page->onHints = [svc, data] {
+    page->onHints = [data] {
         if (data->roots.empty()) return std::vector<ui::Hint>{ui::hint(ui::HintKey::A, "hint.tryAgain", true)};
         // With a saved game list the next page asks which systems to read; without one the scan starts here.
         return std::vector<ui::Hint>{ui::hint(ui::HintKey::UpDown, "hint.move"), ui::hint(ui::HintKey::A, "settings.library.scan.drives.toggle", false),
-                                     ui::hint(ui::HintKey::Start, svc->scanSystems().empty() ? "settings.library.scan.drives.go" : "hint.continue", true)};
+                                     ui::hint(ui::HintKey::Start, "hint.continue", true)};
     };
-    page->onEvent = [svc, visit, data, reread, chosenRoots](ui::WizardEvent e, ui::Wizard &w) {
+    page->onEvent = [svc, visit, data, reread, chosenRoots, chosenKeys](ui::WizardEvent e, ui::Wizard &w) {
         if (data->roots.empty()) {
             if (e == ui::WizardEvent::Confirm) reread();   // Try again: the drives are read anew
             return;
@@ -120,14 +122,9 @@ void addDrivesPage(WizardFlowPage &flow, LibraryService *svc, VisitPtr visit, st
         if (e == ui::WizardEvent::Start) {
             std::vector<std::string> chosen;
             for (int row : data->list.checked()) chosen.push_back(data->roots[size_t(row)]);
-            if (svc->scanSystems().empty()) {   // no saved game list yet: everything has to be read, nothing to choose between
-                svc->startScan(chosen);          // scan_.start(roots_), scanRan_ = true, page Working
-                visit->scanRan = true;
-                w.go(kWork);
-            } else {
-                *chosenRoots = chosen;
-                w.go(kSystems);
-            }
+            *chosenRoots = chosen;
+            chosenKeys->clear();
+            w.go(svc->scanSystems().empty() ? kDepth : kSystems);   // no saved game list yet: everything has to be read, nothing to choose between
         } else {
             data->list.handle(e);
         }
@@ -144,7 +141,7 @@ struct SystemsData {
     ui::ChooseList list{ui::ChooseMode::Multiple};
 };
 
-void addSystemsPage(WizardFlowPage &flow, LibraryService *svc, VisitPtr visit, std::shared_ptr<std::vector<std::string>> chosenRoots) {
+void addSystemsPage(WizardFlowPage &flow, LibraryService *svc, std::shared_ptr<std::vector<std::string>> chosenKeys) {
     auto data = std::make_shared<SystemsData>();
     data->list.setExclusiveFirst(true);
     std::unique_ptr<ui::FnPage> page(new ui::FnPage(ui::WizardPage::Kind::Step, ui::Text::key("settings.library.scan.title")));
@@ -166,27 +163,65 @@ void addSystemsPage(WizardFlowPage &flow, LibraryService *svc, VisitPtr visit, s
         data->list.setCursor(0);
     };
     page->onDraw = [data](ui::Painter &p, const ui::Theme &t, const ui::Rect &body) {
-        drawQuestionList(p, t, body, ui::Text::key("settings.library.scan.systems.headline"), ui::Text::key("settings.library.scan.systems.p1"), data->list, 0);
+        drawQuestionList(p, t, body, ui::Text::key("settings.library.scan.systems.headline"), ui::Text(), data->list, 0);
     };
     page->onHints = [] {
         return std::vector<ui::Hint>{ui::hint(ui::HintKey::UpDown, "hint.move"), ui::hint(ui::HintKey::A, "settings.library.scan.drives.toggle", false),
-                                     ui::hint(ui::HintKey::Start, "settings.library.scan.drives.go", true), ui::hint(ui::HintKey::B, "hint.back", true)};
+                                     ui::hint(ui::HintKey::Start, "hint.continue", true), ui::hint(ui::HintKey::B, "hint.back", true)};
     };
-    page->onEvent = [svc, visit, data, chosenRoots](ui::WizardEvent e, ui::Wizard &w) {
+    page->onEvent = [data, chosenKeys](ui::WizardEvent e, ui::Wizard &w) {
         if (e == ui::WizardEvent::Start) {
-            std::vector<std::string> keys;   // empty = everything
+            chosenKeys->clear();   // empty = everything
             if (!data->list.items().empty() && !data->list.items()[0].checked)
-                for (int row : data->list.checked()) if (row >= 1) keys.push_back(data->systems[size_t(row - 1)].key);
-            if (keys.empty()) svc->startScan(*chosenRoots);
-            else svc->startScanSystems(*chosenRoots, keys);
-            visit->scanRan = true;
-            w.go(kWork);
+                for (int row : data->list.checked()) if (row >= 1) chosenKeys->push_back(data->systems[size_t(row - 1)].key);
+            w.go(kDepth);
         } else {
             data->list.handle(e);
         }
     };
     page->onBack = [] { return kDrives; };
     flow.add(kSystems, std::move(page));
+}
+
+// ---- Depth: how many folder levels below a system's folder are searched. A collection sorted into folders within folders (genre, then letter)
+// needs more than the first level; the walk happens only in this scan, never while browsing, so the user chooses. The cursor starts on 3.
+struct DepthData {
+    ui::ChooseList list{ui::ChooseMode::Single};
+};
+constexpr int kDepthChoices[] = {1, 2, 3, 5, 8, 13};
+constexpr int kDepthDefaultRow = 2;   // 3 levels
+
+void addDepthPage(WizardFlowPage &flow, LibraryService *svc, VisitPtr visit, std::shared_ptr<std::vector<std::string>> chosenRoots,
+                  std::shared_ptr<std::vector<std::string>> chosenKeys) {
+    auto data = std::make_shared<DepthData>();
+    std::unique_ptr<ui::FnPage> page(new ui::FnPage(ui::WizardPage::Kind::Step, ui::Text::key("settings.library.scan.title")));
+    page->onEnter = [data](ui::Wizard &) {
+        std::vector<ui::ChooseItem> items;
+        for (int levels : kDepthChoices) {
+            ui::ChooseItem it;
+            it.title = ui::Text::data(ui::plural("settings.library.scan.depth.levels", levels, {}));
+            items.push_back(it);
+        }
+        data->list.setItems(items);
+        data->list.setCurrent(kDepthDefaultRow);
+    };
+    page->onDraw = [data](ui::Painter &p, const ui::Theme &t, const ui::Rect &body) {
+        drawQuestionList(p, t, body, ui::Text::key("settings.library.scan.depth.headline"), ui::Text(), data->list, 0);
+    };
+    page->onHints = [] {
+        return std::vector<ui::Hint>{ui::hint(ui::HintKey::UpDown, "hint.move"), ui::hint(ui::HintKey::A, "hint.start", true),
+                                     ui::hint(ui::HintKey::B, "hint.back", true)};
+    };
+    page->onEvent = [svc, visit, data, chosenRoots, chosenKeys](ui::WizardEvent e, ui::Wizard &w) {
+        if (data->list.handle(e) != ui::ChooseOutcome::Chosen) return;
+        svc->setScanDepth(kDepthChoices[size_t(data->list.cursor())]);
+        if (chosenKeys->empty()) svc->startScan(*chosenRoots);
+        else svc->startScanSystems(*chosenRoots, *chosenKeys);
+        visit->scanRan = true;
+        w.go(kWork);
+    };
+    page->onBack = [svc] { return svc->scanSystems().empty() ? kDrives : kSystems; };
+    flow.add(kDepth, std::move(page));
 }
 
 // ---- Working: the phase and one bar for the whole scan.
@@ -310,14 +345,18 @@ void drawQuestionList(ui::Painter &p, const ui::Theme &t, const ui::Rect &body, 
     const int headH = p.lineHeight(ui::FontRole::Bold, t.size(ui::TextRole::Heading));
     const int bodyH = p.lineHeight(ui::FontRole::Regular, t.size(ui::TextRole::Body));
     const int headLines = std::max(1, std::min<int>(2, int(ui::wrapText(p, t, question.str(), ui::TextRole::Heading, true, col.w).size())));
-    const int lineLines = std::max(1, std::min<int>(5, int(ui::wrapText(p, t, line.str(), ui::TextRole::Body, false, col.w).size())));
+    const bool hasLine = !line.empty();   // a question without its muted line (the Drives page) leaves the row and its gap out
+    const int lineLines = hasLine ? std::max(1, std::min<int>(5, int(ui::wrapText(p, t, line.str(), ui::TextRole::Body, false, col.w).size()))) : 0;
     const int headBlock = headLines * (headH + t.px(ui::Space::lineExtra));
     const int lineBlock = lineLines * (bodyH + t.px(ui::Space::lineExtra));
     int y = body.y + t.px(12);
     ui::drawTextBlock(p, t, {col.x, y, col.w, headBlock}, question.str(), ui::TextRole::Heading, ui::TextTier::Primary, true, 2);
     y += headBlock + t.px(8);
-    ui::drawTextBlock(p, t, {col.x, y, col.w, lineBlock}, line.str(), ui::TextRole::Body, ui::TextTier::Muted, false, 5);
-    y += lineBlock + t.px(24);
+    if (hasLine) {
+        ui::drawTextBlock(p, t, {col.x, y, col.w, lineBlock}, line.str(), ui::TextRole::Body, ui::TextTier::Muted, false, 5);
+        y += lineBlock;
+    }
+    y += t.px(24);
     list.draw(p, t, {body.x, y, body.w, std::max(0, body.bottom() - reserveBottom - y)});
 }
 
@@ -433,8 +472,10 @@ std::unique_ptr<WizardFlowPage> makeScanFlow(LibraryService *svc, VisitPtr visit
     std::unique_ptr<WizardFlowPage> flow = newFlow();
     auto chosenRoots = std::make_shared<std::vector<std::string>>();   // the drives of the Drives page, for the Systems page that follows
     addStartPage(*flow, svc, visit);
-    addDrivesPage(*flow, svc, visit, chosenRoots);
-    addSystemsPage(*flow, svc, visit, chosenRoots);
+    auto chosenKeys = std::make_shared<std::vector<std::string>>();    // the systems of the Systems page (empty: all), for the Depth page
+    addDrivesPage(*flow, svc, visit, chosenRoots, chosenKeys);
+    addSystemsPage(*flow, svc, chosenKeys);
+    addDepthPage(*flow, svc, visit, chosenRoots, chosenKeys);
     addScanWorking(*flow, svc, visit, kWork, kOffer, kDone);
     addArtworkPages(*flow, svc, visit, kOffer, kDone);
     addDonePage(*flow, svc, visit, kDone, kDrives, ui::kNoPage);
@@ -469,11 +510,11 @@ void registerScanStrings(ui::Catalog &c) {
     c.set("settings.library.scan.start.p1", "Searches your drives and saves a new game list.");
     c.set("settings.library.scan.start.p2", "It only reads, nothing on your drives is changed. This can take a few minutes.");
     c.set("settings.library.scan.drives.headline", "Which drives should be searched?");
-    c.set("settings.library.scan.drives.p1", "Checked drives are searched for games. Leave the SD card checked if games or Arcade MRAs are on it.");
     c.set("settings.library.scan.drives.toggle", "Select");
-    c.set("settings.library.scan.drives.go", "Search");
     c.set("settings.library.scan.systems.headline", "Which systems should be searched?");
-    c.set("settings.library.scan.systems.p1", "All systems reads everything again. Choose only some to read just their folders; the rest of your game list stays as it is. Arcade is checked only when you choose it.");
+    c.set("settings.library.scan.depth.headline", "How deep should folders be searched?");
+    c.set("settings.library.scan.depth.levels.one", "{1} folder level");
+    c.set("settings.library.scan.depth.levels.other", "{1} folder levels");
     c.set("settings.library.scan.systems.all", "All systems");
     c.set("settings.library.scan.systems.game", "{1} game");
     c.set("settings.library.scan.systems.games", "{1} games");

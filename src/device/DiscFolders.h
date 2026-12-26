@@ -16,7 +16,7 @@
 //  - Exactly one folder below it that holds a game is that game (Game/Game/Game.cue, a download
 //    unpacked into a folder of the same name).
 //
-// Folders are followed down to kMaxDepth levels and no further. The caller passes what counts as
+// Folders are followed down to kMaxDepth levels (more when the caller asks for a deeper scan) and no further. The caller passes what counts as
 // a disc image and as a folder to skip, so the rules can be checked without the catalogue.
 
 #include <algorithm>
@@ -142,7 +142,7 @@ inline bool isDirectory(const std::string &path) {
     return stat(path.c_str(), &st) == 0 && S_ISDIR(st.st_mode);
 }
 
-inline void collect(const std::string &path, const Rules &rules, unsigned depth,
+inline void collect(const std::string &path, const Rules &rules, unsigned depth, unsigned maxDepth,
                     std::vector<std::string> &out) {
     DIR *d = opendir(path.c_str());
     if (!d) return;
@@ -167,18 +167,18 @@ inline void collect(const std::string &path, const Rules &rules, unsigned depth,
         for (const auto &title : titles) files.insert(files.end(), title.second.begin(), title.second.end());
         std::sort(files.begin(), files.end());
         out.insert(out.end(), files.begin(), files.end());
-        if (depth + 1 < kMaxDepth)
-            for (const std::string &folder : folders) collect(folder, rules, depth + 1, out);
+        if (depth + 1 < maxDepth)
+            for (const std::string &folder : folders) collect(folder, rules, depth + 1, maxDepth, out);
         return;
     }
-    if (depth + 1 >= kMaxDepth) return;
+    if (depth + 1 >= maxDepth) return;
 
     std::sort(folders.begin(), folders.end());
     std::vector<std::vector<std::string>> found;
     bool allDiscs = true;
     for (const std::string &folder : folders) {
         std::vector<std::string> inner;
-        collect(folder, rules, depth + 1, inner);
+        collect(folder, rules, depth + 1, maxDepth, inner);
         if (inner.empty()) continue;
         found.push_back(inner);
         if (!looksLikeDisc(folder.substr(folder.find_last_of('/') + 1))) allDiscs = false;
@@ -189,9 +189,9 @@ inline void collect(const std::string &path, const Rules &rules, unsigned depth,
 }
 
 // The games below `folder`, which sits directly under a disc system's folder.
-inline std::vector<std::string> gamesIn(const std::string &folder, const Rules &rules) {
+inline std::vector<std::string> gamesIn(const std::string &folder, const Rules &rules, unsigned maxDepth = kMaxDepth) {
     std::vector<std::string> games;
-    collect(folder, rules, 0, games);
+    collect(folder, rules, 0, std::max(maxDepth, kMaxDepth), games);
     return games;
 }
 

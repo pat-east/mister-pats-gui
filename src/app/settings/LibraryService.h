@@ -176,6 +176,9 @@ public:
     // ---- Build game list / Prepare box art (Classic: ScanScreen pages Intro, Working, ArtworkOffer, ...)
     virtual std::vector<std::string> scanRoots() const = 0;                // LibraryScan::detectRoots()
     virtual DriveSpace driveSpace(const std::string &root) const = 0;      // statvfs(root); {0, 0} when it cannot be read
+    // How many folder levels below a system's folder the next scan reads (the "Search depth" step); the next startScan / startScanSystems uses it
+    // once, any later one (the API, the first-run guide) reads one level again. Default: ignored.
+    virtual void setScanDepth(int levels) { (void)levels; }
     virtual void startScan(const std::vector<std::string> &roots) = 0;
     // The same scan limited to some systems (their database keys, "Arcade" is one): only their folders are read and only their lists rebuilt, the
     // rest of the saved game list is kept (LibraryScan::start). Default: a scan of everything.

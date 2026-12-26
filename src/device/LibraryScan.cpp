@@ -38,8 +38,8 @@ std::string lowerCase(std::string text) {
 }
 }  // namespace
 
-void LibraryScan::start(const std::vector<std::string> &roots, const std::vector<std::string> &systemKeys) {
-    startWithLimits(roots, 0, 0, systemKeys);
+void LibraryScan::start(const std::vector<std::string> &roots, const std::vector<std::string> &systemKeys, unsigned depth) {
+    startWithLimits(roots, 0, 0, systemKeys, depth);
 }
 
 void LibraryScan::startJumpStart(const std::vector<std::string> &roots,
@@ -49,7 +49,8 @@ void LibraryScan::startJumpStart(const std::vector<std::string> &roots,
 
 void LibraryScan::startWithLimits(const std::vector<std::string> &roots,
                                  size_t maxTitlesPerSystem, size_t maxArcadeTitles,
-                                 const std::vector<std::string> &systemKeys) {
+                                 const std::vector<std::string> &systemKeys, unsigned depth) {
+    depth_ = depth < 1 ? 1 : depth;
     roots_ = roots.empty() ? detectRoots() : roots;
     onlyKeys_.clear();
     for (const std::string &key : systemKeys) onlyKeys_.push_back(lowerCase(key));
@@ -162,7 +163,7 @@ std::vector<std::string> LibraryScan::scanOne(const CatalogEntry &system) const 
                 rules.isIgnoredDir = [](const std::string &folder) {
                     return SystemCatalog::isIgnoredDirectory(folder);
                 };
-                for (const std::string &game : discfolders::gamesIn(full, rules)) games.push_back(game);
+                for (const std::string &game : discfolders::gamesIn(full, rules, depth_)) games.push_back(game);
                 if (maxTitlesPerSystem_ && games.size() > maxTitlesPerSystem_) games.resize(maxTitlesPerSystem_);
             } else {
                 subdirectories.push_back(full);
@@ -184,25 +185,30 @@ std::vector<std::string> LibraryScan::scanOne(const CatalogEntry &system) const 
         return games;
     }
 
-    // One level down, and no further. Libraries are sometimes sorted into A/B/C folders;
-    // they are never nested deeply, and unbounded recursion on a large drive is exactly the
-    // access pattern to avoid.
-    for (const std::string &sub : subdirectories) {
-        DIR *inner = opendir(sub.c_str());
+    // Further down, as many folder levels as the scan was started with (1: the folders directly in the system's folder, as always). The walk
+    // happens only here, in a scan, never while browsing; a deeper walk reads more of the drive, which is why the user chooses it.
+    std::vector<std::pair<std::string, unsigned>> pending;
+    for (const std::string &sub : subdirectories) pending.push_back({sub, 1});
+    while (!pending.empty() && !(maxTitlesPerSystem_ && games.size() >= maxTitlesPerSystem_)) {
+        const std::pair<std::string, unsigned> current = pending.back();
+        pending.pop_back();
+        DIR *inner = opendir(current.first.c_str());
         if (!inner) continue;
 
         while (dirent *entry = readdir(inner)) {
             const std::string name = entry->d_name;
             if (name.empty() || name[0] == '.') continue;
 
-            const std::string full = sub + "/" + name;
-            if (isDirectory(full)) continue;
+            const std::string full = current.first + "/" + name;
+            if (isDirectory(full)) {
+                if (current.second < depth_ && !SystemCatalog::isIgnoredDirectory(name)) pending.push_back({full, current.second + 1});
+                continue;
+            }
             if (SystemCatalog::looksLikeGame(name, system.extensions) &&
                 !SystemCatalog::isSystemFile(system.key, name)) games.push_back(full);
             if (maxTitlesPerSystem_ && games.size() >= maxTitlesPerSystem_) break;
         }
         closedir(inner);
-        if (maxTitlesPerSystem_ && games.size() >= maxTitlesPerSystem_) break;
     }
 
     std::sort(games.begin(), games.end(), [](const std::string &a, const std::string &b) {

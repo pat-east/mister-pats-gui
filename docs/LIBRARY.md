@@ -42,8 +42,12 @@ folders directly inside it, **one level**:
 | `SNES/NTSC/Game.sfc`, `SNES/PAL/Game.sfc` | two games |
 | `SNES/NTSC/A/Game.sfc` | not found |
 
-The scan does not follow folders deeper than one level, because a recursive walk over a large
-drive is the access pattern the scan avoids.
+By default the scan follows folders one level deep, because a recursive walk over a large
+drive is the access pattern the scan avoids. A collection sorted into folders within folders
+(category, then letter range) needs more: the last step of **Settings -> Library -> Build the game list**
+asks how deep to search (1, 2, 3, 5, 8 or 13 folder levels below a system's folder, the cursor on 3).
+The walk happens only during that scan, never while browsing. The disc systems always read at least
+three levels. A scan started any other way (the API, the first-run guide) reads one level.
 
 On the computer systems the disks of one game are one game when their names differ only in the trailing
 tags: "Game (USA) (Disk 1).d64", "Game (USA) (Disk 2).d64" and "Game (Europe) (Side A).d64" are grouped like
@@ -112,7 +116,7 @@ brackets, parentheses or after a dash. A name that merely ends in those letters 
 - **Regions in file names** (`Game (USA).chd`, `Game (Europe).chd`) are separate files and
   separate entries; whether they are grouped as versions is up to Organize game-versions
   ([GAME-VERSIONS.md](GAME-VERSIONS.md)).
-- Depth: a game below more than three levels is not found.
+- Depth: a disc game below more than three levels is not found, unless the scan was started with a deeper search (see above).
 
 ## Regions as versions
 

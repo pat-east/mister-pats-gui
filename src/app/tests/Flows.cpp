@@ -18,6 +18,8 @@ Open row(const char *category, const char *rowId) {
 void libraryVisit(Rig &r, bool before) {
     if (before) return;
     const bool now = r.active();
+    // Y on the Done page hands the visit over to another page (the missing box art); that page may start a new visit: count from there.
+    if (now && !r.flow()) { r.mem["opened"] = 0; r.mem["was"] = 0; return; }
     if (r.mem["opened"] == 0) { r.mem["opened"] = 1; r.mem["closed0"] = r.lib().tasksClosed; r.mem["was"] = now; return; }
     if (r.mem["was"] && !now && !r.mem["guiClosing"]) {
         CHECK_MSG(r.lib().tasksClosed - r.mem["closed0"] == 1,
