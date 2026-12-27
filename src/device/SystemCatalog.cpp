@@ -162,7 +162,7 @@ const SystemFile kSystemFiles[] = {
     {"AO486", "boot0"}, {"AO486", "boot1"}, {"AO486", "boot1_opensource"},
     {"AO486", "imgset"}, {"AO486", "MISTERFB"}, {"AO486", "misterfs"},
     {"AO486", "modem9x"}, {"AO486", "mpuctl"}, {"AO486", "sbctl"},
-    {"AO486", "sysctl"},
+    {"AO486", "sysctl"}, {"AO486", "MFSLFN"},   // the long file name driver (drv/MFSLFN.INF and .VXD) that MiSTer added in December 2026
     {"X68000", "BLANK_disk_X68000"}, {"ZXNext", "boot"},
     {"Jaguar", "boot"}, {"Jaguar", "boot1"}, {"Jaguar", "boot2"},
     {"Intellivision", "boot0"}, {"Intellivision", "boot1"},

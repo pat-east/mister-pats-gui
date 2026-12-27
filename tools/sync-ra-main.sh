@@ -16,7 +16,7 @@ cd "$(dirname "$0")/.."
 DIR=third_party/Main_MiSTer_RA
 FORK=https://github.com/odelot/Main_MiSTer.git
 UPSTREAM=https://github.com/MiSTer-devel/Main_MiSTer.git
-PATCH="$PWD/patches/0001-autostart-gui.patch"
+PATCHES="$PWD/patches"   # every patches/*.patch, in name order, one commit each
 BASE=arm-unknown-linux-gnueabihf
 
 build_and_check() {
@@ -47,14 +47,16 @@ BRANCH="pat-sync-$(date +%Y%m%d)"
 git checkout -B "$BRANCH" origin/master
 if ! git merge upstream/master --no-edit; then
     echo "MERGE CONFLICTS: resolve in $DIR, commit, then run: tools/sync-ra-main.sh --build" >&2
-    echo "(patch not applied yet: apply it with 'git apply --3way $PATCH' first)" >&2
+    echo "(patches not applied yet: apply each patches/*.patch with 'git apply --3way' first)" >&2
     exit 2
 fi
-if ! git apply --3way "$PATCH"; then
-    echo "PATCH CONFLICTS: resolve in $DIR, commit, then run: tools/sync-ra-main.sh --build" >&2
-    exit 3
-fi
-git add -A
-git commit -q -m "Apply patches/0001-autostart-gui.patch"
+for patch in "$PATCHES"/*.patch; do
+    if ! git apply --3way "$patch"; then
+        echo "PATCH CONFLICTS ($(basename "$patch")): resolve in $DIR, commit, then run: tools/sync-ra-main.sh --build" >&2
+        exit 3
+    fi
+    git add -A
+    git commit -q -m "Apply patches/$(basename "$patch")"
+done
 cd - >/dev/null
 "$0" --build

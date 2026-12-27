@@ -80,7 +80,7 @@ index 6702046..657f37b 100644
  	char autofire_rates[3072];
  	uint8_t autofire_on_directions;
 diff --git a/menu.cpp b/menu.cpp
-index eff056a..6e986d3 100644
+index eff056a..c896c42 100644
 --- a/menu.cpp
 +++ b/menu.cpp
 @@ -1356,6 +1356,87 @@ void HandleUI(void)
@@ -171,6 +171,15 @@ index eff056a..6e986d3 100644
  	static unsigned long flash_timer = 0;
  	static int flash_state = 0;
  	static uint32_t dip_submenu;
+@@ -2350,7 +2431,7 @@ void HandleUI(void)
+ 							if (p[idx] == 'C') idx++;
+ 
+ 							int num = (p[idx] >= '0' && p[idx] <= '9') ? p[idx] - '0' : 0;
+-							if (!mgl->done && num == mgl->item[mgl->current].index && (p[0] == mgl->item[mgl->current].type)) mgl->item[mgl->current].submenu = selentry;
++							if (!mgl->done && mgl->item[mgl->current].submenu < 0 && num == mgl->item[mgl->current].index && (p[0] == mgl->item[mgl->current].type)) mgl->item[mgl->current].submenu = selentry;
+ 
+ 							if ((is_x86() || (is_pcat286() && p[0] == 'S')) &&
+ 								x86_get_image_name(num))
 diff --git a/video.cpp b/video.cpp
 index 4ab0228..c565ab7 100644
 --- a/video.cpp

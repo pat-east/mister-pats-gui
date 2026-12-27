@@ -28,51 +28,59 @@ struct Scale {
 
 void drawWizardDiagram(ui::Painter &p, const ui::Theme &t, const Rect &area, PadHighlight highlight) {
     const ui::ButtonColors lit = ui::readyButtonColors(t.palette);
+    // The drawing is about 470 design pixels high (sticks and their captions included): a short area (the compact display) shrinks it.
+    const float k = std::max(0.4f, std::min(1.0f, float(area.h) / float(std::max(1, t.px(470)))));
+    const Scale S{t, k};
+    const bool compact = t.compact();
     const Color dim = t.palette.surface.withAlpha(160);
 
     auto drawPart = [&](const Rect &frame, int radius, PadHighlight self, const std::string &label) {
         const bool on = self == highlight;
         p.fillRoundedRect(frame, radius, on ? lit.fill : dim);
         // The outline keeps a part visible on a light panel, where the dim fill is nearly the panel's own colour.
-        if (!on) p.strokeRoundedRect(frame, radius, std::max(1, t.px(1)), t.palette.textMuted.withAlpha(150));
-        ui::drawLabelColor(p, t, frame, label, ui::TextRole::Small, on ? lit.text : t.palette.textMuted, ui::Align::Center);
+        if (!on) p.strokeRoundedRect(frame, radius, std::max(1, S(1)), t.palette.textMuted.withAlpha(150));
+        // A label that does not fit the part (a compact display) is left out: the prompt names the lit part, and "..." says nothing.
+        std::string shown = label;
+        if (ui::labelWidth(p, t, shown, ui::TextRole::Small) > frame.w - 2 && shown.size() > 3) shown.resize(3);   // SELECT -> SEL
+        if (ui::labelWidth(p, t, shown, ui::TextRole::Small) <= frame.w - 2 && p.lineHeight(ui::FontRole::Regular, t.size(ui::TextRole::Small)) <= frame.h + 2)
+            ui::drawLabelColor(p, t, frame, shown, ui::TextRole::Small, on ? lit.text : t.palette.textMuted, ui::Align::Center);
     };
 
     // A schematic, not a likeness: two clusters (D-pad left, face buttons right) with shoulders, Select/Start and sticks
     // around them, capped at a fixed width so it stays a sensible size on a wide screen.
-    const int diagramWidth = std::min(area.w, t.px(560));
+    const int diagramWidth = std::min(area.w, S(560));
     const int x0 = area.x + (area.w - diagramWidth) / 2;
-    const int dpadCx = x0 + t.px(110);
-    const int faceCx = x0 + diagramWidth - t.px(110);
-    const int clusterCy = area.y + t.px(150);
+    const int dpadCx = x0 + S(110);
+    const int faceCx = x0 + diagramWidth - S(110);
+    const int clusterCy = area.y + S(150);
 
-    const int shoulderY = area.y, shoulderW = t.px(120), shoulderH = t.px(40);
-    drawPart({dpadCx - shoulderW / 2, shoulderY, shoulderW, shoulderH}, t.px(10), PadHighlight::L, textOf("settings.controllers.pad.l"));
-    drawPart({faceCx - shoulderW / 2, shoulderY, shoulderW, shoulderH}, t.px(10), PadHighlight::R, textOf("settings.controllers.pad.r"));
+    const int shoulderY = area.y, shoulderW = S(120), shoulderH = S(40);
+    drawPart({dpadCx - shoulderW / 2, shoulderY, shoulderW, shoulderH}, S(10), PadHighlight::L, textOf("settings.controllers.pad.l"));
+    drawPart({faceCx - shoulderW / 2, shoulderY, shoulderW, shoulderH}, S(10), PadHighlight::R, textOf("settings.controllers.pad.r"));
 
     // The triggers (v4: L2, R2) sit beside the shoulders, towards the middle.
-    const int triggerW = t.px(56), triggerGap = t.px(6);
-    drawPart({dpadCx + shoulderW / 2 + triggerGap, shoulderY, triggerW, shoulderH}, t.px(10), PadHighlight::TriggerLeft, textOf("settings.controllers.pad.l2"));
-    drawPart({faceCx - shoulderW / 2 - triggerGap - triggerW, shoulderY, triggerW, shoulderH}, t.px(10), PadHighlight::TriggerRight, textOf("settings.controllers.pad.r2"));
+    const int triggerW = S(56), triggerGap = S(6);
+    drawPart({dpadCx + shoulderW / 2 + triggerGap, shoulderY, triggerW, shoulderH}, S(10), PadHighlight::TriggerLeft, textOf("settings.controllers.pad.l2"));
+    drawPart({faceCx - shoulderW / 2 - triggerGap - triggerW, shoulderY, triggerW, shoulderH}, S(10), PadHighlight::TriggerRight, textOf("settings.controllers.pad.r2"));
 
     // Home/Guide: top centre, where every modern pad puts its system button (the common answer for "open the menu").
     const int midCxTop = (dpadCx + faceCx) / 2;
-    const int homeSize = t.px(44);
+    const int homeSize = S(44);
     drawPart({midCxTop - homeSize / 2, shoulderY, homeSize, homeSize}, homeSize / 2, PadHighlight::Home,
-             textOf("settings.controllers.pad.home"));
+             compact ? "H" : textOf("settings.controllers.pad.home"));
 
-    const int dpadStep = t.px(48), dpadSize = t.px(44);
-    drawPart({dpadCx - dpadSize / 2, clusterCy - dpadStep - dpadSize / 2, dpadSize, dpadSize}, t.px(8), PadHighlight::DpadUp,
-             textOf("settings.controllers.pad.up"));
-    drawPart({dpadCx - dpadSize / 2, clusterCy + dpadStep - dpadSize / 2, dpadSize, dpadSize}, t.px(8), PadHighlight::DpadDown,
-             textOf("settings.controllers.pad.down"));
-    drawPart({dpadCx - dpadStep - dpadSize / 2, clusterCy - dpadSize / 2, dpadSize, dpadSize}, t.px(8), PadHighlight::DpadLeft,
-             textOf("settings.controllers.pad.left"));
-    drawPart({dpadCx + dpadStep - dpadSize / 2, clusterCy - dpadSize / 2, dpadSize, dpadSize}, t.px(8), PadHighlight::DpadRight,
-             textOf("settings.controllers.pad.right"));
+    const int dpadStep = S(48), dpadSize = S(44);
+    drawPart({dpadCx - dpadSize / 2, clusterCy - dpadStep - dpadSize / 2, dpadSize, dpadSize}, S(8), PadHighlight::DpadUp,
+             compact ? "\xE2\x86\x91" : textOf("settings.controllers.pad.up"));
+    drawPart({dpadCx - dpadSize / 2, clusterCy + dpadStep - dpadSize / 2, dpadSize, dpadSize}, S(8), PadHighlight::DpadDown,
+             compact ? "\xE2\x86\x93" : textOf("settings.controllers.pad.down"));
+    drawPart({dpadCx - dpadStep - dpadSize / 2, clusterCy - dpadSize / 2, dpadSize, dpadSize}, S(8), PadHighlight::DpadLeft,
+             compact ? "\xE2\x86\x90" : textOf("settings.controllers.pad.left"));
+    drawPart({dpadCx + dpadStep - dpadSize / 2, clusterCy - dpadSize / 2, dpadSize, dpadSize}, S(8), PadHighlight::DpadRight,
+             compact ? "\xE2\x86\x92" : textOf("settings.controllers.pad.right"));
 
     // The Xbox positions (Y top, X left, B right, A bottom); the names follow the layout setting.
-    const int faceR = t.px(60), faceSize = t.px(48);
+    const int faceR = S(60), faceSize = S(48);
     auto faceFrame = [&](int cx, int cy) { return Rect{cx - faceSize / 2, cy - faceSize / 2, faceSize, faceSize}; };
     const ui::ButtonLayout layout = ui::physicalLayout(t.buttonLayout());   // positions, not roles
     drawPart(faceFrame(faceCx, clusterCy - faceR), faceSize / 2, PadHighlight::FaceTop, ui::buttonName(layout, ui::PadButton::Y));
@@ -80,14 +88,14 @@ void drawWizardDiagram(ui::Painter &p, const ui::Theme &t, const Rect &area, Pad
     drawPart(faceFrame(faceCx + faceR, clusterCy), faceSize / 2, PadHighlight::FaceRight, ui::buttonName(layout, ui::PadButton::B));
     drawPart(faceFrame(faceCx, clusterCy + faceR), faceSize / 2, PadHighlight::FaceBottom, ui::buttonName(layout, ui::PadButton::A));
 
-    const int midY = clusterCy + faceR + t.px(30);
+    const int midY = clusterCy + faceR + S(30);
     const int midCx = (dpadCx + faceCx) / 2;
-    const int midW = t.px(110), midH = t.px(40);
-    drawPart({midCx - midW - t.px(10), midY, midW, midH}, t.px(10), PadHighlight::Select, ui::buttonName(layout, ui::PadButton::Select));
-    drawPart({midCx + t.px(10), midY, midW, midH}, t.px(10), PadHighlight::Start, ui::buttonName(layout, ui::PadButton::Start));
+    const int midW = S(110), midH = S(40);
+    drawPart({midCx - midW - S(10), midY, midW, midH}, S(10), PadHighlight::Select, ui::buttonName(layout, ui::PadButton::Select));
+    drawPart({midCx + S(10), midY, midW, midH}, S(10), PadHighlight::Start, ui::buttonName(layout, ui::PadButton::Start));
 
-    const int stickY = midY + midH + t.px(30);
-    const int stickSize = t.px(70);
+    const int stickY = midY + midH + S(30);
+    const int stickSize = S(70);
 
     // A stick step is "left/right" or "up/down": a bar through the lit circle points along the requested axis.
     // The caption under each circle names it ("Analog left", "Analog right"): the owner did not know what to do with the
@@ -98,24 +106,25 @@ void drawWizardDiagram(ui::Painter &p, const ui::Theme &t, const Rect &area, Pad
         const bool press = highlight == pressH;
         const Rect frame{cx - stickSize / 2, stickY, stickSize, stickSize};
         drawPart(frame, stickSize / 2, horizontal ? horizontalH : (vertical ? verticalH : pressH), "");
-        const int captionH = p.lineHeight(ui::FontRole::Regular, t.size(ui::TextRole::Small)) + t.px(4);
-        ui::drawLabelColor(p, t, {cx - t.px(110), frame.bottom() + t.px(6), t.px(220), captionH}, textOf(captionKey),
+        const int captionH = p.lineHeight(ui::FontRole::Regular, t.size(ui::TextRole::Small)) + S(4);
+        const int captionW = std::max(S(220), faceCx - dpadCx - S(10));   // the two captions share the width between the sticks
+        ui::drawLabelColor(p, t, {cx - captionW / 2, frame.bottom() + S(6), captionW, captionH}, textOf(captionKey),
                            ui::TextRole::Small, t.palette.textPrimary, ui::Align::Center);
         if (press) {   // "press the stick in": a ring in the lit circle, as a stick seen from above
-            const int ring = t.px(34);
-            p.strokeRoundedRect({frame.x + (frame.w - ring) / 2, frame.y + (frame.h - ring) / 2, ring, ring}, ring / 2, std::max(2, t.px(4)), lit.text);
+            const int ring = S(34);
+            p.strokeRoundedRect({frame.x + (frame.w - ring) / 2, frame.y + (frame.h - ring) / 2, ring, ring}, ring / 2, std::max(2, S(4)), lit.text);
             return;
         }
         if (!horizontal && !vertical) return;
-        const int thickness = t.px(10), inset = t.px(10);
+        const int thickness = S(10), inset = S(10);
         const Color bar = lit.text;
         if (horizontal)
             p.fillRoundedRect({frame.x + inset, frame.y + frame.h / 2 - thickness / 2, frame.w - 2 * inset, thickness}, thickness / 2, bar);
         else
             p.fillRoundedRect({frame.x + frame.w / 2 - thickness / 2, frame.y + inset, thickness, frame.h - 2 * inset}, thickness / 2, bar);
     };
-    drawStick(dpadCx, PadHighlight::Stick1Horizontal, PadHighlight::Stick1Vertical, PadHighlight::Stick1Press, "settings.controllers.pad.analogLeft");
-    drawStick(faceCx, PadHighlight::Stick2Horizontal, PadHighlight::Stick2Vertical, PadHighlight::Stick2Press, "settings.controllers.pad.analogRight");
+    drawStick(dpadCx, PadHighlight::Stick1Horizontal, PadHighlight::Stick1Vertical, PadHighlight::Stick1Press, compact ? "settings.controllers.pad.analogLeftShort" : "settings.controllers.pad.analogLeft");
+    drawStick(faceCx, PadHighlight::Stick2Horizontal, PadHighlight::Stick2Vertical, PadHighlight::Stick2Press, compact ? "settings.controllers.pad.analogRightShort" : "settings.controllers.pad.analogRight");
 }
 
 // ------------------------------------------------------------------------------------------------ live pad

@@ -1,5 +1,7 @@
 #include "Launcher.h"
 
+#include <strings.h>
+
 #include <algorithm>
 #include <cerrno>
 #include <cctype>
@@ -322,7 +324,9 @@ void Launcher::rememberStarted(const std::string &system, const std::string &pat
 bool Launcher::launchGame(const GameSystem &system, const Game &game) {
     error_.clear();
 
-    if (system.isArcade) {
+    // An arcade game is an .mra, and a DOS game a .mgl of its own (_DOS Games): MiSTer is told to load the file as it is.
+    const bool ownLauncher = game.path.size() > 4 && strcasecmp(game.path.c_str() + game.path.size() - 4, ".mgl") == 0;
+    if (system.isArcade || ownLauncher) {
         if (!launchArcade(game.path, game.name)) return false;
         rememberStarted(system.name, game.path, game.name);
         return true;

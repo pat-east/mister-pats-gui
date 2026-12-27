@@ -160,6 +160,9 @@ int main() {
     check(SystemCatalog::isSystemFile("Jaguar", "Joypad-TeamTap Tester by Matthias Domin (2000) (PD) [a1].jag") &&
               SystemCatalog::isSystemFile("Atari2600", "Test Pattern (NA).a26"),
           "Jaguar and Atari 2600 testers are not games");
+    check(SystemCatalog::isSystemFile("AO486", "games/AO486/drv/MFSLFN.INF") && SystemCatalog::isSystemFile("AO486", "games/AO486/drv/MFSLFN.VXD") &&
+              SystemCatalog::isSystemFile("AO486", "games/AO486/drv/sysctl.exe"),
+          "the DOS drivers in AO486/drv are support files");
     check(!SystemCatalog::isSystemFile("MegaDrive", "Test Drive II - The Duel (USA, Europe) (Unl).md") &&
               !SystemCatalog::isSystemFile("MegaDrive", "Toughman Contest (USA, Europe).md") &&
               !SystemCatalog::isSystemFile("NES", "Test Pattern (NA).nes"),

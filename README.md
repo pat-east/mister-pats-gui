@@ -9,10 +9,9 @@ to maintain. Browse and start games, adjust settings, and handle common setup ta
 learning MiSTer's inner workings. When something needs attention, the GUI explains what to do.
 MiSTer still loads and runs the games; this project makes the experience around them easier.
 
-> **CRT support is experimental, in 480p as much as in 240p.** The GUI recognizes by itself whether it runs on a CRT or on a
-> Full HD screen and lays itself out for it. Every function is there on both. I have no CRT and could only
-> try it on a television through the analog output of my MiSTer, which shows the picture in black and white.
-> Help from the community is needed: if you run a MiSTer on a CRT, please try it and tell me how it looks.
+> **CRT is now officially supported and tested, in 480p as much as in 240p.** Thanks to my wife's dad, who had an old CRT lying
+> around, I could get the GUI running on native 240p. Version 0.10.14 brings a lot of UI and UX improvements for CRTs. The GUI
+> recognizes by itself whether it runs on a CRT or on a Full HD screen and lays itself out for it. Every function is there on both.
 
 ---
 

@@ -121,6 +121,7 @@ const SlotDefault kSlotDefaults[] = {
     {"3DO", 0, 's'},
     {"TURBOGRAFX-16", 0, 'f'},
     {"AMIGA", 0, 'f'},   // Minimig: the first floppy drive (DF0:); slot 1 put the disk into DF1: (found with #7)
+    {"COLECOVISION", 0, 'f'},   // F,COLBINROM and F,SG: both lines have no number; Main takes the first for slot 0 (patches/0002; slot 1 matches no line)
     {"NES", 0, 'f'},   // FS,NESFDSNSF: no number after FS, so the ROM slot is 0 (slot 1 matches no entry and the game is never loaded)
 };
 

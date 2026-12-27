@@ -5,10 +5,11 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.10.13] - 2026-12-23
+## [0.10.14] - 2026-12-27
 
 ### Added
 
+- **DOS games (PC (486)).** The DOS collections of 0mhz.net come as one launcher per game in `_DOS Games` (with the hard disk image under `games/ao486/media`). The scan finds these launchers on every drive and lists them as games of PC (486); a start loads the launcher as it is. The drivers in `games/AO486/drv` (MFSLFN) are no longer listed as games. How the files are laid out is in docs/LIBRARY.md.
 - **A continue button in every wizard and flow (#11).** The title row of a step has a button at the right: **Next (A)** where A continues, **Begin (Start)** where A is taken for selecting several rows and only Start continued before (build the game list, box art download, game info sources, the core list). Press Up from the top of the page to reach it, and A to press it in both forms; Down returns to the page. It is greyed while the step cannot continue. A page that only says "Continue" gets the button's own word.
 
 - **Search depth for the game list (#7).** Build the game list has a last step, "How deep should folders be searched?", with 1, 2, 3, 5, 8 or 13 folder levels below a system's folder, the cursor on 3. A collection sorted into folders within folders (genre, then letter range) is found now. Depth 1 is what the scan read before. The disc systems read at least three levels. The folders are walked only during this scan, never while browsing; a scan started by the API or the first-start guide still reads one level.
@@ -39,6 +40,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **ColecoVision games started on the BIOS screen (#13).** Main_MiSTer takes the last matching file slot of a core for a game that is started with a launcher file (since its change #1443), and ColecoVision has two unnumbered file lines, the cartridge and SG-1000. The Main that ships with the GUI takes the first match now (`patches/0002-mgl-first-matching-file-entry.patch`, also sent upstream as Main_MiSTer#1495), and ColecoVision games are handed to file slot 0.
+- **PlayStation pads: Square and Triangle were swapped (#14).** A DualShock or DualSense reports the top button (Triangle) and the left one (Square) the other way round than an Xbox pad. The GUI now follows the position: Square is the left button, Triangle the top one, in the menus and in the input test. The button mapping is not affected, it stores what the pad reports.
+- **A DualSense over Bluetooth showed up as three controllers.** The touchpad and the motion sensors are devices of their own. Only the one with the buttons counts as a controller now, so the button mapping after pairing listens to the right device.
+- **CRT displays: the button mapping.** The pad drawing is smaller and cuts nothing off, the texts of the last steps and the hint to cancel are shorter, and the pairing entry reads "Pair via BT".
 - **Arcade game status had two scroll bars.** The table drew its own and the screen added a second one beside it. There is one now, at the right edge.
 - **Boxart screensaver on 240 lines.** The covers had the wrong proportions on a 240 line screen, where a pixel is twice as high as wide. They keep their proportions now.
 - **Arcade games and alternatives that were left out (#10).** The ROM check looked for the parts of a game only in the first zip of the list (`dino.zip|qsound.zip` found `dino.zip` and never looked into `qsound.zip`), and only by file name. Main looks into every zip of the list and finds a part by its CRC first, so files in a folder of a merged set count, too. The check follows that now, so games and alternatives that start fine are no longer hidden. Rebuild the arcade list to pick it up.

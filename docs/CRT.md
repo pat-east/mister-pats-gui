@@ -6,9 +6,8 @@ reads the height of the framebuffer when it starts and picks the layout.
 
 ## Status
 
-CRT support is experimental and needs the community, CRT 480p as much as CRT 240p. The author has no CRT. It was tried at 640×480 over HDMI and on a television
-through the analog output at 240 lines, where MiSTer shows the picture in black and white. Safe area, type size and the
-`video_mode` for 15 kHz come from that one television and may need other values on yours. Reports and pictures from a real CRT are welcome.
+CRT support is official and tested, CRT 480p as much as CRT 240p, on a real CRT at native 240 lines. Safe area, type size and the
+`video_mode` for 15 kHz were tuned on that one display and may need other values on yours. Reports and pictures from other CRTs are welcome.
 
 ## Setting up a MiSTer for a CRT
 

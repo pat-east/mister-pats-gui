@@ -10,6 +10,8 @@
 #include <map>
 #include <set>
 #include <dirent.h>
+#include <fstream>
+#include <sstream>
 #include <sys/stat.h>
 
 #include "DebugLog.h"
@@ -131,9 +133,48 @@ std::string LibraryScan::statusLine() const {
     }
 }
 
+namespace {
+
+// DOS games come as launchers, not as files in the system's folder: a game of the MiSTer DOS collections (https://0mhz.net) is a .mgl in
+// "_DOS Games" that names the ao486 core and its own hard disk image (games/ao486/media/<game>/<game>.vhd). Every .mgl of a "_DOS Games"
+// folder on any drive whose <rbf> is the ao486 core is a game of the PC (486) system; it is started as it is, MiSTer reads the rest from it.
+bool namesAo486Core(const std::string &path) {
+    std::ifstream in(path, std::ios::binary);
+    if (!in) return false;
+    std::ostringstream text;
+    text << in.rdbuf();
+    std::string content = text.str();
+    if (content.size() > 16384) content.resize(16384);
+    for (char &c : content) c = char(std::tolower((unsigned char)c));
+    const size_t open = content.find("<rbf>");
+    const size_t close = content.find("</rbf>");
+    if (open == std::string::npos || close == std::string::npos || close < open) return false;
+    return content.substr(open + 5, close - open - 5).find("ao486") != std::string::npos;
+}
+
+std::vector<std::string> dosLaunchers(const std::vector<std::string> &roots) {
+    std::vector<std::string> found;
+    for (const std::string &root : roots) {
+        const std::string folder = root + "/_DOS Games";
+        DIR *d = opendir(folder.c_str());
+        if (!d) continue;
+        while (dirent *entry = readdir(d)) {
+            const std::string name = entry->d_name;
+            if (name.size() < 5 || name[0] == '.' || strcasecmp(name.c_str() + name.size() - 4, ".mgl") != 0) continue;
+            const std::string full = folder + "/" + name;
+            if (namesAo486Core(full)) found.push_back(full);
+        }
+        closedir(d);
+    }
+    return found;
+}
+
+}  // namespace
+
 std::vector<std::string> LibraryScan::scanOne(const CatalogEntry &system) const {
     std::vector<std::string> games;
     std::vector<std::string> subdirectories;
+    if (strcasecmp(system.key.c_str(), "AO486") == 0) games = dosLaunchers(roots_);
 
     DIR *d = opendir(system.dir.c_str());
     if (!d) return games;

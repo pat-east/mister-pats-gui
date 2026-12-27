@@ -144,6 +144,7 @@ void Input::rescan() {
         device.genericButtons = probeGenericButtons(fd);
         probeKeyCaps(fd, device.keyCaps);
         device.shiftedXbox = isShiftedXbox(device.keyCaps);
+        device.sonyLayout = device.vendor == 0x054c;
         probeAxis(fd, ABS_X, device.axisCenterX, device.axisThresholdX);
         probeAxis(fd, ABS_Y, device.axisCenterY, device.axisThresholdY);
         {
@@ -254,6 +255,12 @@ uint16_t Input::shiftedXboxRaw(uint16_t code) {
     return code;
 }
 
+uint16_t Input::sonyCode(uint16_t code) {
+    if (code == BTN_NORTH) return BTN_WEST;
+    if (code == BTN_WEST) return BTN_NORTH;
+    return code;
+}
+
 uint16_t Input::joystickCode(uint16_t code) {
     for (uint16_t i = 0; i < 8; ++i)
         if (kGenericButtons[i] == code) return uint16_t(BTN_TRIGGER + i);
@@ -316,6 +323,7 @@ void Input::handleKey(const Device &device, uint16_t code, int32_t value, std::v
     }
     if (device.genericButtons) code = gamepadCode(code);
     else if (device.shiftedXbox) code = shiftedXboxCode(code);
+    else if (device.sonyLayout) code = sonyCode(code);   // Triangle is the top button, as Y on an Xbox pad (issue #14)
     // "The right button confirms": the two face buttons swap their jobs for the GUI's navigation.
     if (confirmOnRight_) {
         if (code == BTN_SOUTH) code = BTN_EAST;
@@ -622,6 +630,8 @@ std::vector<Input::DeviceInfo> Input::listDevices() const {
         info.vendor = d.vendor;
         info.product = d.product;
         info.hasHat = d.hasHat;
+        for (size_t c = 0x120; c <= 0x13e && c < d.keyCaps.size(); ++c)
+            if (d.keyCaps[c]) { info.hasPadButtons = true; break; }
         info.phys = d.phys;
         info.uniq = d.uniq;
         out.push_back(info);
@@ -671,6 +681,8 @@ bool Input::logicalKeyState(int slot, uint16_t code) const {
         return keyState(slot, joystickCode(code));
     if (slot >= 0 && slot < int(devices_.size()) && devices_[size_t(slot)].shiftedXbox)
         return keyState(slot, shiftedXboxRaw(code));
+    if (slot >= 0 && slot < int(devices_.size()) && devices_[size_t(slot)].sonyLayout)
+        return keyState(slot, sonyCode(code));
     return keyState(slot, code);
 }
 

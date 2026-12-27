@@ -1,7 +1,7 @@
 # The pinned MiSTer Main
 
 `MiSTer_gui` here is the MiSTer program (Main_MiSTer) that every release ships and every update installs: odelot's RetroAchievements
-fork of Main_MiSTer, brought up to date with upstream, plus our patch `patches/0001-autostart-gui.patch`. It is committed to the
+fork of Main_MiSTer, brought up to date with upstream, plus our patches (`patches/*.patch`: `0001-autostart-gui` and `0002-mgl-first-matching-file-entry`). It is committed to the
 repository on purpose.
 
 **Why it is pinned.** What is tested here must be what is released. A fresh clone or build would take whatever upstream or the fork

@@ -69,7 +69,7 @@ kept in `mister-pat/retroachievements/images/`.
 
 Achievements are tracked by the MiSTer program, not by the GUI: it maps the core's RAM, runs the rcheevos rules, talks to
 RetroAchievements and draws the popups. Stock MiSTer has no such code. This project therefore ships **odelot's RetroAchievements
-fork of Main_MiSTer**, brought up to date with upstream and carrying our patch (`patches/0001-autostart-gui.patch`), as the one
+fork of Main_MiSTer**, brought up to date with upstream and carrying our patches (`patches/*.patch`), as the one
 `MiSTer_gui`. For cores without RetroAchievements it behaves like the stock program.
 
 **The shipped program is pinned.** The exact binary that was tested is in the repository (`third_party/main/MiSTer_gui`), with

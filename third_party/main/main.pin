@@ -1,11 +1,11 @@
 # The Main_MiSTer (MiSTer_gui) this project builds, tests and ships. Written by tools/pin-main.sh; read by the release and deploy scripts.
 # A newer upstream Main_MiSTer is never picked up by itself: it is adopted on purpose, tested on a device, and pinned again.
-sha256=b22593f911baeb28336afc85e50f3edf59a66583aca6d76f61c465bdbaab4b77
+sha256=e2e6a7c02466d5bc123691e971c8e9fa52d191d26712b83ac7d6437d5aa64c20
 fork=https://github.com/odelot/Main_MiSTer
 fork_commit=ecb68b761d0da9bd628a4b98b99ef3d6470c96c6
 upstream=https://github.com/MiSTer-devel/Main_MiSTer
 upstream_commit=61378e4bd003eb9827ca513c6fcc21ae58c302a3
 merge_commit=35c783e685cdf3657f7366dabcba663794af793f
-built_commit=5d8ab74375d4b1f601f053e2802eb0e6d4b43275
-patch_sha256=6f2669b5add0a8ec174d3f422f07e2ddb67d2d094b2b639cd0331822dad5e29a
-pinned=2026-12-20
+built_commit=61a6925a098ec20fb964343e32b27b3c4bcd31b2
+patch_sha256=a0750bc8740753f93e0062fdd34649d2a380c32ad3fe177c20629ed24058d2e8
+pinned=2026-12-27

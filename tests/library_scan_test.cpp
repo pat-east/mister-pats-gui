@@ -128,8 +128,27 @@ std::string romInside(const std::string &key, const std::string &zipPath) {
 int main() {
     const std::string base = "/tmp/mister-gui-library-scan-test-" + std::to_string(getpid());
     const std::string dir = base + "-db";
-    const std::string clean = "'" + base + "-share' '" + base + "-classic' '" + base + "-genesis' '" + base + "-megadrive' '" + base + "-both' '" + base + "-oldcore' '" + base + "-card' '" + base + "-drive' '" + base + "-amiga' '" + base + "-deep' '" + dir + "' '" + dir + ".new' '" + dir + ".old'";
+    const std::string clean = "'" + base + "-share' '" + base + "-classic' '" + base + "-genesis' '" + base + "-megadrive' '" + base + "-both' '" + base + "-oldcore' '" + base + "-card' '" + base + "-drive' '" + base + "-amiga' '" + base + "-deep' '" + base + "-dos' '" + dir + "' '" + dir + ".new' '" + dir + ".old'";
     wipe(clean);
+
+    // ---- DOS games are launchers: a .mgl in "_DOS Games" that names the ao486 core (the MiSTer DOS collections, https://0mhz.net).
+    {
+        const std::string card = base + "-dos";
+        touch(card + "/_Computer/ao486_20260603.rbf");
+        touch(card + "/games/AO486/boot0.rom");
+        touch(card + "/games/AO486/drv/MFSLFN.INF");        // the long file name driver is no game
+        touch(card + "/games/AO486/drv/MFSLFN.VXD");
+        const std::string launcher = "<mistergamedescription>\n    <rbf>_computer/ao486</rbf>\n    <file delay=\"0\" type=\"s\" index=\"2\" path=\"media/tetris classic/tetris classic.vhd\"/>\n    <reset delay=\"1\"/>\n</mistergamedescription>\n";
+        touch(card + "/_DOS Games/Tetris Classic.mgl");
+        touch(card + "/_DOS Games/Not Dos.mgl");
+        touch(card + "/_DOS Games/notes.txt");
+        if (std::system(("printf '%s' '" + launcher + "' > '" + card + "/_DOS Games/Tetris Classic.mgl'").c_str()) != 0) check(false, "could not write the launcher");
+        if (std::system(("printf '<mistergamedescription><rbf>_console/snes</rbf></mistergamedescription>' > '" + card + "/_DOS Games/Not Dos.mgl'").c_str()) != 0) check(false, "could not write the other launcher");
+
+        const Scanned dos = scan(card, dir);
+        check(dos.count("AO486") == 1 && dos.has("AO486", "_DOS Games/Tetris Classic.mgl"),
+              "PC (486): the launcher in _DOS Games is the game; the drivers, a launcher of another core and a text file are not");
+    }
 
     // ---- Search depth: a collection sorted into folders within folders (category, then letter range) needs more than the first level.
     {
@@ -536,19 +555,23 @@ int main() {
         const std::string card = base + "-slots";
         touch(card + "/_Console/NES_20260823.rbf");
         touch(card + "/_Console/SNES_20260823.rbf");
+        touch(card + "/_Console/ColecoVision_20260603.rbf");
+        touch(card + "/games/Coleco/Donkey Kong.col");
         touch(card + "/games/NES/Zelda.nes");
         touch(card + "/games/SNES/Mario.sfc");
         const Scanned s = scan(card, dir);
         Library library(dir);
         library.setCoreRoots({card});
         check(s.done && library.load(), "slots: the library loads");
-        const GameSystem *nes = nullptr, *snes = nullptr;
+        const GameSystem *nes = nullptr, *snes = nullptr, *coleco = nullptr;
         for (const GameSystem &g : library.systems()) {
+            if (g.dbKey == "Coleco") coleco = &g;
             if (g.dbKey == "NES") nes = &g;
             if (g.dbKey == "SNES") snes = &g;
         }
         check(nes && nes->fileIndex == 0 && nes->fileType == 'f', "slots: NES loads its ROM in slot 0");
         check(snes && snes->fileIndex == 1 && snes->fileType == 'f', "slots: SNES stays in slot 1");
+        check(coleco && coleco->fileIndex == 0 && coleco->fileType == 'f', "slots: ColecoVision loads its cartridge in slot 0 (#13)");
     }
 
     // ---- games/Genesis only, with the MegaDrive core: the folder MiSTer's older Genesis core used, kept by many libraries.

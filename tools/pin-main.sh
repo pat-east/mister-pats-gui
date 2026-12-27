@@ -40,7 +40,7 @@ upstream=https://github.com/MiSTer-devel/Main_MiSTer
 upstream_commit=$(g rev-parse "$merge^2")
 merge_commit=$merge
 built_commit=$head
-patch_sha256=$(sha256sum patches/0001-autostart-gui.patch | awk '{print $1}')
+patch_sha256=$(cat patches/*.patch | sha256sum | awk '{print $1}')
 pinned=$(date +%Y-%m-%d)
 EOF
 echo "pinned $BIN ($(sed -n 's/^sha256=//p' "$PIN" | cut -c1-12)…), built from $head"

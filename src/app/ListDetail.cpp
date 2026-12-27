@@ -183,9 +183,11 @@ void ListDetail::drawSliding(ui::Painter &p, const ui::Theme &t, const ui::Rect 
         shown = {focus.x, slot.bottom() - picture.image->height(), picture.image->width(), picture.image->height()};
         PreviewSlot::drawPicture(p, t, shown, *picture.image, true);
     } else if (picture.image && picture.image->valid()) {
-        Rect cover = PreviewSlot::pictureRectIn(focus, *picture.image);
-        cover.x = focus.x;                      // bottom left, like the video
-        cover.y = focus.bottom() - cover.h;
+        Rect cover = PreviewSlot::pictureRectIn(focus, *picture.image);   // Full HD: centred in the tile, as it was
+        if (compact) {                          // compact: bottom left, like the video
+            cover.x = focus.x;
+            cover.y = focus.bottom() - cover.h;
+        }
         p.fillRoundedRect(cover, t.px(Radius::panel), t.palette.backgroundLo);
         PreviewSlot::drawPicture(p, t, cover, *picture.image, false);
         shown = cover;
