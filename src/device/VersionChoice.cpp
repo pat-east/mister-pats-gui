@@ -4,9 +4,17 @@
 #include <cstdio>
 #include <fstream>
 
+#include "Storage.h"
+
 bool VersionChoice::load(const std::string &file) {
     file_ = file;
     rows_.clear();
+    if (storage::inDatabase(file_, kDefaultFile)) {
+        db::Database *d = storage::database();
+        if (!d) return false;
+        for (const db::VersionRow &row : db::versionChoices(*d)) rows_.push_back({row.system, row.title, row.path});
+        return true;
+    }
     std::ifstream in(file_);
     std::string line;
     while (std::getline(in, line)) {
@@ -29,6 +37,10 @@ bool VersionChoice::remember(const std::string &system, const std::string &title
     }
     rows_.push_back({system, title, path});
 write:
+    if (storage::inDatabase(file_, kDefaultFile)) {
+        db::Database *d = storage::database();
+        return d && db::setVersionChoice(*d, {system, title, path});
+    }
     const std::string temp = file_ + ".tmp";
     {
         std::ofstream out(temp, std::ios::trunc);
@@ -37,6 +49,12 @@ write:
         if (!out) return false;
     }
     return std::rename(temp.c_str(), file_.c_str()) == 0;
+}
+
+bool VersionChoice::storeIn(db::Database &database) const {
+    for (const Row &row : rows_)
+        if (!db::setVersionChoice(database, {row.system, row.title, row.path})) return false;
+    return true;
 }
 
 std::string VersionChoice::lookup(const std::string &system, const std::string &title, const std::vector<std::string> &candidates) const {

@@ -1,6 +1,6 @@
 # Measurements before the database decisions
 
-**Status:** plan, nothing measured yet. Owner decision 2026-12-27: what does not work, does not get built; so we measure first, and the numbers decide. This page lists
+**Status:** first measurements taken (2026-12-27, table "Results"); the rest is planned. Owner decision 2026-12-27: what does not work, does not get built; so we measure first, and the numbers decide. This page lists
 every measurement, what it decides, the pass criterion, what happens if it fails, and where it runs. It belongs to [DATABASE.md](DATABASE.md) and [CURATION.md](CURATION.md).
 
 ## Ground rules
@@ -58,4 +58,15 @@ every measurement, what it decides, the pass criterion, what happens if it fails
 
 ## Results
 
-None yet. Each result is added as a row: measurement, date, machine, build, numbers, verdict.
+The owner's device (exFAT card mounted `sync`, 43 systems, 14,713 games), SQLite 3.55.0, 2026-12-27.
+
+| Measurement | Numbers | Verdict |
+|---|---|---|
+| M1 without the power cut (`tools/bench/dbbench.c`) | two processes, 200 commits, all seen by the reader, integrity check clean | WAL works |
+| M1 power cut (`tools/powercut-test.sh`, 2026-12-27) | 1 of the 20 planned cuts: integrity check clean, only whole commits, no commit lost, GUI database unharmed; exFAT only marked the volumes as not unmounted | passed, weak evidence: one cut. The repair from backup (DATABASE.md, section 9) covers damage |
+| M2 | commit of 1 row 6 ms; 500 rows 69 ms; 40,000 rows in one commit 4.2 s | within the criterion |
+| M4 (`tools/bench/dbcompare.cpp`) | load 83 ms flat, 86 ms database; all lists 215 ms flat, 252 ms database; in the GUI 162 ms | met |
+| Take-over | game list 3.0 s, unchanged 0.3 s; first start of the GUI 4.2 s for the library | once |
+| Writing favorites (204 entries) | one added or removed 31 ms (only the difference is written; rewriting the whole list was 100 ms) | met |
+| Build game list into the database (`tools/bench/dbscan.cpp`) | full scan 57 s with the Arcade check cache, one system 2 s; same systems, games and Arcade groups as the game list | met |
+| Same library on both sides | systems, games, media folders, Arcade groups, lists: no difference | |

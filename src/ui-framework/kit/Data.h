@@ -47,7 +47,7 @@ struct KeyValueEntry {
 // Scroll state of a list taller than its area (docs/components/KeyValueList.md: it scrolls, it is never cut). The owner keeps one
 // KeyValueView, changes `first` on Up/Down (any value: the draw clamps it) and reads `scrolls` / `visible` / `total` after the
 // draw (for the hint and the position). `minLabelPercent` widens the label column to at least that share of the width (still
-// at most 38 %), so two pages of one area put their values in the same column.
+// at most 38 %, more only into room the values leave free), so two pages of one area put their values in the same column.
 struct KeyValueView {
     int first = 0;               // the first entry shown
     int minLabelPercent = 0;

@@ -4,6 +4,7 @@
 #include "ArtworkIndex.h"
 #include "ButtonLabels.h"
 #include "DebugLog.h"
+#include "Storage.h"
 #include "SpaceGroteskDownload.h"
 #include "bridge/HostScreens.h"
 #include "bridge/ImageConvert.h"
@@ -96,6 +97,8 @@ bool App::initialize(const Options &options) {
     // wait, and is cached at the Systems tile size before the screen can be opened.
     icons_.load();
     tabIcons_.refresh();
+    storage::repairDatabase();
+    storage::latch();   // a change of "Use SQLite database" counts from the next start
     preferences_.load();
     coreAssociations_.load();
     library_.setCoreAssociations(&coreAssociations_);
@@ -138,6 +141,7 @@ bool App::initialize(const Options &options) {
 
     favorites_.load();
     history_.load();
+    DebugLog::info(library_.usingSqlite() ? "library: SQLite side" : "library: flat-file side");
     AttractStarter::importPlayed(history_, library_);   // a game kept with Start in the attract mode joins the history
     api::ApiControl().ensureRunning();   // api.txt says on (a reboot, or a service that ended): the API comes back
     hiddenSystems_.load();
@@ -245,6 +249,7 @@ bool App::initialize(const Options &options) {
 
     openPatsGui(true);
     if (firstRunInNewGui) patsGuiScreen_->startFirstRun();
+    else if (storage::migrationPending()) patsGuiScreen_->startMigration();
 
     {
         std::string token;
@@ -285,7 +290,7 @@ bool App::startAttract() {
     return true;
 }
 
-// The saved version groups of a system (Library::gamesOf, `version-groups/<system>.cache`) are NOT deleted here any more: each carries a fingerprint of its
+// The saved version groups of a system (GameLibrary::gamesOf, `version-groups/<system>.cache`) are NOT deleted here any more: each carries a fingerprint of its
 // system's list of paths and is used again only when that is unchanged, so a reload after adding a few games rebuilds the groups of the systems that changed
 // and reads the others from their files. (Deleting all of them made every reload group all 23 systems anew.) "Reload saved game list" in Settings still clears
 // them, as the explicit "start over".
@@ -794,6 +799,12 @@ int App::run() {
             context_->messageTimer = 0.0f;
             context_->notify("Your library is up to date.", 3.0f);
         }
+        // The day's copy of the database, at a quiet moment (docs/DATABASE.md, section 9).
+        if (databaseBackupWait_ > 0.0f) databaseBackupWait_ -= dt;
+        else if (idleSeconds_ >= 10.0f && !capturing() && storage::useSqlite() && !attractBlocked()) {
+            databaseBackup_.start(storage::kDatabaseFile);
+            databaseBackupWait_ = 60.0f;
+        }
         if (attractNextTry_ > 0.0f) attractNextTry_ -= dt;
         if (!screensaverActive_ && preferences_.screensaverDelay() > 0 &&
             idleSeconds_ >= preferences_.screensaverDelay() && preferences_.screensaverStyle() == "attract") {
@@ -962,7 +973,7 @@ int App::run() {
                     for (const SaverSystem &entry : screensaverGames_) {
                         if (pick >= entry.paths.size()) { pick -= entry.paths.size(); continue; }
                         if (entry.index >= systems.size()) break;
-                        Game game = Library::makeGame(systems[entry.index], entry.paths[pick], variant);
+                        Game game = GameLibrary::makeGame(systems[entry.index], entry.paths[pick], variant);
                         bool present = false, unknown = false;
                         for (const std::string &candidate : game.boxartCandidates) {
                             const ArtworkIndex::Presence known = ArtworkIndex::instance().lookup(candidate);

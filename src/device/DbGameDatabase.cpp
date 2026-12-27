@@ -1,0 +1,119 @@
+#include "DbGameDatabase.h"
+
+#include <cstdio>
+#include <strings.h>
+#include <algorithm>
+#include <unistd.h>
+
+#include "DbImport.h"
+#include "DebugLog.h"
+
+db::Database *DbGameDatabase::database() const {
+    db::Database *d = db::open(file_);
+    if (d && takeOver_) dbimport::flatFiles(*d);
+    return d;
+}
+
+bool DbGameDatabase::exists() const {
+    db::Database *d = database();
+    return d && !db::systems(*d).empty();
+}
+
+bool DbGameDatabase::load() {
+    roots_.clear();
+    systems_.clear();
+    missingRoots_.clear();
+    rootsMoved_ = false;
+    error_.clear();
+    db::Database *d = database();
+    if (!d) { error_ = "the database cannot be opened"; return false; }
+
+    std::vector<Root> recorded;
+    for (const db::Root &root : db::roots(*d)) {
+        Root entry;
+        entry.path = root.path;
+        entry.probe = root.probe;
+        recorded.push_back(entry);
+    }
+    resolveRoots(recorded);
+
+    for (const db::System &stored : db::systems(*d)) {
+        DatabaseSystem system;
+        system.key = stored.key;
+        system.name = stored.name;
+        system.group = stored.group;
+        system.core = stored.core;
+        system.discBased = stored.discBased;
+        system.count = size_t(stored.count);
+        const size_t rootId = size_t(stored.rootId);
+        if (rootId < roots_.size() && !roots_[rootId].empty()) system.dir = roots_[rootId] + "/" + stored.dir;
+        if (system.count) systems_.push_back(system);
+    }
+    std::stable_sort(systems_.begin(), systems_.end(), [](const DatabaseSystem &a, const DatabaseSystem &b) {
+        return strcasecmp(a.name.c_str(), b.name.c_str()) < 0;
+    });
+    DebugLog::info("database: loaded " + std::to_string(systems_.size()) + " systems, " + std::to_string(totalGames()) + " games");
+    if (systems_.empty()) error_ = "no game list yet";
+    return !systems_.empty();
+}
+
+std::vector<std::string> DbGameDatabase::pathsFor(const std::string &key) const {
+    std::vector<std::string> paths;
+    db::Database *d = database();
+    if (!d) return paths;
+    for (const db::FileRow &row : db::files(*d, key)) {
+        const size_t id = size_t(row.rootId);
+        if (id < roots_.size() && !roots_[id].empty()) paths.push_back(roots_[id] + "/" + row.path);
+    }
+    return paths;
+}
+
+std::vector<DatabaseGroup> DbGameDatabase::groupsFor(const std::string &file) const {
+    std::vector<DatabaseGroup> out;
+    db::Database *d = database();
+    if (!d) return out;
+    for (const db::Group &stored : db::groups(*d, file)) {
+        DatabaseGroup group;
+        group.name = stored.name;
+        group.count = size_t(stored.count);
+        group.key = stored.key;
+        out.push_back(group);
+    }
+    return out;
+}
+
+bool DbGameDatabase::finishCommit() {
+    if (!GameDatabase::finishCommit()) return false;   // the scan's result, in the working directory
+    db::Database *d = database();
+    if (!d || !dbimport::importGameList(*d, directory_)) {
+        error_ = "the game list could not be written to the database";
+        return false;
+    }
+    return true;
+}
+
+// The stored list as files, GameDatabase's own change on them, and back.
+bool DbGameDatabase::amend(const std::function<bool(GameDatabase &)> &change) {
+    error_.clear();
+    db::Database *d = database();
+    const std::string directory = directory_ + ".amend";
+    if (!d || !dbimport::exportGameList(*d, directory)) { error_ = "the game list cannot be read from the database"; return false; }
+    GameDatabase files(directory);
+    if (!files.load()) { error_ = files.lastError(); return false; }
+    if (!change(files)) { error_ = files.lastError(); return false; }
+    if (!dbimport::importGameList(*d, directory)) { error_ = "the game list could not be written to the database"; return false; }
+    load();
+    return true;
+}
+
+bool DbGameDatabase::amendArcade(const ArcadeChange &change, bool *changed) {
+    return amend([&](GameDatabase &files) { return files.amendArcade(change, changed); });
+}
+
+bool DbGameDatabase::amendSystem(const std::string &systemKey, const std::string &gamePath, bool *listed) {
+    return amend([&](GameDatabase &files) { return files.amendSystem(systemKey, gamePath, listed); });
+}
+
+bool DbGameDatabase::removeSystemGame(const std::string &systemKey, const std::string &gamePath, bool *removed) {
+    return amend([&](GameDatabase &files) { return files.removeSystemGame(systemKey, gamePath, removed); });
+}

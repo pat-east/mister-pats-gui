@@ -1,6 +1,8 @@
 #pragma once
 
 #include <fstream>
+#include <functional>
+#include <memory>
 #include <string>
 #include <utility>
 #include <vector>
@@ -67,6 +69,12 @@ public:
     // everything in the application uses the default.
     explicit GameDatabase(std::string directory = kDirectory)
         : directory_(std::move(directory)) {}
+    virtual ~GameDatabase() = default;
+    GameDatabase(GameDatabase &&) = default;
+    GameDatabase &operator=(GameDatabase &&) = default;
+
+    // The game list the switch asks for: the flat files, or the database (DbGameDatabase).
+    static std::unique_ptr<GameDatabase> open(const std::string &directory = kDirectory);
 
     // Where to look when a recorded root is no longer at its old mount point. Defaults to
     // the MiSTer's own mount points, re-scanned fresh right before each fallback search (not
@@ -78,10 +86,10 @@ public:
         candidatesPinned_ = true;
     }
 
-    bool exists() const;
+    virtual bool exists() const;
 
     // Reads roots and catalogue only — never a game list.
-    bool load();
+    virtual bool load();
 
     const std::vector<DatabaseSystem> &systems() const { return systems_; }
     const std::vector<std::string> &roots() const { return roots_; }
@@ -97,7 +105,7 @@ public:
     bool rootsMoved() const { return rootsMoved_; }
 
     // Reads one system's list, on demand. Absolute paths, sorted as written.
-    std::vector<std::string> pathsFor(const std::string &key) const;
+    virtual std::vector<std::string> pathsFor(const std::string &key) const;
 
     // Writing. Everything goes to a staging directory and is only moved into place by
     // finishCommit(), so a cancelled or failed scan leaves the working database untouched.
@@ -110,24 +118,24 @@ public:
     bool writeGroupCatalog(const std::string &file, const std::vector<DatabaseGroup> &groups);
 
     // Reads one of the group catalogues below; empty when there is none.
-    std::vector<DatabaseGroup> groupsFor(const std::string &file) const;
+    virtual std::vector<DatabaseGroup> groupsFor(const std::string &file) const;
 
     // Applies a change to the saved Arcade lists in place (Arcade.tsv, the manufacturer and category lists they belong to, the two group
     // catalogues and the Arcade line of the catalogue), the same files and order a scan writes. Needs a loaded database (load()). Each file is
     // replaced atomically and only when it changes; the lists go before the catalogues, so one that stops half way never names a list that
     // is missing, and the next call or scan repairs it. Games on a drive that is not connected keep their rows. `changed` says whether any
     // file was written. Returns false (lastError()) when a file could not be written or there is no database.
-    bool amendArcade(const ArcadeChange &change, bool *changed = nullptr);
+    virtual bool amendArcade(const ArcadeChange &change, bool *changed = nullptr);
 
     // Lists a game (a folder or file of the console system `systemKey`, compared without regard to case) in the saved list of that system, in
     // the place a scan would put it, and raises the system's count in the catalogue. For a game that was just put in place (a disc backup).
     // Needs a loaded database. False (lastError()) when a file could not be written. `listed` says whether the game is in the list now: false
     // when the system or the drive is not in the database (a scan will find it). Already listed: true, nothing written.
-    bool amendSystem(const std::string &systemKey, const std::string &gamePath, bool *listed = nullptr);
+    virtual bool amendSystem(const std::string &systemKey, const std::string &gamePath, bool *listed = nullptr);
 
     // The opposite: takes a game (a file or a folder) out of the saved list of the console system `systemKey` and lowers the count in the catalogue.
     // For a game whose files were just deleted or renamed. `removed` says whether a row went. False (lastError()) when a file could not be written.
-    bool removeSystemGame(const std::string &systemKey, const std::string &gamePath, bool *removed = nullptr);
+    virtual bool removeSystemGame(const std::string &systemKey, const std::string &gamePath, bool *removed = nullptr);
 
     static constexpr const char *kArcadeManufacturers = "arcade-manufacturers.tsv";
     static constexpr const char *kArcadeCategories = "arcade-categories.tsv";
@@ -140,7 +148,7 @@ public:
     // and the `--scan` CLI path, which already loop tightly with nothing to render anyway.
     bool beginFinish();
     bool finishStep();
-    bool finishCommit();
+    virtual bool finishCommit();
     bool finishWrite();
     size_t finishTotal() const { return pending_.size(); }
     size_t finishDone() const { return finishPosition_; }
@@ -162,7 +170,7 @@ public:
 
     static constexpr const char *kDirectory = MISTER_PAT_ROOT "/gamesdb";
 
-private:
+protected:
     struct Root {
         std::string path;   // where it was when scanned
         std::string probe;  // a directory that must exist on it, relative to the root

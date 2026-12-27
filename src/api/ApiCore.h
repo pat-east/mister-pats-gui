@@ -99,6 +99,7 @@ struct ApiSettings {
     std::string biosBackupDir;                // where a replaced or deleted BIOS file is copied first
     std::string backupRoot;                   // the folder with the GUI's settings files (/media/fat/mister-pat); empty: no settings backup
     std::string backupScript;                 // the script that saves them to a USB drive (Settings -> System)
+    std::function<std::string()> backupLists;   // lists that are not in their files (storage::backupLists()); unset: the files are current
     std::string stageDir;                     // where an uploaded settings archive waits for the GUI (/tmp/mister-api)
 };
 

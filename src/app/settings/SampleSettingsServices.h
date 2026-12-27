@@ -16,6 +16,7 @@
 #include "app/settings/SampleLibraryService.h"
 #include "app/settings/SampleMainProgramService.h"
 #include "app/settings/SampleMisterService.h"
+#include "app/settings/SampleMigrationService.h"
 #include "app/settings/SampleOnboardingService.h"
 #include "app/settings/SampleRetroAchievementsService.h"
 #include "app/settings/SampleSystemService.h"
@@ -37,6 +38,7 @@ public:
     SampleDeveloperService developer;
     SampleRetroAchievementsService retroAchievements;
     SampleMainProgramService mainProgram;
+    SampleMigrationService migration;
     SampleOnboardingService onboarding;
     SampleExtraGamesService extraGames;
     SampleMisterService mister;

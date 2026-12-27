@@ -42,6 +42,8 @@ RetroAchievements cores exist for NES, SNES, Mega Drive, Game Boy, GBA, Master S
 
 **Profile tab.** It is the far-left tab and appears while the RetroAchievements switch is on and you are signed in. It shows your points (hardcore and softcore). On the left are your recently played games as tiles, with the number of achievements and a progress bar. The first tile, **Latest**, shows the achievements you earned last across all games. On the right is the list of the focused game: **Achieved** on top, **Not achieved** below, with badges, points and dates. Press **A** to scroll the list, **B** to go back, **Y** to refresh. This needs the Web API key. Without it the tab says "Add your Web API key to see more".
 
+**API and assistants.** With the API on, `GET /profile` (the MCP tool `get_profile`) tells who is signed in and returns what the Profile tab shows. It works while the menu is on screen.
+
 **Game options.** Focus a game and press **Select**. For games RetroAchievements knows, an **Achievements** row shows the count, for example "2 / 30". Press **A** on it to open the list.
 
 ## Why a game shows no achievements

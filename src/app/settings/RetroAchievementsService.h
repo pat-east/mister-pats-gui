@@ -117,6 +117,7 @@ struct RaProfile {
     };
     State state = State::NeedsKey;
     long long points = -1, softcore = -1;   // from the answer; -1 = not known
+    long long rank = -1;                    // place in the hardcore ranking; -1 = not ranked or not known
     std::string userPic;                    // the profile picture, for image(): "UserPic/<name>.png" (empty = none)
     std::vector<RaRecentGame> games;                  // newest first
     std::vector<RaRecentAchievement> achievements;    // newest first

@@ -101,6 +101,7 @@ public:
 }  // namespace
 
 std::shared_ptr<KeyInput> makeKeyInput() { return std::make_shared<SampleKeys>(); }
+std::function<std::string()> makeBackupLists() { return {}; }
 
 std::shared_ptr<IconSource> makeIconSource() { return std::make_shared<SampleIcons>(); }
 

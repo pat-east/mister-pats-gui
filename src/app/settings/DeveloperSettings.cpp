@@ -20,6 +20,9 @@ const MenuCategory &table() {
             action("developer.wireframes", "Wireframes",
                    "Opens a demonstration of the new UI framework: a splash screen, the main-screen layout with tabs, system items and help, and example screens that show the framework's components. It is a development tool and changes nothing on the device. Back leaves it.",
                    "Classic: opens the framework demo (onOpenWireframes -> App::openWireframes)"),
+            toggle("developer.sqlite", "Use SQLite database",
+                   "Takes the game library from the SQLite database instead of the text files, from the next start on. The first time, the GUI asks to move the library over; each side then keeps its own changes.",
+                   false),
             action("developer.deactivate", "Deactivate Developer Mode",
                    "Switches developer mode off. The Developer category disappears from Settings and the footer stops showing processor and memory use. The Konami code on the controller input test switches it on again.",
                    "New in the new GUI (no Classic counterpart)"),
@@ -47,6 +50,17 @@ bool DeveloperSettings::shown(const MenuState &) const {
 
 DeveloperService *DeveloperSettings::service() const {
     return attached() ? usable(env().services.developerService) : nullptr;
+}
+
+int DeveloperSettings::current(const std::string &id) const {
+    const DeveloperService *s = service();
+    if (s && id == "developer.sqlite") return s->useSqlite() ? 1 : 0;
+    return kNoValue;
+}
+
+void DeveloperSettings::changed(const std::string &id, int value) {
+    DeveloperService *s = service();
+    if (s && id == "developer.sqlite") s->setUseSqlite(value != 0);
 }
 
 // A on "Wireframes": the host opens the framework demo as a takeover over the new GUI; B in the demo returns here.

@@ -1,3 +1,4 @@
+#include "app/Migration.h"
 #include "app/PatsGui.h"
 
 #include <algorithm>
@@ -44,6 +45,7 @@ void registerStrings() {
     c.set("shell.noTab.title", "Nothing to show here");
     c.set("shell.noTab.why", "This tab has no content in this build.");
     registerFirstRunStrings(c);
+    registerMigrationStrings(c);
     DetailView::registerStrings(c);
     registerPlaylistEditorStrings(c);
     GameOptionsView::registerStrings(c);
@@ -121,6 +123,10 @@ void playLaunchSound(State &state) {
 
 bool startFirstRun(State &state) {
     return state.services && state.firstRun.start(*state.services);
+}
+
+bool startMigration(State &state) {
+    return state.services && state.firstRun.startMigration(*state.services);
 }
 
 bool firstRunActive(const State &state) { return state.firstRun.active(); }

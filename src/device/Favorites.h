@@ -5,6 +5,8 @@
 #include <string>
 #include <vector>
 
+namespace db { class Database; }
+
 struct FavoriteEntry {
     std::string system;
     std::string path;
@@ -16,6 +18,8 @@ class Favorites {
 public:
     bool load(const std::string &file = kDefaultFile);
     bool save() const;
+    // Writes the entries held into the database (the take-over of the flat file).
+    bool storeIn(db::Database &database) const;
 
     bool contains(const std::string &gamePath) const;
     void toggle(const std::string &system, const std::string &gamePath, const std::string &name);

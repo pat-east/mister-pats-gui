@@ -4,6 +4,8 @@
 // keyboard: the menu GUI, the MiSTer menu and the core that runs. Behind an interface so the tests press nothing. The real one is DeviceKeys
 // (DeviceKeys.cpp, a uinput device that exists only while keys are sent).
 
+#include <functional>
+#include <string>
 #include <memory>
 #include <string>
 #include <vector>
@@ -62,5 +64,6 @@ struct PadButton {
 const std::vector<PadButton> &padButtons();
 
 std::shared_ptr<KeyInput> makeKeyInput();
+std::function<std::string()> makeBackupLists();
 
 }  // namespace api

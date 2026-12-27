@@ -1225,6 +1225,15 @@ void guiCallChecks() {
     check(r.status == 409 && has(r.body, "gui_not_showing") && gui->lastOp.empty(), "a game running: 409 gui_not_showing, the GUI is not asked");
     check(a.handle(get(path, "WRONG123")).status == 401, "needs the token");
 
+    // The profile.
+    gui->lastOp.clear();
+    status->snapshot.guiShowing = true;
+    gui->answers = true;
+    check(a.handle(get("/api/v1/profile", "K7M29QXA")).status == 200 && gui->lastOp == "profile", "GET /profile asks the GUI");
+    api::Request post = get("/api/v1/profile", "K7M29QXA");
+    post.method = "POST";
+    check(a.handle(post).status == 405 && a.handle(get("/api/v1/profile", "WRONG123")).status == 401, "only GET, and only with the token");
+
     // Settings go through the GUI as well.
     status->snapshot.guiShowing = true;
     gui->answers = true;

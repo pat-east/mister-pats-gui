@@ -16,6 +16,8 @@ public:
     // Hidden until developer mode is on (the Konami code on the controller input test).
     bool shown(const MenuState &state) const override;
     bool activate(const std::string &rowId, PageStack &pages) override;
+    int current(const std::string &id) const override;
+    void changed(const std::string &id, int value) override;
 
 private:
     DeveloperService *service() const;

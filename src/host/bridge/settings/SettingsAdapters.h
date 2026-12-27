@@ -15,6 +15,7 @@ class AppSystemSettings;
 class AppDeveloperSettings;
 class AppRetroAchievementsSettings;
 class AppOnboardingSettings;
+class AppMigration;
 class AppExtraGamesSettings;
 class AppMisterSettings;
 
@@ -38,6 +39,7 @@ private:
     std::unique_ptr<AppRetroAchievementsSettings> retroAchievements_;
     std::unique_ptr<AppMainProgramSettings> mainProgram_;
     std::unique_ptr<AppOnboardingSettings> onboarding_;
+    std::unique_ptr<AppMigration> migration_;
     std::unique_ptr<AppExtraGamesSettings> extraGames_;
     std::unique_ptr<AppMisterSettings> mister_;
     patsgui::SettingsServices services_;

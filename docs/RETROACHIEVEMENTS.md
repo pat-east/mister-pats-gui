@@ -37,6 +37,11 @@ computer, `tools/ra-set-key.sh` puts it on the MiSTer over SSH.
 
 The key is kept in `mister-pat/retroachievements/api-key.txt` (plain text, never in a log).
 
+## API
+
+`GET /api/v1/profile` (MCP: `get_profile`) returns the account and what the Profile tab shows; `…/games/{system}/{game}/achievements` the
+achievements of one game. Both carry `imageUrl`s on RetroAchievements' media server, and both need the menu GUI on screen ([API.md](API.md)).
+
 ## Profile tab
 
 The far-left tab (also the controller's Home button) while RetroAchievements is on and you are signed in. It shows your name and

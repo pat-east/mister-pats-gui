@@ -19,6 +19,9 @@ public:
     virtual void enableDeveloperMode() = 0;
     // Switches developer mode off again (Settings -> Developer -> Deactivate Developer Mode): the file is removed, the category and the footer figures go.
     virtual void disableDeveloperMode() = 0;
+    // "Use SQLite database": the game library comes from the database instead of the flat files. Takes effect at the next start.
+    virtual bool useSqlite() const = 0;
+    virtual void setUseSqlite(bool on) = 0;
     // Opens the framework demo (the Wireframes) over the new GUI. Its Back returns to the new GUI.
     virtual void openWireframes() = 0;
 };

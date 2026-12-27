@@ -4,9 +4,18 @@
 #include <cstdio>
 #include <fstream>
 
+#include "Storage.h"
+
 bool Favorites::load(const std::string &file) {
     file_ = file;
     entries_.clear();
+
+    if (storage::inDatabase(file_, kDefaultFile)) {
+        db::Database *d = storage::database();
+        if (!d) return false;
+        for (const db::Entry &e : db::entries(*d, "favorites")) entries_.push_back({e.system, e.path, e.name});
+        return true;
+    }
 
     std::ifstream in(file_);
     if (!in) return false;
@@ -39,7 +48,17 @@ bool Favorites::load(const std::string &file) {
     return true;
 }
 
+bool Favorites::storeIn(db::Database &database) const {
+    db::List list{"favorites", "favorites", "", "", {}};
+    for (const FavoriteEntry &e : entries_) list.entries.push_back({e.system, e.path, e.name});
+    return db::writeList(database, list);
+}
+
 bool Favorites::save() const {
+    if (storage::inDatabase(file_, kDefaultFile)) {
+        db::Database *d = storage::database();
+        return d && storeIn(*d);
+    }
     std::ofstream out(file_, std::ios::trunc);
     if (!out) {
         std::printf("favorites: cannot write %s\n", file_.c_str());

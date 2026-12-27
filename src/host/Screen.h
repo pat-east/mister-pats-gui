@@ -20,7 +20,7 @@
 #include "ImageCache.h"
 #include "Input.h"
 #include "Launcher.h"
-#include "Library.h"
+#include "GameLibrary.h"
 #include "Preferences.h"
 
 class LibraryScan;
@@ -84,7 +84,7 @@ inline bool isFavoriteGame(const Favorites &favorites, const Game &game) {
 
 // Shared services handed to every screen.
 struct Context {
-    Context(Library &l, Favorites &f, Launcher &la, ImageCache &i, Icons &ic,
+    Context(GameLibrary &l, Favorites &f, Launcher &la, ImageCache &i, Icons &ic,
             History &h, HiddenSystems &hs, Preferences &p, DiscDriveService &dd,
             DiscCoreManager &dc, DiscArtworkService &da, TheGamesDBClient &tgdb,
             DiscCoreInstaller &di, GamePreview &gp)
@@ -92,7 +92,7 @@ struct Context {
           hiddenSystems(hs), preferences(p), discDrive(dd), discCores(dc), discArtwork(da),
           theGamesDB(tgdb), discInstaller(di), preview(gp) {}
 
-    Library &library;
+    GameLibrary &library;
     Favorites &favorites;
     Playlists playlists;      // the user's game playlists (loaded by App next to favorites)
     Launcher &launcher;

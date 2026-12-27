@@ -5,7 +5,7 @@ All sources live in five trees below `src/`.
 ```
 src/
   device/            the MiSTer's services, flat, one class per file: library and game database, scanning, artwork and
-                     scrapers, disc drive, updates, Wi-Fi, Bluetooth, launcher, preferences, helpers
+                     scrapers, disc drive, updates, Wi-Fi, Bluetooth, launcher, preferences, helpers; db/ holds the SQLite layer, the only place with SQL
   api/               the HTTP API and MCP server (docs/API.md): `mister-gui --api-service`, a second process of the same binary
   host/              the process around the new GUI: App (frame loop), main, Loader.c, framebuffer, input, console, sounds
     bridge/          adapters that connect the new GUI to the services

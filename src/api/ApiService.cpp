@@ -74,6 +74,7 @@ int runService(const ServiceOptions &o) {
     settings.biosBackupDir = o.biosBackupDir;
     settings.backupRoot = o.backupRoot;
     settings.backupScript = o.backupScript;
+    settings.backupLists = o.backupLists;
     settings.stageDir = o.stateDir;
     Api api(settings, o.status, o.library, o.play, o.playlists);
     api.setFacts(o.facts);

@@ -17,7 +17,7 @@
 #include "TheGamesDbBoxart.h"
 #include "TheGamesDbPlatforms.h"
 #include "Image.h"
-#include "Library.h"
+#include "GameLibrary.h"
 #include "SystemCatalog.h"
 
 namespace {
@@ -414,13 +414,13 @@ bool MediaScraper::prepareNextSystem() {
             // Every other system keeps its games in one directory, so one media folder does
             // for all of them. Arcade's .mra files sit on every mounted volume, each with
             // its own _Arcade folder, and artwork belongs next to the volume its game is on
-            // — the place Library::resolveArtwork looks.
+            // — the place GameLibrary::resolveArtwork looks.
             std::string where = mediaDir;
             if (arcade_) {
                 const std::string arcadeRoot = MraFile::arcadeRootOf(path);   // "_Arcade" or "_Extra" of the game's own volume
                 where = arcadeRoot.empty() ? mediaDir : arcadeRoot + "/media";
             }
-            jobs_.push_back({path, Library::nameFor(shape, path), where});
+            jobs_.push_back({path, GameLibrary::nameFor(shape, path), where});
         }
 
         ++systemPosition_;

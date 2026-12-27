@@ -13,6 +13,8 @@
 #include <unistd.h>
 
 #include "ArcadeGroups.h"
+#include "DbGameDatabase.h"
+#include "Storage.h"
 #include "DebugLog.h"
 #include "SafeFileWrite.h"
 #include "Version.h"
@@ -977,4 +979,10 @@ void GameDatabase::pruneOldGenerationStep() {
     closedir(d);
     pruneHandle_ = nullptr;
     rmdir(oldGeneration.c_str());
+}
+
+std::unique_ptr<GameDatabase> GameDatabase::open(const std::string &directory) {
+    if (directory == kDirectory && storage::useSqlite())
+        return std::unique_ptr<GameDatabase>(new DbGameDatabase(storage::kDatabaseFile, "/tmp/mister-pat-gamelist", true));
+    return std::unique_ptr<GameDatabase>(new GameDatabase(directory));
 }

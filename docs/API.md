@@ -26,7 +26,7 @@ These follow from the project premises (`AGENTS.md`) and are part of the contrac
 - **No remote desktop.** No framebuffer stream, no mouse. The one input the API has is key presses on a virtual keyboard (`/controller/keyboard/press`, owner decision 2026-12-20, for
   steps that need a key without a keyboard, such as skipping a button in a core's controller mapping); it needs Allow control and is refused in Kiosk mode. (Screenshots of a game's box art are served, the screen is not.)
 - **Not a replacement for SSH or the MiSTer's own scripts.** No general file manager (only game and BIOS files, through the calls below), no shell, no core installer. `MiSTer.ini` can be read and changed (with the GUI's backup and keep-or-undo); GUI settings are
-  a short whitelist, not a mirror of the Settings tab.
+  a whitelist of plain values; actions and anything that can lock the user out (Wi-Fi, display setup) are not in it.
 - **Not internet-facing.** Plain HTTP for the home network. TLS is out of scope; put a reverse proxy in front if you want it.
 - No polling tasks of its own. The server is idle until a request arrives.
 
@@ -233,7 +233,7 @@ Full contract: [openapi.yaml](openapi.yaml). The conventions:
 | Area | Endpoints | Needs "Allow control" |
 | --- | --- | --- |
 | Meta | `GET /api/v1`, `/openapi.yaml`, `/status`, `/events` | no |
-| Library | `GET /systems`, `/systems/{id}`, `/systems/{id}/games`, `/games` (search, filters), `/games/random`, `/games/{uid}` (everything about a game), `/games/{uid}/artworks/boxart` (`PUT` sets it from a PNG or JPEG body or a finished file upload), `/games/{uid}/artworks/screenshots/{1-4}`, `/games/{system}/{game}`, `…/art`, `…/screenshots/{n}`, `…/achievements`, `/systems/{id}/art`, `/filters/{field}`, `POST /games/resolve` (titles to library games), `GET /library/taste`, `GET /library/missing-boxart` (games without a cover file) | no |
+| Library | `GET /systems`, `/systems/{id}`, `/systems/{id}/games`, `/games` (search, filters), `/games/random`, `/games/{uid}` (everything about a game), `/games/{uid}/artworks/boxart` (`PUT` sets it from a PNG or JPEG body or a finished file upload), `/games/{uid}/artworks/screenshots/{1-4}`, `/games/{system}/{game}`, `…/art`, `…/screenshots/{n}`, `…/achievements`, `/systems/{id}/art`, `/filters/{field}`, `POST /games/resolve` (titles to library games), `GET /library/taste`, `GET /library/missing-boxart` (games without a cover file), `GET /profile` (the RetroAchievements account and profile; it and `…/achievements` carry `imageUrl`s on `media.retroachievements.org`, which the client loads itself) | no |
 | Files | `POST /files`, `PATCH`, `GET`, `DELETE /files/{id}` (a file sent in pieces; a call that uses it names its id, today the box art `PUT`) | writes: yes |
 | Play | `POST /games/{system}/{game}/launch`, `POST /mister/menu` | yes |
 | Controller | `GET /controller` (connected controllers and the keyboard), `GET /controller/{id}`, `POST /controller/{id}/press` (keyboard and gamepads) | press: yes |
@@ -274,9 +274,9 @@ The GUI picks up a finished job through the files' modification time, like every
   after preferences or system overrides the answer says `restartRequired`. Needs Allow control, refused in Kiosk mode. MCP can start the USB backup
   (`backup_gui_settings`); download and restore carry a file, so they are HTTP only.
 
-- **Settings** (`/gui/settings`) are a whitelist of plain values: start tab, 24-hour clock, time zone, screensaver delay and style, attract mode
-  source and game time, automatic update check. Each has the values of its Settings page and the same validation. A setting joins the list
-  when someone needs it, one at a time. Never in it: Wi-Fi, `MiSTer.ini`, Kiosk PIN, the API's own token and switch.
+- **Settings** (`/gui/settings`) are a whitelist of plain values: what the Settings pages of General, Library, RetroAchievements, Controllers, Interface and
+  Accessibility switch or choose (all of them in `docs/openapi.yaml`, schema `Settings`). Each has the values of its page and applies as if it had been
+  changed there. A setting the MiSTer cannot offer is left out. Never in it: Wi-Fi, `MiSTer.ini`, Kiosk PIN, the API's own token and switches.
 - **API keys** (`/gui/credentials`): TheGamesDB (API key), ScreenScraper.fr (user and password), RetroAchievements (user and key). They are
   **write only**: `GET` says which fields are set, never what they hold; a non-secret field such as a user name may come back. They are
   stored by the same code and in the same files as Settings → Game data, so the GUI sees a key at once and the settings backup treats them
@@ -498,6 +498,7 @@ compact JSON text plus the structured result, so a model can use them without re
 | `get_disc_status` | `GET /disc` | read-only |
 | `random_game` | `GET /games/random` | read-only |
 | `get_achievements` | `GET …/achievements` | read-only |
+| `get_profile` | `GET /profile` | read-only |
 | `get_mister_info` / `get_gui_info` | `GET /mister`, `GET /gui` | read-only |
 | `get_mister_ini` / `set_mister_ini` | `GET/PUT /mister/ini` (the whole file) | set: not read-only; backup, 30-second keep-or-undo after the restart |
 | `get_mister_settings` / `update_mister_settings` | `GET/PATCH /mister/settings` (by name, checked) | update: not read-only; same safety |

@@ -1,3 +1,419 @@
+layout: c240-first-assets: elided: "Example system D · Platform · 1999 ..." at 269,220 342x8
+layout: c240-first-overview.noassets: overlap: "You can start playing now." at 202,119 145x14 with "Box art was added where it was" at 202,116
+layout: c240-first-overview.nocovers: elided: "Read your full libra..." at 204,138 110x14
+layout: c240-first-overview.nogames: elided: "Read your full libra..." at 204,138 110x14
+layout: c240-gate-kiosk: elided: "Settings are loc..." at 255,80 129x19
+layout: c240-long-library_cores.list-60: elided: "Pick the files to install. Files that are not installed or changed differ fr..." at 125,69 385x14
+layout: c240-long-library_cores.list-60: overlap: "Search connected drives for games and save a list the menus can load quickly. Run this after adding or" at 30,179 554x14 with "30 selected  ·  23 cores + 7 MRAs  ·  download: 53.2 MB" at 125,178
+layout: c240-look-contrast-controllers_wizard: elided: "Clear controll..." at 20,134 81x14
+layout: c240-look-contrast-controllers_wizard: elided: "Daemonbite a..." at 20,108 81x14
+layout: c240-look-contrast-controllers_wizard: elided: "Daemonbite a..." at 20,95 81x14
+layout: c240-look-contrast-controllers_wizard: elided: "Mapping pe..." at 20,147 72x14
+layout: c240-look-contrast-library_cores.list: elided: "Pick the files to install. Files that are not installed or changed differ fr..." at 125,69 385x14
+layout: c240-look-contrast-library_cores.list: overlap: "Search connected drives for games and save a list the menus can load quickly. Run this after adding or" at 30,179 554x14 with "12 selected  ·  9 cores + 3 MRAs  ·  download: 20.7 MB" at 125,178
+layout: c240-look-light-controllers_wizard: elided: "Clear controll..." at 20,134 81x14
+layout: c240-look-light-controllers_wizard: elided: "Daemonbite a..." at 20,108 81x14
+layout: c240-look-light-controllers_wizard: elided: "Daemonbite a..." at 20,95 81x14
+layout: c240-look-light-controllers_wizard: elided: "Mapping pe..." at 20,147 72x14
+layout: c240-look-light-library_cores.list: elided: "Pick the files to install. Files that are not installed or changed differ fr..." at 125,69 385x14
+layout: c240-look-light-library_cores.list: overlap: "Search connected drives for games and save a list the menus can load quickly. Run this after adding or" at 30,179 554x14 with "12 selected  ·  9 cores + 3 MRAs  ·  download: 20.7 MB" at 125,178
+layout: c240-look-pseudo-controllers_wizard: elided: "[!! çļéáŕ çöñţŕ..." at 20,134 81x14
+layout: c240-look-pseudo-controllers_wizard: elided: "[!! çöññéçţéð ~~~..." at 20,43 103x14
+layout: c240-look-pseudo-controllers_wizard: elided: "[!! ñöţ çöññéçţéð..." at 20,82 101x14
+layout: c240-look-pseudo-controllers_wizard: elided: "[!! ßúţţöñ máþ..." at 202,42 116x19
+layout: c240-look-pseudo-controllers_wizard: elided: "[!! þáíŕ víá ßţ ..." at 20,160 78x14
+layout: c240-look-pseudo-controllers_wizard: elided: "[!!..." at 20,147 19x14
+layout: c240-look-pseudo-controllers_wizard: elided: "Daemonbite a..." at 20,108 81x14
+layout: c240-look-pseudo-controllers_wizard: elided: "Daemonbite a..." at 20,95 81x14
+layout: c240-look-pseudo-library_cores.list: cut: "[!! çĥáñĝéð ~~~ !!]" at 465,52 97x14 (clip 392px wide)
+layout: c240-look-pseudo-library_cores.list: elided: "[!! 12 šéļéçţéð  ·  [!! [!! 9 çöŕéš ~~~ !!] + [!! 3 mŕáš ~~~ !!]  ·  ðöŵñļöáð: 20...." at 125,178 388x14
+layout: c240-look-pseudo-library_cores.list: elided: "[!! áŕçáðé çöŕé ~~~ ~~~ !!][!!  ·  !!]_Arcade/cores/E..." at 138,106 209x11
+layout: c240-look-pseudo-library_cores.list: elided: "[!! áŕçáðé çöŕé ~~~ ~~~ !!][!!  ·  !!]_Arcade/cores/Example2_2..." at 138,147 256x11
+layout: c240-look-pseudo-library_cores.list: elided: "[!! çĥéçķéð 2 míñúţéš ..." at 388,53 127x14
+layout: c240-look-pseudo-library_cores.list: elided: "[!! çöŕé áñð mŕá úþðáţéš ~~~ ~~~..." at 125,30 252x19
+layout: c240-look-pseudo-library_cores.list: elided: "[!! þíçķ ţĥé ƒíļéš ţö íñšţáļļ. ƒíļéš ţĥáţ áŕé ñöţ íñšţáļļéð öŕ çĥáñĝéð ðíƒƒé..." at 125,69 389x14
+layout: c240-look-pseudo-library_cores.list: overlap: "[!! çĥáñĝéð ~~~ !!]" at 465,52 97x14 with "[!! çĥéçķéð 2 míñúţéš ..." at 388,53
+layout: c240-look-pseudo-library_cores.list: overlap: "[!! šéáŕçĥ çöññéçţéð ðŕívéš ƒöŕ ĝáméš áñð šávé á ļíšţ ţĥé méñúš çáñ ļöáð qúíçķļý. ŕúñ ţĥíš áƒţéŕ áððíñĝ öŕ" at 30,179 567x14 with "[!! 12 šéļéçţéð  ·  [!! [!! 9 çöŕéš ~~~ !!] + [!! 3 mŕáš ~~~ !!]  ·  ðöŵñļöáð: 20...." at 125,178
+layout: c240-look-pseudo-library_cores.list: overlap: "[!! úþ ţö ðáţé ~~~ !!]" at 351,52 106x14 with "[!! çĥéçķéð 2 míñúţéš ..." at 388,53
+layout: c240-look-pseudo-system_discinstall.failed: overlap: "[!! víéŵ ðéţáíļš áßöúţ ţĥíš míšţéŕ, íţš ĥáŕðŵáŕé, šţöŕáĝé, ñéţŵöŕķ áñð šöƒţŵáŕé. ~~~ ~~~ ~~~ ~~~ ~~~ ~~~" at 30,179 563x14 with "ţĥéñ ţŕý áĝáíñ. ~~~ ~~~ ~~~ ~~~ ~~~" at 202,174
+layout: c240-look-pseudo-system_wifi.networks: elided: "[!! [!! šţŕöñĝ ~~~ !!] šíĝñá..." at 215,130 109x11
+layout: c240-look-pseudo-system_wifi.networks: elided: "[!! çöññéçţ ţ..." at 202,42 101x19
+layout: c240-look-text130-controllers_wizard: elided: "Clear con..." at 20,132 76x18
+layout: c240-look-text130-controllers_wizard: elided: "Daemonbi..." at 20,106 80x18
+layout: c240-look-text130-controllers_wizard: elided: "Daemonbi..." at 20,93 80x18
+layout: c240-look-text130-controllers_wizard: elided: "Example ..." at 20,54 73x18
+layout: c240-look-text130-controllers_wizard: elided: "Example ..." at 20,67 73x18
+layout: c240-look-text130-controllers_wizard: elided: "Mappin..." at 20,145 63x18
+layout: c240-look-text130-library_cores.list: elided: "Arcade core · _Arcade/cores/Example1_2026010..." at 138,120 266x14
+layout: c240-look-text130-library_cores.list: elided: "Checked 2 minut..." at 388,58 127x18
+layout: c240-look-text130-library_cores.list: elided: "Pick the files to install. Files that are not installed or c..." at 125,78 383x18
+layout: c240-look-text130-library_cores.list: overlap: "Search connected drives for games and save a list the menus can load quickly. Run" at 30,167 573x18 with "12 selected  ·  9 cores + 3 MRAs  ·  download: 20.7 MB" at 125,170
+layout: c240-look-text130-library_scan.working: overlap: "Search connected drives for games and save a list the menus can load quickly. Run" at 30,167 573x18 with "Running for 0:00" at 274,174
+layout: c240-look-text130-standard_choice: overlap: "Search connected drives for games and save a list the menus can load quickly. Run" at 30,167 573x18 with "Europe" at 215,162
+layout: c240-look-text130-system_discinstall.failed: overlap: "View details about this MiSTer, its hardware, storage, network and software." at 30,167 521x18 with "installed." at 202,163
+layout: c240-look-text130-system_wifi.networks: elided: "Connect to W..." at 202,42 145x24
+layout: c240-look-text130-updates_confirm: overlap: "When on, check GitHub for a newer GUI after startup once Internet is available." at 30,167 538x18 with "Version 0.9.0" at 202,175
+layout: c240-menu-system-kiosk: elided: "Settings are loc..." at 255,80 129x19
+layout: c240-page-controllers_bluetooth: elided: "Clear controll..." at 20,134 81x14
+layout: c240-page-controllers_bluetooth: elided: "Connect new controll..." at 202,42 169x19
+layout: c240-page-controllers_bluetooth: elided: "Daemonbite a..." at 20,108 81x14
+layout: c240-page-controllers_bluetooth: elided: "Daemonbite a..." at 20,95 81x14
+layout: c240-page-controllers_bluetooth: elided: "Mapping pe..." at 20,147 72x14
+layout: c240-page-controllers_list: elided: "Clear controll..." at 20,134 81x14
+layout: c240-page-controllers_list: elided: "Daemonbite a..." at 20,108 81x14
+layout: c240-page-controllers_list: elided: "Daemonbite a..." at 20,95 81x14
+layout: c240-page-controllers_list: elided: "Mapping pe..." at 20,147 72x14
+layout: c240-page-controllers_test: elided: "Anal..." at 257,193 32x14
+layout: c240-page-controllers_test: elided: "Anal..." at 345,193 32x14
+layout: c240-page-controllers_wizard: elided: "Clear controll..." at 20,134 81x14
+layout: c240-page-controllers_wizard: elided: "Daemonbite a..." at 20,108 81x14
+layout: c240-page-controllers_wizard: elided: "Daemonbite a..." at 20,95 81x14
+layout: c240-page-controllers_wizard: elided: "Mapping pe..." at 20,147 72x14
+layout: c240-page-cores_associations: overlap: "Game Boy Advance" at 24,66 100x14 with "Mega Drive" at 24,75
+layout: c240-page-cores_associations: overlap: "GBA (DB9)  2026-10-24" at 292,66 123x14 with "MegaDrive  2026-09-12" at 292,75
+layout: c240-page-cores_associations: overlap: "SNES  2026-11-03" at 292,84 95x14 with "TurboGrafx16 (DB9)  2026-10-24" at 292,93
+layout: c240-page-cores_associations: overlap: "Super Nintendo" at 24,84 83x14 with "TurboGrafx-16" at 24,93
+layout: c240-page-help_keyboard: elided: "B: back (hold: remove from Recentl..." at 276,83 195x14
+layout: c240-page-help_keyboard: elided: "Start + Select: Return to MiSTer me..." at 276,137 197x14
+layout: c240-page-help_keyboard: overlap: "1 to 9, F1 to F9" at 161,146 78x14 with "S" at 161,155
+layout: c240-page-help_keyboard: overlap: "A, Space" at 161,74 45x14 with "B, Esc" at 161,83
+layout: c240-page-help_keyboard: overlap: "A: open, or start the game" at 276,74 138x14 with "B: back (hold: remove from Recentl..." at 276,83
+layout: c240-page-help_keyboard: overlap: "Go to the 1st to 9th tab shown" at 276,146 166x14 with "Search" at 276,155
+layout: c240-page-help_keyboard: overlap: "Return" at 161,92 36x14 with "X" at 161,101
+layout: c240-page-help_keyboard: overlap: "Select (pressed on its own)" at 276,128 147x14 with "Start + Select: Return to MiSTer me..." at 276,137
+layout: c240-page-help_keyboard: overlap: "Shift" at 161,128 27x14 with "Shift + Return" at 161,137
+layout: c240-page-help_keyboard: overlap: "Start" at 276,92 27x14 with "X (hold: add to Favorites or a playlist)" at 276,101
+layout: c240-page-help_keyboard: overlap: "The keys of a physical keyboard and the controller button each one stands for. A keyboard is enough to" at 30,179 562x14 with "Next or previous tab" at 276,173
+layout: c240-page-help_keyboard: overlap: "The keys of a physical keyboard and the controller button each one stands for. A keyboard is enough to" at 30,179 562x14 with "Page up / down, Tab" at 161,173
+layout: c240-page-help_keyboard: overlap: "Y, Z" at 161,110 19x14 with "Ctrl + Left / Right" at 161,119
+layout: c240-page-help_keyboard: overlap: "Y: cycle the view" at 276,110 91x14 with "L1 / R1: previous / next tab" at 276,119
+layout: c240-page-interface_consoles: elided: "Sega Master Syst..." at 26,136 103x14
+layout: c240-page-library_cores.failed: overlap: "Search connected drives for games and save a list the menus can load quickly. Run this after adding or" at 30,179 554x14 with "Details: The official update list could not be" at 125,180
+layout: c240-page-library_cores.intro: overlap: "Search connected drives for games and save a list the menus can load quickly. Run this after adding or" at 30,179 554x14 with "files and ROMs are not included." at 233,179
+layout: c240-page-library_cores.intro.offline: overlap: "Search connected drives for games and save a list the menus can load quickly. Run this after adding or" at 30,179 554x14 with "files and ROMs are not included." at 233,179
+layout: c240-page-library_cores.list: elided: "Pick the files to install. Files that are not installed or changed differ fr..." at 125,69 385x14
+layout: c240-page-library_cores.list: overlap: "Search connected drives for games and save a list the menus can load quickly. Run this after adding or" at 30,179 554x14 with "12 selected  ·  9 cores + 3 MRAs  ·  download: 20.7 MB" at 125,178
+layout: c240-page-library_extragames: elided: "games/kinst/ki..." at 354,51 87x14
+layout: c240-page-library_extragames: elided: "games/kinst2/k..." at 354,60 91x14
+layout: c240-page-library_extragames: elided: "Needs games/kinst/kinst.img,..." at 450,51 165x14
+layout: c240-page-library_ss.password: elided: "S..." at 200,140 14x11
+layout: c240-page-library_ss.password: elided: "Sym..." at 200,151 28x11
+layout: c240-page-library_ss.password: overlap: "Search connected drives for games and save a list the menus can load quickly. Run this after adding or" at 30,179 554x14 with "The password of your ScreenScraper account" at 196,172
+layout: c240-page-library_ss.user: elided: "S..." at 200,140 14x11
+layout: c240-page-library_ss.user: elided: "Sym..." at 200,151 28x11
+layout: c240-page-library_ss.user: overlap: "Search connected drives for games and save a list the menus can load quickly. Run this after adding or" at 30,179 554x14 with "The user name of your ScreenScraper account" at 195,172
+layout: c240-page-library_tgdb.key: elided: "S..." at 200,140 14x11
+layout: c240-page-library_tgdb.key: elided: "Sym..." at 200,151 28x11
+layout: c240-page-library_tgdb.key: overlap: "Search connected drives for games and save a list the menus can load quickly. Run this after adding or" at 30,179 554x14 with "Your key from thegamesdb.net. Leave it empty and press Done to remove the key" at 103,172
+layout: c240-page-retroachievements_cores: elided: "Checking RetroAchievem..." at 220,50 195x19
+layout: c240-page-retroachievements_signin: elided: "S..." at 200,140 14x11
+layout: c240-page-retroachievements_signin: elided: "Sym..." at 200,151 28x11
+layout: c240-page-retroachievements_signin: overlap: "Starts games with the RetroAchievements cores so that your achievements are tracked. It needs a" at 30,179 526x14 with "The user name of your RetroAchievements account" at 182,172
+layout: c240-page-standard_text: elided: "S..." at 200,140 14x11
+layout: c240-page-standard_text: elided: "Sym..." at 200,151 28x11
+layout: c240-page-standard_text.masked: elided: "S..." at 200,140 14x11
+layout: c240-page-standard_text.masked: elided: "Sym..." at 200,151 28x11
+layout: c240-page-standard_viewer.loading: elided: "Loading the full changelog..." at 242,134 154x14
+layout: c240-page-system_main: elided: "Asking GitHub for the newest releas..." at 220,80 200x14
+layout: c240-page-system_wifi.country: elided: "..." at 210,128 9x11
+layout: c240-page-system_wifi.country: elided: "MiSTer did not report your country. Enter ..." at 202,77 235x14
+layout: c240-page-system_wifi.country: elided: "Sy..." at 211,139 20x11
+layout: c240-page-system_wifi.password: elided: "..." at 210,128 9x11
+layout: c240-page-system_wifi.password: elided: "Sy..." at 211,139 20x11
+layout: c240-page-system_wifi.ssid: elided: "..." at 210,128 9x11
+layout: c240-page-system_wifi.ssid: elided: "Sy..." at 211,139 20x11
+layout: c240-page-updates_error.pin: overlap: "When on, check GitHub for a newer GUI after startup once Internet is available." at 30,179 420x14 with "Details: version pin changed; review the" at 202,176
+layout: c240-page-updates_error.pin: overlap: "When on, check GitHub for a newer GUI after startup once Internet is available." at 30,179 420x14 with "startup selection" at 202,189
+layout: c240-page-updates_error.restart: overlap: "When on, check GitHub for a newer GUI after startup once Internet is available." at 30,179 420x14 with "when you are ready." at 202,185
+layout: c480-first-assets: elided: "Example system D · ..." at 283,404 308x12
+layout: c480-first-assets: elided: "Recently pl..." at 62,94 196x12
+layout: c480-first-assets: elided: "Sample tit..." at 283,382 312x21
+layout: c480-first-assets: elided: "Sample titl..." at 40,116 196x12
+layout: c480-first-assets: elided: "Sample titl..." at 40,138 196x12
+layout: c480-first-assets: elided: "Sample titl..." at 40,160 196x12
+layout: c480-first-assets: elided: "Sample titl..." at 40,182 196x12
+layout: c480-first-assets.icons: elided: "Example system D · Platform · 1999 · 1-2..." at 283,396 312x20
+layout: c480-first-assets.icons: overlap: "Home" at 32,51 79x37 with "Jump Start" at 83,63
+layout: c480-first-covers: elided: "Example system D · Platform · 1999 · 1-2..." at 283,396 312x20
+layout: c480-first-covers: overlap: "Home" at 32,51 79x37 with "Jump Start" at 83,63
+layout: c480-first-failed: elided: "Example system D · Platform · 1999 · 1-2..." at 283,396 312x20
+layout: c480-first-failed: overlap: "Home" at 32,51 79x37 with "Jump Start" at 83,63
+layout: c480-first-migration: elided: "Example system D · Platform · 1999 · 1-2..." at 283,396 312x20
+layout: c480-first-migration: overlap: "Home" at 32,51 79x37 with "Library update" at 83,63
+layout: c480-first-migration.done: elided: "Example system D · Platform · 1999 · 1-2..." at 283,396 312x20
+layout: c480-first-migration.done: overlap: "Home" at 32,51 79x37 with "Library update" at 83,63
+layout: c480-first-migration.failed: elided: "Example system D · Platform · 1999 · 1-2..." at 283,396 312x20
+layout: c480-first-migration.failed: overlap: "Home" at 32,51 79x37 with "Library update" at 83,63
+layout: c480-first-migration.working: elided: "Example system D · Platform · 1999 · 1-2..." at 283,396 312x20
+layout: c480-first-migration.working: overlap: "Home" at 32,51 79x37 with "Library update" at 83,63
+layout: c480-first-offer: elided: "Example system D · Platform · 1999 · 1-2..." at 283,396 312x20
+layout: c480-first-offer: overlap: "Home" at 32,51 79x37 with "Jump Start" at 83,63
+layout: c480-first-overview: elided: "Example system D · Platform · 1999 · 1-2..." at 283,396 312x20
+layout: c480-first-overview: overlap: "Home" at 32,51 79x37 with "Jump Start" at 83,63
+layout: c480-first-overview.noassets: elided: "Example system D · Platform · 1999 · 1-2..." at 283,396 312x20
+layout: c480-first-overview.noassets: overlap: "Home" at 32,51 79x37 with "Jump Start" at 83,63
+layout: c480-first-overview.nocovers: elided: "Example system D · Platform · 1999 · 1-2..." at 283,396 312x20
+layout: c480-first-overview.nocovers: overlap: "Home" at 32,51 79x37 with "Jump Start" at 83,63
+layout: c480-first-overview.nogames: elided: "Example system D · Platform · 1999 · 1-2..." at 283,396 312x20
+layout: c480-first-overview.nogames: overlap: "Home" at 32,51 79x37 with "Jump Start" at 83,63
+layout: c480-first-stopped: elided: "Example system D · Platform · 1999 · 1-2..." at 283,396 312x20
+layout: c480-first-stopped: overlap: "Home" at 32,51 79x37 with "Jump Start" at 83,63
+layout: c480-first-welcome: elided: "Example system D · Platform · 1999 · 1-2..." at 283,396 312x20
+layout: c480-first-welcome: overlap: "Home" at 32,51 79x37 with "Welcome" at 83,63
+layout: c480-first-working: elided: "Example system D · Platform · 1999 · 1-2..." at 283,396 312x20
+layout: c480-first-working: overlap: "Home" at 32,51 79x37 with "Jump Start" at 83,63
+layout: c480-gate-kiosk: elided: "Settings are loc..." at 190,116 250x37
+layout: c480-long-library_cores.list-60: elided: "Pick the files to install. Files that are not installed or changed differ from the ..." at 17,110 601x20
+layout: c480-look-contrast-controllers_wizard: overlap: "Controllers" at 32,51 156x37 with "Button mapping" at 83,63
+layout: c480-look-contrast-library_cores.list: elided: "Pick the files to install. Files that are not installed or changed differ from the ..." at 17,110 601x20
+layout: c480-look-contrast-library_scan.working: overlap: "Settings" at 32,51 121x37 with "Build game list" at 83,63
+layout: c480-look-contrast-system_discinstall.failed: overlap: "Settings" at 32,51 121x37 with "Install Disc cores" at 83,63
+layout: c480-look-contrast-system_wifi.networks: overlap: "Settings" at 32,51 121x37 with "Connect to Wi-Fi" at 83,63
+layout: c480-look-contrast-updates_confirm: overlap: "Settings" at 32,51 121x37 with "GUI update" at 83,63
+layout: c480-look-light-controllers_wizard: overlap: "Controllers" at 32,51 156x37 with "Button mapping" at 83,63
+layout: c480-look-light-library_cores.list: elided: "Pick the files to install. Files that are not installed or changed differ from the ..." at 17,110 601x20
+layout: c480-look-light-library_scan.working: overlap: "Settings" at 32,51 121x37 with "Build game list" at 83,63
+layout: c480-look-light-system_discinstall.failed: overlap: "Settings" at 32,51 121x37 with "Install Disc cores" at 83,63
+layout: c480-look-light-system_wifi.networks: overlap: "Settings" at 32,51 121x37 with "Connect to Wi-Fi" at 83,63
+layout: c480-look-light-updates_confirm: overlap: "Settings" at 32,51 121x37 with "GUI update" at 83,63
+layout: c480-look-pseudo-controllers_wizard: elided: "[!! çļéáŕ çöñţŕöļļéŕ ĥíšţö..." at 40,279 189x20
+layout: c480-look-pseudo-controllers_wizard: elided: "[!! máþþíñ..." at 40,306 87x20
+layout: c480-look-pseudo-controllers_wizard: elided: "[!! ñöţ çöññéçţéð ~~~ ~~~..." at 40,171 217x20
+layout: c480-look-pseudo-controllers_wizard: elided: "[!! ßúţţöñ máþþíñĝ..." at 83,63 293x37
+layout: c480-look-pseudo-controllers_wizard: overlap: "[!! çöñţŕöļļéŕš ~~~ ~~~ !!]" at 32,51 346x37 with "[!! ßúţţöñ máþþíñĝ..." at 83,63
+layout: c480-look-pseudo-library_cores.list: elided: "[!! 12 šéļéçţéð  ·  [!! [!! 9 çöŕéš ~~~ !!] + [!! 3 mŕáš ~~~ !!]  ·  ðöŵñļöáð: 20.7 MB ~..." at 17,352 597x20
+layout: c480-look-pseudo-library_cores.list: elided: "[!! áŕçáðé çöŕé ~~~ ~~~ !!][!!  ·  !!]_Arcade/co..." at 43,240 290x17
+layout: c480-look-pseudo-library_cores.list: elided: "[!! áŕçáðé çöŕé ~~~ ~~~ !!][!!  ·  !!]_Arcade/cores/Exa..." at 43,156 338x17
+layout: c480-look-pseudo-library_cores.list: elided: "[!! áŕçáðé çöŕé ~~~ ~~~ !!][!!  ·  !!]_Arcade/cores/Exa..." at 43,282 338x17
+layout: c480-look-pseudo-library_cores.list: elided: "[!! áŕçáðé çöŕé ~~~ ~~~ !!][!!  ·  !!]_Arcade/cores/Example2_20..." at 43,198 400x17
+layout: c480-look-pseudo-library_cores.list: elided: "[!! çĥéçķéð 2 míñúţéš áĝ..." at 425,86 198x20
+layout: c480-look-pseudo-library_cores.list: elided: "[!! çöñšöļé çöŕé ~~~ ~~~ !!][!!  ·  !!]_Console/Example7..." at 43,324 344x17
+layout: c480-look-pseudo-library_cores.list: elided: "[!! çöŕé áñð mŕá úþðáţéš ..." at 17,41 376x37
+layout: c480-look-pseudo-library_cores.list: elided: "[!! þíçķ ţĥé ƒíļéš ţö íñšţáļļ. ƒíļéš ţĥáţ áŕé ñöţ íñšţáļļéð öŕ çĥáñĝéð ðíƒƒéŕ ƒŕöm ..." at 17,110 602x20
+layout: c480-look-pseudo-library_cores.list: offscreen: "[!! çĥáñĝéð ~~~ !!]" at 516,85 137x20
+layout: c480-look-pseudo-library_cores.list: overlap: "[!! çĥáñĝéð ~~~ !!]" at 516,85 137x20 with "[!! çĥéçķéð 2 míñúţéš áĝ..." at 425,86
+layout: c480-look-pseudo-library_cores.list: overlap: "[!! çļöšé ~~~ !!]" at 312,451 93x17 with "[!! ñéţŵöŕķ ~~~ !!]" at 248,461
+layout: c480-look-pseudo-library_cores.list: overlap: "[!! çļöšé ~~~ !!]" at 312,451 93x17 with "[!! šţöŕáĝé ~~~ !!]" at 248,442
+layout: c480-look-pseudo-library_cores.list: overlap: "[!! çļöšé ~~~ !!]" at 312,451 93x17 with "192.168.1.20" at 378,461
+layout: c480-look-pseudo-library_cores.list: overlap: "[!! çļöšé ~~~ !!]" at 312,451 93x17 with "7%" at 390,442
+layout: c480-look-pseudo-library_cores.list: overlap: "[!! çļöšé ~~~ !!]" at 312,451 93x17 with "fat" at 367,442
+layout: c480-look-pseudo-library_cores.list: overlap: "[!! ñéţŵöŕķ ~~~ !!]" at 248,461 111x17 with "[!! çļöšé ~~~ !!]" at 312,451
+layout: c480-look-pseudo-library_cores.list: overlap: "[!! ñéţŵöŕķ ~~~ !!]" at 248,461 111x17 with "[!! ŕévíéŵ ~~~ !!]" at 189,451
+layout: c480-look-pseudo-library_cores.list: overlap: "[!! ñéţŵöŕķ ~~~ !!]" at 248,461 111x17 with "B" at 300,451
+layout: c480-look-pseudo-library_cores.list: overlap: "[!! ŕévíéŵ ~~~ !!]" at 189,451 100x17 with "[!! ñéţŵöŕķ ~~~ !!]" at 248,461
+layout: c480-look-pseudo-library_cores.list: overlap: "[!! ŕévíéŵ ~~~ !!]" at 189,451 100x17 with "[!! šţöŕáĝé ~~~ !!]" at 248,442
+layout: c480-look-pseudo-library_cores.list: overlap: "[!! šţöŕáĝé ~~~ !!]" at 248,442 109x17 with "[!! çļöšé ~~~ !!]" at 312,451
+layout: c480-look-pseudo-library_cores.list: overlap: "[!! šţöŕáĝé ~~~ !!]" at 248,442 109x17 with "[!! ŕévíéŵ ~~~ !!]" at 189,451
+layout: c480-look-pseudo-library_cores.list: overlap: "[!! šţöŕáĝé ~~~ !!]" at 248,442 109x17 with "B" at 300,451
+layout: c480-look-pseudo-library_cores.list: overlap: "[!! úþ ţö ðáţé ~~~ !!]" at 350,85 150x20 with "[!! çĥéçķéð 2 míñúţéš áĝ..." at 425,86
+layout: c480-look-pseudo-library_cores.list: overlap: "192.168.1.20" at 378,461 78x17 with "[!! çļöšé ~~~ !!]" at 312,451
+layout: c480-look-pseudo-library_cores.list: overlap: "7%" at 390,442 17x17 with "[!! çļöšé ~~~ !!]" at 312,451
+layout: c480-look-pseudo-library_cores.list: overlap: "B" at 300,451 9x17 with "[!! ñéţŵöŕķ ~~~ !!]" at 248,461
+layout: c480-look-pseudo-library_cores.list: overlap: "B" at 300,451 9x17 with "[!! šţöŕáĝé ~~~ !!]" at 248,442
+layout: c480-look-pseudo-library_cores.list: overlap: "fat" at 367,442 20x17 with "[!! çļöšé ~~~ !!]" at 312,451
+layout: c480-look-pseudo-library_scan.working: overlap: "[!! šéţţíñĝš ~~~ !!]" at 32,51 249x37 with "[!! ßúíļð ĝámé ļíšţ ~~~ ~~~ !!]" at 83,63
+layout: c480-look-pseudo-standard_choice: overlap: "[!! çáñçéļ ~~~ !!]" at 165,451 102x17 with "[!! ñéţŵöŕķ ~~~ !!]" at 248,461
+layout: c480-look-pseudo-standard_choice: overlap: "[!! çáñçéļ ~~~ !!]" at 165,451 102x17 with "[!! šţöŕáĝé ~~~ !!]" at 248,442
+layout: c480-look-pseudo-standard_choice: overlap: "[!! ñéţŵöŕķ ~~~ !!]" at 248,461 111x17 with "[!! çáñçéļ ~~~ !!]" at 165,451
+layout: c480-look-pseudo-standard_choice: overlap: "[!! šţöŕáĝé ~~~ !!]" at 248,442 109x17 with "[!! çáñçéļ ~~~ !!]" at 165,451
+layout: c480-look-pseudo-standard_result.error: overlap: "[!! çļöšé ~~~ !!]" at 182,451 93x17 with "[!! ñéţŵöŕķ ~~~ !!]" at 248,461
+layout: c480-look-pseudo-standard_result.error: overlap: "[!! çļöšé ~~~ !!]" at 182,451 93x17 with "[!! šţöŕáĝé ~~~ !!]" at 248,442
+layout: c480-look-pseudo-standard_result.error: overlap: "[!! ñéţŵöŕķ ~~~ !!]" at 248,461 111x17 with "[!! çļöšé ~~~ !!]" at 182,451
+layout: c480-look-pseudo-standard_result.error: overlap: "[!! šţöŕáĝé ~~~ !!]" at 248,442 109x17 with "[!! çļöšé ~~~ !!]" at 182,451
+layout: c480-look-pseudo-system_discinstall.failed: overlap: "[!! çļöšé ~~~ !!]" at 182,451 93x17 with "[!! ñéţŵöŕķ ~~~ !!]" at 248,461
+layout: c480-look-pseudo-system_discinstall.failed: overlap: "[!! çļöšé ~~~ !!]" at 182,451 93x17 with "[!! šţöŕáĝé ~~~ !!]" at 248,442
+layout: c480-look-pseudo-system_discinstall.failed: overlap: "[!! ñéţŵöŕķ ~~~ !!]" at 248,461 111x17 with "[!! çļöšé ~~~ !!]" at 182,451
+layout: c480-look-pseudo-system_discinstall.failed: overlap: "[!! šéţţíñĝš ~~~ !!]" at 32,51 249x37 with "[!! íñšţáļļ ðíšç çöŕéš ~~~ ~~~ !!]" at 83,63
+layout: c480-look-pseudo-system_discinstall.failed: overlap: "[!! šţöŕáĝé ~~~ !!]" at 248,442 109x17 with "[!! çļöšé ~~~ !!]" at 182,451
+layout: c480-look-pseudo-system_info: elided: "[!! ŵí-ƒí ñéţŵöŕķ ~~~ ~~~..." at 44,304 204x20
+layout: c480-look-pseudo-system_wifi.networks: elided: "[!! [!! ƒáíŕ ~~~ !!] šíĝñáļ, -70 ð..." at 109,301 190x17
+layout: c480-look-pseudo-system_wifi.networks: elided: "[!! çöññéçţ ţö ŵí-..." at 83,63 269x37
+layout: c480-look-pseudo-system_wifi.networks: overlap: "[!! çáñçéļ ~~~ !!]" at 172,451 102x17 with "[!! ñéţŵöŕķ ~~~ !!]" at 248,461
+layout: c480-look-pseudo-system_wifi.networks: overlap: "[!! çáñçéļ ~~~ !!]" at 172,451 102x17 with "[!! šţöŕáĝé ~~~ !!]" at 248,442
+layout: c480-look-pseudo-system_wifi.networks: overlap: "[!! ñéţŵöŕķ ~~~ !!]" at 248,461 111x17 with "[!! çáñçéļ ~~~ !!]" at 172,451
+layout: c480-look-pseudo-system_wifi.networks: overlap: "[!! šéţţíñĝš ~~~ !!]" at 32,51 249x37 with "[!! çöññéçţ ţö ŵí-..." at 83,63
+layout: c480-look-pseudo-system_wifi.networks: overlap: "[!! šţöŕáĝé ~~~ !!]" at 248,442 109x17 with "[!! çáñçéļ ~~~ !!]" at 172,451
+layout: c480-look-pseudo-updates_confirm: overlap: "[!! çáñçéļ ~~~ !!]" at 163,451 102x17 with "[!! ñéţŵöŕķ ~~~ !!]" at 248,461
+layout: c480-look-pseudo-updates_confirm: overlap: "[!! çáñçéļ ~~~ !!]" at 163,451 102x17 with "[!! šţöŕáĝé ~~~ !!]" at 248,442
+layout: c480-look-pseudo-updates_confirm: overlap: "[!! ñéţŵöŕķ ~~~ !!]" at 248,461 111x17 with "[!! çáñçéļ ~~~ !!]" at 163,451
+layout: c480-look-pseudo-updates_confirm: overlap: "[!! šéţţíñĝš ~~~ !!]" at 32,51 249x37 with "[!! ĝúí úþðáţé ~~~ !!]" at 83,63
+layout: c480-look-pseudo-updates_confirm: overlap: "[!! šţöŕáĝé ~~~ !!]" at 248,442 109x17 with "[!! çáñçéļ ~~~ !!]" at 163,451
+layout: c480-look-text130-controllers_wizard: elided: "Clear controller h..." at 40,276 185x26
+layout: c480-look-text130-controllers_wizard: elided: "Daemonbite ada..." at 40,195 177x26
+layout: c480-look-text130-controllers_wizard: elided: "Daemonbite ada..." at 40,222 177x26
+layout: c480-look-text130-controllers_wizard: elided: "Mapping per p..." at 40,303 159x26
+layout: c480-look-text130-controllers_wizard: offscreen: "192.168.1.20" at 336,461 93x20
+layout: c480-look-text130-controllers_wizard: offscreen: "Network" at 252,461 65x20
+layout: c480-look-text130-controllers_wizard: offscreen: "v0.9.1" at 448,461 44x20
+layout: c480-look-text130-controllers_wizard: overlap: "Controllers" at 32,47 187x45 with "Button mapping" at 83,63
+layout: c480-look-text130-library_cores.list: elided: "Arcade core · _Arcade/cores/Example1_20260101.rbf · ..." at 43,178 424x20
+layout: c480-look-text130-library_cores.list: elided: "Arcade core · _Arcade/cores/Example2_20260101.rbf · 2.3 ..." at 43,220 455x20
+layout: c480-look-text130-library_cores.list: elided: "Arcade core · _Arcade/cores/Example4_2026..." at 43,262 355x20
+layout: c480-look-text130-library_cores.list: elided: "Arcade core · _Arcade/cores/Example5_20260101.rbf ·..." at 43,304 423x20
+layout: c480-look-text130-library_cores.list: elided: "Checked 2 minute..." at 431,94 192x26
+layout: c480-look-text130-library_cores.list: elided: "Pick the files to install. Files that are not installed or change..." at 17,124 602x26
+layout: c480-look-text130-library_cores.list: offscreen: "192.168.1.20" at 336,461 93x20
+layout: c480-look-text130-library_cores.list: offscreen: "Network" at 252,461 65x20
+layout: c480-look-text130-library_cores.list: offscreen: "v0.9.1" at 448,461 44x20
+layout: c480-look-text130-library_scan.working: offscreen: "192.168.1.20" at 336,461 93x20
+layout: c480-look-text130-library_scan.working: offscreen: "Network" at 252,461 65x20
+layout: c480-look-text130-library_scan.working: offscreen: "v0.9.1" at 448,461 44x20
+layout: c480-look-text130-library_scan.working: overlap: "Settings" at 32,47 144x45 with "Build game list" at 83,63
+layout: c480-look-text130-standard_choice: offscreen: "192.168.1.20" at 336,461 93x20
+layout: c480-look-text130-standard_choice: offscreen: "Network" at 252,461 65x20
+layout: c480-look-text130-standard_choice: offscreen: "v0.9.1" at 448,461 44x20
+layout: c480-look-text130-standard_facts: offscreen: "192.168.1.20" at 336,461 93x20
+layout: c480-look-text130-standard_facts: offscreen: "Network" at 252,461 65x20
+layout: c480-look-text130-standard_facts: offscreen: "v0.9.1" at 448,461 44x20
+layout: c480-look-text130-standard_progress: offscreen: "192.168.1.20" at 336,461 93x20
+layout: c480-look-text130-standard_progress: offscreen: "Network" at 252,461 65x20
+layout: c480-look-text130-standard_progress: offscreen: "v0.9.1" at 448,461 44x20
+layout: c480-look-text130-standard_result.error: offscreen: "192.168.1.20" at 336,461 93x20
+layout: c480-look-text130-standard_result.error: offscreen: "Network" at 252,461 65x20
+layout: c480-look-text130-standard_result.error: offscreen: "v0.9.1" at 448,461 44x20
+layout: c480-look-text130-standard_result.error: overlap: "Build game list" at 111,87 142x26 with "Library" at 80,101
+layout: c480-look-text130-standard_viewer: elided: "Full project changelog, fetched from ..." at 228,56 380x26
+layout: c480-look-text130-standard_viewer: offscreen: "192.168.1.20" at 336,461 93x20
+layout: c480-look-text130-standard_viewer: offscreen: "Network" at 252,461 65x20
+layout: c480-look-text130-standard_viewer: offscreen: "v0.9.1" at 448,461 44x20
+layout: c480-look-text130-system_discinstall.failed: offscreen: "192.168.1.20" at 336,461 93x20
+layout: c480-look-text130-system_discinstall.failed: offscreen: "Network" at 252,461 65x20
+layout: c480-look-text130-system_discinstall.failed: offscreen: "v0.9.1" at 448,461 44x20
+layout: c480-look-text130-system_discinstall.failed: overlap: "Settings" at 32,47 144x45 with "Install Disc cores" at 83,63
+layout: c480-look-text130-system_info: elided: "ARMv7 Processor rev 5 (v7l), 2 cor..." at 234,133 346x26
+layout: c480-look-text130-system_info: offscreen: "192.168.1.20" at 336,461 93x20
+layout: c480-look-text130-system_info: offscreen: "Network" at 252,461 65x20
+layout: c480-look-text130-system_info: offscreen: "v0.9.1" at 448,461 44x20
+layout: c480-look-text130-system_wifi.networks: offscreen: "192.168.1.20" at 336,461 93x20
+layout: c480-look-text130-system_wifi.networks: offscreen: "Network" at 252,461 65x20
+layout: c480-look-text130-system_wifi.networks: offscreen: "v0.9.1" at 448,461 44x20
+layout: c480-look-text130-system_wifi.networks: overlap: "Settings" at 32,47 144x45 with "Connect to Wi-Fi" at 83,63
+layout: c480-look-text130-updates_confirm: offscreen: "192.168.1.20" at 336,461 93x20
+layout: c480-look-text130-updates_confirm: offscreen: "Network" at 252,461 65x20
+layout: c480-look-text130-updates_confirm: offscreen: "v0.9.1" at 448,461 44x20
+layout: c480-look-text130-updates_confirm: overlap: "Settings" at 32,47 144x45 with "GUI update" at 83,63
+layout: c480-menu-system-kiosk: elided: "Settings are loc..." at 190,116 250x37
+layout: c480-page-controllers_bluetooth: overlap: "Controllers" at 32,51 156x37 with "Connect new controller" at 83,63
+layout: c480-page-controllers_test: elided: "Analog..." at 206,363 65x20
+layout: c480-page-controllers_test: elided: "Analog..." at 366,363 65x20
+layout: c480-page-controllers_wizard: overlap: "Controllers" at 32,51 156x37 with "Button mapping" at 83,63
+layout: c480-page-help_keyboard: elided: "B: back (hold: remove from Recently pla..." at 251,172 317x20
+layout: c480-page-library_artwork.done: overlap: "Settings" at 32,51 121x37 with "Prepare box art" at 83,63
+layout: c480-page-library_artwork.offer: overlap: "Settings" at 32,51 121x37 with "Prepare box art" at 83,63
+layout: c480-page-library_artwork.stopped: overlap: "Settings" at 32,51 121x37 with "Prepare box art" at 83,63
+layout: c480-page-library_artwork.working: overlap: "Settings" at 32,51 121x37 with "Prepare box art" at 83,63
+layout: c480-page-library_cores.list: elided: "Pick the files to install. Files that are not installed or changed differ from the ..." at 17,110 601x20
+layout: c480-page-library_extragames: elided: "19..." at 170,106 29x20
+layout: c480-page-library_extragames: elided: "19..." at 170,125 29x20
+layout: c480-page-library_extragames: elided: "CR..." at 249,88 28x17
+layout: c480-page-library_extragames: elided: "Disk i..." at 292,88 44x17
+layout: c480-page-library_extragames: elided: "Disk image ..." at 349,88 82x17
+layout: c480-page-library_extragames: elided: "games/k..." at 349,106 77x20
+layout: c480-page-library_extragames: elided: "games/k..." at 349,125 77x20
+layout: c480-page-library_extragames: elided: "Killer In..." at 86,106 67x20
+layout: c480-page-library_extragames: elided: "Killer In..." at 86,125 67x20
+layout: c480-page-library_extragames: elided: "Needs games/kins..." at 439,106 150x20
+layout: c480-page-library_extragames: elided: "Rea..." at 39,88 36x17
+layout: c480-page-library_extragames: elided: "RO..." at 210,88 29x17
+layout: c480-page-library_info.done: overlap: "Settings" at 32,51 121x37 with "Game info" at 83,63
+layout: c480-page-library_info.start: overlap: "Settings" at 32,51 121x37 with "Game info" at 83,63
+layout: c480-page-library_info.working: overlap: "Settings" at 32,51 121x37 with "Game info" at 83,63
+layout: c480-page-library_scan.done: overlap: "Settings" at 32,51 121x37 with "Build game list" at 83,63
+layout: c480-page-library_scan.intro: overlap: "Settings" at 32,51 121x37 with "Build game list" at 83,63
+layout: c480-page-library_scan.stopped: overlap: "Settings" at 32,51 121x37 with "Build game list" at 83,63
+layout: c480-page-library_scan.systems: overlap: "Settings" at 32,51 121x37 with "Build game list" at 83,63
+layout: c480-page-library_scan.working: overlap: "Settings" at 32,51 121x37 with "Build game list" at 83,63
+layout: c480-page-library_ss.password: elided: "Sh..." at 73,260 28x17
+layout: c480-page-library_ss.user: elided: "Sh..." at 73,260 28x17
+layout: c480-page-library_tgdb.key: elided: "Sh..." at 73,260 28x17
+layout: c480-page-library_tgdb.key: elided: "Your key from thegamesdb.net. Leave it empty and press Done to remove t..." at 26,324 588x20
+layout: c480-page-retroachievements_cores: elided: "Checking RetroAchieveme..." at 120,100 396x37
+layout: c480-page-retroachievements_signin: elided: "Sh..." at 73,260 28x17
+layout: c480-page-standard_text: elided: "Sh..." at 73,260 28x17
+layout: c480-page-standard_text.masked: elided: "Sh..." at 73,260 28x17
+layout: c480-page-standard_wizard: overlap: "Settings" at 32,51 121x37 with "Connect to a target" at 83,63
+layout: c480-page-system_attractsource: overlap: "Settings" at 32,51 121x37 with "Attract source" at 83,63
+layout: c480-page-system_backup: overlap: "Settings" at 32,51 121x37 with "Back up GUI settings" at 83,63
+layout: c480-page-system_backup.done: overlap: "Settings" at 32,51 121x37 with "Back up GUI settings" at 83,63
+layout: c480-page-system_backup.failed: overlap: "Settings" at 32,51 121x37 with "Back up GUI settings" at 83,63
+layout: c480-page-system_discinstall: overlap: "Settings" at 32,51 121x37 with "Install Disc cores" at 83,63
+layout: c480-page-system_discinstall.blocked: overlap: "Settings" at 32,51 121x37 with "Install Disc cores" at 83,63
+layout: c480-page-system_discinstall.cancelled: overlap: "Settings" at 32,51 121x37 with "Install Disc cores" at 83,63
+layout: c480-page-system_discinstall.done: overlap: "Settings" at 32,51 121x37 with "Install Disc cores" at 83,63
+layout: c480-page-system_discinstall.failed: overlap: "Settings" at 32,51 121x37 with "Install Disc cores" at 83,63
+layout: c480-page-system_discinstall.working: overlap: "Settings" at 32,51 121x37 with "Install Disc cores" at 83,63
+layout: c480-page-system_icons: overlap: "Settings" at 32,51 121x37 with "Download missing icons" at 83,63
+layout: c480-page-system_icons.done: overlap: "Settings" at 32,51 121x37 with "Download missing icons" at 83,63
+layout: c480-page-system_icons.failed: overlap: "Settings" at 32,51 121x37 with "Download missing icons" at 83,63
+layout: c480-page-system_icons.ready: overlap: "Settings" at 32,51 121x37 with "Download missing icons" at 83,63
+layout: c480-page-system_kiosk: overlap: "Settings" at 32,51 121x37 with "Kiosk mode" at 83,63
+layout: c480-page-system_kiosk.failed: overlap: "Settings" at 32,51 121x37 with "Kiosk mode" at 83,63
+layout: c480-page-system_kiosk.off: overlap: "Settings" at 32,51 121x37 with "Kiosk mode" at 83,63
+layout: c480-page-system_kiosk.offfailed: overlap: "Settings" at 32,51 121x37 with "Kiosk mode" at 83,63
+layout: c480-page-system_kiosk.repeat: overlap: "Settings" at 32,51 121x37 with "Kiosk mode" at 83,63
+layout: c480-page-system_mister.all: overlap: "Settings" at 32,51 121x37 with "Before you go on" at 83,63
+layout: c480-page-system_mister.display: overlap: "Settings" at 32,51 121x37 with "Before you go on" at 83,63
+layout: c480-page-system_mister.keep: overlap: "Settings" at 32,51 121x37 with "Keep settings" at 83,63
+layout: c480-page-system_mister.review: overlap: "Settings" at 32,51 121x37 with "Check the changes" at 83,63
+layout: c480-page-system_reboot: overlap: "Settings" at 32,51 121x37 with "Restart MiSTer" at 83,63
+layout: c480-page-system_reboot.failed: overlap: "Settings" at 32,51 121x37 with "Restart MiSTer" at 83,63
+layout: c480-page-system_timezone: overlap: "Settings" at 32,51 121x37 with "Time zone" at 83,63
+layout: c480-page-system_timezone.city: overlap: "Settings" at 32,51 121x37 with "Time zone" at 83,63
+layout: c480-page-system_timezone.failed: overlap: "Settings" at 32,51 121x37 with "Time zone" at 83,63
+layout: c480-page-system_timezone.nolist: overlap: "Settings" at 32,51 121x37 with "Time zone" at 83,63
+layout: c480-page-system_wifi.country: elided: "MiSTer did not report your country. Enter its two-letter cou..." at 83,135 469x20
+layout: c480-page-system_wifi.country: elided: "Sh..." at 88,229 28x17
+layout: c480-page-system_wifi.country: overlap: "Settings" at 32,51 121x37 with "Connect to Wi-Fi" at 83,63
+layout: c480-page-system_wifi.failed: overlap: "Settings" at 32,51 121x37 with "Connect to Wi-Fi" at 83,63
+layout: c480-page-system_wifi.networks: overlap: "Settings" at 32,51 121x37 with "Connect to Wi-Fi" at 83,63
+layout: c480-page-system_wifi.password: elided: "Sh..." at 88,229 28x17
+layout: c480-page-system_wifi.password: overlap: "Settings" at 32,51 121x37 with "Connect to Wi-Fi" at 83,63
+layout: c480-page-system_wifi.prompt: overlap: "Settings" at 32,51 121x37 with "Connect to Wi-Fi" at 83,63
+layout: c480-page-system_wifi.review: overlap: "Settings" at 32,51 121x37 with "Connect to Wi-Fi" at 83,63
+layout: c480-page-system_wifi.scanning: overlap: "Settings" at 32,51 121x37 with "Connect to Wi-Fi" at 83,63
+layout: c480-page-system_wifi.ssid: elided: "Sh..." at 88,229 28x17
+layout: c480-page-system_wifi.ssid: overlap: "Settings" at 32,51 121x37 with "Connect to Wi-Fi" at 83,63
+layout: c480-page-system_wifi.testing: overlap: "Settings" at 32,51 121x37 with "Connect to Wi-Fi" at 83,63
+layout: c480-page-updates_busy: overlap: "Settings" at 32,51 121x37 with "GUI update" at 83,63
+layout: c480-page-updates_confirm: overlap: "Settings" at 32,51 121x37 with "GUI update" at 83,63
+layout: c480-page-updates_error.pin: overlap: "Settings" at 32,51 121x37 with "GUI update" at 83,63
+layout: c480-page-updates_error.restart: overlap: "Settings" at 32,51 121x37 with "GUI update" at 83,63
+layout: c480-page-updates_restart: overlap: "Settings" at 32,51 121x37 with "GUI update" at 83,63
+layout: c480-playlists-add-to: elided: "Example system D · Platform · 1999 · 1-2..." at 283,396 312x20
+layout: c480-playlists-editor: elided: "Example system D · Platform · 1999 · 1-2..." at 283,396 312x20
+layout: c480-playlists-view: elided: "Sample title 00..." at 178,228 127x20
+layout: c480-playlists-view: elided: "Sample title 00..." at 320,228 127x20
+layout: c480-playlists-view: elided: "Sample title 00..." at 36,228 127x20
+layout: c480-playlists-view: elided: "Sample title 00..." at 462,228 127x20
+layout: c480-tab-arcade: elided: "Example syste..." at 32,59 125x20
+layout: c480-tab-arcade: elided: "Sample title 00..." at 178,228 127x20
+layout: c480-tab-arcade: elided: "Sample title 00..." at 178,392 127x20
+layout: c480-tab-arcade: elided: "Sample title 00..." at 320,228 127x20
+layout: c480-tab-arcade: elided: "Sample title 00..." at 320,392 127x20
+layout: c480-tab-arcade: elided: "Sample title 00..." at 36,228 127x20
+layout: c480-tab-arcade: elided: "Sample title 00..." at 36,392 127x20
+layout: c480-tab-arcade: elided: "Sample title 00..." at 462,228 127x20
+layout: c480-tab-arcade: elided: "Sample title 00..." at 462,392 127x20
+layout: c480-tab-favorites: elided: "Sample title 00..." at 178,228 127x20
+layout: c480-tab-favorites: elided: "Sample title 00..." at 320,228 127x20
+layout: c480-tab-favorites: elided: "Sample title 00..." at 36,228 127x20
+layout: c480-tab-favorites: elided: "Sample title 00..." at 462,228 127x20
+layout: c480-tab-games: elided: "Sample title 00..." at 178,228 127x20
+layout: c480-tab-games: elided: "Sample title 00..." at 178,410 127x20
+layout: c480-tab-games: elided: "Sample title 00..." at 320,228 127x20
+layout: c480-tab-games: elided: "Sample title 00..." at 320,410 127x20
+layout: c480-tab-games: elided: "Sample title 00..." at 36,228 127x20
+layout: c480-tab-games: elided: "Sample title 00..." at 36,410 127x20
+layout: c480-tab-games: elided: "Sample title 00..." at 462,228 127x20
+layout: c480-tab-games: elided: "Sample title 00..." at 462,410 127x20
+layout: c480-tab-home: elided: "Example system D · Platform · 1999 · 1-2..." at 283,396 312x20
+layout: c480-tab-systems: elided: "Example system..." at 174,228 136x20
+layout: c480-tab-systems: elided: "Example system..." at 174,410 136x20
+layout: c480-tab-systems: elided: "Example system..." at 316,228 136x20
+layout: c480-tab-systems: elided: "Example system..." at 316,410 136x20
+layout: c480-tab-systems: elided: "Example system..." at 32,228 136x20
+layout: c480-tab-systems: elided: "Example system..." at 32,410 136x20
+layout: c480-tab-systems: elided: "Example system..." at 458,228 136x20
 layout: first-assets: elided: "Example sy..." at 292,467 182x12
 layout: first-assets: elided: "Example sy..." at 292,776 182x12
 layout: first-assets: elided: "Example sy..." at 76,467 182x12
@@ -6,113 +422,305 @@ layout: first-assets: elided: "Sample t..." at 289,442 187x15
 layout: first-assets: elided: "Sample t..." at 289,751 187x15
 layout: first-assets: elided: "Sample t..." at 73,442 187x15
 layout: first-assets: elided: "Sample t..." at 73,751 187x15
-layout: lo-pseudo-controllers_bluetooth: elided: "[!! çöññéçţ ñéŵ çöñţŕöļļéŕ víá ßļúéţööţĥ ~~~ ~..." at 90,792 449x24
-layout: lo-pseudo-controllers_list: elided: "[!! çöññéçţ ñéŵ çöñţŕöļļéŕ víá ßļúéţööţĥ ~~~ ~..." at 90,792 449x24
-layout: lo-pseudo-controllers_test: elided: "[!! áñáļöĝ ļéƒţ ..." at 688,871 154x24
-layout: lo-pseudo-controllers_test: elided: "[!! áñáļöĝ ŕíĝĥţ..." at 1072,871 156x24
-layout: lo-pseudo-controllers_wizard: elided: "[!! çöññéçţ ñéŵ çöñţŕöļļéŕ víá ßļúéţööţĥ ~~~ ~..." at 90,792 449x24
-layout: lo-pseudo-first-assets: elided: "Example sy..." at 292,467 182x12
-layout: lo-pseudo-first-assets: elided: "Example sy..." at 292,776 182x12
-layout: lo-pseudo-first-assets: elided: "Example sy..." at 76,467 182x12
-layout: lo-pseudo-first-assets: elided: "Example sy..." at 76,776 182x12
-layout: lo-pseudo-first-assets: elided: "Sample t..." at 289,442 187x15
-layout: lo-pseudo-first-assets: elided: "Sample t..." at 289,751 187x15
-layout: lo-pseudo-first-assets: elided: "Sample t..." at 73,442 187x15
-layout: lo-pseudo-first-assets: elided: "Sample t..." at 73,751 187x15
-layout: lo-pseudo-library_extragames: elided: "[!! çŕç? ~~..." at 747,208 98x20
-layout: lo-pseudo-library_extragames: elided: "[!! ðíšķ ímáĝé? ~~~..." at 868,208 169x20
-layout: lo-pseudo-library_extragames: elided: "[!! ŕöm? ~..." at 626,208 95x20
-layout: lo-pseudo-library_extragames: elided: "[!! ýéáŕ ~~..." at 501,208 97x20
-layout: lo-pseudo-library_ss.password: elided: "[!! šĥí..." at 404,646 62x20
-layout: lo-pseudo-library_ss.password: elided: "[!! šýmßöļš ~~..." at 405,696 130x20
-layout: lo-pseudo-library_ss.saveError: elided: "[!! çöúļð ñöţ šávé ţĥé ļöĝíñ ~~~ ~~~ ~~..." at 608,473 686x41
-layout: lo-pseudo-library_ss.user: elided: "[!! šĥí..." at 404,646 62x20
-layout: lo-pseudo-library_ss.user: elided: "[!! šýmßöļš ~~..." at 405,696 130x20
-layout: lo-pseudo-library_tgdb.key: elided: "[!! šĥí..." at 404,646 62x20
-layout: lo-pseudo-library_tgdb.key: elided: "[!! šýmßöļš ~~..." at 405,696 130x20
-layout: lo-pseudo-menu-controllers: elided: "[!! çöñƒíŕm ßúţţöñ ~~..." at 700,378 217x24
-layout: lo-pseudo-menu-cores: elided: "[!! íñšţáļļ/úþðáţé ðíšç ç..." at 700,570 234x24
-layout: lo-pseudo-menu-cores: elided: "[!! ļöáð áñð ŕúñ áúţömáţíçáļļý ~~..." at 700,698 326x24
-layout: lo-pseudo-menu-interface: elided: "[!! šĥöŵ áŕçáðé íñ çöñšöļéš ~~~ ..." at 700,314 328x24
-layout: lo-pseudo-menu-system: elided: "[!! míšţéŕ máíñ ~~..." at 700,378 186x24
-layout: lo-pseudo-menu-system: elided: "[!! ţímé žöñé ~~..." at 700,890 167x24
-layout: lo-pseudo-menu-updates: elided: "[!! çĥéçķ ƒöŕ úþðáţéš áúţömáţíç..." at 700,250 320x24
-layout: lo-pseudo-menu-updates: elided: "[!! véŕšíöñ úšéð öñ ñéxţ ..." at 700,378 249x24
-layout: lo-pseudo-retroachievements_cores: elided: "[!! çĥéçķíñĝ ŕéţŕöáçĥíévéméñţš çöŕéš ~~~ ~~~ ~~~ ..." at 510,228 897x41
-layout: lo-pseudo-retroachievements_signin: elided: "[!! šĥí..." at 404,646 62x20
-layout: lo-pseudo-retroachievements_signin: elided: "[!! šýmßöļš ~~..." at 405,696 130x20
-layout: lo-pseudo-standard_text: elided: "[!! šĥí..." at 404,646 62x20
-layout: lo-pseudo-standard_text: elided: "[!! šýmßöļš ~~..." at 405,696 130x20
-layout: lo-pseudo-standard_text.masked: elided: "[!! šĥí..." at 404,646 62x20
-layout: lo-pseudo-standard_text.masked: elided: "[!! šýmßöļš ~~..." at 405,696 130x20
-layout: lo-pseudo-system_api.failed: elided: "[!! míšţéŕ máíñ ~~..." at 700,378 186x24
-layout: lo-pseudo-system_api.failed: elided: "[!! ţímé žöñé ~~..." at 700,890 167x24
-layout: lo-pseudo-system_bios.error: elided: "[!! míšţéŕ máíñ ~~..." at 700,378 186x24
-layout: lo-pseudo-system_bios.error: elided: "[!! ţímé žöñé ~~..." at 700,890 167x24
-layout: lo-pseudo-system_mister.undone: elided: "[!! míšţéŕ máíñ ~~..." at 700,378 186x24
-layout: lo-pseudo-system_mister.undone: elided: "[!! ţímé žöñé ~~..." at 700,890 167x24
-layout: lo-pseudo-system_wifi.country: elided: "[!! ðéļéţé ~~~ ..." at 767,574 126x20
-layout: lo-pseudo-system_wifi.country: elided: "[!! míšţéŕ ðíð ñöţ ŕéþöŕţ ýöúŕ çöúñţŕý. éñţéŕ íţš ţŵö-ļéţţéŕ çöúñţŕý çöðé, ƒöŕ éxámþļé úš. ~~~ ~~~ ~~~ ~~~ ~~~ ..." at 428,313 1057x24
-layout: lo-pseudo-system_wifi.country: elided: "[!! šĥ..." at 444,524 57x20
-layout: lo-pseudo-system_wifi.country: elided: "[!! šýmßöļš ~..." at 445,574 120x20
-layout: lo-pseudo-system_wifi.password: elided: "[!! ðéļéţé ~~~ ..." at 767,574 126x20
-layout: lo-pseudo-system_wifi.password: elided: "[!! šĥ..." at 444,524 57x20
-layout: lo-pseudo-system_wifi.password: elided: "[!! šýmßöļš ~..." at 445,574 120x20
-layout: lo-pseudo-system_wifi.ssid: elided: "[!! ðéļéţé ~~~ ..." at 767,574 126x20
-layout: lo-pseudo-system_wifi.ssid: elided: "[!! šĥ..." at 444,524 57x20
-layout: lo-pseudo-system_wifi.ssid: elided: "[!! šýmßöļš ~..." at 445,574 120x20
-layout: lo-text130-first-assets: elided: "Example..." at 293,472 180x16
-layout: lo-text130-first-assets: elided: "Example..." at 293,788 180x16
-layout: lo-text130-first-assets: elided: "Example..." at 77,472 180x16
-layout: lo-text130-first-assets: elided: "Example..." at 77,788 180x16
-layout: lo-text130-first-assets: elided: "Sampl..." at 291,447 184x20
-layout: lo-text130-first-assets: elided: "Sampl..." at 291,763 184x20
-layout: lo-text130-first-assets: elided: "Sampl..." at 75,447 184x20
-layout: lo-text130-first-assets: elided: "Sampl..." at 75,763 184x20
-layout: lo-text130-first-assets.icons: elided: "Sample title 0..." at 288,464 189x31
-layout: lo-text130-first-assets.icons: elided: "Sample title 0..." at 288,813 189x31
-layout: lo-text130-first-assets.icons: elided: "Sample title 0..." at 72,464 189x31
-layout: lo-text130-first-assets.icons: elided: "Sample title 0..." at 72,813 189x31
-layout: lo-text130-first-covers: elided: "Sample title 0..." at 288,464 189x31
-layout: lo-text130-first-covers: elided: "Sample title 0..." at 288,813 189x31
-layout: lo-text130-first-covers: elided: "Sample title 0..." at 72,464 189x31
-layout: lo-text130-first-covers: elided: "Sample title 0..." at 72,813 189x31
-layout: lo-text130-first-failed: elided: "Sample title 0..." at 288,464 189x31
-layout: lo-text130-first-failed: elided: "Sample title 0..." at 288,813 189x31
-layout: lo-text130-first-failed: elided: "Sample title 0..." at 72,464 189x31
-layout: lo-text130-first-failed: elided: "Sample title 0..." at 72,813 189x31
-layout: lo-text130-first-offer: elided: "Sample title 0..." at 288,464 189x31
-layout: lo-text130-first-offer: elided: "Sample title 0..." at 288,813 189x31
-layout: lo-text130-first-offer: elided: "Sample title 0..." at 72,464 189x31
-layout: lo-text130-first-offer: elided: "Sample title 0..." at 72,813 189x31
-layout: lo-text130-first-overview: elided: "Sample title 0..." at 288,464 189x31
-layout: lo-text130-first-overview: elided: "Sample title 0..." at 288,813 189x31
-layout: lo-text130-first-overview: elided: "Sample title 0..." at 72,464 189x31
-layout: lo-text130-first-overview: elided: "Sample title 0..." at 72,813 189x31
-layout: lo-text130-first-overview.noassets: elided: "Sample title 0..." at 288,464 189x31
-layout: lo-text130-first-overview.noassets: elided: "Sample title 0..." at 288,813 189x31
-layout: lo-text130-first-overview.noassets: elided: "Sample title 0..." at 72,464 189x31
-layout: lo-text130-first-overview.noassets: elided: "Sample title 0..." at 72,813 189x31
-layout: lo-text130-first-overview.nocovers: elided: "Sample title 0..." at 288,464 189x31
-layout: lo-text130-first-overview.nocovers: elided: "Sample title 0..." at 288,813 189x31
-layout: lo-text130-first-overview.nocovers: elided: "Sample title 0..." at 72,464 189x31
-layout: lo-text130-first-overview.nocovers: elided: "Sample title 0..." at 72,813 189x31
-layout: lo-text130-first-overview.nogames: elided: "Sample title 0..." at 288,464 189x31
-layout: lo-text130-first-overview.nogames: elided: "Sample title 0..." at 288,813 189x31
-layout: lo-text130-first-overview.nogames: elided: "Sample title 0..." at 72,464 189x31
-layout: lo-text130-first-overview.nogames: elided: "Sample title 0..." at 72,813 189x31
-layout: lo-text130-first-stopped: elided: "Sample title 0..." at 288,464 189x31
-layout: lo-text130-first-stopped: elided: "Sample title 0..." at 288,813 189x31
-layout: lo-text130-first-stopped: elided: "Sample title 0..." at 72,464 189x31
-layout: lo-text130-first-stopped: elided: "Sample title 0..." at 72,813 189x31
-layout: lo-text130-first-welcome: elided: "Sample title 0..." at 288,464 189x31
-layout: lo-text130-first-welcome: elided: "Sample title 0..." at 288,813 189x31
-layout: lo-text130-first-welcome: elided: "Sample title 0..." at 72,464 189x31
-layout: lo-text130-first-welcome: elided: "Sample title 0..." at 72,813 189x31
-layout: lo-text130-first-working: elided: "Sample title 0..." at 288,464 189x31
-layout: lo-text130-first-working: elided: "Sample title 0..." at 288,813 189x31
-layout: lo-text130-first-working: elided: "Sample title 0..." at 72,464 189x31
-layout: lo-text130-first-working: elided: "Sample title 0..." at 72,813 189x31
-layout: lo-text130-menu-cores: elided: "Install/update Disc co..." at 700,566 286x31
-layout: lo-text130-menu-updates: elided: "Version used on next ..." at 700,374 289x31
-layout: look-pseudo-controllers_wizard: elided: "[!! çöññéçţ ñéŵ çöñţŕöļļéŕ víá ßļúéţööţĥ ~~~ ~..." at 90,792 449x24
+layout: first-assets.icons: elided: "Sample title 000..." at 290,792 185x27
+layout: first-assets.icons: elided: "Sample title 000..." at 74,457 185x27
+layout: first-assets.icons: elided: "Sample title 000..." at 74,792 185x27
+layout: first-covers: elided: "Sample title 000..." at 290,792 185x27
+layout: first-covers: elided: "Sample title 000..." at 74,457 185x27
+layout: first-covers: elided: "Sample title 000..." at 74,792 185x27
+layout: first-failed: elided: "Sample title 000..." at 290,792 185x27
+layout: first-failed: elided: "Sample title 000..." at 74,457 185x27
+layout: first-failed: elided: "Sample title 000..." at 74,792 185x27
+layout: first-migration: elided: "Sample title 000..." at 290,792 185x27
+layout: first-migration: elided: "Sample title 000..." at 74,457 185x27
+layout: first-migration: elided: "Sample title 000..." at 74,792 185x27
+layout: first-migration.done: elided: "Sample title 000..." at 290,792 185x27
+layout: first-migration.done: elided: "Sample title 000..." at 74,457 185x27
+layout: first-migration.done: elided: "Sample title 000..." at 74,792 185x27
+layout: first-migration.failed: elided: "Sample title 000..." at 290,792 185x27
+layout: first-migration.failed: elided: "Sample title 000..." at 74,457 185x27
+layout: first-migration.failed: elided: "Sample title 000..." at 74,792 185x27
+layout: first-migration.working: elided: "Sample title 000..." at 290,792 185x27
+layout: first-migration.working: elided: "Sample title 000..." at 74,457 185x27
+layout: first-migration.working: elided: "Sample title 000..." at 74,792 185x27
+layout: first-offer: elided: "Sample title 000..." at 290,792 185x27
+layout: first-offer: elided: "Sample title 000..." at 74,457 185x27
+layout: first-offer: elided: "Sample title 000..." at 74,792 185x27
+layout: first-overview: elided: "Sample title 000..." at 290,792 185x27
+layout: first-overview: elided: "Sample title 000..." at 74,457 185x27
+layout: first-overview: elided: "Sample title 000..." at 74,792 185x27
+layout: first-overview.noassets: elided: "Sample title 000..." at 290,792 185x27
+layout: first-overview.noassets: elided: "Sample title 000..." at 74,457 185x27
+layout: first-overview.noassets: elided: "Sample title 000..." at 74,792 185x27
+layout: first-overview.nocovers: elided: "Sample title 000..." at 290,792 185x27
+layout: first-overview.nocovers: elided: "Sample title 000..." at 74,457 185x27
+layout: first-overview.nocovers: elided: "Sample title 000..." at 74,792 185x27
+layout: first-overview.nogames: elided: "Sample title 000..." at 290,792 185x27
+layout: first-overview.nogames: elided: "Sample title 000..." at 74,457 185x27
+layout: first-overview.nogames: elided: "Sample title 000..." at 74,792 185x27
+layout: first-stopped: elided: "Sample title 000..." at 290,792 185x27
+layout: first-stopped: elided: "Sample title 000..." at 74,457 185x27
+layout: first-stopped: elided: "Sample title 000..." at 74,792 185x27
+layout: first-welcome: elided: "Sample title 000..." at 290,792 185x27
+layout: first-welcome: elided: "Sample title 000..." at 74,457 185x27
+layout: first-welcome: elided: "Sample title 000..." at 74,792 185x27
+layout: first-working: elided: "Sample title 000..." at 290,792 185x27
+layout: first-working: elided: "Sample title 000..." at 74,457 185x27
+layout: first-working: elided: "Sample title 000..." at 74,792 185x27
+layout: look-pseudo-controllers_wizard: elided: "[!! çöññéçţ ñéŵ çöñţŕöļļéŕ víá ßļúéţööţĥ ~~..." at 90,790 449x27
+layout: look-text130-controllers_wizard: elided: "Connect new controller via Bluet..." at 90,787 452x34
+layout: playlists-add-to: elided: "Sample title 000..." at 290,792 185x27
+layout: playlists-add-to: elided: "Sample title 000..." at 74,457 185x27
+layout: playlists-add-to: elided: "Sample title 000..." at 74,792 185x27
+layout: playlists-editor: elided: "Sample title 000..." at 290,792 185x27
+layout: playlists-editor: elided: "Sample title 000..." at 506,457 185x27
+layout: playlists-editor: elided: "Sample title 000..." at 506,792 185x27
+layout: playlists-editor: elided: "Sample title 000..." at 74,457 185x27
+layout: playlists-editor: elided: "Sample title 000..." at 74,792 185x27
+layout: pseudo-first-assets: elided: "Example sy..." at 292,467 182x12
+layout: pseudo-first-assets: elided: "Example sy..." at 292,776 182x12
+layout: pseudo-first-assets: elided: "Example sy..." at 76,467 182x12
+layout: pseudo-first-assets: elided: "Example sy..." at 76,776 182x12
+layout: pseudo-first-assets: elided: "Sample t..." at 289,442 187x15
+layout: pseudo-first-assets: elided: "Sample t..." at 289,751 187x15
+layout: pseudo-first-assets: elided: "Sample t..." at 73,442 187x15
+layout: pseudo-first-assets: elided: "Sample t..." at 73,751 187x15
+layout: pseudo-first-assets.icons: elided: "Sample title 000..." at 290,792 185x27
+layout: pseudo-first-assets.icons: elided: "Sample title 000..." at 74,457 185x27
+layout: pseudo-first-assets.icons: elided: "Sample title 000..." at 74,792 185x27
+layout: pseudo-first-covers: elided: "Sample title 000..." at 290,792 185x27
+layout: pseudo-first-covers: elided: "Sample title 000..." at 74,457 185x27
+layout: pseudo-first-covers: elided: "Sample title 000..." at 74,792 185x27
+layout: pseudo-first-failed: elided: "Sample title 000..." at 290,792 185x27
+layout: pseudo-first-failed: elided: "Sample title 000..." at 74,457 185x27
+layout: pseudo-first-failed: elided: "Sample title 000..." at 74,792 185x27
+layout: pseudo-first-migration: elided: "Sample title 000..." at 290,792 185x27
+layout: pseudo-first-migration: elided: "Sample title 000..." at 74,457 185x27
+layout: pseudo-first-migration: elided: "Sample title 000..." at 74,792 185x27
+layout: pseudo-first-migration.done: elided: "Sample title 000..." at 290,792 185x27
+layout: pseudo-first-migration.done: elided: "Sample title 000..." at 74,457 185x27
+layout: pseudo-first-migration.done: elided: "Sample title 000..." at 74,792 185x27
+layout: pseudo-first-migration.failed: elided: "Sample title 000..." at 290,792 185x27
+layout: pseudo-first-migration.failed: elided: "Sample title 000..." at 74,457 185x27
+layout: pseudo-first-migration.failed: elided: "Sample title 000..." at 74,792 185x27
+layout: pseudo-first-migration.working: elided: "Sample title 000..." at 290,792 185x27
+layout: pseudo-first-migration.working: elided: "Sample title 000..." at 74,457 185x27
+layout: pseudo-first-migration.working: elided: "Sample title 000..." at 74,792 185x27
+layout: pseudo-first-offer: elided: "Sample title 000..." at 290,792 185x27
+layout: pseudo-first-offer: elided: "Sample title 000..." at 74,457 185x27
+layout: pseudo-first-offer: elided: "Sample title 000..." at 74,792 185x27
+layout: pseudo-first-overview: elided: "Sample title 000..." at 290,792 185x27
+layout: pseudo-first-overview: elided: "Sample title 000..." at 74,457 185x27
+layout: pseudo-first-overview: elided: "Sample title 000..." at 74,792 185x27
+layout: pseudo-first-overview.noassets: elided: "Sample title 000..." at 290,792 185x27
+layout: pseudo-first-overview.noassets: elided: "Sample title 000..." at 74,457 185x27
+layout: pseudo-first-overview.noassets: elided: "Sample title 000..." at 74,792 185x27
+layout: pseudo-first-overview.nocovers: elided: "Sample title 000..." at 290,792 185x27
+layout: pseudo-first-overview.nocovers: elided: "Sample title 000..." at 74,457 185x27
+layout: pseudo-first-overview.nocovers: elided: "Sample title 000..." at 74,792 185x27
+layout: pseudo-first-overview.nogames: elided: "Sample title 000..." at 290,792 185x27
+layout: pseudo-first-overview.nogames: elided: "Sample title 000..." at 74,457 185x27
+layout: pseudo-first-overview.nogames: elided: "Sample title 000..." at 74,792 185x27
+layout: pseudo-first-stopped: elided: "Sample title 000..." at 290,792 185x27
+layout: pseudo-first-stopped: elided: "Sample title 000..." at 74,457 185x27
+layout: pseudo-first-stopped: elided: "Sample title 000..." at 74,792 185x27
+layout: pseudo-first-welcome: elided: "Sample title 000..." at 290,792 185x27
+layout: pseudo-first-welcome: elided: "Sample title 000..." at 74,457 185x27
+layout: pseudo-first-welcome: elided: "Sample title 000..." at 74,792 185x27
+layout: pseudo-first-working: elided: "Sample title 000..." at 290,792 185x27
+layout: pseudo-first-working: elided: "Sample title 000..." at 74,457 185x27
+layout: pseudo-first-working: elided: "Sample title 000..." at 74,792 185x27
+layout: pseudo-menu-accessibility: elided: "[!! šþáçé ĝŕöţéšķ ƒöñţ ~~~ ~~..." at 700,248 315x27
+layout: pseudo-menu-controllers: elided: "[!! çöñƒíŕm ßúţţö..." at 700,376 188x27
+layout: pseudo-menu-cores: elided: "[!! íñšţáļļ/úþðáţé ðíš..." at 700,568 218x27
+layout: pseudo-menu-cores: elided: "[!! ļöáð áñð ŕúñ áúţömáţíçáļļý ..." at 700,696 317x27
+layout: pseudo-menu-interface: elided: "[!! šĥöŵ áŕçáðé íñ çöñšöļéš ~~..." at 700,312 319x27
+layout: pseudo-menu-interface: elided: "[!! šĥöŵ ƒávöŕíţéš ţáß ~~~ ~~..." at 700,440 311x27
+layout: pseudo-menu-system-attract: elided: "[!! míšţéŕ máíñ ~..." at 700,376 177x27
+layout: pseudo-menu-system-attract: elided: "[!! ţímé žöñé ..." at 700,888 146x27
+layout: pseudo-menu-system: elided: "[!! míšţéŕ máíñ ~..." at 700,376 177x27
+layout: pseudo-menu-system: elided: "[!! ţímé žöñé ..." at 700,888 146x27
+layout: pseudo-menu-updates: elided: "[!! çĥéçķ ƒöŕ úþðáţéš áúţömá..." at 700,248 314x27
+layout: pseudo-menu-updates: elided: "[!! véŕšíöñ úšéð öñ ñé..." at 700,376 230x27
+layout: pseudo-page-controllers_bluetooth: elided: "[!! çöññéçţ ñéŵ çöñţŕöļļéŕ víá ßļúéţööţĥ ~~..." at 90,790 449x27
+layout: pseudo-page-controllers_list: elided: "[!! çöññéçţ ñéŵ çöñţŕöļļéŕ víá ßļúéţööţĥ ~~..." at 90,790 449x27
+layout: pseudo-page-controllers_test: elided: "[!! áñáļöĝ ļéƒţ ..." at 688,867 160x27
+layout: pseudo-page-controllers_test: elided: "[!! áñáļöĝ ŕíĝĥ..." at 1072,867 154x27
+layout: pseudo-page-controllers_wizard: elided: "[!! çöññéçţ ñéŵ çöñţŕöļļéŕ víá ßļúéţööţĥ ~~..." at 90,790 449x27
+layout: pseudo-page-library_extragames: elided: "[!! çŕç? ~~..." at 747,207 98x22
+layout: pseudo-page-library_extragames: elided: "[!! ðíšķ ímáĝé? ~~~..." at 867,207 171x22
+layout: pseudo-page-library_extragames: elided: "[!! ŕöm? ~..." at 628,207 92x22
+layout: pseudo-page-library_extragames: elided: "[!! ýéáŕ ~~..." at 501,207 98x22
+layout: pseudo-page-library_ss.password: elided: "[!! šĥí..." at 405,645 59x22
+layout: pseudo-page-library_ss.password: elided: "[!! šýmßöļš ~~..." at 405,695 130x22
+layout: pseudo-page-library_ss.saveError: elided: "[!! çöúļð ñöţ šávé ţĥé ļöĝíñ ~~~ ~~~ ~~..." at 608,468 700x46
+layout: pseudo-page-library_ss.user: elided: "[!! šĥí..." at 405,645 59x22
+layout: pseudo-page-library_ss.user: elided: "[!! šýmßöļš ~~..." at 405,695 130x22
+layout: pseudo-page-library_tgdb.key: elided: "[!! šĥí..." at 405,645 59x22
+layout: pseudo-page-library_tgdb.key: elided: "[!! šýmßöļš ~~..." at 405,695 130x22
+layout: pseudo-page-retroachievements_cores: elided: "[!! çĥéçķíñĝ ŕéţŕöáçĥíévéméñţš çöŕéš ~~~ ~~~ ~~..." at 510,228 887x46
+layout: pseudo-page-retroachievements_signin: elided: "[!! ŕéţŕöáçĥíévéméñţš ~~~ ~~~..." at 700,248 322x27
+layout: pseudo-page-retroachievements_signin: elided: "[!! šĥí..." at 405,645 59x22
+layout: pseudo-page-retroachievements_signin: elided: "[!! šýmßöļš ~~..." at 405,695 130x22
+layout: pseudo-page-retroachievements_signout: elided: "[!! ŕéţŕöáçĥíévéméñţš ~~~ ~~~..." at 700,248 322x27
+layout: pseudo-page-standard_text: elided: "[!! šĥí..." at 405,645 59x22
+layout: pseudo-page-standard_text: elided: "[!! šýmßöļš ~~..." at 405,695 130x22
+layout: pseudo-page-standard_text.masked: elided: "[!! šĥí..." at 405,645 59x22
+layout: pseudo-page-standard_text.masked: elided: "[!! šýmßöļš ~~..." at 405,695 130x22
+layout: pseudo-page-system_api.failed: elided: "[!! ţĥé áþí çöúļð ñöţ šţáŕţ ~~~ ~~~ ~~~ ..." at 608,396 703x46
+layout: pseudo-page-system_api.failed: elided: "[!! ţímé žöñé ..." at 700,888 146x27
+layout: pseudo-page-system_bios.error: elided: "[!! míšţéŕ máíñ ~..." at 700,376 177x27
+layout: pseudo-page-system_bios.error: elided: "[!! ţímé žöñé ..." at 700,888 146x27
+layout: pseudo-page-system_mister.undone: elided: "[!! míšţéŕ máíñ ~..." at 700,376 177x27
+layout: pseudo-page-system_mister.undone: elided: "[!! ţímé žöñé ..." at 700,888 146x27
+layout: pseudo-page-system_wifi.country: elided: "[!! ðéļéţé ~~~..." at 767,581 125x22
+layout: pseudo-page-system_wifi.country: elided: "[!! míšţéŕ ðíð ñöţ ŕéþöŕţ ýöúŕ çöúñţŕý. éñţéŕ íţš ţŵö-ļéţţéŕ çöúñţŕý çöðé, ƒöŕ éxámþļé úš. ~~~ ~~~ ~~~ ~..." at 428,318 1060x27
+layout: pseudo-page-system_wifi.country: elided: "[!! šĥí..." at 443,531 59x22
+layout: pseudo-page-system_wifi.country: elided: "[!! šýmßöļš ~..." at 445,581 119x22
+layout: pseudo-page-system_wifi.password: elided: "[!! ðéļéţé ~~~..." at 767,581 125x22
+layout: pseudo-page-system_wifi.password: elided: "[!! šĥí..." at 443,531 59x22
+layout: pseudo-page-system_wifi.password: elided: "[!! šýmßöļš ~..." at 445,581 119x22
+layout: pseudo-page-system_wifi.ssid: elided: "[!! ðéļéţé ~~~..." at 767,581 125x22
+layout: pseudo-page-system_wifi.ssid: elided: "[!! šĥí..." at 443,531 59x22
+layout: pseudo-page-system_wifi.ssid: elided: "[!! šýmßöļš ~..." at 445,581 119x22
+layout: tab-home: elided: "Sample title 000..." at 290,792 185x27
+layout: tab-home: elided: "Sample title 000..." at 506,457 185x27
+layout: tab-home: elided: "Sample title 000..." at 506,792 185x27
+layout: tab-home: elided: "Sample title 000..." at 74,457 185x27
+layout: tab-home: elided: "Sample title 000..." at 74,792 185x27
+layout: text130-first-assets: elided: "Example..." at 293,472 180x16
+layout: text130-first-assets: elided: "Example..." at 293,788 180x16
+layout: text130-first-assets: elided: "Example..." at 77,472 180x16
+layout: text130-first-assets: elided: "Example..." at 77,788 180x16
+layout: text130-first-assets: elided: "Sampl..." at 291,447 184x20
+layout: text130-first-assets: elided: "Sampl..." at 291,763 184x20
+layout: text130-first-assets: elided: "Sampl..." at 75,447 184x20
+layout: text130-first-assets: elided: "Sampl..." at 75,763 184x20
+layout: text130-first-assets.icons: elided: "Example syste..." at 295,506 175x28
+layout: text130-first-assets.icons: elided: "Example syste..." at 295,867 175x28
+layout: text130-first-assets.icons: elided: "Example syste..." at 79,506 175x28
+layout: text130-first-assets.icons: elided: "Example syste..." at 79,867 175x28
+layout: text130-first-assets.icons: elided: "Sample title ..." at 291,470 184x34
+layout: text130-first-assets.icons: elided: "Sample title ..." at 291,831 184x34
+layout: text130-first-assets.icons: elided: "Sample title ..." at 75,470 184x34
+layout: text130-first-assets.icons: elided: "Sample title ..." at 75,831 184x34
+layout: text130-first-covers: elided: "Example syste..." at 295,506 175x28
+layout: text130-first-covers: elided: "Example syste..." at 295,867 175x28
+layout: text130-first-covers: elided: "Example syste..." at 79,506 175x28
+layout: text130-first-covers: elided: "Example syste..." at 79,867 175x28
+layout: text130-first-covers: elided: "Sample title ..." at 291,470 184x34
+layout: text130-first-covers: elided: "Sample title ..." at 291,831 184x34
+layout: text130-first-covers: elided: "Sample title ..." at 75,470 184x34
+layout: text130-first-covers: elided: "Sample title ..." at 75,831 184x34
+layout: text130-first-failed: elided: "Example syste..." at 295,506 175x28
+layout: text130-first-failed: elided: "Example syste..." at 295,867 175x28
+layout: text130-first-failed: elided: "Example syste..." at 79,506 175x28
+layout: text130-first-failed: elided: "Example syste..." at 79,867 175x28
+layout: text130-first-failed: elided: "Sample title ..." at 291,470 184x34
+layout: text130-first-failed: elided: "Sample title ..." at 291,831 184x34
+layout: text130-first-failed: elided: "Sample title ..." at 75,470 184x34
+layout: text130-first-failed: elided: "Sample title ..." at 75,831 184x34
+layout: text130-first-migration: elided: "Example syste..." at 295,506 175x28
+layout: text130-first-migration: elided: "Example syste..." at 295,867 175x28
+layout: text130-first-migration: elided: "Example syste..." at 79,506 175x28
+layout: text130-first-migration: elided: "Example syste..." at 79,867 175x28
+layout: text130-first-migration: elided: "Sample title ..." at 291,470 184x34
+layout: text130-first-migration: elided: "Sample title ..." at 291,831 184x34
+layout: text130-first-migration: elided: "Sample title ..." at 75,470 184x34
+layout: text130-first-migration: elided: "Sample title ..." at 75,831 184x34
+layout: text130-first-migration.done: elided: "Example syste..." at 295,506 175x28
+layout: text130-first-migration.done: elided: "Example syste..." at 295,867 175x28
+layout: text130-first-migration.done: elided: "Example syste..." at 79,506 175x28
+layout: text130-first-migration.done: elided: "Example syste..." at 79,867 175x28
+layout: text130-first-migration.done: elided: "Sample title ..." at 291,470 184x34
+layout: text130-first-migration.done: elided: "Sample title ..." at 291,831 184x34
+layout: text130-first-migration.done: elided: "Sample title ..." at 75,470 184x34
+layout: text130-first-migration.done: elided: "Sample title ..." at 75,831 184x34
+layout: text130-first-migration.failed: elided: "Example syste..." at 295,506 175x28
+layout: text130-first-migration.failed: elided: "Example syste..." at 295,867 175x28
+layout: text130-first-migration.failed: elided: "Example syste..." at 79,506 175x28
+layout: text130-first-migration.failed: elided: "Example syste..." at 79,867 175x28
+layout: text130-first-migration.failed: elided: "Sample title ..." at 291,470 184x34
+layout: text130-first-migration.failed: elided: "Sample title ..." at 291,831 184x34
+layout: text130-first-migration.failed: elided: "Sample title ..." at 75,470 184x34
+layout: text130-first-migration.failed: elided: "Sample title ..." at 75,831 184x34
+layout: text130-first-migration.working: elided: "Example syste..." at 295,506 175x28
+layout: text130-first-migration.working: elided: "Example syste..." at 295,867 175x28
+layout: text130-first-migration.working: elided: "Example syste..." at 79,506 175x28
+layout: text130-first-migration.working: elided: "Example syste..." at 79,867 175x28
+layout: text130-first-migration.working: elided: "Sample title ..." at 291,470 184x34
+layout: text130-first-migration.working: elided: "Sample title ..." at 291,831 184x34
+layout: text130-first-migration.working: elided: "Sample title ..." at 75,470 184x34
+layout: text130-first-migration.working: elided: "Sample title ..." at 75,831 184x34
+layout: text130-first-offer: elided: "Example syste..." at 295,506 175x28
+layout: text130-first-offer: elided: "Example syste..." at 295,867 175x28
+layout: text130-first-offer: elided: "Example syste..." at 79,506 175x28
+layout: text130-first-offer: elided: "Example syste..." at 79,867 175x28
+layout: text130-first-offer: elided: "Sample title ..." at 291,470 184x34
+layout: text130-first-offer: elided: "Sample title ..." at 291,831 184x34
+layout: text130-first-offer: elided: "Sample title ..." at 75,470 184x34
+layout: text130-first-offer: elided: "Sample title ..." at 75,831 184x34
+layout: text130-first-overview: elided: "Example syste..." at 295,506 175x28
+layout: text130-first-overview: elided: "Example syste..." at 295,867 175x28
+layout: text130-first-overview: elided: "Example syste..." at 79,506 175x28
+layout: text130-first-overview: elided: "Example syste..." at 79,867 175x28
+layout: text130-first-overview: elided: "Sample title ..." at 291,470 184x34
+layout: text130-first-overview: elided: "Sample title ..." at 291,831 184x34
+layout: text130-first-overview: elided: "Sample title ..." at 75,470 184x34
+layout: text130-first-overview: elided: "Sample title ..." at 75,831 184x34
+layout: text130-first-overview.noassets: elided: "Example syste..." at 295,506 175x28
+layout: text130-first-overview.noassets: elided: "Example syste..." at 295,867 175x28
+layout: text130-first-overview.noassets: elided: "Example syste..." at 79,506 175x28
+layout: text130-first-overview.noassets: elided: "Example syste..." at 79,867 175x28
+layout: text130-first-overview.noassets: elided: "Sample title ..." at 291,470 184x34
+layout: text130-first-overview.noassets: elided: "Sample title ..." at 291,831 184x34
+layout: text130-first-overview.noassets: elided: "Sample title ..." at 75,470 184x34
+layout: text130-first-overview.noassets: elided: "Sample title ..." at 75,831 184x34
+layout: text130-first-overview.nocovers: elided: "Example syste..." at 295,506 175x28
+layout: text130-first-overview.nocovers: elided: "Example syste..." at 295,867 175x28
+layout: text130-first-overview.nocovers: elided: "Example syste..." at 79,506 175x28
+layout: text130-first-overview.nocovers: elided: "Example syste..." at 79,867 175x28
+layout: text130-first-overview.nocovers: elided: "Sample title ..." at 291,470 184x34
+layout: text130-first-overview.nocovers: elided: "Sample title ..." at 291,831 184x34
+layout: text130-first-overview.nocovers: elided: "Sample title ..." at 75,470 184x34
+layout: text130-first-overview.nocovers: elided: "Sample title ..." at 75,831 184x34
+layout: text130-first-overview.nogames: elided: "Example syste..." at 295,506 175x28
+layout: text130-first-overview.nogames: elided: "Example syste..." at 295,867 175x28
+layout: text130-first-overview.nogames: elided: "Example syste..." at 79,506 175x28
+layout: text130-first-overview.nogames: elided: "Example syste..." at 79,867 175x28
+layout: text130-first-overview.nogames: elided: "Sample title ..." at 291,470 184x34
+layout: text130-first-overview.nogames: elided: "Sample title ..." at 291,831 184x34
+layout: text130-first-overview.nogames: elided: "Sample title ..." at 75,470 184x34
+layout: text130-first-overview.nogames: elided: "Sample title ..." at 75,831 184x34
+layout: text130-first-stopped: elided: "Example syste..." at 295,506 175x28
+layout: text130-first-stopped: elided: "Example syste..." at 295,867 175x28
+layout: text130-first-stopped: elided: "Example syste..." at 79,506 175x28
+layout: text130-first-stopped: elided: "Example syste..." at 79,867 175x28
+layout: text130-first-stopped: elided: "Sample title ..." at 291,470 184x34
+layout: text130-first-stopped: elided: "Sample title ..." at 291,831 184x34
+layout: text130-first-stopped: elided: "Sample title ..." at 75,470 184x34
+layout: text130-first-stopped: elided: "Sample title ..." at 75,831 184x34
+layout: text130-first-welcome: elided: "Example syste..." at 295,506 175x28
+layout: text130-first-welcome: elided: "Example syste..." at 295,867 175x28
+layout: text130-first-welcome: elided: "Example syste..." at 79,506 175x28
+layout: text130-first-welcome: elided: "Example syste..." at 79,867 175x28
+layout: text130-first-welcome: elided: "Sample title ..." at 291,470 184x34
+layout: text130-first-welcome: elided: "Sample title ..." at 291,831 184x34
+layout: text130-first-welcome: elided: "Sample title ..." at 75,470 184x34
+layout: text130-first-welcome: elided: "Sample title ..." at 75,831 184x34
+layout: text130-first-working: elided: "Example syste..." at 295,506 175x28
+layout: text130-first-working: elided: "Example syste..." at 295,867 175x28
+layout: text130-first-working: elided: "Example syste..." at 79,506 175x28
+layout: text130-first-working: elided: "Example syste..." at 79,867 175x28
+layout: text130-first-working: elided: "Sample title ..." at 291,470 184x34
+layout: text130-first-working: elided: "Sample title ..." at 291,831 184x34
+layout: text130-first-working: elided: "Sample title ..." at 75,470 184x34
+layout: text130-first-working: elided: "Sample title ..." at 75,831 184x34
+layout: text130-menu-cores: elided: "Install/update Disc ..." at 700,565 275x34
+layout: text130-menu-updates: elided: "Check for updates automatic..." at 700,245 407x34
+layout: text130-menu-updates: elided: "Version used on nex..." at 700,373 287x34
+layout: text130-page-controllers_bluetooth: elided: "Connect new controller via Bluet..." at 90,787 452x34
+layout: text130-page-controllers_list: elided: "Connect new controller via Bluet..." at 90,787 452x34
+layout: text130-page-controllers_test: elided: "Analog rig..." at 1071,852 153x34
+layout: text130-page-controllers_wizard: elided: "Connect new controller via Bluet..." at 90,787 452x34
+layout: text130-page-system_wifi.country: elided: "MiSTer did not report your country. Enter its two-letter country code, for exam..." at 428,331 1064x34

@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <string>
 
-#include "Library.h"
+#include "GameLibrary.h"
 #include "Preferences.h"
 #include "ScreenScraperService.h"
 #include "VideoPlayer.h"

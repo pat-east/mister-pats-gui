@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
+#include <ctime>
 #include <map>
 
 #include "AttractStarter.h"
@@ -12,10 +13,14 @@
 #include "UpdateService.h"
 #include "Version.h"
 #include "app/Library.h"
+#include "app/settings/AccessibilityService.h"
+#include "app/settings/ControllersService.h"
+#include "app/settings/InterfaceService.h"
 #include "app/settings/LibraryService.h"
+#include "app/settings/SettingsServices.h"
 #include "app/settings/RetroAchievementsService.h"
 #include "bridge/settings/RaFiles.h"
-#include "Library.h"
+#include "GameLibrary.h"
 #include "MiniJson.h"
 #include "Paths.h"
 #include "Preferences.h"
@@ -49,20 +54,187 @@ std::string attractSourceForApi(const std::string &source) {
     return source.compare(0, 7, "system:") == 0 ? "system:" + api::systemIdOf(source.substr(7)) : source;
 }
 
+// The settings that go through the GUI's own settings services, so that a change applies as if it had been made on the page.
+using S = patsgui::SettingsServices;
+enum class Kind { Bool, Int, Text, Choice };
+struct Plain {
+    const char *name;
+    Kind kind;
+    std::vector<std::string> texts;   // Text, Choice: what is accepted
+    std::vector<int> numbers;         // Int: what is accepted
+    bool (*there)(S &);
+    void (*write)(S &, api::JsonWriter &);
+    bool (*apply)(S &, const JsonValue &);
+};
+
+int indexOf(const std::vector<std::string> &names, const std::string &name) { return int(std::find(names.begin(), names.end(), name) - names.begin()); }
+std::string nameAt(const std::vector<std::string> &names, int index) { return index >= 0 && size_t(index) < names.size() ? names[size_t(index)] : std::string(); }
+
+const Plain kPlain[] = {
+    {"organizeGameVersions", Kind::Bool, {}, {},
+     [](S &all) { return patsgui::usable(all.libraryService) != nullptr; },
+     [](S &all, api::JsonWriter &j) { auto *s = all.libraryService; j.value(bool(s->organizeGameVersions())); },
+     [](S &all, const JsonValue &v) { auto *s = all.libraryService; const bool on = v.boolean; s->setOrganizeGameVersions(on); return true; }},
+    {"theGamesDbBoxart", Kind::Bool, {}, {},
+     [](S &all) { return patsgui::usable(all.libraryService) != nullptr; },
+     [](S &all, api::JsonWriter &j) { auto *s = all.libraryService; j.value(bool(s->theGamesDbBoxart())); },
+     [](S &all, const JsonValue &v) { auto *s = all.libraryService; const bool on = v.boolean; s->setTheGamesDbBoxart(on); return true; }},
+    {"videoPreviews", Kind::Bool, {}, {},
+     [](S &all) { return patsgui::usable(all.libraryService) != nullptr; },
+     [](S &all, api::JsonWriter &j) { auto *s = all.libraryService; j.value(bool(s->screenScraperEnabled())); },
+     [](S &all, const JsonValue &v) { auto *s = all.libraryService; const bool on = v.boolean; s->setScreenScraperEnabled(on); return true; }},
+    {"videoSoundPercent", Kind::Int, {}, {0, 10, 25, 50, 75, 100},
+     [](S &all) { return patsgui::usable(all.libraryService) != nullptr; },
+     [](S &all, api::JsonWriter &j) { auto *s = all.libraryService; j.value(long(s->screenScraperVolume())); },
+     [](S &all, const JsonValue &v) { auto *s = all.libraryService; const int n = int(v.asInteger()); s->setScreenScraperVolume(n); return true; }},
+    {"videoRegion", Kind::Text, {"eu", "us", "jp"}, {},
+     [](S &all) { return patsgui::usable(all.libraryService) != nullptr; },
+     [](S &all, api::JsonWriter &j) { auto *s = all.libraryService; j.value(s->screenScraperRegion()); },
+     [](S &all, const JsonValue &v) { auto *s = all.libraryService; s->setScreenScraperRegion(v.text); return true; }},
+    {"videoPreviewDelaySeconds", Kind::Int, {}, {5, 10, 15, 20, 25, 30},
+     [](S &all) { return patsgui::usable(all.libraryService) != nullptr; },
+     [](S &all, api::JsonWriter &j) { auto *s = all.libraryService; j.value(long(s->screenScraperDelay())); },
+     [](S &all, const JsonValue &v) { auto *s = all.libraryService; const int n = int(v.asInteger()); s->setScreenScraperDelay(n); return true; }},
+    {"videoStorageLimitMb", Kind::Int, {}, {0, 256, 512, 1024, 2048, 4096, 8192},
+     [](S &all) { return patsgui::usable(all.libraryService) != nullptr; },
+     [](S &all, api::JsonWriter &j) { auto *s = all.libraryService; j.value(long(s->screenScraperStorageLimitMb())); },
+     [](S &all, const JsonValue &v) { auto *s = all.libraryService; const int n = int(v.asInteger()); s->setScreenScraperStorageLimitMb(n); return true; }},
+    {"retroAchievements", Kind::Bool, {}, {},
+     [](S &all) { return patsgui::usable(all.retroAchievementsService) != nullptr; },
+     [](S &all, api::JsonWriter &j) { auto *s = all.retroAchievementsService; j.value(bool(s->enabled())); },
+     [](S &all, const JsonValue &v) { auto *s = all.retroAchievementsService; const bool on = v.boolean; s->setEnabled(on); return true; }},
+    {"retroAchievementsHardcore", Kind::Bool, {}, {},
+     [](S &all) { return patsgui::usable(all.retroAchievementsService) != nullptr; },
+     [](S &all, api::JsonWriter &j) { auto *s = all.retroAchievementsService; j.value(bool(s->hardcore())); },
+     [](S &all, const JsonValue &v) { auto *s = all.retroAchievementsService; const bool on = v.boolean; std::string why; if (!s->setHardcore(on, why)) return false; return true; }},
+    {"faceButtonLabels", Kind::Text, {"xbox", "playstation", "nintendo"}, {},
+     [](S &all) { return patsgui::usable(all.controllersService) != nullptr; },
+     [](S &all, api::JsonWriter &j) { auto *s = all.controllersService; j.value(s->faceButtonStyle()); },
+     [](S &all, const JsonValue &v) { auto *s = all.controllersService; s->setFaceButtonStyle(v.text); return true; }},
+    {"confirmButton", Kind::Choice, {"bottom", "right"}, {},
+     [](S &all) { return patsgui::usable(all.controllersService) != nullptr; },
+     [](S &all, api::JsonWriter &j) { auto *s = all.controllersService; j.value(nameAt({"bottom", "right"}, s->confirmOnRight() ? 1 : 0)); },
+     [](S &all, const JsonValue &v) { auto *s = all.controllersService; const int n = indexOf({"bottom", "right"}, v.text); s->setConfirmOnRight(n == 1); return true; }},
+    {"showFavoritesTab", Kind::Bool, {}, {},
+     [](S &all) { return patsgui::usable(all.interfaceService) != nullptr; },
+     [](S &all, api::JsonWriter &j) { auto *s = all.interfaceService; j.value(bool(s->showFavoritesTab())); },
+     [](S &all, const JsonValue &v) { auto *s = all.interfaceService; const bool on = v.boolean; s->setShowFavoritesTab(on); return true; }},
+    {"showPlaylistsTab", Kind::Bool, {}, {},
+     [](S &all) { return patsgui::usable(all.interfaceService) != nullptr; },
+     [](S &all, api::JsonWriter &j) { auto *s = all.interfaceService; j.value(bool(s->showPlaylistsTab())); },
+     [](S &all, const JsonValue &v) { auto *s = all.interfaceService; const bool on = v.boolean; s->setShowPlaylistsTab(on); return true; }},
+    {"showGamesTab", Kind::Bool, {}, {},
+     [](S &all) { return patsgui::usable(all.interfaceService) != nullptr; },
+     [](S &all, api::JsonWriter &j) { auto *s = all.interfaceService; j.value(bool(s->showGamesTab())); },
+     [](S &all, const JsonValue &v) { auto *s = all.interfaceService; const bool on = v.boolean; s->setShowGamesTab(on); return true; }},
+    {"showArcadeTab", Kind::Bool, {}, {},
+     [](S &all) { return patsgui::usable(all.interfaceService) != nullptr; },
+     [](S &all, api::JsonWriter &j) { auto *s = all.interfaceService; j.value(bool(s->showArcadeTab())); },
+     [](S &all, const JsonValue &v) { auto *s = all.interfaceService; const bool on = v.boolean; s->setShowArcadeTab(on); return true; }},
+    {"showArcadeInConsoles", Kind::Bool, {}, {},
+     [](S &all) { return patsgui::usable(all.interfaceService) != nullptr; },
+     [](S &all, api::JsonWriter &j) { auto *s = all.interfaceService; j.value(bool(s->showArcadeInConsoles())); },
+     [](S &all, const JsonValue &v) { auto *s = all.interfaceService; const bool on = v.boolean; s->setShowArcadeInConsoles(on); return true; }},
+    {"tabDisplay", Kind::Choice, {"names", "icons", "both"}, {},
+     [](S &all) { return patsgui::usable(all.interfaceService) != nullptr; },
+     [](S &all, api::JsonWriter &j) { auto *s = all.interfaceService; j.value(nameAt({"names", "icons", "both"}, s->tabDisplay())); },
+     [](S &all, const JsonValue &v) { auto *s = all.interfaceService; const int n = indexOf({"names", "icons", "both"}, v.text); s->setTabDisplay(n); return true; }},
+    {"colorTheme", Kind::Choice, {"MiSTer Pat", "Nintendo", "PlayStation", "XBOX", "Batman", "Superman", "Flash", "Green Lantern", "Iron Man", "Gold", "Silver", "Mint", "Barby", "Violet", "Amber", "Teal", "Ruby", "Ice", "Orange", "Lime", "Lavender", "Coral"}, {},
+     [](S &all) { return patsgui::usable(all.interfaceService) != nullptr; },
+     [](S &all, api::JsonWriter &j) { auto *s = all.interfaceService; j.value(nameAt({"MiSTer Pat", "Nintendo", "PlayStation", "XBOX", "Batman", "Superman", "Flash", "Green Lantern", "Iron Man", "Gold", "Silver", "Mint", "Barby", "Violet", "Amber", "Teal", "Ruby", "Ice", "Orange", "Lime", "Lavender", "Coral"}, s->colorTheme())); },
+     [](S &all, const JsonValue &v) { auto *s = all.interfaceService; const int n = indexOf({"MiSTer Pat", "Nintendo", "PlayStation", "XBOX", "Batman", "Superman", "Flash", "Green Lantern", "Iron Man", "Gold", "Silver", "Mint", "Barby", "Violet", "Amber", "Teal", "Ruby", "Ice", "Orange", "Lime", "Lavender", "Coral"}, v.text); s->setColorTheme(n); return true; }},
+    {"darkMode", Kind::Bool, {}, {},
+     [](S &all) { return patsgui::usable(all.interfaceService) != nullptr; },
+     [](S &all, api::JsonWriter &j) { auto *s = all.interfaceService; j.value(bool(s->darkMode())); },
+     [](S &all, const JsonValue &v) { auto *s = all.interfaceService; const bool on = v.boolean; s->setDarkMode(on); return true; }},
+    {"showBoxArt", Kind::Bool, {}, {},
+     [](S &all) { return patsgui::usable(all.interfaceService) != nullptr; },
+     [](S &all, api::JsonWriter &j) { auto *s = all.interfaceService; j.value(bool(s->showBoxArt())); },
+     [](S &all, const JsonValue &v) { auto *s = all.interfaceService; const bool on = v.boolean; s->setShowBoxArt(on); return true; }},
+    {"showScreenshots", Kind::Bool, {}, {},
+     [](S &all) { return patsgui::usable(all.interfaceService) != nullptr; },
+     [](S &all, api::JsonWriter &j) { auto *s = all.interfaceService; j.value(bool(s->showScreenshots())); },
+     [](S &all, const JsonValue &v) { auto *s = all.interfaceService; const bool on = v.boolean; s->setShowScreenshots(on); return true; }},
+    {"showDescriptions", Kind::Bool, {}, {},
+     [](S &all) { return patsgui::usable(all.interfaceService) != nullptr; },
+     [](S &all, api::JsonWriter &j) { auto *s = all.interfaceService; j.value(bool(s->showDescriptions())); },
+     [](S &all, const JsonValue &v) { auto *s = all.interfaceService; const bool on = v.boolean; s->setShowDescriptions(on); return true; }},
+    {"smallBoxartInGridView", Kind::Bool, {}, {},
+     [](S &all) { return patsgui::usable(all.interfaceService) != nullptr; },
+     [](S &all, api::JsonWriter &j) { auto *s = all.interfaceService; j.value(bool(s->loadSmallBoxartsInGridView())); },
+     [](S &all, const JsonValue &v) { auto *s = all.interfaceService; const bool on = v.boolean; s->setLoadSmallBoxartsInGridView(on); return true; }},
+    {"startSound", Kind::Bool, {}, {},
+     [](S &all) { return patsgui::usable(all.interfaceService) != nullptr; },
+     [](S &all, api::JsonWriter &j) { auto *s = all.interfaceService; j.value(bool(s->startSound())); },
+     [](S &all, const JsonValue &v) { auto *s = all.interfaceService; const bool on = v.boolean; s->setStartSound(on); return true; }},
+    {"gameView", Kind::Text, {"grid", "small", "list", "sliding", "individual"}, {},
+     [](S &all) { return patsgui::usable(all.interfaceService) != nullptr; },
+     [](S &all, api::JsonWriter &j) { auto *s = all.interfaceService; j.value(s->gameView()); },
+     [](S &all, const JsonValue &v) { auto *s = all.interfaceService; s->setGameView(v.text); return true; }},
+    {"spaceGroteskFont", Kind::Bool, {}, {},
+     [](S &all) { return patsgui::usable(all.accessibilityService) != nullptr; },
+     [](S &all, api::JsonWriter &j) { auto *s = all.accessibilityService; j.value(bool(s->fontEnabled())); },
+     [](S &all, const JsonValue &v) { auto *s = all.accessibilityService; const bool on = v.boolean; if (s->fontEnabled() != on) s->activateFont(); return true; }},
+    {"fontSizePercent", Kind::Int, {}, {100, 115, 130},
+     [](S &all) { return patsgui::usable(all.accessibilityService) != nullptr; },
+     [](S &all, api::JsonWriter &j) { auto *s = all.accessibilityService; j.value(long(s->fontSizeScale())); },
+     [](S &all, const JsonValue &v) { auto *s = all.accessibilityService; const int n = int(v.asInteger()); s->setFontSizeScale(n); return true; }},
+    {"hintSizePercent", Kind::Int, {}, {100, 115, 130},
+     [](S &all) { return patsgui::usable(all.accessibilityService) != nullptr; },
+     [](S &all, api::JsonWriter &j) { auto *s = all.accessibilityService; j.value(long(s->hintSizeScale())); },
+     [](S &all, const JsonValue &v) { auto *s = all.accessibilityService; const int n = int(v.asInteger()); s->setHintSizeScale(n); return true; }},
+    {"highContrast", Kind::Bool, {}, {},
+     [](S &all) { return patsgui::usable(all.accessibilityService) != nullptr; },
+     [](S &all, api::JsonWriter &j) { auto *s = all.accessibilityService; j.value(bool(s->highContrast())); },
+     [](S &all, const JsonValue &v) { auto *s = all.accessibilityService; const bool on = v.boolean; s->setHighContrast(on); return true; }},
+    {"highContrastColor", Kind::Choice, {"White", "Pink", "Yellow", "Cyan", "Lime Green", "Electric Blue", "Orange", "Lavender"}, {},
+     [](S &all) { return patsgui::usable(all.accessibilityService) != nullptr; },
+     [](S &all, api::JsonWriter &j) { auto *s = all.accessibilityService; j.value(nameAt({"White", "Pink", "Yellow", "Cyan", "Lime Green", "Electric Blue", "Orange", "Lavender"}, s->highContrastColor())); },
+     [](S &all, const JsonValue &v) { auto *s = all.accessibilityService; const int n = indexOf({"White", "Pink", "Yellow", "Cyan", "Lime Green", "Electric Blue", "Orange", "Lavender"}, v.text); s->setHighContrastColor(n); return true; }},
+};
+
+// Empty when the value is accepted, else what is.
+std::string refusal(const Plain &p, const JsonValue &v) {
+    bool ok = false;
+    std::string accepted;
+    if (p.kind == Kind::Bool) { ok = v.type == JsonValue::Type::Bool; accepted = "true or false"; }
+    else if (p.kind == Kind::Int) {
+        ok = v.isNumber() && std::find(p.numbers.begin(), p.numbers.end(), int(v.asInteger(-1))) != p.numbers.end();
+        for (int n : p.numbers) accepted += (accepted.empty() ? "" : ", ") + std::to_string(n);
+    } else {
+        ok = v.isString() && std::find(p.texts.begin(), p.texts.end(), v.text) != p.texts.end();
+        for (const std::string &t : p.texts) accepted += (accepted.empty() ? "" : ", ") + t;
+    }
+    return ok ? std::string() : std::string(p.name) + " is one of: " + accepted + ".";
+}
+
 }  // namespace
 
-int settingsGet(Context &context, std::string &body) {
+int settingsGet(Context &context, patsgui::SettingsServices *services, std::string &body) {
     const Preferences &p = context.preferences;
     api::JsonWriter j;
     j.beginObject().key("startTab").value(p.startTab()).key("use24HourClock").value(p.use24HourClock()).key("timeZone").value(p.timeZone())
         .key("screensaverDelay").value(long(p.screensaverDelay())).key("screensaverStyle").value(p.screensaverStyle())
         .key("attractSource").value(attractSourceForApi(p.attractSource())).key("attractGameMinutes").value(long(p.attractGameMinutes()))
-        .key("checkForUpdatesAutomatically").value(p.checkForUpdates()).endObject();
+        .key("checkForUpdatesAutomatically").value(p.checkForUpdates());
+    if (services) {
+        for (const Plain &plain : kPlain) {
+            if (!plain.there(*services)) continue;
+            j.key(plain.name);
+            plain.write(*services, j);
+        }
+        if (auto *s = patsgui::usable(services->interfaceService)) {
+            j.key("hiddenSystems").beginArray();
+            for (const auto &row : s->systemsWithGames()) if (row.hidden) j.value(api::systemIdOf(row.name));
+            j.endArray();
+        }
+    }
+    j.endObject();
     body = j.str();
     return 200;
 }
 
-int settingsPatch(Context &context, const std::string &args, std::string &body, bool &changed) {
+int settingsPatch(Context &context, patsgui::SettingsServices *services, const std::string &args, std::string &body, bool &changed) {
     changed = false;
     JsonValue in;
     std::string error;
@@ -106,8 +278,21 @@ int settingsPatch(Context &context, const std::string &args, std::string &body, 
                 attract = attractSourceOf(context, v.text);
                 if (attract.empty()) return fail(body, 400, "invalid_request", "The request is not valid", "There is no such system with games to show.");
             } else return fail(body, 400, "invalid_request", "The request is not valid", "attractSource is all, favorites, recent, playlist:<id> or system:<systemId>.");
+        } else if (key == "hiddenSystems") {
+            auto *s = services ? patsgui::usable(services->interfaceService) : nullptr;
+            bool ok = s && v.isArray();
+            if (ok) {
+                const auto rows = s->systemsWithGames();
+                for (const JsonValue &id : v.items)
+                    ok = ok && id.isString() && std::any_of(rows.begin(), rows.end(), [&](const patsgui::InterfaceService::SystemRow &row) { return api::systemIdOf(row.name) == id.text; });
+            }
+            if (!ok) return fail(body, 400, "invalid_request", "The request is not valid", "hiddenSystems is the list of the ids of all systems to hide.");
         } else {
-            return fail(body, 400, "invalid_request", "The request is not valid", "Unknown setting: " + key);
+            const Plain *plain = std::find_if(std::begin(kPlain), std::end(kPlain), [&](const Plain &p) { return key == p.name; });
+            if (plain == std::end(kPlain)) return fail(body, 400, "invalid_request", "The request is not valid", "Unknown setting: " + key);
+            if (!services || !plain->there(*services)) return fail(body, 409, "not_available", "This setting is not available on this MiSTer", key);
+            const std::string why = refusal(*plain, v);
+            if (!why.empty()) return fail(body, 400, "invalid_request", "The request is not valid", why);
         }
     }
     // Then apply.
@@ -124,9 +309,22 @@ int settingsPatch(Context &context, const std::string &args, std::string &body, 
         else if (key == "screensaverStyle") p.setScreensaverStyle(v.text);
         else if (key == "attractGameMinutes") p.setAttractGameMinutes(int(v.asInteger()));
         else if (key == "attractSource") p.setAttractSource(attract);
+        else if (key == "hiddenSystems") {
+            patsgui::InterfaceService *s = services->interfaceService;
+            for (const auto &row : s->systemsWithGames()) {
+                const std::string id = api::systemIdOf(row.name);
+                s->setSystemHidden(row.name, std::any_of(v.items.begin(), v.items.end(), [&](const JsonValue &i) { return i.text == id; }));
+            }
+        } else {
+            for (const Plain &plain : kPlain) {
+                if (key != plain.name) continue;
+                changed = true;   // what was applied before a failure stays, and is drawn
+                if (!plain.apply(*services, v)) return fail(body, 500, "internal", "The setting could not be saved", key);
+            }
+        }
     }
     changed = true;
-    return settingsGet(context, body);
+    return settingsGet(context, services, body);
 }
 
 // ---- Credentials
@@ -300,6 +498,53 @@ int credentialCheckStart(Context &context, patsgui::RetroAchievementsService *ra
         if (!ra->startLogin(c.user, c.password)) return fail(body, 409, "busy", "A sign-in is already running");
     }
     return 202;
+}
+
+// ---- The profile
+
+int profileGet(patsgui::RetroAchievementsService *ra, std::string &body) {
+    if (!ra) return noRa(body);
+    using S = patsgui::RaProfile::State;
+    static std::time_t asked = 0;
+    patsgui::RaProfile p = ra->profile();
+    // A failed load is tried again once a minute at most: a client that polls must not send a request each time.
+    const std::time_t now = std::time(nullptr);
+    if (p.state != S::Failed || now - asked >= 60) {
+        asked = now;
+        ra->refreshProfile(false);   // does nothing without a key or while the answer is fresh
+        p = ra->profile();
+    }
+    const patsgui::RaAccount account = ra->account();
+
+    api::JsonWriter j;
+    j.beginObject().key("phase").value(p.state == S::NeedsKey ? "needsKey" : p.state == S::Ready ? "ready" : p.state == S::Failed ? "failed" : "loading");
+    j.key("account").beginObject().key("signedIn").value(account.signedIn).key("enabled").value(ra->enabled()).key("hardcore").value(ra->hardcore());
+    if (!account.user.empty()) j.key("user").value(account.user);
+    if (!p.userPic.empty()) j.key("pictureUrl").value(raImageUrl(p.userPic));
+    j.endObject();
+    const long long points = p.points >= 0 ? p.points : account.score, softcore = p.softcore >= 0 ? p.softcore : account.softcoreScore;
+    if (points >= 0) j.key("points").value(long(points));
+    if (softcore >= 0) j.key("softcorePoints").value(long(softcore));
+    if (p.rank >= 0) j.key("rank").value(long(p.rank));
+    if (!p.fetchedAt.empty()) j.key("fetchedAt").value(p.fetchedAt);
+    if (p.state == S::Failed && !p.message.empty()) j.key("message").value(p.message);
+    j.key("recentGames").beginArray();
+    for (const patsgui::RaRecentGame &g : p.games) {
+        j.beginObject().key("title").value(g.title).key("console").value(g.console).key("earned").value(long(g.earned)).key("total").value(long(g.total));
+        if (!g.lastPlayed.empty()) j.key("lastPlayedOn").value(g.lastPlayed);
+        if (!g.icon.empty()) j.key("imageUrl").value(raImageUrl(g.icon));
+        j.endObject();
+    }
+    j.endArray().key("recentAchievements").beginArray();
+    for (const patsgui::RaRecentAchievement &r : p.achievements) {
+        j.beginObject().key("title").value(r.title).key("description").value(r.description).key("game").value(r.game).key("points").value(long(r.points)).key("hardcore").value(r.hardcore);
+        if (!r.when.empty()) j.key("earnedOn").value(r.when);
+        if (!r.badge.empty()) j.key("imageUrl").value(raImageUrl("Badge/" + r.badge + ".png"));
+        j.endObject();
+    }
+    j.endArray().endObject();
+    body = j.str();
+    return 200;
 }
 
 // ---- Library jobs

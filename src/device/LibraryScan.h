@@ -28,7 +28,9 @@ public:
     // The database directory is a parameter so a scan can be run against a scratch folder
     // during testing; the application uses the default.
     explicit LibraryScan(const std::string &databaseDirectory = GameDatabase::kDirectory)
-        : database_(databaseDirectory) {}
+        : databaseOwner_(GameDatabase::open(databaseDirectory)), database_(*databaseOwner_) {}
+    // A scan into a given game list: tests and device checks of the database side.
+    explicit LibraryScan(std::unique_ptr<GameDatabase> database) : databaseOwner_(std::move(database)), database_(*databaseOwner_) {}
 
     // Roots are found automatically when none are given. `systemKeys` (database keys, compared without regard to case; "Arcade" is one of them) limits
     // the scan to those systems: only their folders are read, only their lists are rebuilt, and every other system (and Arcade, unless it is named)
@@ -122,7 +124,8 @@ private:
     std::vector<ProgressItem> progressItems_;
 
     State state_ = State::Idle;
-    GameDatabase database_;
+    std::unique_ptr<GameDatabase> databaseOwner_;   // the flat files or the database, as the switch says
+    GameDatabase &database_;
     CoreIndex cores_;
     std::vector<std::string> roots_;
     std::vector<CatalogEntry> queue_;

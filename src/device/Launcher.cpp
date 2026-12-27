@@ -18,7 +18,7 @@
 #include "Archive.h"
 #include "CoreIndex.h"
 #include "MraFile.h"
-#include "Library.h"
+#include "GameLibrary.h"
 #include "DebugLog.h"
 
 namespace {

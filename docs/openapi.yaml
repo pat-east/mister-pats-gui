@@ -2112,6 +2112,32 @@ paths:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
 
+  /api/v1/profile:
+    get:
+      tags: [Library]
+      operationId: getProfile
+      summary: The RetroAchievements account and profile
+      description: |
+        Who is signed in, points, rank, recently played games and the latest earned achievements, as the Profile tab shows them. The menu GUI
+        answers it, so the call answers `409 gui_not_showing` while a game runs and `409 gui_busy` when the GUI does not answer. An answer is
+        kept for ten minutes; an older one is fetched again while this one is returned (`phase: loading`; ask again). The list and points need the
+        Web API key (`needsKey` without it). Passwords and keys are never part of the answer.
+      responses:
+        "200":
+          description: The profile.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Profile" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: The menu GUI is not on screen (`gui_not_showing`) or did not answer (`gui_busy`).
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+
   /api/v1/gui:
     get:
       tags: [GUI]
@@ -3032,7 +3058,7 @@ components:
     Settings:
       type: object
       description: |
-        A short list of GUI settings, each with the same values as its Settings page. Nothing else is reachable; see `docs/API.md`.
+        The GUI settings the API can read and change, each with the values of its Settings page. One the MiSTer cannot offer is left out; see `docs/API.md`.
       properties:
         startTab: { type: string, enum: [home, favorites, playlists, systems, games, arcade] }
         use24HourClock: { type: boolean }
@@ -3047,6 +3073,37 @@ components:
           description: "`all`, `favorites`, `recent`, `playlist:<id>` or `system:<systemId>`."
         attractGameMinutes: { type: integer, enum: [3, 5, 10, 20] }
         checkForUpdatesAutomatically: { type: boolean }
+        organizeGameVersions: { type: boolean }
+        theGamesDbBoxart: { type: boolean }
+        videoPreviews: { type: boolean }
+        videoSoundPercent: { type: integer, enum: [0, 10, 25, 50, 75, 100] }
+        videoRegion: { type: string, enum: [eu, us, jp] }
+        videoPreviewDelaySeconds: { type: integer, enum: [5, 10, 15, 20, 25, 30] }
+        videoStorageLimitMb: { type: integer, enum: [0, 256, 512, 1024, 2048, 4096, 8192] }
+        retroAchievements: { type: boolean }
+        retroAchievementsHardcore: { type: boolean }
+        faceButtonLabels: { type: string, enum: [xbox, playstation, nintendo] }
+        confirmButton: { type: string, enum: [bottom, right] }
+        showFavoritesTab: { type: boolean }
+        showPlaylistsTab: { type: boolean }
+        showGamesTab: { type: boolean }
+        showArcadeTab: { type: boolean }
+        showArcadeInConsoles: { type: boolean }
+        tabDisplay: { type: string, enum: [names, icons, both] }
+        colorTheme: { type: string, enum: [MiSTer Pat, Nintendo, PlayStation, XBOX, Batman, Superman, Flash, Green Lantern, Iron Man, Gold, Silver, Mint, Barby, Violet, Amber, Teal, Ruby, Ice, Orange, Lime, Lavender, Coral] }
+        darkMode: { type: boolean }
+        showBoxArt: { type: boolean }
+        showScreenshots: { type: boolean }
+        showDescriptions: { type: boolean }
+        smallBoxartInGridView: { type: boolean }
+        startSound: { type: boolean }
+        gameView: { type: string, enum: [grid, small, list, sliding, individual] }
+        spaceGroteskFont: { type: boolean }
+        fontSizePercent: { type: integer, enum: [100, 115, 130] }
+        hintSizePercent: { type: integer, enum: [100, 115, 130] }
+        highContrast: { type: boolean }
+        highContrastColor: { type: string, enum: [White, Pink, Yellow, Cyan, Lime Green, Electric Blue, Orange, Lavender] }
+        hiddenSystems: { type: array, items: { type: string }, description: 'Ids of the hidden systems; a change sends the whole list.' }
 
     CredentialProvider:
       type: object
@@ -3091,6 +3148,49 @@ components:
         totalBytes: { type: integer, minimum: 0 }
         detail: { type: string }
 
+    Profile:
+      type: object
+      required: [phase, account, recentGames, recentAchievements]
+      properties:
+        phase: { type: string, enum: [needsKey, loading, ready, failed] }
+        account:
+          type: object
+          required: [signedIn, enabled, hardcore]
+          properties:
+            signedIn: { type: boolean, description: A sign-in with the saved name and password has succeeded. }
+            user: { type: string }
+            pictureUrl: { type: string, format: uri, description: The profile picture, on RetroAchievements' media server. }
+            enabled: { type: boolean, description: The RetroAchievements switch. }
+            hardcore: { type: boolean }
+        points: { type: integer, minimum: 0, description: Hardcore points. }
+        softcorePoints: { type: integer, minimum: 0 }
+        rank: { type: integer, minimum: 1 }
+        fetchedAt: { type: string, description: 'When the data was loaded, for example "29 Nov 22:41".' }
+        message: { type: string, description: 'With `failed`: what went wrong. The lists may still hold the last good answer.' }
+        recentGames:
+          type: array
+          items:
+            type: object
+            properties:
+              title: { type: string }
+              console: { type: string }
+              earned: { type: integer }
+              total: { type: integer }
+              lastPlayedOn: { type: string }
+              imageUrl: { type: string, format: uri, description: The game's icon. }
+        recentAchievements:
+          type: array
+          items:
+            type: object
+            properties:
+              title: { type: string }
+              description: { type: string }
+              game: { type: string }
+              points: { type: integer }
+              hardcore: { type: boolean }
+              earnedOn: { type: string }
+              imageUrl: { type: string, format: uri, description: The badge. }
+
     Achievements:
       type: object
       required: [phase]
@@ -3113,6 +3213,7 @@ components:
               earned: { type: boolean }
               earnedOn: { type: string, description: The date it was earned, as the GUI shows it. }
               hardcore: { type: boolean, description: Earned in hardcore mode (only for earned ones). }
+              imageUrl: { type: string, format: uri, description: 'The badge; the greyed one while not earned.' }
 
     Storage:
       type: object

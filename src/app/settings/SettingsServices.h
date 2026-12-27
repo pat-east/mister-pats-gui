@@ -16,6 +16,7 @@
 #include "app/settings/InterfaceService.h"
 #include "app/settings/LibraryService.h"
 #include "app/settings/MainProgramService.h"
+#include "app/settings/MigrationService.h"
 #include "app/settings/MisterService.h"
 #include "app/settings/OnboardingService.h"
 #include "app/settings/RetroAchievementsService.h"
@@ -37,6 +38,7 @@ struct SettingsServices {
     MisterService *misterService = nullptr;   // Settings -> MiSTer (MiSTer.ini)
     ExtraGamesService *extraGamesService = nullptr;   // 0.9.6: Library -> Extra games
     OnboardingService *onboardingService = nullptr;   // the first-start flow (src/app/FirstRun.cpp), not a Settings category
+    MigrationService *migrationService = nullptr;     // the library update (src/app/Migration.cpp)
 };
 
 // Null-safe access: the service when it exists and is available, else nullptr.

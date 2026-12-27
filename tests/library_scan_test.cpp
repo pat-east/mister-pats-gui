@@ -19,7 +19,7 @@
 #include "../src/device/CoreAssociations.h"
 #include "../src/device/GameDatabase.h"
 #include "../src/device/Launcher.h"
-#include "../src/device/Library.h"
+#include "../src/device/GameLibrary.h"
 #include "../src/device/LibraryScan.h"
 #include "../src/device/SystemCatalog.h"
 
@@ -238,17 +238,17 @@ int main() {
         // (A listed image is a file, which Launcher::resolveDisc() starts as it is; only a folder is looked into.)
         const std::vector<std::string> tekken = Launcher::discImages(psx + "Tekken 3 (USA)");
         check(tekken.size() == 1 && tekken.front() == psx + "Tekken 3 (USA)/Tekken 3 (USA).cue", "share: a listed game folder starts its cue sheet");
-        check(Library::nameFor(system, disc1) == "Final Fantasy VII (USA) (Disc 1)", "share: an image is named after its file");
+        check(GameLibrary::nameFor(system, disc1) == "Final Fantasy VII (USA) (Disc 1)", "share: an image is named after its file");
         const auto organized = [&](const std::string &folder) {
             std::vector<Game> games;
             for (const char *name : {"Crash Bandicoot (USA).chd", "Final Fantasy VII (USA) (Disc 1).chd", "Final Fantasy VII (USA) (Disc 2).chd",
                                      "Final Fantasy VII (USA) (Disc 3).chd"}) {
                 Game game;
                 game.path = folder + name;
-                game.name = Library::nameFor(system, game.path);
+                game.name = GameLibrary::nameFor(system, game.path);
                 games.push_back(game);
             }
-            return Library::organizeGames(system, games);
+            return GameLibrary::organizeGames(system, games);
         };
         const std::vector<Game> flat = organized(card + "/games/PSX/"), shared = organized(psx);
         bool same = flat.size() == shared.size();
@@ -405,14 +405,14 @@ int main() {
         CoreAssociations associations(base + "-assoc-choices.txt");
         wipe("'" + base + "-assoc-choices.txt'");
         associations.load();
-        Library library(dir);
+        GameLibrary library(dir);
         library.setCoreRoots({card});
         library.setCoreAssociations(&associations);
         check(s.done && library.load(), "association: the library loads");
 
-        std::vector<Library::SystemCore> table = library.systemCores();
-        auto rowOf = [&](const std::string &key) -> const Library::SystemCore * {
-            for (const Library::SystemCore &row : table)
+        std::vector<GameLibrary::SystemCore> table = library.systemCores();
+        auto rowOf = [&](const std::string &key) -> const GameLibrary::SystemCore * {
+            for (const GameLibrary::SystemCore &row : table)
                 if (row.key == key) return &row;
             return nullptr;
         };
@@ -420,12 +420,12 @@ int main() {
         check(rowOf("GBA") && rowOf("GBA")->core == "GBA" && rowOf("GBA")->version == "2026-10-01" && !rowOf("GBA")->chosen, "association: the automatic core of GBA is the plain one, with its date");
         check(rowOf("Saturn") && rowOf("Saturn")->core.empty() && rowOf("Saturn")->version.empty(), "association: a system without a core has no core and no version");
 
-        std::vector<Library::CoreChoice> choices = library.coreChoices("GBA");
+        std::vector<GameLibrary::CoreChoice> choices = library.coreChoices("GBA");
         check(choices.size() == 4 && choices[0].id.empty() && choices[0].current && choices[0].core == "GBA", "association: the choices start with Automatic, in use");
         check(choices[1].core == "GBA" && choices[2].core == "GBA (DB9)" && choices[3].core == "SNES", "association: then every core once, by name");
 
         check(library.chooseCore("GBA", "_Console/GBA (DB9)"), "association: a core is chosen");
-        auto systemNamed = [&](const Library &l, const std::string &key) -> const GameSystem * {
+        auto systemNamed = [&](const GameLibrary &l, const std::string &key) -> const GameSystem * {
             for (const GameSystem &g : l.systems())
                 if (g.dbKey == key) return &g;
             return nullptr;
@@ -442,7 +442,7 @@ int main() {
         check(saturn && saturn->launchable() && saturn->core == "_Console/SNES", "association: and can be started");
 
         check(library.chooseCore("GBA", "") && systemNamed(library, "GBA") && systemNamed(library, "GBA")->core == "_Console/GBA_20261001_aaaaaaa", "association: Automatic goes back to the scan's core");
-        Library again(dir);
+        GameLibrary again(dir);
         again.setCoreRoots({card});
         again.setCoreAssociations(&associations);
         again.load();
@@ -463,21 +463,21 @@ int main() {
         wipe("'" + choices + "'");
         CoreAssociations associations(choices);
         associations.load();
-        Library library(dir);
+        GameLibrary library(dir);
         library.setCoreRoots({card});
         library.setCoreAssociations(&associations);
         check(s.done && library.load(), "late db9: the library loads");
-        auto systemNamed = [&](const Library &l, const std::string &key) -> const GameSystem * {
+        auto systemNamed = [&](const GameLibrary &l, const std::string &key) -> const GameSystem * {
             for (const GameSystem &g : l.systems())
                 if (g.dbKey == key) return &g;
             return nullptr;
         };
         touch(card + "/_Console/SNES_20261024_eb276a7_DB9.rbf");             // copied over while the GUI is running
-        std::vector<Library::SystemCore> table = library.systemCores();
-        auto rowOf = [&](const std::string &key) -> Library::SystemCore {
-            for (const Library::SystemCore &row : table)
+        std::vector<GameLibrary::SystemCore> table = library.systemCores();
+        auto rowOf = [&](const std::string &key) -> GameLibrary::SystemCore {
+            for (const GameLibrary::SystemCore &row : table)
                 if (row.key == key) return row;
-            return Library::SystemCore();
+            return GameLibrary::SystemCore();
         };
         check(rowOf("NES").core == "NES" && rowOf("NES").version == "2026-08-23" && !rowOf("NES").chosen, "late db9: the table shows the plain NES core, not \"not associated\"");
         check(systemNamed(library, "NES") && systemNamed(library, "NES")->core == "_Console/NES_20260823", "late db9: and the game starts with it, not with the newer file Main would take");
@@ -511,7 +511,7 @@ int main() {
         CoreAssociations associations(choices);
         associations.load();
         bool raOn = true;
-        Library library(dir);
+        GameLibrary library(dir);
         library.setCoreRoots({card});
         library.setCoreAssociations(&associations);
         library.setAutomaticCoreHook([&](const std::string &core) {
@@ -524,9 +524,9 @@ int main() {
             return nullptr;
         };
         auto row = [&]() {
-            for (const Library::SystemCore &r : library.systemCores())
+            for (const GameLibrary::SystemCore &r : library.systemCores())
                 if (r.key == "NES") return r;
-            return Library::SystemCore();
+            return GameLibrary::SystemCore();
         };
         check(nes() && nes()->core == "mister-pat/retroachievements/cores/NES" && !nes()->coreChosen, "ra: automatic is the RetroAchievements core while it is on");
         check(row().core == "NES (RetroAchievements)" && !row().chosen, "ra: and the table says so, not that it was chosen");
@@ -546,7 +546,7 @@ int main() {
         check(nes()->core == "_Console/NES" && !nes()->coreChosen && row().core == "NES", "ra: with RetroAchievements off, automatic is the plain core");
 
         bool plainCoreChoice = false;
-        for (const Library::CoreChoice &c : library.coreChoices("NES")) plainCoreChoice = plainCoreChoice || (c.group == "RetroAchievements" && c.core == "NES (RetroAchievements)");
+        for (const GameLibrary::CoreChoice &c : library.coreChoices("NES")) plainCoreChoice = plainCoreChoice || (c.group == "RetroAchievements" && c.core == "NES (RetroAchievements)");
         check(plainCoreChoice, "ra: the RetroAchievements core is offered in its own group");
     }
 
@@ -560,7 +560,7 @@ int main() {
         touch(card + "/games/NES/Zelda.nes");
         touch(card + "/games/SNES/Mario.sfc");
         const Scanned s = scan(card, dir);
-        Library library(dir);
+        GameLibrary library(dir);
         library.setCoreRoots({card});
         check(s.done && library.load(), "slots: the library loads");
         const GameSystem *nes = nullptr, *snes = nullptr, *coleco = nullptr;

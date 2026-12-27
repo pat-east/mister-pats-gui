@@ -36,19 +36,23 @@ bool backupNameHoldsKeys(const std::string &name) {
     return false;
 }
 
-bool backupArchive(const std::string &root, bool includeKeys, std::string &bytes, std::string &error) {
+bool backupArchive(const std::string &root, bool includeKeys, std::string &bytes, std::string &error, const std::string &lists) {
     std::string names;
-    for (const char *f : kFiles) if (regularFile(root + "/" + f)) names += std::string(" ") + f;
-    if (includeKeys) for (const char *f : kKeyFiles) if (regularFile(root + "/" + f)) names += std::string(" ") + f;
+    auto add = [&](const char *f) {
+        const std::string &from = !lists.empty() && regularFile(lists + "/" + f) ? lists : root;
+        if (regularFile(from + "/" + f)) names += " -C '" + from + "' " + f;
+    };
+    for (const char *f : kFiles) add(f);
+    if (includeKeys) for (const char *f : kKeyFiles) add(f);
     if (names.empty()) { error = "No GUI settings files were found."; return false; }
     bytes.clear();
-    if (!readPipe("tar -czf - -C '" + root + "'" + names + " 2>/dev/null", bytes) || bytes.size() < 20) { error = "The settings archive could not be created."; bytes.clear(); return false; }
+    if (!readPipe("tar -czf -" + names + " 2>/dev/null", bytes) || bytes.size() < 20) { error = "The settings archive could not be created."; bytes.clear(); return false; }
     return true;
 }
 
-bool backupToUsb(const std::string &script, std::string &path, std::string &error) {
+bool backupToUsb(const std::string &script, std::string &path, std::string &error, const std::string &lists) {
     std::string out;
-    const bool ok = readPipe("'" + script + "' 2>&1", out);
+    const bool ok = readPipe("'" + script + "'" + (lists.empty() ? std::string() : " '" + lists + "'") + " 2>&1", out);
     const size_t at = out.find("BACKUP_PATH=");
     if (ok && at != std::string::npos) {
         path = out.substr(at + 12);

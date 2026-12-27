@@ -154,6 +154,11 @@ void PatsGuiScreen::startFirstRun() {
     dirty_ = true;
 }
 
+void PatsGuiScreen::startMigration() {
+    firstRunSeen_ = patsgui::startMigration(state_);
+    dirty_ = true;
+}
+
 void PatsGuiScreen::refreshSystemValues() {
     const std::time_t now = std::time(nullptr);
     std::tm local;
@@ -258,6 +263,7 @@ void PatsGuiScreen::answerApiCalls() {
                     j.beginObject().key("title").value(a.title).key("description").value(a.description).key("points").value(long(a.points)).key("earned").value(earned);
                     if (earned && !a.earned.empty()) j.key("earnedOn").value(a.earned);
                     if (earned) j.key("hardcore").value(a.hardcore);
+                    if (!a.badge.empty()) j.key("imageUrl").value(apigui::raImageUrl("Badge/" + a.badge + (earned ? ".png" : "_lock.png")));
                     j.endObject();
                 };
                 for (const auto &a : progress.achieved) item(a, true);
@@ -287,6 +293,9 @@ void PatsGuiScreen::answerApiCalls() {
                 }
             }
         }
+        else if (call.op == "profile") {
+            status = apigui::profileGet(settingsAdapters_ ? settingsAdapters_->services().retroAchievementsService : nullptr, body);
+        }
         else if (call.op.compare(0, 11, "credentials") == 0 && parsed) {
             patsgui::RetroAchievementsService *ra = settingsAdapters_ ? settingsAdapters_->services().retroAchievementsService : nullptr;
             const std::string provider = args["provider"].asString();
@@ -315,7 +324,7 @@ void PatsGuiScreen::answerApiCalls() {
         else if (call.op == "update.check") status = apigui::updateCheck(context_, body);
         else if (call.op == "update.install") status = apigui::updateInstall(context_, body);
         else if (call.op == "update.cancel") status = apigui::updateCancel(context_, body);
-        else if (call.op == "settings.get") status = apigui::settingsGet(context_, body);
+        else if (call.op == "settings.get") status = apigui::settingsGet(context_, settingsAdapters_ ? &settingsAdapters_->services() : nullptr, body);
         else if (call.op == "backup.restore") {
             bool changed = false;
             status = apigui::backupRestore(context_, call.args, body, changed);
@@ -323,7 +332,7 @@ void PatsGuiScreen::answerApiCalls() {
         }
         else if (call.op == "settings.patch" && parsed) {
             bool changed = false;
-            status = apigui::settingsPatch(context_, call.args, body, changed);
+            status = apigui::settingsPatch(context_, settingsAdapters_ ? &settingsAdapters_->services() : nullptr, call.args, body, changed);
             if (changed) dirty_ = true;
         }
         api::writeGuiReply(api::kInboxDir, call.id, status, body);

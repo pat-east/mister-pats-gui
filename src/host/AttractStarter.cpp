@@ -21,7 +21,7 @@
 #include "Playlists.h"
 #include "History.h"
 #include "Launcher.h"
-#include "Library.h"
+#include "GameLibrary.h"
 #include "attract/AttractMain.h"
 #include "attract/AttractQueue.h"
 
@@ -155,7 +155,7 @@ bool AttractStarter::start(const Settings &settings) {
     queue.confirmOnRight = settings.confirmOnRight;
     for (const Candidate &candidate : pool) {
         if (queue.entries.size() >= kQueueSize) break;
-        Game game = Library::makeStub(*candidate.system, candidate.path);
+        Game game = GameLibrary::makeStub(*candidate.system, candidate.path);
         if (!candidate.name.empty()) game.name = candidate.name;
         Launcher::Prepared prepared;
         if (!launcher_.prepare(*candidate.system, game, prepared)) continue;   // a file that is gone, a zip without a ROM
@@ -196,7 +196,7 @@ bool AttractStarter::start(const Settings &settings) {
     return true;
 }
 
-void AttractStarter::importPlayed(History &history, const Library &library) {
+void AttractStarter::importPlayed(History &history, const GameLibrary &library) {
     const std::string path = std::string(attract::kWorkDir) + "/played";
     std::ifstream in(path);
     std::string line;

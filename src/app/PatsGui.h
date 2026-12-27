@@ -121,6 +121,7 @@ void attach(State &state, Services &services);
 // Opens the first-start guide (Welcome, Jump Start, overview) over the shell. The host calls it once after attach() when the guide
 // is not complete (Classic: App::init, openScan(true)). False: the services lack what it needs; nothing opens.
 bool startFirstRun(State &state);
+bool startMigration(State &state);   // the library update, shown like the first start
 bool firstRunActive(const State &state);
 // Once per frame; true when something changed on its own and needs a redraw.
 bool update(State &state, float deltaSeconds);

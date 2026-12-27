@@ -1,4 +1,4 @@
-// Host-side checks for how Library::organizeGames groups the versions of a game, here the MSU-1 patches that carry a shorter name than the game.
+// Host-side checks for how GameLibrary::organizeGames groups the versions of a game, here the MSU-1 patches that carry a shorter name than the game.
 // Build and run:  make -C tests
 
 #include <cstdio>
@@ -8,7 +8,7 @@
 #include <cstdio>
 #include <unistd.h>
 
-#include "../src/device/Library.h"
+#include "../src/device/GameLibrary.h"
 #include "../src/device/VersionChoice.h"
 
 namespace {
@@ -34,22 +34,22 @@ int main() {
     snes.name = "SNES";
 
     {
-        const std::vector<Game> out = Library::organizeGames(snes, {game("R-Type III - The Third Lightning (USA)"), game("R-Type III (USA) (MSU1)"), game("Super R-Type (USA)")});
+        const std::vector<Game> out = GameLibrary::organizeGames(snes, {game("R-Type III - The Third Lightning (USA)"), game("R-Type III (USA) (MSU1)"), game("Super R-Type (USA)")});
         const Game *rtype = find(out, "R-Type III - The Third Lightning");
         check(out.size() == 2 && rtype && rtype->versions.size() == 2, "R-Type III: the MSU-1 file is a version of the long-named game");
         check(!find(out, "R-Type III"), "...and has no game of its own");
         check(find(out, "Super R-Type") != nullptr, "an unrelated title stays alone");
     }
     {
-        const std::vector<Game> out = Library::organizeGames(snes, {game("Axelay (USA)"), game("Axelay (USA) (MSU1)")});
+        const std::vector<Game> out = GameLibrary::organizeGames(snes, {game("Axelay (USA)"), game("Axelay (USA) (MSU1)")});
         check(out.size() == 1 && out[0].versions.size() == 2, "the same title with an MSU-1 tag: as before");
     }
     {   // Not every shorter name is an MSU-1 patch of the longer game.
-        const std::vector<Game> out = Library::organizeGames(snes, {game("Mega Man X (USA)"), game("Mega Man X - Special (USA)")});
+        const std::vector<Game> out = GameLibrary::organizeGames(snes, {game("Mega Man X (USA)"), game("Mega Man X - Special (USA)")});
         check(out.size() == 2, "without an MSU-1 file two titles stay two games");
-        const std::vector<Game> out2 = Library::organizeGames(snes, {game("Mega Man X (USA)"), game("Mega Man X (USA) (MSU1)"), game("Mega Man X - Special (USA)")});
+        const std::vector<Game> out2 = GameLibrary::organizeGames(snes, {game("Mega Man X (USA)"), game("Mega Man X (USA) (MSU1)"), game("Mega Man X - Special (USA)")});
         check(out2.size() == 2, "a short title that has files of its own is not merged");
-        const std::vector<Game> out3 = Library::organizeGames(snes, {game("Mega Man (USA) (MSU1)"), game("Mega Man - A (USA)"), game("Mega Man - B (USA)")});
+        const std::vector<Game> out3 = GameLibrary::organizeGames(snes, {game("Mega Man (USA) (MSU1)"), game("Mega Man - A (USA)"), game("Mega Man - B (USA)")});
         check(out3.size() == 3, "two possible games: nothing is guessed");
     }
 
@@ -57,7 +57,7 @@ int main() {
         GameSystem c64;
         c64.name = "C64";
         const auto disk = [](const std::string &name) { Game g; g.name = name; g.path = "/media/usb0/games/C64/" + name + ".D64"; return g; };
-        const std::vector<Game> out = Library::organizeGames(c64, {disk("221B Baker Street (USA) (Disk 1)"), disk("221B Baker Street (USA) (Disk 2) (Case Disk 1)"),
+        const std::vector<Game> out = GameLibrary::organizeGames(c64, {disk("221B Baker Street (USA) (Disk 1)"), disk("221B Baker Street (USA) (Disk 2) (Case Disk 1)"),
                                                                    disk("Alice in Videoland (Europe) (Side A)"), disk("Alice in Videoland (Europe) (Side B)"),
                                                                    disk("Pitstop II (USA)")});
         const Game *baker = find(out, "221B Baker Street");
@@ -72,7 +72,7 @@ int main() {
         GameSystem c64;
         c64.name = "C64";
         const auto disk = [](const std::string &name) { Game g; g.name = name; g.path = "/media/usb0/games/C64/" + name + ".d64"; return g; };
-        const std::vector<Game> out = Library::organizeGames(c64, {
+        const std::vector<Game> out = GameLibrary::organizeGames(c64, {
             disk("Alter Ego Female (1985)(Activision)(Disk 1 of 3 Side A)[Up]"), disk("Alter Ego Female (1985)(Activision)(Disk 1 of 3 Side B)[Down]"),
             disk("Alter Ego Female (1985)(Activision)(Disk 2 of 3 Side A)[Up]"),
             disk("Maniac Mansion (1987)(Lucasfilm Games)(de)(Side A)[cr BB]"), disk("Maniac Mansion (1987)(Lucasfilm Games)(de)(Side B)[cr BB]"),
@@ -101,7 +101,7 @@ int main() {
         c64.romDirs = {"/media/usb0/games/C64"};
         const auto in = [](const std::string &folder, const std::string &file) {
             Game g; g.name = file; g.path = "/media/usb0/games/C64/" + folder + (folder.empty() ? "" : "/") + file + ".d64"; return g; };
-        const std::vector<Game> out = Library::organizeGames(c64, {
+        const std::vector<Game> out = GameLibrary::organizeGames(c64, {
             in("Maniac Mansion", "Maniac Mansion (1987)(Lucasfilm Games)(de)(Side A)[cr BB]"), in("Maniac Mansion", "Maniac Mansion (1987)(Lucasfilm Games)(de)(Side B)[cr BB]"),
             in("Sorted A", "Aztec Challenge (USA)"), in("Sorted A", "Archon (USA)"),
             in("", "Pitstop II (USA)")});
@@ -117,22 +117,22 @@ int main() {
         psx.discBased = true;
         psx.romDirs = {"/media/usb0/games/PSX"};
         const std::string base = "/media/usb0/games/PSX/";
-        check(Library::nameFor(psx, base + "Crash/PAL") == "Crash (PAL)", "Game/PAL is named after the game");
-        check(Library::nameFor(psx, base + "PAL") == "PAL", "a region folder in the system folder keeps its name");
-        check(Library::nameFor(psx, base + "NTSC/PAL") == "PAL", "a region inside a region folder is not renamed");
-        check(Library::nameFor(snes, "/media/usb0/games/SNES/Zelda/PAL") == "PAL", "only disc systems are renamed");
+        check(GameLibrary::nameFor(psx, base + "Crash/PAL") == "Crash (PAL)", "Game/PAL is named after the game");
+        check(GameLibrary::nameFor(psx, base + "PAL") == "PAL", "a region folder in the system folder keeps its name");
+        check(GameLibrary::nameFor(psx, base + "NTSC/PAL") == "PAL", "a region inside a region folder is not renamed");
+        check(GameLibrary::nameFor(snes, "/media/usb0/games/SNES/Zelda/PAL") == "PAL", "only disc systems are renamed");
         std::vector<Game> in;
         for (const char *region : {"PAL", "NTSC", "NTSC-J"}) {
             Game g;
             g.path = base + "Crash/" + region;
-            g.name = Library::nameFor(psx, g.path);
+            g.name = GameLibrary::nameFor(psx, g.path);
             in.push_back(g);
         }
         Game other;
         other.path = base + "Spyro/PAL";
-        other.name = Library::nameFor(psx, other.path);
+        other.name = GameLibrary::nameFor(psx, other.path);
         in.push_back(other);
-        const std::vector<Game> out = Library::organizeGames(psx, in);
+        const std::vector<Game> out = GameLibrary::organizeGames(psx, in);
         const Game *crash = find(out, "Crash");
         check(crash && crash->versions.size() == 3, "three regions of one game: one entry with three versions");
         check(crash && crash->versions.size() == 3 && crash->versions[1].label == "NTSC", "the version is labelled with the region");
@@ -149,10 +149,10 @@ int main() {
         for (const char *folder : {"Final Fantasy VII (CD 1)", "Final Fantasy VII (CD 2)", "Final Fantasy VII (Disc 3)", "Crash Bandicoot"}) {
             Game g;
             g.path = std::string("/media/usb0/games/PSX/") + folder;
-            g.name = Library::nameFor(psx, g.path);
+            g.name = GameLibrary::nameFor(psx, g.path);
             in.push_back(g);
         }
-        const std::vector<Game> out = Library::organizeGames(psx, in);
+        const std::vector<Game> out = GameLibrary::organizeGames(psx, in);
         const Game *ff = find(out, "Final Fantasy VII");
         check(out.size() == 2 && ff && ff->versions.size() == 3, "(CD 1), (CD 2), (Disc 3) folders: one game with three discs");
         check(ff && ff->versions[0].label == "CD 1", "each disc is labelled with its marker");

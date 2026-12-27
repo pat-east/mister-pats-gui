@@ -27,7 +27,7 @@ LOADER_OBJ := build/obj/$(FLAVOR)/host/Loader.o
 # Source layout (src/README.md): src/device (the services), src/host (the process, display, input and the bridge that
 # connects the new GUI to the services), src/ui-framework, src/app. Object files mirror the source tree below
 # build/obj/$(FLAVOR)/.
-APP_SOURCES := $(wildcard src/api/*.cpp src/device/*.cpp src/host/*.cpp src/host/attract/*.cpp src/host/bridge/*.cpp src/host/bridge/settings/*.cpp)
+APP_SOURCES := $(wildcard src/api/*.cpp src/device/*.cpp src/device/db/*.cpp src/host/*.cpp src/host/attract/*.cpp src/host/bridge/*.cpp src/host/bridge/settings/*.cpp)
 APP_OBJECTS := $(patsubst src/%.cpp,build/obj/$(FLAVOR)/%.o,$(APP_SOURCES))
 # The UI framework (src/ui-framework) and the new GUI (src/app) are compiled into the library; the
 # framework's host runner and PNG presenter (demo/main.cpp, platform/host) and src/app/host stay out.
@@ -54,13 +54,17 @@ DEV_LOGIN_ENV := $(firstword $(wildcard _build/screenscraper.env .screenscraper.
 DEV_LOGIN_CPP := build/$(FLAVOR)/ScreenScraperDevLogin.cpp
 DEV_LOGIN_OBJ := build/obj/$(FLAVOR)/ScreenScraperDevLogin.o
 APP_OBJECTS += $(DEV_LOGIN_OBJ)
+# SQLite, pinned in third_party/sqlite/ (sqlite.pin); only src/device/db/ includes its header.
+SQLITE_FLAGS := -DSQLITE_THREADSAFE=1 -DSQLITE_OMIT_LOAD_EXTENSION -DSQLITE_OMIT_DEPRECATED -DSQLITE_DEFAULT_MEMSTATUS=0 -DSQLITE_DQS=0
+SQLITE_OBJ := build/obj/$(FLAVOR)/third_party/sqlite3.o
+APP_OBJECTS += $(SQLITE_OBJ)
 DEPS := $(APP_OBJECTS:.o=.d) $(LOADER_OBJ:.o=.d)
 BUILD_CONFIG := $(CONFIG_DIR)/.build-config
 
 ARCH_FLAGS := -mcpu=cortex-a9 -mfpu=neon -mfloat-abi=hard -mthumb
 COMMON_FLAGS := -O2 -g -fno-omit-frame-pointer -Wall -Wextra $(ARCH_FLAGS)
 CXXFLAGS := -std=gnu++14 $(COMMON_FLAGS) -fPIC -fvisibility=hidden -pthread \
-            -I$(CONFIG_DIR) -Isrc -Isrc/device -Isrc/host -Ithird_party/httplib -Wno-psabi -I$(SYSROOT)/include -I$(SYSROOT)/include/freetype2
+            -I$(CONFIG_DIR) -Isrc -Isrc/device -Isrc/host -Ithird_party/httplib -Ithird_party/sqlite -Wno-psabi -I$(SYSROOT)/include -I$(SYSROOT)/include/freetype2
 CFLAGS := -std=c11 $(COMMON_FLAGS) -Isrc/device -Isrc/host
 LIBRARY_LDFLAGS := -shared -static-libstdc++ -static-libgcc -Wl,--build-id=sha1 \
                    -Wl,--no-undefined -L$(SYSROOT)/lib
@@ -141,6 +145,10 @@ $(DEV_LOGIN_CPP): $(wildcard $(DEV_LOGIN_ENV)) tools/embed-dev-login.py
 $(DEV_LOGIN_OBJ): $(DEV_LOGIN_CPP) src/device/ScreenScraperDevLogin.h $(CONFIG_HEADER) $(BUILD_CONFIG)
 	@mkdir -p $(dir $@)
 	$(CXX) $(CXXFLAGS) -MMD -MP -c $(DEV_LOGIN_CPP) -o $@
+
+$(SQLITE_OBJ): third_party/sqlite/sqlite3.c third_party/sqlite/sqlite3.h
+	@mkdir -p $(dir $@)
+	$(CC) -std=gnu11 -O2 -g $(ARCH_FLAGS) -fPIC -fvisibility=hidden -pthread $(SQLITE_FLAGS) -MMD -MP -c $< -o $@
 
 build/obj/$(FLAVOR)/%.o: src/%.cpp
 	@mkdir -p $(dir $@)

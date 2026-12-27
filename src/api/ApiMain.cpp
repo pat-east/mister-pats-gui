@@ -102,6 +102,7 @@ int apiServiceMain(int argc, char **argv) noexcept {
         options.biosBackupDir = MISTER_PAT_ROOT "/bios-backup";
         options.backupRoot = MISTER_PAT_ROOT;
         options.backupScript = MISTER_PAT_ROOT "/tools/backup-mister-pat.sh";
+        options.backupLists = makeBackupLists();
         return runService(options);
     } catch (const std::exception &error) {
         std::fprintf(stderr, "api-service: uncaught exception type=%s\n", typeid(error).name());

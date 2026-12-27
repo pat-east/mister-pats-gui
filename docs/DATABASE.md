@@ -1,6 +1,6 @@
 # Database (SQLite)
 
-**Status:** plan, nothing is built yet. Owner decisions 2026-12-27. This page only describes; it changes no code. The steps and their progress are in [MILESTONES.md](MILESTONES.md). **Read it at the start of every task** (`AGENTS.md`, `CLAUDE.md`): it holds the rules for everything that stores data.
+**Status:** design; owner decisions 2026-12-27. Built so far, behind the developer switch: the connection, the migrations, the schema version and plain repositories, the automatic backups and the repair (`src/device/db/`). The table descriptors and the write queue described below are not built. The steps and their progress are in [MILESTONES.md](MILESTONES.md). **Read it at the start of every task** (`AGENTS.md`, `CLAUDE.md`): it holds the rules for everything that stores data.
 
 **Goal:** one SQLite file is the **primary source** for the GUI: the library inventory, user data, source data and **options**. The flat files go away. Existing users are brought over by a **wizard** at the first start of the release that needs it. The application reaches the database **only through
 the ORM layer** (section 6), never with SQL. Game curation ([CURATION.md](CURATION.md)) is the first feature on it, and its tables are described there.
@@ -235,13 +235,30 @@ tests). A column that is in the file but not in a descriptor is allowed (it belo
 - **Allowed:** `CREATE TABLE IF NOT EXISTS`, `CREATE INDEX IF NOT EXISTS` (also `UNIQUE` as an index), `ALTER TABLE ... ADD COLUMN <code>_<name> <type>` (nullable, no default needed, no constraints, never `BLOB`), inserts into `tbl_meta`.
   **Not allowed:** `DROP`, `RENAME`, `ALTER ... DROP/RENAME`, `NOT NULL`, `CHECK`, `REFERENCES`, a column `UNIQUE`, `BLOB`, `DELETE` or `UPDATE` of existing user data.
 - **Code steps (data backfills)** may fill new `NULL`s, but only as optional, idempotent, resumable jobs that keep their progress in `tbl_meta` and `tbl_job_item`, run in the background, paced, and never block start-up. The program works with `NULL` while a job has not finished.
-- **Running them:** at start, before anything else opens the file, in order, each in its own transaction, each recorded in `tbl_migration` in the same transaction. Before the first pending one the runner takes a backup copy (`pats.pre-<id>.db`, the last three are kept). A failing migration is rolled back and leaves the file as it was; the GUI then says so
+- **Running them:** at start, before anything else opens the file, those with a number above the file's schema version (below), in order, each in its own transaction, each recorded in `tbl_migration` and counted into the schema version in the same transaction. Before the first pending one the runner takes a backup copy (`pats.pre-<id>.db`, the last three are kept). A failing migration is rolled back and leaves the file as it was; the GUI then says so
   in its status and runs without the features that need the new tables (no retry loop). A migration that needs more than a moment (rare) shows a splash with a bar.
-- **Older binary, newer file:** it opens the file, uses the tables and columns it knows, ignores the rest, logs once that the file is newer, and never writes `tbl_migration`.
-- **Newer binary, older file:** the migrations above the recorded ones run. Nothing else is needed, no table is refilled.
+- **Older binary, newer file:** it opens the file, uses the tables and columns it knows, ignores the rest, logs once that the file is newer, and never writes `tbl_migration` or the schema version.
+- **Newer binary, older file:** the migrations above the file's version run. Nothing else is needed, no table is refilled.
 - **Enforced by tests, not by care:** a lint test reads the SQL of every migration and fails on the forbidden words; a fixture test keeps a database file of each released schema in `tests/fixtures/db/`, migrates it to the current one and compares every row of every old table with the original. Adding a migration means adding the
   fixture of the schema before it.
 - Schema migrations are separate from the **wizard's imports** of section 11, which happen once per task.
+
+### Schema version
+
+- **One whole number** that says how far the file's schema is: the number of the last migration applied (`0001_initial` is 1, `0002_registry` is 2). Numbers are consecutive, without gaps, and never reused; a lint test checks this. There is no second numbering and no major or minor part.
+- **In the file** it is `PRAGMA user_version`: part of the file header, readable before any table exists, and 0 in a new file. The ORM sets it in the same transaction as the migration's steps and its `tbl_migration` row, so the three cannot disagree. `tbl_migration` stays the history (when, by which app version).
+- **In the binary** it is the number of the last migration compiled in. It is not written by hand: it comes from the list in `Migrations.cpp`.
+- **Comparing them** decides what happens at start: file lower, the missing migrations run; equal, nothing; file higher, a newer release wrote it, and it is used as described below. Because the schema only grows, there is no "oldest version that may still open this file".
+- **Only the schema counts.** A deferred index build, a data backfill and a wizard import keep their own state in `tbl_meta` and do not change the version.
+- **Visible:** the start-up log names both numbers, and `GET /gui` reports them (`schema`, `schemaSupported`). A backup carries its version in its header, so a restore knows which migrations it needs.
+
+| Version | Migration | Adds |
+|---|---|---|
+| 1 | `0001_initial` | meta, migrations, options, secrets, properties, jobs |
+| 2 | `0002_game_list` | roots, systems, Arcade groups, the game files of each list |
+| 3 | `0003_lists` | favorites, recently played, playlists |
+
+The game identity of [CURATION.md](CURATION.md) (3.4) is not part of these: it gets its own migration when it is built.
 
 ### Long-running steps and indexes
 
@@ -288,6 +305,14 @@ The SD card is the thing to protect (the premises in `AGENTS.md`).
 
 ## 9. Backups
 
+**Built (2026-12-27), `db/Backup.cpp`:** the daily copy, the copies before a migration, rotation, the check of every copy, the repair at start. Differences from the design below:
+
+- "Changed since the last backup" compares `meta change.seq` (raised by every commit that changed a row) with the same value in the newest copy.
+- The GUI makes the daily copy when it has had no input for 10 s and no job runs. No copy while the clock reads before 2026.
+- A migration runs even when its copy could not be made (the steps only add).
+- The check at start runs once per boot, and only with the database switched on. What happened is in the debug log, not yet on a screen.
+- Not built: the copy on the USB drive, the snapshot in the GUI backup, the state in `GET /gui`, the copies before a wizard task or a bulk curation run.
+
 - **What:** a consistent snapshot made with `VACUUM INTO 'file.tmp'` (a complete, compact copy, safe while the database is in use), then `PRAGMA integrity_check` on the copy, then renamed to its final name. A copy that fails the check is deleted and reported. (The statement lives in the ORM, like every other.)
 - **When:** at most once a day, at the first quiet moment after a start or after midnight, and only if the database changed since the last backup (`meta.backup.last_change_seq`). Also before every migration (`pats.pre-<id>.db`), before a wizard task changes anything, and before a bulk curation run (the API call that starts it). Never while a game is being started or a
   disc backup runs.
@@ -295,7 +320,7 @@ The SD card is the thing to protect (the premises in `AGENTS.md`).
 - **A copy on the USB drive**, switchable (Settings), is made at the same time to `<drive>/mister-pat-backups/` when a drive is present. A backup on the same card protects against mistakes and bad migrations, a second place against a dead card.
 - **Included in the GUI backup** (`/gui/backup`, Settings, System, Back up GUI settings) as one snapshot, taken the same way, with `tbl_gui_secret` emptied unless keys are asked for. **Restore** replaces the file while the GUI has it closed (the restore call asks the GUI to restart); the migrations then bring an older file up to date.
 - **Automatic repair:** at start, `PRAGMA quick_check`. On failure the file is renamed `pats.corrupt-<date>.db` (kept, never deleted by the program), the newest backup that passes the check is restored, and the status says what happened and how much time lies between the backup and now.
-- **Visible in the API:** `GET /gui` reports the date of the last backup, its size, the number of backups and the state of the database (`ok`, `repaired`, `migration_pending`, `migration_failed`, `unavailable`).
+- **Visible in the API:** `GET /gui` reports the date of the last backup, its size, the number of backups, the schema version and the state of the database (`ok`, `repaired`, `migration_pending`, `migration_failed`, `unavailable`).
 - Pictures are not in the backup file (rule 11); the GUI backup's archive carries the user's chosen files (`tbl_game_media` paths under `mister-pat/`) next to it.
 
 ## 10. What happens to each file
@@ -384,7 +409,7 @@ Each store keeps its public interface (`Favorites`, `History`, `Playlists`, `Pre
 
 Recommendation first.
 
-1. **WAL on the card (spike S0).** Decided by the test on the device; fallbacks (a) and (b) in section 3.
+1. **WAL on the card (spike S0).** WAL is used: two processes and one power cut passed on the device (DB-MEASUREMENTS.md); fallbacks (a) and (b) in section 3 remain if damage shows up.
 2. **Backup on the USB drive on by default?** Off by default, offered in Settings (a drive is not always there, and a write to it should be a choice).
 3. **Rebuildable caches (`scrape-index/`, `arcade-check.tsv`, ...) in the database too?** Not before the migration release. They are read whole and rebuilt on demand. Afterwards, measure start-up time and memory with a database variant and decide on numbers.
 4. **Keep writing `thegamesdb-settings.ini`?** Only if another tool reads it (check). Otherwise the key lives in `tbl_gui_secret` and the file is only read by the wizard.

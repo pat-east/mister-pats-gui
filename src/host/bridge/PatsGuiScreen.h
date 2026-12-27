@@ -29,6 +29,7 @@ public:
     // first-run pages. App::init calls it right after open(true) when the guide is not complete. When it ends the screen opens again
     // (the Jump Start has just built the library the first open did not have).
     void startFirstRun();
+    void startMigration();   // the library update of existing users
 
     void update(float deltaSeconds) override;
     // What the host has to copy to the framebuffer after renderFull().

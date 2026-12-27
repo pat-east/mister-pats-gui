@@ -1,3 +1,4 @@
+#include "bridge/settings/AppMigration.h"
 #include "bridge/settings/SettingsAdapters.h"
 
 #include "bridge/settings/AppAccessibilitySettings.h"
@@ -24,6 +25,7 @@ SettingsAdapters::SettingsAdapters(const AdapterEnv &env)
       retroAchievements_(new AppRetroAchievementsSettings(env)),
       mainProgram_(new AppMainProgramSettings(env)),
       onboarding_(new AppOnboardingSettings(env)),
+      migration_(new AppMigration(env)),
       extraGames_(new AppExtraGamesSettings(env)),
       mister_(new AppMisterSettings(env)) {
     services_.libraryService = library_.get();
@@ -36,6 +38,7 @@ SettingsAdapters::SettingsAdapters(const AdapterEnv &env)
     services_.retroAchievementsService = retroAchievements_.get();
     services_.mainProgramService = mainProgram_.get();
     services_.onboardingService = onboarding_.get();
+    services_.migrationService = migration_.get();
     services_.extraGamesService = extraGames_.get();
     services_.misterService = mister_.get();
 }

@@ -17,6 +17,9 @@ public:
     bool developerMode() const override { return developer; }
     void enableDeveloperMode() override { developer = true; }
     void disableDeveloperMode() override { developer = false; }
+    bool sqlite = false;
+    bool useSqlite() const override { return sqlite; }
+    void setUseSqlite(bool on) override { sqlite = on; }
     void openWireframes() override { ++openedWireframes; }
     bool set(const std::string &key, const std::string &v) override {
         if (key == "developer.mode") { developer = sampleBool(v); return true; }

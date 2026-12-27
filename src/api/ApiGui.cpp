@@ -306,6 +306,15 @@ bool Api::guiRoute(const Request &request, Response &out) {
         if (keep.empty() || out.status == 200) remove(staged.c_str());   // a failed use leaves the file, so the client can try again
         return true;
     }
+    if (p.size() == 3 && p[0] == "api" && p[1] == "v1" && p[2] == "profile") {
+        if (request.method != "GET") {
+            out = problem(405, "invalid_request", "This address only answers GET");
+            out.headers.push_back({"Allow", "GET"});
+            return true;
+        }
+        askGui("profile", "{}", out);
+        return true;
+    }
     if (p.size() == 6 && p[0] == "api" && p[1] == "v1" && p[2] == "games" && p[5] == "achievements") {
         if (request.method != "GET") {
             out = problem(405, "invalid_request", "This address only answers GET");
@@ -433,7 +442,7 @@ bool Api::guiRoute(const Request &request, Response &out) {
                 const bool keys = flag("includeKeys");
                 if (keys && !mayWrite(out, true, status)) return true;
                 std::string bytes, error;
-                if (!backupArchive(settings_.backupRoot, keys, bytes, error)) { out = problem(404, "not_found", "There is nothing to back up", error); return true; }
+                if (!backupArchive(settings_.backupRoot, keys, bytes, error, settings_.backupLists ? settings_.backupLists() : std::string())) { out = problem(404, "not_found", "There is nothing to back up", error); return true; }
                 out = Response();
                 out.contentType = "application/gzip";
                 out.body = bytes;
@@ -446,7 +455,7 @@ bool Api::guiRoute(const Request &request, Response &out) {
                 if (!mayWrite(out, true, status)) return true;
                 if (status.discBackupRunning) { out = problem(409, "busy", "A disc backup is under way", "Wait until it has finished."); return true; }
                 std::string path, error;
-                if (!backupToUsb(settings_.backupScript, path, error)) { out = problem(409, "backup_failed", "The settings backup was not made", error); return true; }
+                if (!backupToUsb(settings_.backupScript, path, error, settings_.backupLists ? settings_.backupLists() : std::string())) { out = problem(409, "backup_failed", "The settings backup was not made", error); return true; }
                 JsonWriter j;
                 j.beginObject().key("path").value(path).endObject();
                 out = jsonOk(j);

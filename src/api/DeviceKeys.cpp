@@ -1,3 +1,4 @@
+#include "Storage.h"
 #include "api/KeyInput.h"
 
 #include <cerrno>
@@ -281,5 +282,6 @@ public:
 }  // namespace
 
 std::shared_ptr<KeyInput> makeKeyInput() { return std::make_shared<DeviceKeys>(); }
+std::function<std::string()> makeBackupLists() { return [] { return storage::backupLists(); }; }
 
 }  // namespace api

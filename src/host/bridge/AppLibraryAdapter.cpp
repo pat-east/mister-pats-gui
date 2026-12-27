@@ -241,7 +241,7 @@ const std::vector<AppLibraryAdapter::Item> *AppLibraryAdapter::itemsFor(const Sy
             if (!passesFilter(systems[si], games[gi])) continue;
             if (context_.onlyWithBoxart) {   // --boxart-only: a cover file must exist (any of the candidates)
                 // The list holds stubs; the candidates come from makeGame (the same ones the tiles ask for).
-                const Game full = ::Library::makeGame(systems[si], games[gi].path, variantFor(ArtSize::Grid));
+                const Game full = ::GameLibrary::makeGame(systems[si], games[gi].path, variantFor(ArtSize::Grid));
                 bool has = false;
                 for (const std::string &path : full.boxartCandidates)
                     if (access(path.c_str(), R_OK) == 0) { has = true; break; }
@@ -725,7 +725,7 @@ Art AppLibraryAdapter::gameBackground(const GameRef &ref, int width, int height)
     if (!context_.preferences.showBoxArt() || width <= 0 || height <= 0) return Art();
     const GameSystem *sys = system(ref.system);
     if (!sys) return Art();
-    const Game game = ::Library::makeGame(*sys, ref.id, ArtworkVariant::Detail);
+    const Game game = ::GameLibrary::makeGame(*sys, ref.id, ArtworkVariant::Detail);
     return artFor("bg|" + ref.system + "|" + ref.id + "|" + std::to_string(width) + "x" + std::to_string(height),
                   game.backgroundCandidates, width, height, false);
 }
@@ -748,11 +748,11 @@ Art AppLibraryAdapter::coverArt(const GameRef &ref, ArtSize size, bool priority)
 }
 
 std::vector<std::string> AppLibraryAdapter::coverCandidates(const GameSystem &sys, const std::string &path, ArtworkVariant variant) {
-    std::vector<std::string> out = ::Library::makeGame(sys, path, variant).boxartCandidates;
+    std::vector<std::string> out = ::GameLibrary::makeGame(sys, path, variant).boxartCandidates;
     if (const Game *group = groupFor(sys, path)) {
         for (const Game::Variant &version : group->versions) {
             if (version.path == path) continue;
-            const Game other = ::Library::makeGame(sys, version.path, variant);
+            const Game other = ::GameLibrary::makeGame(sys, version.path, variant);
             out.insert(out.end(), other.boxartCandidates.begin(), other.boxartCandidates.end());
         }
     }
@@ -832,7 +832,7 @@ GameInfo AppLibraryAdapter::homeInfo(const GameSystem &sys, const std::string &p
     if (group) return info(sys, *group);   // title, favorite (own path or any version) and versionCount of the group
     GameInfo g;
     g.ref = {sys.name, path};
-    g.title = ::Library::nameFor(sys, path);
+    g.title = ::GameLibrary::nameFor(sys, path);
     g.systemName = sys.name;
     g.favorite = context_.favorites.contains(path);
     fillArcade(g, path);
@@ -857,7 +857,7 @@ std::vector<GameInfo> AppLibraryAdapter::resolveStored(const std::vector<Favorit
             for (const Game *group : found) out.push_back(info(*sys, *group));
         } else {
             for (const std::string &path : bucket.second)
-                if (!::Library::isSystemFile(*sys, path)) out.push_back(homeInfo(*sys, path, nullptr));
+                if (!::GameLibrary::isSystemFile(*sys, path)) out.push_back(homeInfo(*sys, path, nullptr));
         }
     }
     std::stable_sort(out.begin(), out.end(), [](const GameInfo &a, const GameInfo &b) {
@@ -873,7 +873,7 @@ std::vector<GameInfo> AppLibraryAdapter::homeFavorites() {
     std::set<std::string> seen;
     for (const FavoriteEntry &entry : context_.favorites.entries()) {
         const GameSystem *sys = context_.library.findSystem(entry.system);
-        if (!sys || ::Library::isSystemFile(*sys, entry.path)) continue;
+        if (!sys || ::GameLibrary::isSystemFile(*sys, entry.path)) continue;
         const Game *group = groupFor(*sys, entry.path);
         if (group && !seen.insert(sys->name + "\t" + group->name).second) continue;
         out.push_back(homeInfo(*sys, entry.path, group));
@@ -890,7 +890,7 @@ std::vector<GameInfo> AppLibraryAdapter::recents() {
     for (const HistoryEntry &entry : context_.history.entries()) {
         const GameSystem *sys = entry.system.empty() ? context_.library.systemForPath(entry.path)
                                                       : context_.library.findSystem(entry.system);
-        if (!sys || ::Library::isSystemFile(*sys, entry.path)) continue;
+        if (!sys || ::GameLibrary::isSystemFile(*sys, entry.path)) continue;
         const Game *group = groupFor(*sys, entry.path);
         if (group && !seen.insert(sys->name + "\t" + group->name).second) continue;   // one tile per game, the newest entry
         out.push_back(homeInfo(*sys, entry.path, group));
@@ -902,7 +902,7 @@ bool AppLibraryAdapter::toggleFavorite(const GameRef &ref) {
     const GameSystem *sys = system(ref.system);
     if (!sys) return false;
     const Game *game = findGame(*sys, ref.id);
-    const std::string name = game ? game->name : ::Library::nameFor(*sys, ref.id);
+    const std::string name = game ? game->name : ::GameLibrary::nameFor(*sys, ref.id);
     bool was = context_.favorites.contains(ref.id);
     if (game) was = isFavoriteGame(context_.favorites, *game);
     // Like the Classic lists: removing clears the title's path and every version; adding marks the path.
@@ -1012,7 +1012,7 @@ PlaylistResult AppLibraryAdapter::addToPlaylist(const GameRef &ref, const std::s
     for (const std::string &path : paths)
         if (context_.playlists.contains(list, path)) return PlaylistResult::Duplicate;
     const Game *game = findGame(*sys, ref.id);
-    const Playlists::Result r = context_.playlists.add(list, sys->name, ref.id, game ? game->name : ::Library::nameFor(*sys, ref.id));
+    const Playlists::Result r = context_.playlists.add(list, sys->name, ref.id, game ? game->name : ::GameLibrary::nameFor(*sys, ref.id));
     if (r == Playlists::Result::Ok) ++revision_;
     return playlistResult(r);
 }
@@ -1152,7 +1152,7 @@ bool AppLibraryAdapter::canChooseBoxart(const GameRef &ref) {
 
 // "<dir>/media/<name>": the cover's files are named after it. Empty when the game has no place for one.
 std::string AppLibraryAdapter::coverBase(const GameSystem &sys, const std::string &path) {
-    const Game game = ::Library::makeGame(sys, path, ArtworkVariant::Full);
+    const Game game = ::GameLibrary::makeGame(sys, path, ArtworkVariant::Full);
     if (game.boxartCandidates.empty()) return std::string();
     std::string base = game.boxartCandidates.front();
     if (base.size() > 4 && base.compare(base.size() - 4, 4, ".jpg") == 0) base.resize(base.size() - 4);
@@ -1186,7 +1186,7 @@ void AppLibraryAdapter::startBoxartSearch(const GameRef &ref) {
     BoxartChooser::Request request;
     request.systemKey = sys->dbKey;
     request.path = ref.id;
-    request.title = ::Library::nameFor(*sys, ref.id);
+    request.title = ::GameLibrary::nameFor(*sys, ref.id);
     request.base = coverBase(*sys, ref.id);
     if (request.base.empty()) return;
     request.arcade = sys->isArcade;
@@ -1290,7 +1290,7 @@ ScreenshotState AppLibraryAdapter::gameScreenshots(const GameRef &ref) {
         if (context_.gameScreenshots) screenshots_ = context_.gameScreenshots;
         else { ownScreenshots_.reset(new GameScreenshotService(context_.theGamesDB)); screenshots_ = ownScreenshots_.get(); }
     }
-    const Game game = ::Library::makeGame(*sys, ref.id, ArtworkVariant::Detail);
+    const Game game = ::GameLibrary::makeGame(*sys, ref.id, ArtworkVariant::Detail);
     if (key != screenshotKey_) {
         screenshotKey_ = key;
         screenshotStarted_ = std::chrono::steady_clock::now();
@@ -1324,7 +1324,7 @@ Art AppLibraryAdapter::gameScreenshot(const GameRef &ref, int index, ArtSize siz
     if (snap.state != GameScreenshotService::State::Ready || snap.screenshots.empty()) {
         const GameSystem *sys = system(ref.system);
         if (!sys || index != 0) return Art();
-        const Game game = ::Library::makeGame(*sys, ref.id, ArtworkVariant::Detail);
+        const Game game = ::GameLibrary::makeGame(*sys, ref.id, ArtworkVariant::Detail);
         return artFor("shot|" + screenshotKey_ + "|bg|" + std::to_string(b.width), game.backgroundCandidates,
                       b.width, b.height, priority);
     }
@@ -1341,7 +1341,7 @@ void AppLibraryAdapter::focusPreview(const GameRef &ref, int slotWidth, int slot
     if (key != previewKey_) {
         const Game *game = findGame(*sys, ref.id);
         previewKey_ = key;
-        previewGame_ = game ? *game : ::Library::makeGame(*sys, ref.id, ArtworkVariant::Detail);
+        previewGame_ = game ? *game : ::GameLibrary::makeGame(*sys, ref.id, ArtworkVariant::Detail);
     }
     context_.preview.setSlotSize(slotWidth, slotHeight);
     context_.preview.focus(sys, &previewGame_);
@@ -1462,7 +1462,7 @@ GameDetail AppLibraryAdapter::detail(const GameRef &ref) {
     if (!game) {
         d.info.ref = ref;
         d.info.systemName = sys->name;
-        d.info.title = ::Library::nameFor(*sys, ref.id);
+        d.info.title = ::GameLibrary::nameFor(*sys, ref.id);
         d.info.favorite = context_.favorites.contains(ref.id);
         d.file = baseName(ref.id);
         return d;
@@ -1569,7 +1569,7 @@ patsgui::RaGameProgress AppLibraryAdapter::gameAchievements(const GameRef &ref, 
     auto it = romPaths_.find(key);
     if (it == romPaths_.end()) {
         std::string rom = path;
-        const Game g = ::Library::makeGame(*sys, path);
+        const Game g = ::GameLibrary::makeGame(*sys, path);
         if (g.isArchive()) {
             const std::string inner = Archive::findRom(path, sys->romExts);
             rom = inner.empty() ? std::string() : path + "/" + inner;   // MiSTer names an archived ROM "<zip>/<inner>"
@@ -1584,7 +1584,7 @@ LaunchResult AppLibraryAdapter::launch(const GameRef &ref, const std::string &ve
     LaunchResult result;
     const GameSystem *sys = system(ref.system);
     if (!sys) { result.error = "The system is not in the library."; return result; }
-    Game selected = ::Library::makeGame(*sys, ref.id);
+    Game selected = ::GameLibrary::makeGame(*sys, ref.id);
     bool severalVersions = false;   // a version the user names is remembered for the next plain start (VersionChoice)
     if (const Game *game = findGame(*sys, ref.id)) {
         selected.name = game->name;
@@ -1623,7 +1623,7 @@ LaunchResult AppLibraryAdapter::launch(const GameRef &ref, const std::string &ve
         selected.path = versionId;
     }
     if (selected.path != ref.id) selected = [&] {
-        Game g = ::Library::makeGame(*sys, selected.path);
+        Game g = ::GameLibrary::makeGame(*sys, selected.path);
         g.name = selected.name;
         return g;
     }();
@@ -1903,7 +1903,8 @@ void AppLibraryAdapter::stepBackup() {
             switch (st.outcome.result) {
                 case Result::Done: {
                     // The backup goes into the saved list of its system at once, so it can be started without a scan.
-                    GameDatabase db;
+                    const std::unique_ptr<GameDatabase> list = GameDatabase::open();
+                    GameDatabase &db = *list;
                     bool listed = false;
                     if (db.exists() && db.load() && db.amendSystem(st.system, st.outcome.path, &listed) && listed) {
                         backupListed_ = true;

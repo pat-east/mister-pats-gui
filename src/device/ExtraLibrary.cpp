@@ -11,7 +11,8 @@ namespace extracores {
 
 LibrarySync syncLibrary(const std::vector<std::string> &mraPaths) {
     LibrarySync result;
-    GameDatabase db;
+    const std::unique_ptr<GameDatabase> list = GameDatabase::open();
+    GameDatabase &db = *list;
     if (!db.exists() || !db.load()) return result;   // no saved game list: the first scan finds these games
 
     const std::vector<std::string> searchOrder = MraFile::misterGameSearchOrder(MraFile::mountedRoots());

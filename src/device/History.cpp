@@ -4,6 +4,8 @@
 #include <cstdio>
 #include <fstream>
 
+#include "Storage.h"
+
 namespace {
 
 std::string basenameOf(const std::string &path) {
@@ -18,6 +20,13 @@ std::string basenameOf(const std::string &path) {
 bool History::load(const std::string &file) {
     file_ = file;
     entries_.clear();
+
+    if (storage::inDatabase(file_, kDefaultFile)) {
+        db::Database *d = storage::database();
+        if (!d) return false;
+        for (const db::Entry &e : db::entries(*d, "recent")) entries_.push_back({e.system, e.path, e.name});
+        return true;
+    }
 
     std::ifstream in(file_);
     std::string line;
@@ -44,7 +53,17 @@ bool History::load(const std::string &file) {
     return true;
 }
 
+bool History::storeIn(db::Database &database) const {
+    db::List list{"recent", "recent", "", "", {}};
+    for (const HistoryEntry &e : entries_) list.entries.push_back({e.system, e.path, e.name});
+    return db::writeList(database, list);
+}
+
 bool History::save() const {
+    if (storage::inDatabase(file_, kDefaultFile)) {
+        db::Database *d = storage::database();
+        return d && storeIn(*d);
+    }
     std::ofstream out(file_, std::ios::trunc);
     if (!out) {
         std::printf("history: cannot write %s\n", file_.c_str());

@@ -22,7 +22,7 @@
 #include "GameScreenshotService.h"
 #include "History.h"
 #include "VersionChoice.h"
-#include "Library.h"
+#include "GameLibrary.h"
 #include "CoreAssociations.h"
 #include "Paths.h"
 
@@ -35,7 +35,7 @@ class DeviceLibrary : public LibrarySource {
 public:
     std::vector<LibSystem> systems() override {
         std::lock_guard<std::mutex> lock(mutex_);
-        const Library &library = fresh();
+        const GameLibrary &library = fresh();
         HiddenSystems hidden;
         hidden.load();
         std::vector<LibSystem> out;
@@ -56,7 +56,7 @@ public:
 
     bool gameInfoAvailable() override {
         std::lock_guard<std::mutex> lock(mutex_);
-        const Library &library = fresh();
+        const GameLibrary &library = fresh();
         for (const GameSystem &s : library.systems()) {
             if (s.dbKey.empty()) continue;
             if (access(LibretroMetadata::cacheFile(LibretroMetadata::kDirectory, s.dbKey).c_str(), R_OK) == 0 ||
@@ -67,7 +67,7 @@ public:
 
     std::vector<LibGame> gamesOf(const std::string &systemName, bool withFacts) override {
         std::lock_guard<std::mutex> lock(mutex_);
-        const Library &library = fresh();
+        const GameLibrary &library = fresh();
         const GameSystem *system = library.findSystem(systemName);
         std::vector<LibGame> out;
         if (!system) return out;
@@ -101,7 +101,7 @@ public:
         std::vector<std::string> candidates;
         {
             std::lock_guard<std::mutex> lock(mutex_);
-            const Library &library = fresh();
+            const GameLibrary &library = fresh();
             const GameSystem *system = library.findSystem(systemName);
             if (!system) return std::string();
             if (kind == "cover") {
@@ -109,7 +109,7 @@ public:
                 std::vector<std::string> paths{game.path};
                 for (const LibVersion &v : game.versions) paths.push_back(v.path);
                 for (const std::string &path : paths) {
-                    const Game made = Library::makeGame(*system, path, variant);
+                    const Game made = GameLibrary::makeGame(*system, path, variant);
                     candidates.insert(candidates.end(), made.boxartCandidates.begin(), made.boxartCandidates.end());
                 }
             } else {
@@ -120,7 +120,7 @@ public:
                 std::vector<std::string> found;
                 for (const std::string &s : shots) if (access(s.c_str(), R_OK) == 0) found.push_back(s);
                 if (found.empty()) {   // like the GUI: the game's own picture next to it
-                    const Game made = Library::makeGame(*system, game.path, ArtworkVariant::Detail);
+                    const Game made = GameLibrary::makeGame(*system, game.path, ArtworkVariant::Detail);
                     for (const std::string &s : made.backgroundCandidates) if (access(s.c_str(), R_OK) == 0) { found.push_back(s); break; }
                 }
                 if (index < 0 || index >= int(found.size())) return std::string();
@@ -143,14 +143,14 @@ public:
         std::vector<std::vector<std::string>> candidates(games.size());
         {
             std::lock_guard<std::mutex> lock(mutex_);
-            const Library &library = fresh();
+            const GameLibrary &library = fresh();
             const GameSystem *system = library.findSystem(systemName);
             if (!system) return std::vector<bool>(games.size(), false);
             for (size_t i = 0; i < games.size(); ++i) {
                 std::vector<std::string> paths{games[i].path};
                 for (const LibVersion &v : games[i].versions) paths.push_back(v.path);
                 for (const std::string &path : paths) {
-                    const Game made = Library::makeGame(*system, path, ArtworkVariant::Grid);
+                    const Game made = GameLibrary::makeGame(*system, path, ArtworkVariant::Grid);
                     for (const std::string &c : made.boxartCandidates) {
                         const size_t dot = c.find_last_of('.');
                         const std::string ext = dot == std::string::npos ? std::string() : c.substr(dot);
@@ -243,10 +243,10 @@ public:
     }
 
 private:
-    const Library &fresh() {
+    const GameLibrary &fresh() {
         const time_t now = time(nullptr);
         if (!library_ || loadedSystems_ >= 6 || now - loadedAt_ > 20) {
-            library_.reset(new Library());
+            library_.reset(new GameLibrary());
             associations_.load();   // the user's choice of a core per system, so "hasCore" says what the GUI would do
             library_->setCoreAssociations(&associations_);
             library_->load();
@@ -257,7 +257,7 @@ private:
     }
 
     std::mutex mutex_;
-    std::unique_ptr<Library> library_;
+    std::unique_ptr<GameLibrary> library_;
     CoreAssociations associations_{MISTER_PAT_ROOT "/core-associations.txt"};
     int loadedSystems_ = 0;
     time_t loadedAt_ = 0;

@@ -21,7 +21,7 @@ Layer: container. Status: **implemented in the wireframes.** Values marked (M0) 
  |  Address               192.168.0.12                                                 |
  +-----------------------------------------------------------------------------------+
     <---- label column ---->  16  <---- value column ---->
-    min(widest label, 38 %)
+    min(widest label, max(38 %, what the values leave free))
 ```
 
 - Labels are `Muted`, values `Primary`. Both left-aligned in their columns.
@@ -60,7 +60,7 @@ value Status    icon + word + tone (Done, Warning, Error, Neutral...)
 
 | Item | Value | Notes |
 | --- | --- | --- |
-| Label column | `min(widest label, 38 %)` of the width | the Disc dialog's fixed 330 px goes away |
+| Label column | `min(widest label, max(38 %, width - gap - widest value))` | short values leave the labels more room; the Disc dialog's fixed 330 px goes away |
 | Column gap | 16 | |
 | Row step | line height + 9 (M0) | was +3 (info), +38 (Disc), +9 elsewhere |
 | Heading | bold body, `Primary`, step + 8, hairline 1 px (alpha low) | |
@@ -87,13 +87,13 @@ spacing, elision and scrolling.
   (rule 1.1).
 - A Status value always shows icon and word (rule 1.2).
 - Line step +9 and sentence-case headings keep long lists legible (rule 1.8); no all-caps labels.
-- At Largest text the label column stays at most 38 %; values wrap by eliding, rows grow.
+- At Largest text the label column passes 38 % only into room the values do not use; rows grow.
 - Position is shown when scrolling (rule 2.6).
 
 ## Largest text and high contrast
 
 ```
-Largest: the label column hits its 38 % limit and elides before the value
+Largest: with a long value the label column hits its 38 % limit and elides
 
  |  Storage free for the...   7.9 / 120 GB                                         |
  |  Connection                (v) Connected                                         |

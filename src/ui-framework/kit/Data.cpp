@@ -103,7 +103,12 @@ int drawKeyValueList(Painter &p, const Theme &t, const Rect &areaIn, const std::
     bool anyStatus = false;   // plain values start where a status word starts (after its icon), so the words line up
     for (const KeyValueEntry &e : entries) anyStatus = anyStatus || (e.kind == KeyValueKind::Row && e.hasStatus);
     labelW = std::max(labelW, areaIn.w * view.minLabelPercent / 100);
-    labelW = std::min(labelW, std::max(area.w * 38 / 100, areaIn.w * view.minLabelPercent / 100));
+    // Past 38 % the labels may take what the values leave free: short figures must not cut off "Covers downloaded" on a small screen.
+    int valueW = 0;
+    for (const KeyValueEntry &e : entries)
+        if (e.kind == KeyValueKind::Row) valueW = std::max(valueW, labelWidth(p, t, e.value.str(), TextRole::Body, e.hasStatus));
+    const int freeW = area.w - gap - valueW - (anyStatus ? t.px(30) : 0);
+    labelW = std::min(labelW, std::max({area.w * 38 / 100, areaIn.w * view.minLabelPercent / 100, freeW}));
     // The last first-entry that still fills the area to the end.
     int maxFirst = 0;
     if (view.scrolls) {

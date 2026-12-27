@@ -35,4 +35,8 @@ done < "$stage/list"
 while IFS= read -r name; do
     mv -f "$ROOT/.$name.restore-$$" "$ROOT/$name" || fail "Could not restore $name."
 done < "$stage/list"
+# With the database in use, the GUI takes the restored lists over from these files.
+if [ -e "$ROOT/use-sqlite" ] && [ -d "$ROOT/db" ]; then
+    grep -E '^(favorites|history)\.txt$' "$stage/list" > "$ROOT/db/restored" || rm -f "$ROOT/db/restored"
+fi
 printf 'Restored GUI settings from %s\n' "$archive"

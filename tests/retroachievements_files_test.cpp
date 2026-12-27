@@ -205,6 +205,9 @@ int main() {
         check(prof.games.size() == 2 && prof.games[0].gameId == 648 && prof.games[1].gameId == 228, "...the RetroAchievements game id is kept");
         check(RaProfile::imagePath("/Images/../x.png").empty() && RaProfile::imagePath("http://evil/x.png").empty() && RaProfile::imagePath("/Images/1.png") == "Images/1.png", "imagePath: only plain RetroAchievements paths");
         check(RaProfile::badgeName("12345") == "12345" && RaProfile::badgeName("../x").empty(), "badgeName: letters and digits only");
+        patsgui::RaProfile ranked, unranked;
+        check(RaProfile::parseSummary("{\"TotalPoints\":5,\"Rank\":1234}", ranked, perr) && ranked.rank == 1234, "the rank is read");
+        check(RaProfile::parseSummary("{\"TotalPoints\":0,\"Rank\":null}", unranked, perr) && unranked.rank == -1, "no rank: not known");
         patsgui::RaProfile bad;
         check(!RaProfile::parseSummary("{\"Error\":\"Invalid API Key\"}", bad, perr) && perr == "Invalid API Key", "an API error is reported with its words");
         check(!RaProfile::parseSummary("not json", bad, perr), "an unreadable answer is refused");

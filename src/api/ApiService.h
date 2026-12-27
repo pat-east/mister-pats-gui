@@ -37,6 +37,7 @@ struct ServiceOptions {
     std::shared_ptr<IniSource> ini;
     std::shared_ptr<KeyInput> keys;
     std::string uploadDir, biosCatalog, biosBackupDir, backupRoot, backupScript;   // biosCatalog is the catalog text
+    std::function<std::string()> backupLists;   // ApiSettings::backupLists
     int pollMs = 500;                  // how often the loop looks at signals; the file is read every 4th time
 };
 
