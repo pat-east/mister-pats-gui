@@ -42,6 +42,13 @@ public:
         ui::PageHeaderSpec header;
         header.title = ui::Text::key("settings.library.videos.title");
         header.info = ui::Text::data(ui::format("settings.library.videos.total", {std::to_string(videos_.size()), sizeText(total_)}));
+        if (!videos_.empty()) {   // the way to delete them all, always in sight: [trash] Delete all (Start); Up from the first row reaches it, A presses it
+            header.hasAction = true;
+            header.actionIcon = "trash";
+            header.actionLabel = ui::Text::key("settings.library.videos.deleteAll.button");
+            header.actionKey = ui::HintKey::Start;
+            header.actionFocused = onButton_;
+        }
         const ui::Rect body = ui::drawPageHeader(p, t, content, header);
         if (videos_.empty()) {
             ui::drawEmptyPage(p, t, body, emptyPage("settings.library.videos.empty.title", "settings.library.videos.empty.why",
@@ -49,7 +56,7 @@ public:
             return;
         }
         const ui::Density density = ui::Density::Dense;
-        const ui::Rect listArea = ui::readingColumn(t, body);
+        const ui::Rect listArea = body;   // the whole width: long titles stay readable, on a CRT most of all
         layout_.configure({listArea.x, listArea.y, listArea.w - ui::scrollbarGutter(t), listArea.h},
                           ui::listItemFrameHeight(t, false, density), ui::listItemPitch(t, false, density));
         layout_.ensureVisible(cursor_);
@@ -63,7 +70,7 @@ public:
             spec.title = ui::Text::data(v.title);
             spec.value = ui::Text::data(v.system.empty() ? sizeText(v.bytes) : v.system + "  \xC2\xB7  " + sizeText(v.bytes));
             ui::ListItemState state;
-            state.cursor = i == cursor_;
+            state.cursor = i == cursor_ && !onButton_;
             ui::drawListItem(p, t, layout_.row(i), spec, state);
         }
         ui::drawScrollbar(p, t, listArea, int(videos_.size()), layout_.visibleRows(), layout_.scroll());
@@ -73,11 +80,18 @@ public:
     bool handle(Event event, PageStack &stack) override {
         const int count = int(videos_.size());
         switch (event) {
-            case Event::Up: cursor_ = ui::ListLayout::move(cursor_, count, -1); return true;
-            case Event::Down: cursor_ = ui::ListLayout::move(cursor_, count, 1); return true;
+            case Event::Up:
+                if (count > 0 && cursor_ == 0 && !onButton_) onButton_ = true;   // from the first row to the button in the header
+                else if (!onButton_) cursor_ = ui::ListLayout::move(cursor_, count, -1);
+                return true;
+            case Event::Down:
+                if (onButton_) onButton_ = false;
+                else cursor_ = ui::ListLayout::move(cursor_, count, 1);
+                return true;
             case Event::Left: cursor_ = ui::ListLayout::move(cursor_, count, -layout_.pageStep()); return true;   // a page: the visible rows
             case Event::Right: cursor_ = ui::ListLayout::move(cursor_, count, layout_.pageStep()); return true;
             case Event::Confirm:
+                if (onButton_) { if (count > 0) askDeleteAll(stack); return true; }
                 if (cursor_ >= 0 && cursor_ < count) askDeleteOne(stack);
                 return true;
             case Event::Start:
@@ -104,6 +118,7 @@ private:
         total_ = 0;
         for (const LibraryService::ScrapedVideo &v : videos_) total_ += v.bytes;
         cursor_ = videos_.empty() ? 0 : std::min(cursor_, int(videos_.size()) - 1);
+        if (videos_.empty()) onButton_ = false;
     }
 
     void askDeleteOne(PageStack &stack) {
@@ -133,6 +148,7 @@ private:
     std::vector<LibraryService::ScrapedVideo> videos_;
     long long total_ = 0;
     int cursor_ = 0;
+    bool onButton_ = false;   // the cursor is on "Delete all" in the header
     bool reloadNeeded_ = false;
     ui::ListLayout layout_;
 };
@@ -149,6 +165,7 @@ void registerVideoStrings(ui::Catalog &c) {
     c.set("settings.library.videos.empty.next", "Turn on Video previews and open a game in the List view.");
     c.set("settings.library.videos.delete", "Delete video");
     c.set("settings.library.videos.deleteAll", "Delete all videos");
+    c.set("settings.library.videos.deleteAll.button", "Delete all");
     c.set("settings.library.videos.one.title", "Delete this video?");
     c.set("settings.library.videos.one.body", "{1} ({2}) is removed from the card. It is downloaded again when you stay on the game.");
     c.set("settings.library.videos.all.title", "Delete all videos?");

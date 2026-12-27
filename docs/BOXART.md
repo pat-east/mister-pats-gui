@@ -129,7 +129,7 @@ Not checked against the live services (they need your own key and account): the 
 
 ## Choosing a different box art (0.10.6)
 
-The detail panel of a game (Select) has a row **Set different box art**, the topmost of the rows above Start game (Achievements sits between it and Start game). It is shown when at least one source can
+The detail panel of a game (Select) has a row **Set different box art**, the topmost of the rows above Play (Achievements sits between it and Play). It is shown when at least one source can
 be asked for the game's system: libretro has a cover set for it, or TheGamesDB has a key and a platform for it, or the ScreenScraper.fr switch is on with an
 account. A opens the picker in place of the panel: a spinner and the names of the sources while they answer, then the covers side by side, each with its
 source and what tells it apart (the region, the revision, the entry's title). Left / Right / Up / Down move, A saves the focused cover, B goes back and

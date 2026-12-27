@@ -65,6 +65,8 @@ SampleLibrary::SampleLibrary() {
     disc_.artState = DiscStatus::ArtState::Ready;
     disc_.year = "1999";
     disc_.players = "1-2";
+    disc_.coop = "Yes";
+    disc_.rating = "8.1";
     disc_.overview = "A generic description of the sample disc. It exists only to fill the layout.";
     disc_.screenshotCount = 3;
     disc_.generation = 1;
@@ -320,7 +322,7 @@ Art SampleLibrary::gameArt(const GameRef &game, ArtSize size, bool) {
 }
 
 // The cover sized to the detail panel's slot: the sample art is generated at exactly that size.
-Art SampleLibrary::gameArtFit(const GameRef &game, int width, int height, bool) {
+Art SampleLibrary::gameArtFit(const GameRef &game, int width, int height, bool, bool) {
     if (!showBoxArt_ || width <= 0 || height <= 0) return Art();
     Art a;
     if (std::atoi(game.id.c_str()) % 11 == 0) return a;

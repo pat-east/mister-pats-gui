@@ -46,7 +46,7 @@ public:
     void setGameFilter(const GameFilter &filter) override { if (filter != filter_) { filter_ = filter; ++revision_; } }
     Art gameArt(const GameRef &game, ArtSize size, bool priority = false) override;
     Art gameOptionsArt(const GameRef &game, ArtSize size, bool priority = false) override;
-    Art gameArtFit(const GameRef &game, int width, int height, bool priority = false) override;
+    Art gameArtFit(const GameRef &game, int width, int height, bool priority = false, bool large = false) override;
     Art gameBackground(const GameRef &game, int width, int height) override;
     // The Interface settings that reach the covers (the real adapter reads them from Preferences): "Show box art" and
     // "Load small boxarts in grid-view". The host runner sets them from the sample Interface service.

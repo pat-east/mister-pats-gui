@@ -15,8 +15,18 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Details: one layout, and "Play".** The Disc tab, the Game options and the Sliding view show the same parts: the title, a line with the system, genre and year (or year and region on a disc), chips for players, co-op and rating (a star and the value), and a small line below with the rest (disc ID and drive, developer and publisher; the arcade core file in the Sliding view). The Start button is called **Play** everywhere, also in the hints and in the messages about a disc; "Start game" did not fit on the CRT displays.
+- **CRT displays: details.** The screenshots are back as a low strip in the Game options and on the Disc tab. The list of ROMs, floppies or discs is left out there (the Play button names the chosen one, Left / Right step it), and so is the hint about the video preview ("Video plays in ...", "No video preview for this system"), which did not fit and ran over the list.
+- **CRT displays: Sliding view.** The focused cover is as large as the video and sits at the bottom left like it. It is the large cover scaled down (the small one was never enlarged and stayed small); landscape covers (SNES, N64) are still smaller than portrait ones.
 - **Build the game list and Prepare box art: shorter pages.** The explanations under "Which drives should be searched?", "Which systems should be searched?" and "Which systems should get box art?" are gone, so the list starts right under the question and more rows fit, on the CRT displays most of all.
-- **CRT: Arcade game status.** The table keeps the status mark (without a label), the name and the three checks Core, ROM and CRC. Year, manufacturer and ROM file are left out.
+- **Headings in lists.** A heading (Device, MiSTer, Clock, Network ...) has more room above it, so a group is set apart from the rows before it; the line under it stays. On the CRT displays the rows leave less room, so the gap is smaller there.
+- **CRT 240p: more room at the bottom.** The safe area keeps 28 lines at the top and only 8 at the bottom (of the 480 line picture; it was 28 at both), so the content reaches further down.
+- **CRT: small dialogs are wider.** Small dialogs ("Return to MiSTer menu?", questions, results, progress) take four fifths of the screen width on the CRT displays, so their titles and lines are not cut ("Return to MiSTer Me...").
+- **Search field.** The field in the page header says what its buttons do: "Search (A) or Filter (X)" on the game lists that have a filter, "Search (A)" elsewhere. The button names follow the button layout. What is searched ("Search all games") is still the title of the keyboard. On the CRT displays the field is wider.
+- **Scraped videos.** The list uses the whole width, so titles and sizes can be read on the CRT displays. The top right has a button **[trash] Delete all (Start)**; Up from the first row reaches it, and A presses it.
+- **Game info: shorter source list.** The descriptions under Libretro and LaunchBox are gone. On the CRT displays they ran over the list cursor.
+- **CRT: Arcade game status.** The table keeps the status mark (without a label), the name and the three checks Core, ROM and CRC. Year, manufacturer and ROM file are left out. The header says only "3042 of 7246".
+- **CRT: Game playlists.** The list of playlists takes the whole screen. A opens the details of the focused playlist (its games) in a window, B closes it, and A in the window goes on to Rename, Change icon and Delete.
 - **CRT: check and cross marks in tables.** The marks are much larger with a heavier stroke on the CRT displays, in every table (Arcade game status, Extra games, BIOS).
 - **CRT: type sizes.** On the CRT displays Font size has its own steps: Standard 115 %, Larger 130 %, Largest 140 % (Full HD stays 100, 115, 130). Standard on a CRT is now as large as Larger was.
 - **CRT: Disc tab like Game options.** The Disc tab no longer shows the description and the screenshots on the CRT displays, the same as Game options.
@@ -29,6 +39,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Arcade game status had two scroll bars.** The table drew its own and the screen added a second one beside it. There is one now, at the right edge.
 - **Boxart screensaver on 240 lines.** The covers had the wrong proportions on a 240 line screen, where a pixel is twice as high as wide. They keep their proportions now.
 - **Arcade games and alternatives that were left out (#10).** The ROM check looked for the parts of a game only in the first zip of the list (`dino.zip|qsound.zip` found `dino.zip` and never looked into `qsound.zip`), and only by file name. Main looks into every zip of the list and finds a part by its CRC first, so files in a folder of a merged set count, too. The check follows that now, so games and alternatives that start fine are no longer hidden. Rebuild the arcade list to pick it up.
 - **A core whose name begins another one (#7).** With `GBA_20261024_512d970_DB9.rbf` and `GBA_accuracy_20261024_8d3c74d_DB9.rbf` side by side, Main loads the file that sorts last when a core is named by its short name, so GBA started GBA_accuracy. The generated MGL now names the file itself whenever another file of the folder would win the short name.

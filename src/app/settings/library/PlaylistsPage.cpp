@@ -78,8 +78,11 @@ public:
                                                     ui::Text::data(ui::format(mine == 1 ? "settings.library.playlists.count.one" : "settings.library.playlists.count.other",
                                                                               {std::to_string(mine)})));
         const int rows = int(lists_.size()) + 1;   // "New playlist..." and the lists
-        const ui::Rect area{body.x, body.y, std::min(body.w * 55 / 100, t.px(kListWidth)), body.h};
-        drawDetail(p, t, {area.right() + t.px(28), body.y, body.right() - area.right() - t.px(28), body.h});
+        // CRT: the list takes the whole page and A opens the details of the focused row in a window over it (as the Profile does).
+        const bool compact = t.compact();
+        compactDisplay_ = compact;
+        const ui::Rect area{body.x, body.y, compact ? body.w : std::min(body.w * 55 / 100, t.px(kListWidth)), body.h};
+        if (!compact) drawDetail(p, t, {area.right() + t.px(28), body.y, body.right() - area.right() - t.px(28), body.h});
         layout_.configure({area.x, area.y, area.w - ui::scrollbarGutter(t), area.h}, ui::listItemFrameHeight(t, true), ui::listItemPitch(t, true));
         layout_.ensureVisible(cursor_);
         p.pushClip(area.inset(-t.px(4)));
@@ -106,9 +109,14 @@ public:
         }
         ui::drawScrollbar(p, t, area, rows, layout_.visibleRows(), layout_.scroll());
         p.popClip();
-        if (mine == 0)
+        if (mine == 0 && !compact)
             drawLabel(p, t, {body.x, body.bottom() - t.px(44), body.w, t.px(34)}, ui::Text::key("settings.library.playlists.empty").str(),
                       ui::TextRole::Body, ui::TextTier::Muted);
+        if (compact && detailOpen_) {
+            p.fillRect(p.bounds(), ui::Color{0, 0, 0, uint8_t(ui::Alpha::scrimDialog)});
+            const int margin = t.px(ui::Space::margin);
+            drawDetail(p, t, {body.x + margin, body.y, body.w - 2 * margin, body.h});
+        }
     }
 
     // The right half: what the focused row is. A playlist shows its icon, its name, the number of games and the first titles, so the
@@ -120,7 +128,9 @@ public:
         int y = r.y + pad;
         const bool isNew = cursor_ == 0;
         const PlaylistInfo *list = (!isNew && cursor_ - 1 < int(lists_.size())) ? &lists_[size_t(cursor_ - 1)] : nullptr;
-        const int side = t.px(96);
+        const int headH = p.lineHeight(ui::FontRole::Bold, t.size(ui::TextRole::Heading));
+        const int lineH0 = p.lineHeight(ui::FontRole::Regular, t.size(ui::TextRole::Body));
+        const int side = std::max(t.px(96), headH + lineH0 + t.px(22));   // the icon is as high as the title and the line under it need (large type on a CRT)
         ui::BootstrapIcon icon(isNew ? "plus-lg" : (list ? list->icon : "images"), side, side);
         icon.draw(p, x, y, t.palette.focus);
         const int titleX = x + side + t.px(24);
@@ -160,18 +170,33 @@ public:
 
     bool handle(Event event, PageStack &stack) override {
         const int rows = int(lists_.size()) + 1;
+        if (detailOpen_) {   // the window: B closes it, A goes on to what can be done with a playlist of the user's
+            if (event == Event::Back) detailOpen_ = false;
+            else if (event == Event::Confirm) { detailOpen_ = false; activate(stack); }
+            return true;
+        }
         switch (event) {
             case Event::Up: cursor_ = ui::ListLayout::move(cursor_, rows, -1); return true;
             case Event::Down: cursor_ = ui::ListLayout::move(cursor_, rows, 1); return true;
             case Event::Left: cursor_ = ui::ListLayout::move(cursor_, rows, -layout_.pageStep()); return true;
             case Event::Right: cursor_ = ui::ListLayout::move(cursor_, rows, layout_.pageStep()); return true;
-            case Event::Confirm: activate(stack); return true;
+            case Event::Confirm:
+                if (compactDisplay_ && cursor_ >= 1 && cursor_ - 1 < int(lists_.size())) detailOpen_ = true;   // CRT: the details first
+                else activate(stack);
+                return true;
             case Event::Back: stack.pop(); return true;
             default: return true;   // locked
         }
     }
 
     std::vector<ui::Hint> hints() const override {
+        if (detailOpen_) {
+            const bool mine = cursor_ >= 1 && cursor_ - 1 < int(lists_.size()) && !lists_[size_t(cursor_ - 1)].builtIn;
+            std::vector<ui::Hint> h;
+            if (mine) h.push_back(ui::hint(ui::HintKey::A, "hint.select", true));
+            h.push_back(ui::hint(ui::HintKey::B, "hint.close", true));
+            return h;
+        }
         return {ui::hint(ui::HintKey::UpDown, "hint.move"), ui::hint(ui::HintKey::A, "hint.select", true), ui::hint(ui::HintKey::B, "hint.back", true)};
     }
 
@@ -241,6 +266,8 @@ private:
     int builtIns_ = 0;
     uint64_t revision_ = ~uint64_t(0);
     int cursor_ = 0;
+    bool detailOpen_ = false;        // CRT: the window with the details of the focused playlist
+    bool compactDisplay_ = false;    // read in draw(): the theme knows it, the event handler does not
     ui::ListLayout layout_;
     std::string previewList_;
     uint64_t previewRevision_ = ~uint64_t(0);

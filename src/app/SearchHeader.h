@@ -56,7 +56,9 @@ public:
     void close() { typing_ = false; }
 
     // Fills the header's search field (placeholder, value, focus outline unless the keyboard is open).
-    void fill(ui::PageHeaderSpec &header, bool fieldFocused) const;
+    // The field itself says what its buttons do: "Search (A) or Filter (X)", or "Search (A)" where the tab has no filter
+    // (`filter`). What is searched ("Search all games") is the keyboard's title, not the field's text.
+    void fill(ui::PageHeaderSpec &header, bool fieldFocused, bool filter = false) const;
     // The keyboard dialog; draw it above the tab. The shell shows hints() while the tab is locked().
     void drawDialog(ui::Painter &p, const ui::Theme &t, const ui::Rect &canvas) const;
     // The keyboard's hints (Choose key, A Enter, X Delete, Y Space, Start Search, B Close).

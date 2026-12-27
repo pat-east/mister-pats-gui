@@ -49,7 +49,7 @@ public:
     // `gameOptions`: the cover of the Game options panel (Library::gameOptionsArt: not gated by "Show box art").
     Picture picture(const GameRef &game, ArtSize artSize, bool priority = true, bool gameOptions = false);
     // The same, with the cover requested at the size of the slot it is drawn into (a detail panel).
-    Picture pictureFit(const GameRef &game, int width, int height, bool priority = true);
+    Picture pictureFit(const GameRef &game, int width, int height, bool priority = true, bool large = false);
 
     // The preview's status line ("Video plays in: 5 s"); empty when none applies. Data, not a catalog key.
     std::string status() const;

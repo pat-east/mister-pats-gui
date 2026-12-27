@@ -3,7 +3,7 @@
 set -eu
 [ "$#" -eq 0 ] || { echo 'deploy.sh does not accept options' >&2; exit 2; }
 HERE=$(cd "$(dirname "$0")/.." && pwd)
-DEVICE=${DEVICE:-root@192.168.64.191}
+DEVICE=${DEVICE:-root@192.168.64.163}
 REMOTE=${REMOTE:-/media/fat/mister-pat}
 case "$REMOTE" in /media/fat/*) :;; *) echo 'REMOTE must be under /media/fat' >&2; exit 2;; esac
 case "$REMOTE" in *[!A-Za-z0-9_./-]*) echo 'unsafe REMOTE' >&2; exit 2;; esac

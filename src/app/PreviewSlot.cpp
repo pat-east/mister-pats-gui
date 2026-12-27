@@ -29,7 +29,7 @@ PreviewSlot::Picture PreviewSlot::picture(const GameRef &game, ArtSize artSize, 
     return pic;
 }
 
-PreviewSlot::Picture PreviewSlot::pictureFit(const GameRef &game, int width, int height, bool priority) {
+PreviewSlot::Picture PreviewSlot::pictureFit(const GameRef &game, int width, int height, bool priority, bool large) {
     Picture pic;
     if (library_.preview().playing) {
         pic.image = library_.previewFrame();
@@ -41,13 +41,14 @@ PreviewSlot::Picture PreviewSlot::pictureFit(const GameRef &game, int width, int
         }
     }
     pendingVideoW_ = pendingVideoH_ = 0;
-    const Art art = library_.gameArtFit(game, width, height, priority);
+    const Art art = library_.gameArtFit(game, width, height, priority, large);
     pic.image = art.image;
     pic.loading = art.loading;
     return pic;
 }
 
-std::string PreviewSlot::status() const { return library_.preview().status; }
+// The CRT displays show no hint about the video ("Video plays in", "No video preview for this system"): the picture is too narrow for the words.
+std::string PreviewSlot::status() const { return compactDisplay() ? std::string() : library_.preview().status; }
 
 ui::Rect PreviewSlot::pictureRectIn(const ui::Rect &slot, const ui::Image &image) {
     int w = image.width(), h = image.height();

@@ -193,7 +193,7 @@ void splash(Framebuffer &framebuffer, const Preferences &preferences, int initia
     // A 15 kHz screen (240 lines): drawn for twice the lines inside a safe area, then squeezed (bridge/LineSqueeze.h).
     const bool half = framebuffer.height() <= lines240::kMaxFramebufferLines;
     const int drawW = half ? framebuffer.width() - 2 * lines240::kSafeX : framebuffer.width();
-    const int drawH = half ? framebuffer.height() * 2 - 2 * lines240::kSafeY : framebuffer.height();
+    const int drawH = half ? framebuffer.height() * 2 - lines240::kSafeY : framebuffer.height();
     Look look(drawW, half ? framebuffer.height() * 2 : framebuffer.height(), preferences);
 
     // /tmp is a RAM disk on a MiSTer (see MediaScraper's kTempImage) — writing the embedded bytes out is just to reuse

@@ -61,7 +61,7 @@ void drawConfirmGlyph(Painter &p, const Theme &t, int right, const Rect &frame, 
 
 }  // namespace
 
-// Two looks. With an icon (the Start game button): a split button, the icon on a block of the accent color at the left, the label on the
+// Two looks. With an icon (the Play button): a split button, the icon on a block of the accent color at the left, the label on the
 // raised surface, the confirm key at the right end; the cursor adds a 2 px border in the block's color. Without an icon: one plain block,
 // solid accent while it has the cursor. Both have the corners of the search field.
 void drawActionButton(Painter &p, const Theme &t, const Rect &r, const std::string &label, ButtonState state, bool focused, const ActionButtonExtra &extra) {

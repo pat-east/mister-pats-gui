@@ -319,7 +319,7 @@ ui::PageHeaderSpec GamesTab::headerSpec() {
     h.title = system_.empty() ? Text::key("games.scope.all") : Text::data(systemName_);
     // The placeholder says what is searched (D14): all games, or the system that is open.
     search_.setPlaceholder(system_.empty() ? Text::key("search.all") : Text::data(ui::format("search.system", {systemName_})));
-    search_.fill(h, zone_ == Zone::Search);
+    search_.fill(h, zone_ == Zone::Search, filterAvailable());
     const int n = count();
     if (n > 0) {
         // More matches than the 500 shown: say so ("500+") instead of presenting it as the total.

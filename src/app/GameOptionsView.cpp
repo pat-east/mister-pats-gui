@@ -214,7 +214,7 @@ DetailSubject GameOptionsView::subject() {
     s.pictureNoneText = Text::key("picture.none");
     s.pictureStatus = slot_.status();
     s.title = detail_.info.title;
-    // The CRT displays (480p, 240p) show neither the description nor the screenshots: there is little room, and the settings for them are off there.
+    // The CRT displays (480p, 240p) do not show the description (little room); the screenshots are back, as a low strip.
     if (!detail_.overview.empty() && !compactDisplay()) {   // the description, once a service has told it (DetailView shows it where there is room)
         s.overviewLabel = Text::key("options.field.overview");
         s.readMoreLabel = Text::key("detail.readMore");
@@ -228,12 +228,25 @@ DetailSubject GameOptionsView::subject() {
             f.value = value;
             s.facts.push_back(f);
         };
-        add("options.field.genre", detail_.genre);
-        add("options.field.developer", detail_.developer);
-        add("options.field.publisher", detail_.publisher);
-        add("options.field.year", detail_.year);
-        add("options.field.players", detail_.players);
-        add("options.field.rating", ListDetail::ratingValue(detail_));
+        s.subline = detail_.genre;
+        s.sublineRest = detail_.year;
+        const std::string dev = detail_.developer.empty() ? std::string() : Text::key("options.field.developer").str() + " " + detail_.developer;
+        const std::string pub = detail_.publisher.empty() ? std::string() : Text::key("options.field.publisher").str() + " " + detail_.publisher;
+        s.techLine = ui::joinParts({dev, pub});
+        if (!detail_.players.empty()) {
+            DetailChip c;
+            c.icon = "person-fill";
+            c.text = detail_.players;
+            s.chips.push_back(c);
+        }
+        const std::string stars = ListDetail::ratingShort(detail_);
+        if (!stars.empty()) {
+            DetailChip c;
+            c.icon = "star-fill";
+            c.text = stars;
+            c.warm = true;
+            s.chips.push_back(c);
+        }
     }
     for (const GameVersion &v : detail_.versions) {
         s.versions.push_back(v.label.empty() ? Text::key("options.standard").str() : v.label);
@@ -262,7 +275,7 @@ DetailSubject GameOptionsView::subject() {
         s.achievementsLabel = Text::key("options.achievements");
         s.achievementsValue = Text::key("options.achievements.failed").str();
     }
-    s.shotsLabel = Text::key("options.screenshots");
+    if (!compactDisplay()) s.shotsLabel = Text::key("options.screenshots");   // CRT: the thumbnails speak for themselves, the line goes to the facts
     const ScreenshotState shots = library_.gameScreenshots(game_);
     switch (shots.phase) {
         case ScreenshotState::Phase::Idle: s.shotsPhase = ShotsPhase::Missing; break;
@@ -271,7 +284,7 @@ DetailSubject GameOptionsView::subject() {
         case ScreenshotState::Phase::Missing: s.shotsPhase = ShotsPhase::Missing; break;
     }
     s.shotCount = shots.count;
-    if (!library_.showGameScreenshots() || compactDisplay()) s.shotsPhase = ShotsPhase::None;   // no strip: the room goes to the rest
+    if (!library_.showGameScreenshots()) s.shotsPhase = ShotsPhase::None;   // no strip: the room goes to the rest
     s.shot = [this](int index, ArtSize size) { return library_.gameScreenshot(game_, index, size, true); };
     return s;
 }

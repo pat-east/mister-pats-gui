@@ -43,7 +43,7 @@ public:
     std::vector<ui::Hint> hints() const override;
     // Test hook for the host renderer (src/app/host): set the view (0 Grid, 1 Grid-Small, 2 Grid-List).
     void setViewForTest(int view) { view_ = viewFromInt(view % 4); }
-    // The Game options (versions, screenshots, video, Start game). Opens by itself when launching needs a
+    // The Game options (versions, screenshots, video, Play). Opens by itself when launching needs a
     // version choice; the shell can open it for the focused game (the Select button in the Classic GUI).
     void openGameOptions();
     // This is the Arcade tab's list: its view comes from Library::arcadeView() (Classic: the global Game view, Grid in

@@ -32,7 +32,6 @@ std::unique_ptr<WizardFlowPage> makeGameInfoFlow(LibraryService *svc, std::share
                 const bool libretro = std::string(source) == "libretro";
                 ui::ChooseItem it;
                 it.title = ui::Text::key(libretro ? "settings.library.info.source.libretro" : "settings.library.info.source.launchbox");
-                it.detail = ui::Text::key(libretro ? "settings.library.info.source.libretro.detail" : "settings.library.info.source.launchbox.detail");
                 it.checked = true;
                 items.push_back(it);
             }
@@ -181,9 +180,7 @@ void registerGameInfoStrings(ui::Catalog &c) {
     c.set("settings.library.info.question.update", "Update the game info from");
     c.set("settings.library.info.question.line", "Needs an Internet connection. Your games are not changed.");
     c.set("settings.library.info.source.libretro", "Libretro");
-    c.set("settings.library.info.source.libretro.detail", "Developer, publisher, genre, year and players. About a minute.");
     c.set("settings.library.info.source.launchbox", "LaunchBox");
-    c.set("settings.library.info.source.launchbox.detail", "The same facts and the community rating. Loads about 110 MB, takes a few minutes.");
     c.set("settings.library.info.toggle", "Select");
     c.set("settings.library.info.none", "Choose at least one source.");
     c.set("settings.library.info.working", "Getting game information");

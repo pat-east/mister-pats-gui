@@ -35,7 +35,10 @@ void drawListItem(Painter &p, const Theme &t, const Rect &frame, const ListItemS
                          (spec.kind == ListItemKind::Entry && !spec.detail.empty());
 
     if (heading) {
-        const Rect label{frame.x + inset, frame.y, frame.w - inset - insetRight, frame.h - t.px(6)};
+        // The title sits low in its row: the room above it separates a group from the rows before it, the line under it belongs to the group.
+        const int lineH = p.lineHeight(FontRole::Bold, t.size(TextRole::Body));
+        const int top = std::max(0, std::min(t.px(18), frame.h - t.px(6) - lineH));
+        const Rect label{frame.x + inset, frame.y + top, frame.w - inset - insetRight, frame.h - t.px(6) - top};
         drawLabel(p, t, label, spec.title.str(), TextRole::Body, TextTier::Muted, Align::Left, true);
         p.fillRect({frame.x + inset, frame.bottom() - t.px(6), frame.w - inset - insetRight, 1},
                    t.palette.textMuted.withAlpha(80));

@@ -123,7 +123,7 @@ open ignore it; Start is its own event.
 
 `GameOptionsView` (`src/app/GameOptionsView.h`) is the one panel for every tab: the picture (box art, or the video
 preview in its place) with the preview's status line, the title, the available versions ("Selected" marks the one
-Start launches; the game's own file is preselected), Start game, four screenshots and the picture viewer. It is
+Start launches; the game's own file is preselected), Play, four screenshots and the picture viewer. It is
 what Classic's panel contains (the Classic panel has no favorites, metadata or per-game settings). Start calls
 `Library::launch(ref, versionId)`; a failed start shows the host's error dialog and the panel stays. A launch that
 returns `NeedsVersion` is answered by opening the same panel for that game.

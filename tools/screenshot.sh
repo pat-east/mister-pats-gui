@@ -76,7 +76,7 @@
 # must be one that knows --press; older ones ignore it and show the screen they started on.
 set -e
 
-DEVICE=${DEVICE:-root@192.168.64.191}
+DEVICE=${DEVICE:-root@192.168.64.163}
 REMOTE=${REMOTE:-/media/fat/mister-pat}
 GUI=${GUI:-mister-gui}
 CONTROLLER_ROW=${CONTROLLER_ROW:-0}

@@ -3,7 +3,7 @@
 // Game options: the panel the Classic GUI opens with the Select button on a game (and when a launch needs a
 // version choice). One shared view for every tab that lists games: the picture (box art, or the video
 // preview in its place) with the preview's status line, the title, the available versions ("Selected" marks
-// the one Start launches), Start game, four screenshots and the picture viewer.
+// the one Start launches), Play, four screenshots and the picture viewer.
 //
 // How a tab uses it (a handful of lines; see src/app/README.md):
 //

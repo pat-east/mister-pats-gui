@@ -1,6 +1,6 @@
 # ActionButton
 
-The one large focusable action inside a screen ("Start game", "Continue"). Use it when a screen has one
+The one large focusable action inside a screen ("Play", "Continue"). Use it when a screen has one
 main thing to do. Do not use it inside dialogs: dialogs have no buttons, their actions live in the
 hint bar (DESIGN.md "Buttons").
 
@@ -65,8 +65,8 @@ Unavailable, focused           same surface, focus outline 2 px + 4 px marker at
 | Shape | `Radius.panel` 10, as the search field | |
 | Label | bold, body, centered, elided | vertical centering by line height |
 | Ready focused | accent fill, label on accent | the inset border (1 px) only in high contrast |
-| Split look (with `icon`) | height 50 (grows with a second line; a long `value` is cut at 62 % of the room, so the label keeps its place); block 64 wide with the icon on the accent fill, label and optional second line on the raised surface, the confirm key at the right end, then chevrons before it when `chevrons` is set | "Start game" uses `play-fill` |
-| Split, `secondary` | the block stays the quiet tint (45 % accent) also with the cursor; `value` ("1 / 7") right-aligned in the accent text color before the key | Achievements next to Start game |
+| Split look (with `icon`) | height 50 (grows with a second line; a long `value` is cut at 62 % of the room, so the label keeps its place); block 64 wide with the icon on the accent fill, label and optional second line on the raised surface, the confirm key at the right end, then chevrons before it when `chevrons` is set | "Play" uses `play-fill` |
+| Split, `secondary` | the block stays the quiet tint (45 % accent) also with the cursor; `value` ("1 / 7") right-aligned in the accent text color before the key | Achievements next to Play |
 | Split, cursor on it (Ready) | 2 px border in the block's color around the whole button | |
 | Split, at rest | block in a tint of the accent | |
 | Split, not ready | grey block, muted label, no confirm key | the focus frame when focused |
@@ -123,7 +123,7 @@ Color labelOnAccent(const Theme&);                       // the one contrast hel
 
 ## Derived from / Used by
 
-Derived from: the Disc screen's "Start game" button and the Game options "Start" button (two
+Derived from: the Disc screen's "Play" button and the Game options "Start" button (two
 implementations with different heights, fills and labels), plus the duplicated `contrastingText` and
 Silver special case (inventory C14; tile report finding 9, 10).
 

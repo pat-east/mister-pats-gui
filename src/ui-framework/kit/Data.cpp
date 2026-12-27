@@ -11,10 +11,11 @@ int tableRowHeight(const Theme &t) { return t.px(44); }
 int tableHeaderHeight(const Theme &t) { return t.px(36); }
 
 int drawTable(Painter &p, const Theme &t, const Rect &areaIn, const std::vector<TableColumn> &columns,
-              const std::vector<TableRow> &rows, int cursor, int first) {
+              const std::vector<TableRow> &rows, int cursor, int first, int totalRows) {
     const int headerH = tableHeaderHeight(t), rowH = tableRowHeight(t), pad = t.px(10);
     const int fit = std::max(0, (areaIn.h - headerH - t.px(6)) / rowH);
-    const bool scrolls = int(rows.size()) > fit;
+    const int count = totalRows >= 0 ? totalRows : int(rows.size());
+    const bool scrolls = count > fit;
     Rect area = areaIn;
     if (scrolls) area.w = std::max(0, area.w - scrollbarGutter(t));
     int totalWeight = 0;
@@ -76,7 +77,7 @@ int drawTable(Painter &p, const Theme &t, const Rect &areaIn, const std::vector<
         }
     }
     // The scrollbar gets the full width: its track sits in the gutter the rows left free at the right edge (List.h).
-    if (scrolls) drawScrollbar(p, t, {areaIn.x, area.y + headerH + t.px(6), areaIn.w, area.h - headerH - t.px(6)}, int(rows.size()), fit, first);
+    if (scrolls) drawScrollbar(p, t, {areaIn.x, area.y + headerH + t.px(6), areaIn.w, area.h - headerH - t.px(6)}, count, fit, first);
     return fit;
 }
 

@@ -193,7 +193,7 @@ void PatsGuiScreen::ensureResources(int width, int height) {
         // A 15 kHz screen: the GUI is laid out for twice the lines and squeezed afterwards, inside a safe area (a CRT hides some of its edges).
         designHeight = height * 2;
         width -= 2 * lines240::kSafeX;
-        height = designHeight - 2 * lines240::kSafeY;
+        height = designHeight - lines240::kSafeY;
     }
     if (canvas_ && canvas_->width() == width && canvas_->height() == height) return;
     registerStrings();

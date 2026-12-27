@@ -351,8 +351,9 @@ public:
     // The cover sized to a given box (real pixels), for a detail panel: Classic requests the cover at the size of the
     // panel's picture slot (GamesScreen::renderDetail), so the picture fills the slot whatever the screen and text
     // size. Gated by "Show box art" like gameArt(). Default: the large fixed size.
-    virtual Art gameArtFit(const GameRef &game, int width, int height, bool priority = false) {
-        (void)width; (void)height;
+    // `large`: on the compact displays too, the large prepared cover scaled to the box (the Sliding view's focused cover), not the small one that is never enlarged.
+    virtual Art gameArtFit(const GameRef &game, int width, int height, bool priority = false, bool large = false) {
+        (void)width; (void)height; (void)large;
         return gameArt(game, ArtSize::Detail, priority);
     }
     // The game's own background picture (its "-BG" file), loaded at the given size, for the faint backdrop of a detail panel.

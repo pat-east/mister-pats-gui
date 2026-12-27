@@ -30,6 +30,14 @@ struct DetailFact {
     ui::Text valueText;          // used instead of `value` when it is not empty (a catalog word)
 };
 
+// A chip under the title: a small icon and a short value ("1-2", "Co-op", "8.1"). Chips with no text are not drawn.
+struct DetailChip {
+    std::string icon;            // a Bootstrap icon name
+    std::string text;            // data; may be empty for an icon-only chip such as Co-op (then `label` is used)
+    ui::Text label;              // a catalog word, used when `text` is empty
+    bool warm = false;           // the icon in the warm (star) tone
+};
+
 enum class ShotsPhase { None, Searching, Ready, Missing };   // None: no strip at all
 
 struct DetailSubject {
@@ -42,7 +50,12 @@ struct DetailSubject {
 
     // The text column.
     std::string title;
+    std::string sublineIcon;             // an icon before the subline ("disc"); empty: none
+    std::string subline;                 // the first part of the line under the title (the system), in the primary tone
+    std::string sublineRest;             // the rest ("1999  \xC2\xB7  Region X"), muted; each is optional
+    std::vector<DetailChip> chips;       // players, co-op, rating
     std::vector<DetailFact> facts;
+    std::string techLine;                // data: the technical details (disc ID, drive), small and muted, above the Start button
     std::string warning;                 // a technical reason in warning tone (data), e.g. a read error
     ui::Text readMoreLabel;              // "Read more...", offered when the description does not fit under the picture
     ui::Text overviewLabel;
@@ -104,6 +117,11 @@ public:
     std::vector<ui::Hint> hints(const DetailSubject &subject) const;
 
     void draw(ui::Painter &p, const ui::Theme &t, const ui::Rect &area, const DetailSubject &subject);
+
+    // The parts the Sliding view shares with the Game options. drawHeader draws the subline and the chips of the subject at y and returns the y below them;
+    // drawTechLine draws the small technical line at the bottom of the free room (above `limit`) and returns the new limit.
+    static int drawHeader(ui::Painter &p, const ui::Theme &t, const ui::Rect &col, int y, const DetailSubject &subject);
+    static int drawTechLine(ui::Painter &p, const ui::Theme &t, const ui::Rect &col, int y, int limit, const std::string &text);
 
     // The picture's rectangle as last drawn (real pixels): the slot a video must fit into.
     const ui::Rect &pictureRect() const { return picture_; }

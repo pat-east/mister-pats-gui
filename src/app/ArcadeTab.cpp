@@ -208,8 +208,10 @@ void ArcadeTab::drawStatus(ui::Painter &p, const ui::Theme &t, const ui::Rect &c
     header.title = Text::key("arcade.status.title");
     // Classic's numbers: "n of m might work" counts the checked .mra files (m = what the check read), not the rows below.
     if (scan.phase != ArcadeScanState::Phase::Running && scan.entries > 0)
-        header.info = Text::data(ui::format("arcade.summary", {std::to_string(scan.working), std::to_string(scan.entries)}) + "   " +
-                                 ui::format("arcade.summary.showing", {Text::key(filterKey(works_)).str()}));
+        header.info = t.compact()   // CRT: only the numbers, "3042 of 7246"
+            ? Text::data(std::to_string(scan.working) + " of " + std::to_string(scan.entries))
+            : Text::data(ui::format("arcade.summary", {std::to_string(scan.working), std::to_string(scan.entries)}) + "   " +
+                         ui::format("arcade.summary.showing", {Text::key(filterKey(works_)).str()}));
     const ui::Rect body = drawPageHeader(p, t, c, header);
 
     if (scan.phase == ArcadeScanState::Phase::Running) {
@@ -237,8 +239,8 @@ void ArcadeTab::drawStatus(ui::Painter &p, const ui::Theme &t, const ui::Rect &c
         return;
     }
 
-    const int scrollW = t.px(24);
-    const Rect table{body.x, body.y, body.w - scrollW, body.h};
+    const int scrollW = 0;
+    const Rect table{body.x, body.y, body.w, body.h};
     const int headerH = t.px(36), top = t.px(6), rowH = tableRowHeight(t);
     const Rect rowsArea{table.x, table.y + headerH + top, table.w, std::max(0, table.h - headerH - top)};
     list_.configure(rowsArea, rowH, rowH);
@@ -307,8 +309,7 @@ void ArcadeTab::drawStatus(ui::Painter &p, const ui::Theme &t, const ui::Rect &c
         }
         rows.push_back(row);
     }
-    drawTable(p, t, table, columns, rows, cursor_, scroll);
-    drawScrollbar(p, t, {rowsArea.x, rowsArea.y, rowsArea.w + scrollW, rowsArea.h}, total_, visible, scroll);
+    drawTable(p, t, table, columns, rows, cursor_, scroll, total_);   // the table draws the one scroll bar
 
     if (total_ == 0) {
         const Rect b{table.x, table.y + headerH + top, table.w + scrollW, table.h - headerH - top};

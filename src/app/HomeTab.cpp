@@ -366,7 +366,7 @@ private:
         const int count = int(recent ? recents_.size() : favorites_.size());
         if (count == 0) return;
         const int pos = (recent ? recentCursor_ : favoriteCursor_) + 1;
-        const std::string text = active ? ui::position(pos, count) : std::to_string(count);
+        const std::string text = active && !compactDisplay() ? ui::position(pos, count) : std::to_string(count);   // CRT: the count only, no position
         // The title has the room first; the count only where it fits beside it (a narrow column in large type).
         const ui::TextRole titleRole = compactDisplay() ? ui::TextRole::Body : ui::TextRole::Heading;
         if (compactDisplay() && p.measure(ui::FontRole::Bold, t.size(titleRole), ui::Text::key(titleKey).str()) +

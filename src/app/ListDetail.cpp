@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstdlib>
 
+#include "app/DetailView.h"
 #include "app/PreviewSlot.h"
 #include "ui-framework/kit/Data.h"
 #include "ui-framework/kit/DetailPanel.h"
@@ -127,15 +128,16 @@ void ListDetail::drawSliding(ui::Painter &p, const ui::Theme &t, const ui::Rect 
     // The focused game's tile is the size of the prepared "detail" cover (689 x 624), which is loaded as it is: nothing is scaled,
     // neither the cover nor the video. Bottom left of the slider.
     const ArtBounds detailBounds = artBounds(ArtSize::Detail);
-    const int tileW = compact ? slot.w * 55 / 100 : std::min(slot.w, detailBounds.width);
-    const int tileH = compact ? std::min(slot.h, tileW * 9 / 8) : std::min(slot.h, detailBounds.height);
+    // Compact: the cover gets the whole height of the slider (the video does too), anchored bottom left like the video.
+    const int tileW = compact ? slot.w * 62 / 100 : std::min(slot.w, detailBounds.width);
+    const int tileH = compact ? slot.h : std::min(slot.h, detailBounds.height);
     const Rect focus{slot.x, slot.bottom() - tileH, tileW, tileH};
     // The video gets a slot of its own, as big as the List view's: the player scales a video down to the slot it is told, and
     // scaling every frame is what made the video lag when the slot was only the cover's tile. A video is drawn at its own size,
     // anchored at the same bottom left corner as the tile, and may reach over the first following games.
     slot_.setSlotSize(slot.w, slot.h);
     // Compact: the 689 x 624 detail cover does not fit; the cover is asked for at the tile's own size, as the List view does.
-    const PreviewSlot::Picture picture = compact ? slot_.pictureFit(g.ref, tileW, tileH) : slot_.picture(g.ref, ArtSize::Detail, true);
+    const PreviewSlot::Picture picture = compact ? slot_.pictureFit(g.ref, tileW, tileH, true, true) : slot_.picture(g.ref, ArtSize::Detail, true);
 
     // The following games, the farthest first so that each nearer one lies over it. Grid tiles on a curve: it leaves the focused
     // cover towards the right and bends upwards, like a logarithm turned on its side (x grows fast at first and then levels off,
@@ -181,8 +183,12 @@ void ListDetail::drawSliding(ui::Painter &p, const ui::Theme &t, const ui::Rect 
         shown = {focus.x, slot.bottom() - picture.image->height(), picture.image->width(), picture.image->height()};
         PreviewSlot::drawPicture(p, t, shown, *picture.image, true);
     } else if (picture.image && picture.image->valid()) {
-        p.fillRoundedRect(focus, t.px(Radius::panel), t.palette.backgroundLo);
-        PreviewSlot::drawPicture(p, t, focus, *picture.image, false);
+        Rect cover = PreviewSlot::pictureRectIn(focus, *picture.image);
+        cover.x = focus.x;                      // bottom left, like the video
+        cover.y = focus.bottom() - cover.h;
+        p.fillRoundedRect(cover, t.px(Radius::panel), t.palette.backgroundLo);
+        PreviewSlot::drawPicture(p, t, cover, *picture.image, false);
+        shown = cover;
     } else {
         // The big cover is not here yet (a fast run through the list outruns its decoding): the game's small cover, which the slider
         // showed a moment ago, stands in at its own size, never scaled. Only when there is none either is it the blue box.
@@ -214,33 +220,39 @@ void ListDetail::drawSliding(ui::Painter &p, const ui::Theme &t, const ui::Rect 
 
     int y = in.y;
     const TextRole titleRole = compact ? TextRole::Body : TextRole::Heading;   // compact: the title at body size, two lines
-    const int titleLines = compact ? 2 : 3;
+    const int titleLines = 2;
     const int headingStep = p.lineHeight(FontRole::Bold, t.size(titleRole)) + t.px(Space::lineExtra);
-    // The title always takes the room of three lines, whatever its length, so the facts below do not move from game to game.
+    // The title always takes the room of two lines (as in the Game options), whatever its length, so the facts below do not move from game to game.
     drawTextBlock(p, t, {in.x, y, in.w, headingStep * titleLines}, detail_.info.title.empty() ? g.title : detail_.info.title,
                   titleRole, TextTier::Primary, true, titleLines);
     y += headingStep * titleLines + t.px(Space::titleGap);
-    const int limit = button.y - t.px(Space::gap);
-    std::vector<KeyValueEntry> facts;
-    auto add = [&](const char *key, const std::string &value) {
-        if (value.empty()) return;
-        KeyValueEntry e;
-        e.label = Text::key(key);
-        e.value = Text::data(value);
-        facts.push_back(e);
-    };
-    add("sliding.system", g.systemName);
-    if (!compact) add("sliding.core", detail_.coreFile);   // an arcade game: the core file its .mra resolved to (tells _Arcade's from _Extra's core)
-    add("options.field.genre", detail_.genre);
-    if (!compact) add("options.field.developer", detail_.developer);   // compact: the facts that fit; the rest is in Game options
-    if (!compact) add("options.field.publisher", detail_.publisher);
-    add("options.field.year", detail_.year);
-    add("options.field.rating", ratingValue(detail_));
+    int limit = button.y - t.px(Space::gap);
+    // The same parts as the Game options: system, genre and year in a line, the players and the rating as chips, and the small line of the rest
+    // (the arcade core file, developer, publisher).
+    DetailSubject facts;
+    facts.subline = g.systemName;
+    facts.sublineRest = ui::joinParts({detail_.genre, detail_.year});
     if (!detail_.players.empty()) {
-        const bool number = detail_.players.find_first_not_of("0123456789") == std::string::npos;
-        add("options.field.players", number ? ui::plural("detail.players", std::atol(detail_.players.c_str()), {detail_.players}) : detail_.players);
+        DetailChip c;
+        c.icon = "person-fill";
+        c.text = detail_.players;
+        facts.chips.push_back(c);
     }
-    if (!facts.empty()) y += drawKeyValueList(p, t, {in.x, y, in.w, std::max(0, limit - y)}, facts) + t.px(Space::gap);
+    const std::string stars = ratingShort(detail_);
+    if (!stars.empty()) {
+        DetailChip c;
+        c.icon = "star-fill";
+        c.text = stars;
+        c.warm = true;
+        facts.chips.push_back(c);
+    }
+    auto labeled = [](const char *key, const std::string &value) {
+        return value.empty() ? std::string() : Text::key(key).str() + " " + value;
+    };
+    if (!compact) facts.techLine = ui::joinParts({labeled("sliding.core", detail_.coreFile), labeled("options.field.developer", detail_.developer),
+                                                  labeled("options.field.publisher", detail_.publisher)});
+    y = DetailView::drawHeader(p, t, in, y, facts);
+    limit = DetailView::drawTechLine(p, t, in, y, limit, facts.techLine);
     if (!library_.gameInfoAvailable() && limit - y >= 6 * bodyH) {   // no game info on the card yet: say what it is and where to get it
         EmptyPageSpec notice;
         notice.icon = IconId::Download;

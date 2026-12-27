@@ -264,7 +264,7 @@ Everything the GUI does, including where to find each setting.
 - **Review a game before starting it:** open a detail panel with large box art, sorted ROM
   versions and up to four screenshots fetched from TheGamesDB when an API key is configured (enter it in Settings → Game data → TheGamesDB → API key).
   Without a key or a match, it shows existing local artwork or fetches one Libretro screenshot.
-  The panel starts focused on **Start game**; choose a screenshot to view it larger. With **Settings → Interface → Look and
+  The panel starts focused on **Play**; choose a screenshot to view it larger. With **Settings → Interface → Look and
   feel → Show available descriptions in game options** (off by default) it also shows the description and facts
   that TheGamesDB and ScreenScraper.fr have for the game; **Y** opens a long text in full. **Show screenshots in game
   options** turns the row of screenshots off. Both are always off on the CRT displays.
@@ -373,7 +373,7 @@ For the toolchain, dependencies, build and deployment steps, see
 | A / Enter | Open, or start the game |
 | B / Escape | Back |
 | Start | Move the cursor to the search field (on the field: open the keyboard) |
-| Select | Open game actions: Start game, Achievements or Set different box art for the selected game |
+| Select | Open game actions: Play, Achievements or Set different box art for the selected game |
 | Hold X / F | Add to…: Favorites, one of your playlists or a new playlist (in a playlist: remove the game from it) |
 | X on the search field | Filter games (Games tab, once Game info is downloaded) |
 | Y / V | Cycle view (Grid, Boxart small, List, Sliding view) |

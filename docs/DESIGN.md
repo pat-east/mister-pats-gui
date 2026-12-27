@@ -321,7 +321,7 @@ Do not draw a primary, secondary, or Cancel button inside a dialog or panel.
 - **Start** may trigger the "continue" action as a shortcut; list it in the footer as
   "Start <action>".
 - Do not repeat the hint line inside the dialog.
-- The large focusable action inside a screen (such as **Start game** on the Disc tab) is a
+- The large focusable action inside a screen (such as **Play** on the Disc tab) is a
   separate component. When focused and ready, it uses a solid accent fill, contrast-selected
   text, and one thin inset contrasting border. In Dark mode its label is white for all themes
   except Silver, which uses dark text. The border stays inside the button bounds; the action does

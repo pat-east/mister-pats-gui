@@ -123,6 +123,79 @@ std::vector<ui::Hint> DetailView::hints(const DetailSubject &s) const {
     return o;
 }
 
+int DetailView::drawHeader(ui::Painter &p, const ui::Theme &t, const ui::Rect &col, int y, const DetailSubject &s) {
+    using namespace ui;
+    const bool compact = t.compact();
+    if (!s.subline.empty() || !s.sublineRest.empty()) {
+        const TextRole role = compact ? TextRole::Small : TextRole::Body;
+        const int h = p.lineHeight(FontRole::Regular, t.size(role)) + t.px(Space::lineExtra);
+        int x = col.x;
+        if (!s.sublineIcon.empty()) {
+            const int side = p.lineHeight(FontRole::Regular, t.size(role));
+            BootstrapIcon icon(s.sublineIcon, side, side);
+            icon.draw(p, x, y + (h - side) / 2, t.text(TextTier::Muted));
+            x += side + t.px(8);
+        }
+        if (!s.subline.empty()) {
+            const int w = labelWidth(p, t, s.subline, role);
+            drawLabel(p, t, {x, y, std::min(w + 2, std::max(0, col.right() - x)), h}, s.subline, role, TextTier::Primary);
+            x += w + t.px(10);
+        }
+        if (!s.sublineRest.empty()) {
+            const std::string rest = s.subline.empty() ? s.sublineRest : "\xC2\xB7  " + s.sublineRest;
+            if (!s.subline.empty() && x + labelWidth(p, t, rest, role) > col.right()) {   // no room beside the system: the rest takes its own line
+                y += h;
+                drawLabel(p, t, {col.x, y, col.w, h}, s.sublineRest, role, TextTier::Muted);
+            } else if (x < col.right()) {
+                drawLabel(p, t, {x, y, col.right() - x, h}, rest, role, TextTier::Muted);
+            }
+        }
+        y += h + t.px(8);
+    }
+    // The chips: one rounded tile each, an icon and its value.
+    {
+        const TextRole role = compact ? TextRole::Small : TextRole::Body;
+        const int textH = p.lineHeight(FontRole::Regular, t.size(role));
+        const int chipH = textH + t.px(compact ? 6 : 14);
+        const int pad = t.px(compact ? 6 : 14);
+        const int iconSide = textH;
+        int x = col.x;
+        bool any = false;
+        for (const DetailChip &c : s.chips) {
+            const std::string word = c.text.empty() ? c.label.str() : c.text;
+            if (word.empty()) continue;
+            const int w = pad + (c.icon.empty() ? 0 : iconSide + t.px(6)) + labelWidth(p, t, word, role) + pad;
+            if (x + w > col.right() && x > col.x) break;   // no room: later chips are dropped, the first always shows
+            const Rect r{x, y, w, chipH};
+            drawSurface(p, t, r, SurfaceRole::Faint, chipH / 2);
+            int tx = x + pad;
+            if (!c.icon.empty()) {
+                BootstrapIcon icon(c.icon, iconSide, iconSide);
+                icon.draw(p, tx, y + (chipH - iconSide) / 2, c.warm ? t.palette.warning : t.text(TextTier::Muted));
+                tx += iconSide + t.px(6);
+            }
+            drawLabel(p, t, {tx, y, r.right() - pad - tx, chipH}, word, role, TextTier::Primary);
+            x += w + t.px(8);
+            any = true;
+        }
+        if (any) y += chipH + t.px(12);
+    }
+    return y;
+}
+
+int DetailView::drawTechLine(ui::Painter &p, const ui::Theme &t, const ui::Rect &col, int y, int limit, const std::string &text) {
+    using namespace ui;
+    const int gap = t.px(Space::gap);
+    if (text.empty()) return limit;
+    // Technical details (disc ID, drive, developer, publisher): small and muted, just above the actions; two lines when there is room, else one (elided).
+    const int line = p.lineHeight(FontRole::Regular, t.size(TextRole::Small)) + t.px(Space::lineExtra);
+    int lines = std::min(2, int(wrapText(p, t, text, TextRole::Small, false, col.w).size()));
+    while (lines > 1 && limit - y < lines * line + gap + line) --lines;
+    if (limit - y < lines * line) return limit;
+    drawTextBlock(p, t, {col.x, limit - lines * line, col.w, lines * line}, text, TextRole::Small, TextTier::Faint, false, lines);
+    return limit - (lines * line + gap);
+}
+
 void DetailView::draw(ui::Painter &p, const ui::Theme &t, const ui::Rect &area, const DetailSubject &s) {
     using namespace ui;
     const int bodyH = p.lineHeight(FontRole::Regular, t.size(TextRole::Body));
@@ -274,6 +347,10 @@ void DetailView::draw(ui::Painter &p, const ui::Theme &t, const ui::Rect &area, 
     y += drawTextBlock(p, t, {col.x, y, col.w, headingStep * 2}, s.title, titleRole, TextTier::Primary, true, 2);
     y += t.px(Space::titleGap);
 
+    y = drawHeader(p, t, col, y, s);
+
+    limit = drawTechLine(p, t, col, y, limit, s.techLine);
+
     std::vector<KeyValueEntry> facts;
     for (const DetailFact &f : s.facts) {
         if (f.value.empty() && f.valueText.empty()) continue;
@@ -283,11 +360,11 @@ void DetailView::draw(ui::Painter &p, const ui::Theme &t, const ui::Rect &area, 
         facts.push_back(e);
     }
     const int topOfFacts = y;
-    const bool listRoms = !s.versions.empty();
-    const int factsW = listRoms ? col.w * 54 / 100 : col.w;   // the facts keep the left part; the ROMs are listed in the free space to their right
+    const bool listRoms = !s.versions.empty() && !compact;   // CRT: no list; the Start button names the chosen ROM / floppy / disc and Left / Right step it
+    const int factsW = listRoms ? (facts.empty() ? 0 : col.w * 54 / 100) : col.w;   // the facts keep the left part; the ROMs are listed in the free space to their right
     if (!facts.empty()) y += drawKeyValueList(p, t, {col.x, y, factsW, std::max(0, limit - y)}, facts) + gap;
     if (listRoms) {
-        const int listX = col.x + factsW + t.px(36);
+        const int listX = col.x + (facts.empty() ? 0 : factsW + t.px(36));
         const Rect area{listX, topOfFacts, std::max(0, col.right() - listX), std::max(0, limit - topOfFacts)};
         int ry = area.y;
         if (!s.versionsLabel.empty()) {   // the caption is a fact label ("Genre", "Developer"): the same size, tone and row, so it lines up with the first fact

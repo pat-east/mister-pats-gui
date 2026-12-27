@@ -15,7 +15,7 @@ Settings-tab change, diff = intentionally different.
 | Y changes the game view | `GamesTab` | done |
 | Search (Start), results, empty search state | `GamesTab` | done |
 | L2/R2 jump to letter | `GamesTab` (LetterPrev/Next) | done |
-| Select opens the Game options (versions, screenshots, video, Start game) of the focused game | embedded `GamesTab` (`Event::Select`, shared `GameOptionsView`); `locked()`, `favoriteKey()`, `hints()` forward | done |
+| Select opens the Game options (versions, screenshots, video, Play) of the focused game | embedded `GamesTab` (`Event::Select`, shared `GameOptionsView`); `locked()`, `favoriteKey()`, `hints()` forward | done |
 | Select on a row of the status table | Classic does not support it (`ArcadeGamesScreen` has no selected game); the event is ignored there | done (same) |
 | Leaving the tab | `onHide()` closes the status screen (cancels a running check) and stops the games view and its preview | done |
 | Hold X (2 s) favorites; removing asks first | `GamesTab` + `favoriteKey()` | done |

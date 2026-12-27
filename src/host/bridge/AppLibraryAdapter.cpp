@@ -704,13 +704,13 @@ Art AppLibraryAdapter::gameArt(const GameRef &ref, ArtSize size, bool priority) 
 
 // The cover at the size of the detail panel's picture slot (Classic: GamesScreen::renderDetail asks the image cache
 // for artArea.w x artArea.h), gated by "Show box art".
-Art AppLibraryAdapter::gameArtFit(const GameRef &ref, int width, int height, bool priority) {
+Art AppLibraryAdapter::gameArtFit(const GameRef &ref, int width, int height, bool priority, bool large) {
     if (!context_.preferences.showBoxArt() || width <= 0 || height <= 0) return Art();
     const GameSystem *sys = system(ref.system);
     if (!sys) return Art();
     // Compact display (CRT): the smaller prepared version, the "grid" cover (245 px), instead of the 689 x 624 detail cover that would be
     // loaded in full and scaled down; the cover is never enlarged, so it may be smaller than the slot.
-    const bool small = compactDisplay();
+    const bool small = compactDisplay() && !large;   // large: the Sliding view's focused cover, the detail cover scaled down to the box (one per focus)
     if (small) {
         const ArtBounds b = {245, 245};
         width = std::min(width, b.width);
@@ -1762,12 +1762,12 @@ void AppLibraryAdapter::stepDiscLaunch() {
         ++revision_;
     };
     if (std::chrono::steady_clock::now() - launchStarted_ > std::chrono::seconds(15))
-        return stop("recheck timed out", "Disc/core recheck timed out. Press Start game to try again.");
+        return stop("recheck timed out", "Disc/core recheck timed out. Press Play to try again.");
     if (context_.discInstaller.busy())
-        return stop("package update started", "Physical Disc package update started. Press Start game when it finishes.");
+        return stop("package update started", "Physical Disc package update started. Press Play when it finishes.");
     if (drive.state == DiscDriveService::MediaState::Checking || cores.inspectionRevision < launchRevision_) return;
     if (drive.generation != launchGeneration_)
-        return stop("disc changed", "Disc changed during the check. Press Start game again.");
+        return stop("disc changed", "Disc changed during the check. Press Play again.");
     std::string mgl;
     if (drive.system == DiscDriveService::System::PlayStation) mgl = cores.psxMgl;
     if (drive.system == DiscDriveService::System::Saturn) mgl = cores.saturnMgl;

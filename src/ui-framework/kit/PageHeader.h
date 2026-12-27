@@ -31,6 +31,14 @@ struct PageHeaderSpec {
     Text info;                   // body, Faint, right ("Grid . 3 of 42"); never instructions; may be empty
     bool hasSearch = false;      // draw the search field
     SearchFieldSpec search;
+    // An action button at the very right of the row, left of nothing else ("[trash] Delete all (Start)"): the icon, the word and the key
+    // that does it. The info text moves left of it. `focused` is the cursor being on it (A presses it); `ready` false greys it out.
+    bool hasAction = false;
+    std::string actionIcon;      // a Bootstrap icon name
+    Text actionLabel;
+    HintKey actionKey = HintKey::Start;
+    bool actionFocused = false;
+    bool actionReady = true;
 };
 
 // The row's height in real pixels. The body starts this far below the top of the area.
@@ -40,6 +48,9 @@ int pageHeaderHeight(const Theme &t);
 // header row, always the same size. Valid whether or not the header shows the field, so a tab can place
 // a focus ring or jump targets from it.
 Rect pageHeaderSearchRect(const Theme &t, const Rect &area);
+
+// The action button's rectangle for a content area (valid whether it is drawn or not), so a tab can tell what is under it.
+Rect pageHeaderActionRect(Painter &p, const Theme &t, const Rect &area, const PageHeaderSpec &spec);
 
 // Draws the header at the top of `area` (the shell's content window) and returns the rect left for the body.
 Rect drawPageHeader(Painter &p, const Theme &t, const Rect &area, const PageHeaderSpec &spec);
