@@ -212,6 +212,10 @@ void AppLibrarySettings::setOrganizeGameVersions(bool on) {
     ++env_.context.libraryRevision;   // AppLibraryAdapter reads organize() live: this makes it drop what it cached for the old grouping
 }
 
+bool AppLibrarySettings::theGamesDbBoxart() const { return env_.context.preferences.theGamesDbBoxart(); }
+
+void AppLibrarySettings::setTheGamesDbBoxart(bool on) { env_.context.preferences.setTheGamesDbBoxart(on); }
+
 bool AppLibrarySettings::screenScraperEnabled() const { return env_.context.preferences.screenScraperEnabled(); }
 
 void AppLibrarySettings::setScreenScraperEnabled(bool on) {

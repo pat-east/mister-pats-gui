@@ -68,6 +68,7 @@ void registerMisterPageStrings(ui::Catalog &c) {
     c.set("settings.mister.value.backtoglobal", "Back to global");
     c.set("settings.mister.review.incore", "{1} ({2})");
     c.set("settings.mister.hint.review", "Review");
+    c.set("settings.mister.review.button", "Review ({1})");
     c.set("settings.mister.number.range", "A whole number from {1} to {2}.");
     c.set("settings.mister.number.invalid", "Enter a number inside the range.");
     c.set("settings.mister.number.invalidtitle", "Check your entry");

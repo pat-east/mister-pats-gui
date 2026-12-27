@@ -46,6 +46,7 @@ EXTRACHECKS := $(BUILDDIR)/extra_core_checks_test
 DIRLOCK := $(BUILDDIR)/direction_lock_test
 TRIGGERPROBE := $(BUILDDIR)/trigger_probe_test
 KEYTEXT := $(BUILDDIR)/key_text_test
+KEYMAP := $(BUILDDIR)/keyboard_map_test
 APIKEYFILE := $(BUILDDIR)/api_key_file_test
 ATTRACT := $(BUILDDIR)/attract_test
 PLAYLISTS := $(BUILDDIR)/playlists_test
@@ -228,6 +229,10 @@ $(APIKEYFILE): api_key_file_test.cpp ../src/device/ApiKeyFile.h
 	@mkdir -p $(BUILDDIR)
 	$(CXX) $(CXXFLAGS) api_key_file_test.cpp -o $@
 
+$(KEYMAP): keyboard_map_test.cpp ../src/host/KeyboardMap.h
+	@mkdir -p $(BUILDDIR)
+	$(CXX) $(CXXFLAGS) keyboard_map_test.cpp -o $@
+
 $(KEYTEXT): key_text_test.cpp ../src/host/KeyText.h
 	@mkdir -p $(BUILDDIR)
 	$(CXX) $(CXXFLAGS) key_text_test.cpp -o $@
@@ -263,7 +268,7 @@ $(DISCBACKUP): disc_backup_test.cpp ../src/device/DiscBackup.cpp ../src/device/D
 	@mkdir -p $(BUILDDIR)
 	$(CXX) $(CXXFLAGS) disc_backup_test.cpp ../src/device/DiscBackup.cpp -o $@
 
-run: $(APITEST) $(APICONTROL) $(PLAYLISTS) $(DISCBACKUP) $(KIOSKLOCK) $(ATTRACT) $(TRIGGERPROBE) $(KEYTEXT) $(APIKEYFILE) $(DIRLOCK) $(EXTRACHECKS) $(EXTRACORE) $(MAINBIN) $(RAFILES) $(BOXARTFB) $(UISOUNDS) $(DAMAGE) $(ALPHABET) $(DISCFOLDERS) $(GAMESDB) $(MISTERINI) $(GAMEINFO) $(INIEDIT) $(INIGUARD) $(CONTROLLERMAP) $(ARCHIVE) $(LIBVERSIONS) $(MSUCHEATS) $(MRAFILE) $(ARCADESCAN) $(LIBRARYSCAN) $(CORECHOICE) $(LIBRETRO) $(LRMETA) $(LBMETA) $(RELEASEINFO) $(IMAGECACHE) $(SSNAMES) $(SSSTORE)
+run: $(APITEST) $(APICONTROL) $(PLAYLISTS) $(DISCBACKUP) $(KIOSKLOCK) $(ATTRACT) $(TRIGGERPROBE) $(KEYTEXT) $(KEYMAP) $(APIKEYFILE) $(DIRLOCK) $(EXTRACHECKS) $(EXTRACORE) $(MAINBIN) $(RAFILES) $(BOXARTFB) $(UISOUNDS) $(DAMAGE) $(ALPHABET) $(DISCFOLDERS) $(GAMESDB) $(MISTERINI) $(GAMEINFO) $(INIEDIT) $(INIGUARD) $(CONTROLLERMAP) $(ARCHIVE) $(LIBVERSIONS) $(MSUCHEATS) $(MRAFILE) $(ARCADESCAN) $(LIBRARYSCAN) $(CORECHOICE) $(LIBRETRO) $(LRMETA) $(LBMETA) $(RELEASEINFO) $(IMAGECACHE) $(SSNAMES) $(SSSTORE)
 	@$(APITEST)
 	@echo
 	@$(APICONTROL)
@@ -278,6 +283,7 @@ run: $(APITEST) $(APICONTROL) $(PLAYLISTS) $(DISCBACKUP) $(KIOSKLOCK) $(ATTRACT)
 	@echo
 	@$(TRIGGERPROBE)
 	@$(KEYTEXT)
+	@$(KEYMAP)
 	@$(APIKEYFILE)
 	@echo
 	@$(DIRLOCK)

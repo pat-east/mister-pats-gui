@@ -50,6 +50,14 @@ inline bool isTextAction(Action a, char &c) {
     return true;
 }
 
+// The number keys and F1..F9 of a physical keyboard: the n-th tab (1..9), Action::TabNumber1 plus n - 1. tabAction() builds one, isTabAction() reads n.
+constexpr int kTabActionBase = 1200;
+inline Action tabAction(int n) { return Action(kTabActionBase + n); }
+inline bool isTabAction(Action a, int &n) {
+    n = int(a) - kTabActionBase;
+    return n >= 1 && n <= 9;
+}
+
 // evdev reader. Devices are grabbed exclusively while the GUI owns input, and rescanned
 // periodically because wireless pads reappear as new nodes.
 class Input {
@@ -226,6 +234,7 @@ private:
     bool confirmOnRight_ = false;
     bool textMode_ = false;
     bool shiftHeld_ = false;
+    bool ctrlHeld_ = false;
 
     Action heldDirection_ = Action::None;
     int64_t heldSince_ = 0;

@@ -53,7 +53,7 @@ GameTab::Overlay GameTab::handleOverlay(Event event, ConfirmRemove::Result &remo
     }
     if (picker_open()) {
         ui::ModalEvent me;
-        if (!toModalEvent(event, me)) return Overlay::Used;
+        if (!toModalEvent(event, me, false)) return Overlay::Used;   // the picker is a list: A selects, Start does not
         const int at = picker_.topSelected();
         if (picker_.handle(me) == ui::ModalResult::Confirmed) pickerChosen(at);
         return Overlay::Used;
@@ -150,6 +150,7 @@ void GameTab::pickerChosen(int index) {
         PlaylistEditor::Spec spec;
         spec.title = ui::Text::key("playlist.new.title");
         spec.button = ui::Text::key("playlist.new.createAndAdd");
+        spec.buttonIcon = "plus-lg";
         editor_.open(spec);
         return;
     }

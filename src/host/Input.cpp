@@ -3,6 +3,7 @@
 
 #include "DebugLog.h"
 #include "KeyText.h"
+#include "KeyboardMap.h"
 
 #include <algorithm>
 #include <cerrno>
@@ -300,11 +301,18 @@ void Input::handleStartSelect(const Device &device, uint16_t code, int32_t value
 void Input::handleKey(const Device &device, uint16_t code, int32_t value, std::vector<Action> &out) {
     const bool pressed = value != 0;
 
-    // The physical keyboard. Shift is only tracked for the characters typed below.
-    if (code == KEY_LEFTSHIFT || code == KEY_RIGHTSHIFT) {
-        shiftHeld_ = pressed;
+    // The physical keyboard. Shift types capitals while an on-screen keyboard is open; otherwise a Shift pressed and released on its
+    // own is Select (and Shift + Return is Start + Select together). Ctrl only changes the arrow keys, see below.
+    if (keymap::isCtrl(code)) {
+        ctrlHeld_ = pressed;
         return;
     }
+    if (keymap::isShift(code)) {
+        shiftHeld_ = pressed;
+        if (!textMode_ && value != 2) handleStartSelect(device, BTN_SELECT, value, out);
+        return;
+    }
+    if (value == 1 && shiftHeld_ && selectHold_.dev == device.index) selectHold_.used = true;   // Shift + another key is not a Select
     if (textMode_) {
         // An on-screen keyboard is open: the keyboard types. A key that types is taken whole (press, auto-repeat and release), so
         // F, V, Q, comma, dot, Space and Enter never also act as shortcuts. Escape and the arrows keep their usual jobs (cancel, move).
@@ -321,11 +329,33 @@ void Input::handleKey(const Device &device, uint16_t code, int32_t value, std::v
         if (value == 1) out.push_back(Action::Search);              // S: the search field of the tab, with the keyboard
         return;
     }
+    if (!textMode_) {
+        const int tab = keymap::tabNumberOf(code);
+        if (tab != 0) {
+            if (value == 1) out.push_back(tabAction(tab));
+            return;
+        }
+    }
+    // A key that stands for a pad button (keymap::roleOf): from here on it travels as that button, but without the swap of "the right
+    // button confirms", which is for pads.
+    bool fromKey = false;
+    if (!textMode_) {
+        if (ctrlHeld_ && value == 2 && (code == KEY_LEFT || code == KEY_RIGHT)) return;   // Ctrl + arrow switches the tab once per press
+        const keymap::Role role = keymap::roleOf(code, ctrlHeld_ && value == 1);
+        const uint16_t button = role == keymap::Role::Confirm ? BTN_SOUTH : role == keymap::Role::Back ? BTN_EAST
+            : role == keymap::Role::Start ? BTN_START : role == keymap::Role::X ? BTN_NORTH : role == keymap::Role::Y ? BTN_WEST
+            : role == keymap::Role::L1 ? BTN_TL : role == keymap::Role::R1 ? BTN_TR : 0;
+        if (button != 0) {
+            if (value == 2) return;   // a held key does not repeat its button
+            code = button;
+            fromKey = true;
+        }
+    }
     if (device.genericButtons) code = gamepadCode(code);
     else if (device.shiftedXbox) code = shiftedXboxCode(code);
     else if (device.sonyLayout) code = sonyCode(code);   // Triangle is the top button, as Y on an Xbox pad (issue #14)
     // "The right button confirms": the two face buttons swap their jobs for the GUI's navigation.
-    if (confirmOnRight_) {
+    if (confirmOnRight_ && !fromKey) {
         if (code == BTN_SOUTH) code = BTN_EAST;
         else if (code == BTN_EAST) code = BTN_SOUTH;
     }
@@ -382,7 +412,7 @@ void Input::handleKey(const Device &device, uint16_t code, int32_t value, std::v
     if (!pressed) return;
 
     switch (code) {
-    case BTN_SOUTH: case KEY_ENTER: case KEY_KPENTER: case KEY_SPACE:
+    case BTN_SOUTH: case KEY_SPACE:
         out.push_back(Action::Confirm);
         break;
     case BTN_EAST: case KEY_ESC: case KEY_BACKSPACE:

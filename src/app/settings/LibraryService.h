@@ -159,6 +159,8 @@ public:
     virtual void reloadSavedGameList() = 0;
 
     // ---- TheGamesDB
+    virtual bool theGamesDbBoxart() const = 0;                             // Preferences::theGamesDbBoxart(); off by default
+    virtual void setTheGamesDbBoxart(bool on) = 0;
     virtual TheGamesDbStatus theGamesDb() const = 0;
     virtual bool startTheGamesDbCheck() = 0;                               // startApiKeyCheck()
     // Writes the API key into thegamesdb-settings.ini (TheGamesDBClient::saveKey); empty removes it. False: nothing changed.

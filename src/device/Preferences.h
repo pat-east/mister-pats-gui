@@ -83,6 +83,11 @@ public:
     void setColorTheme(int index);
     bool darkMode() const { return darkMode_; }
     void setDarkMode(bool enabled);
+    // TheGamesDB as a source of the box art run (Settings -> Game data -> TheGamesDB). Off by default: each game it is asked about costs two
+    // API calls of a small monthly allowance.
+    bool theGamesDbBoxart() const { return theGamesDbBoxart_; }
+    void setTheGamesDbBoxart(bool enabled);
+
     // ScreenScraper.fr video previews (Settings -> ScreenScraper.fr). Off by default.
     bool screenScraperEnabled() const { return screenScraperEnabled_; }
     void setScreenScraperEnabled(bool enabled);
@@ -180,6 +185,7 @@ private:
     int highContrastColor_ = 2; // ThemeNames::kDefaultHighContrastColor (Yellow)
     int colorTheme_ = 0;
     bool darkMode_ = true;
+    bool theGamesDbBoxart_ = false;
     bool screenScraperEnabled_ = false;
     int screenScraperVolume_ = 0;
     int screenScraperDelay_ = 5;

@@ -15,6 +15,7 @@
 #include <utility>
 
 #include "app/EmptyPages.h"
+#include "app/SystemNames.h"
 #include "app/GameTab.h"
 #include "app/GridPage.h"
 #include "app/Hints.h"
@@ -342,7 +343,7 @@ private:
         return [this, &list, size](int i, bool onCursor, GridTile &tile) {
             const GameInfo &g = list[size_t(i)];
             tile.label = g.title;
-            tile.sublabel = g.systemName;
+            tile.sublabel = getSystemName(g.systemName, true);
             tile.favorite = g.favorite;
             tile.art = library_.gameArt(g.ref, size, onCursor);
             return true;

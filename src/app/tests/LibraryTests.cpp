@@ -114,6 +114,24 @@ TEST(scan_with_box_art_to_the_end) {
     CHECK_EQ(r.lib().tasksClosed, 1);
 }
 
+TEST(missing_box_art_refetch_all_by_start_and_by_the_button) {
+    {
+        Rig r;
+        r.openPage("library/missing");
+        CHECK(r.flow() == nullptr);
+        r.keys("start");                                // the quick key: all of them
+        CHECK(r.flow() != nullptr);                     // the box art run's progress page
+    }
+    {
+        Rig r;
+        r.openPage("library/missing");
+        r.keys("up,up");                                // from the first row to "Re-fetch all" in the title row
+        CHECK(r.flow() == nullptr);
+        r.keys("a");                                    // A on the button
+        CHECK(r.flow() != nullptr);
+    }
+}
+
 TEST(scan_done_shows_rows_and_offers_the_missing_box_art_list) {
     Rig r;
     r.open("library", "library.build");
@@ -630,6 +648,17 @@ TEST(cores_back_at_every_step) {
 // ================================================================================================ TheGamesDB API key
 
 void typeText(Rig &r, const std::string &text) { for (char c : text) r.press(textEvent(c)); }
+
+TEST(tgdb_boxart_source_is_off_by_default_and_switches_with_a) {
+    Rig r;
+    r.tab.focusCategoryForTest("gamedata");         // the cursor is on the first row; the switch is the fifth
+    r.keys("down,down,down,down");
+    CHECK(!r.lib().tgdbBoxart);                     // off by default: the box art run does not spend the allowance
+    r.keys("a");
+    CHECK(r.lib().tgdbBoxart);
+    r.keys("a");
+    CHECK(!r.lib().tgdbBoxart);
+}
 
 TEST(tgdb_key_is_entered_saved_and_tested_at_once) {
     Rig r;

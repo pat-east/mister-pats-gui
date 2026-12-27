@@ -1,4 +1,5 @@
 #include "app/ListDetail.h"
+#include "app/SystemNames.h"
 
 #include <algorithm>
 #include <cmath>
@@ -36,7 +37,7 @@ std::string ListDetail::factsLine(const GameInfo &g, const GameDetail &d) {
         const bool number = d.players.find_first_not_of("0123456789") == std::string::npos;
         players = ui::plural("detail.players", number ? std::atol(d.players.c_str()) : 2, {d.players});
     }
-    return ui::joinParts({g.systemName, d.genre, d.year, players});
+    return ui::joinParts({getSystemName(g.systemName, true), d.genre, d.year, players});
 }
 
 bool ListDetail::update(const GameRef &focused, float dt) {
@@ -232,7 +233,7 @@ void ListDetail::drawSliding(ui::Painter &p, const ui::Theme &t, const ui::Rect 
     // The same parts as the Game options: system, genre and year in a line, the players and the rating as chips, and the small line of the rest
     // (the arcade core file, developer, publisher).
     DetailSubject facts;
-    facts.subline = g.systemName;
+    facts.subline = getSystemName(g.systemName, true);
     facts.sublineRest = ui::joinParts({detail_.genre, detail_.year});
     if (!detail_.players.empty()) {
         DetailChip c;

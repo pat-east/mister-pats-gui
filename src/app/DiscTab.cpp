@@ -29,6 +29,8 @@
 namespace patsgui {
 namespace {
 
+bool isTabNumber(Event e) { int n; return isTabNumberEvent(e, n); }
+
 using Media = DiscStatus::Media;
 using Console = DiscStatus::Console;
 
@@ -66,7 +68,7 @@ public:
         if (backupStep_ != BackupStep::None) return handleBackupStep(e);
         if (viewerOpen_ || infoOpen_) return handleViewer(e);
         // Leaving the tab (or the GUI) abandons a start that is still re-checking, as the Classic screen does.
-        if (disc.launching && (e == Event::TabPrev || e == Event::TabNext || e == Event::Back))
+        if (disc.launching && (e == Event::TabPrev || e == Event::TabNext || isTabNumber(e) || e == Event::Back))
             library_.cancelDiscLaunch();
         if (disc.media == Media::Readable) {
             if (e == Event::Confirm || e == Event::Up || e == Event::Down || e == Event::Left || e == Event::Right) {
@@ -278,7 +280,7 @@ private:
 
     bool handleBackupStep(Event e) {
         ui::ModalEvent me;
-        if (!toModalEvent(e, me)) return true;   // tab switches wait while a question is open
+        if (!toModalEvent(e, me, modals_)) return true;   // tab switches wait while a question is open
         const int selected = modals_.topSelected();
         const ui::ModalResult r = modals_.handle(me);
         const bool left = r == ui::ModalResult::Closed || r == ui::ModalResult::Cancelled;
@@ -307,10 +309,10 @@ private:
     // While a backup runs or its outcome is waiting. The running one lets the tab switches through: it goes on in the background.
     bool handleBackupState(Event e, const DiscBackupState &backup) {
         const bool running = backup.phase == DiscBackupState::Phase::Running;
-        if (running && (e == Event::TabPrev || e == Event::TabNext)) return false;
+        if (running && (e == Event::TabPrev || e == Event::TabNext || isTabNumber(e))) return false;
         ui::ModalEvent me;
         if (backup.phase == DiscBackupState::Phase::Finishing) return true;   // a moment: the library is being updated
-        if (!toModalEvent(e, me)) return true;
+        if (!toModalEvent(e, me, modals_)) return true;
         if (running) {
             if (stopAsk_) {
                 if (me == ui::ModalEvent::Confirm) library_.cancelBackup();

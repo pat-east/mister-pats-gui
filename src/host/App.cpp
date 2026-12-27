@@ -169,6 +169,7 @@ bool App::initialize(const Options &options) {
         MediaScraper::Fallbacks fallbacks;
         fallbacks.theGamesDb = &theGamesDB_;
         fallbacks.screenScraper = &screenScraper_;
+        fallbacks.theGamesDbBoxart = [this] { return preferences_.theGamesDbBoxart(); };
         fallbacks.screenScraperEnabled = [this] { return preferences_.screenScraperEnabled(); };
         fallbacks.screenScraperRegion = [this] { return preferences_.screenScraperRegion(); };
         scraper_.setFallbacks(fallbacks);

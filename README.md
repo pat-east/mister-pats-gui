@@ -340,7 +340,7 @@ In the MiSTer menu, F12 or the menu/guide button of your pad opens its on-screen
 MiSTer itself does that, not the GUI. On an Xbox 360 pad it is normally the Guide button.
 
 **Do I need a keyboard?**
-No. Everything the GUI offers works with a controller.
+No. Everything the GUI offers works with a controller. A keyboard works as well, as the only input: see the key list under Controls, or Settings → Help → Keyboard.
 
 ## Requirements
 
@@ -369,14 +369,16 @@ For the toolchain, dependencies, build and deployment steps, see
 | Input | Action |
 | --- | --- |
 | D-pad / stick / arrow keys | Move |
-| A / Enter | Open, or start the game |
-| B / Escape | Back |
-| Start | Move the cursor to the search field (on the field: open the keyboard) |
-| Select | Open game actions: Play, Achievements or Set different box art for the selected game |
-| Hold X / F | Add to…: Favorites, one of your playlists or a new playlist (in a playlist: remove the game from it) |
+| A / Space, key A | Open, or start the game |
+| B / Escape, key B | Back |
+| Start / Return | Move the cursor to the search field (on the field: open the keyboard) |
+| Select / Shift | Open game actions: Play, Achievements or Set different box art for the selected game |
+| Hold X (key X or F) | Add to…: Favorites, one of your playlists or a new playlist (in a playlist: remove the game from it) |
 | X on the search field | Filter games (Games tab, once Game info is downloaded) |
-| Y / V | Cycle view (Grid, Boxart small, List, Sliding view) |
-| LB / RB, Page up/down, Tab | Switch tab |
+| Y (key Y, Z or V) | Cycle view (Grid, Boxart small, List, Sliding view) |
+| LB / RB, Ctrl + Left / Right, Page up/down, Tab | Switch tab |
+| 1 to 9, F1 to F9 | Go to the 1st to 9th tab of the row (only the tabs that are shown count: without the Disc tab, 2 is Home) |
+| Shift + Return | Start + Select together: Return to MiSTer menu? |
 | LT / RT (L2/R2), `,` / `.` | Jump to the previous/next initial letter |
 | Menu button, long press | Leave a running game and return to the GUI |
 | S | Search: the cursor goes to the search field and the keyboard opens (Home, Games, Favorites, a system's game list, Arcade) |
@@ -396,7 +398,7 @@ below; **A** sets or clears a value, **Y** clears every filter. Select the on-sc
 With a physical keyboard, press **S** on any of those tabs: the cursor goes to the search field and the on-screen keyboard
 opens at once. While any on-screen keyboard is open (the search, a Wi-Fi password, a name, the Kiosk PIN), the keyboard
 types into it: letters, digits and symbols go in, **Backspace** deletes, **Enter** is Done and **Esc** cancels; the shortcuts
-(F, V, Q, comma, dot) are typing keys then. The keys are read as a US keyboard, so another layout types the US character of
+(A, B, X, Y, Z, F, V, Q, Space, Return, the number keys, comma, dot) are typing keys then. The keys are read as a US keyboard, so another layout types the US character of
 each key. Search terms match the beginnings of words in game titles; Home, Games and Favorites also match
 system names. All terms must match, in any order. Clear the field and submit to restore the full
 current collection.

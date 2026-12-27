@@ -319,7 +319,11 @@ Do not draw a primary, secondary, or Cancel button inside a dialog or panel.
 - A dialog that cannot continue yet says why in its text (for example "No internet connection",
   "Pick at least one file to continue.") and leaves the matching action out of the footer.
 - **Start** may trigger the "continue" action as a shortcut; list it in the footer as
-  "Start <action>".
+  "Start <action>". The rule for Start (owner decision, 2026-12-27): in a wizard or flow it is the quick confirm
+  of the continue button in the title row (A presses that button); in a dialog (a question, a notice, a result) Start
+  acts like A, hidden, without its own hint; over a list to choose from A selects, so Start does nothing there. A screen
+  whose own action is Start shows it as a button at the right of the title row ("Delete all (Start)", "Re-fetch all (Start)",
+  "Review (3) (Start)"): Up from the first row reaches it, A presses it.
 - Do not repeat the hint line inside the dialog.
 - The large focusable action inside a screen (such as **Play** on the Disc tab) is a
   separate component. When focused and ready, it uses a solid accent fill, contrast-selected

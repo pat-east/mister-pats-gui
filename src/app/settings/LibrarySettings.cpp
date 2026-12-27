@@ -71,6 +71,7 @@ int LibrarySettings::current(const std::string &rowId) const {
     LibraryService *s = service();
     if (!s) return kNoValue;                                    // no service: the tab keeps the value in memory
     if (rowId == "library.versions") return s->organizeGameVersions() ? 1 : 0;
+    if (rowId == "library.tgdb.boxart") return s->theGamesDbBoxart() ? 1 : 0;
     if (rowId == "library.ss.video") return s->screenScraperEnabled() ? 1 : 0;
     if (rowId == "library.ss.sound") return library::volumeIndex(s->screenScraperVolume());
     if (rowId == "library.ss.region") return library::regionIndex(s->screenScraperRegion());
@@ -85,6 +86,7 @@ void LibrarySettings::changed(const std::string &rowId, int value) {
     LibraryService *s = service();
     if (!s) return;
     if (rowId == "library.versions") s->setOrganizeGameVersions(value != 0);   // + Context::onGameVersionSettingChanged (the adapter)
+    else if (rowId == "library.tgdb.boxart") s->setTheGamesDbBoxart(value != 0);
     else if (rowId == "library.ss.video") s->setScreenScraperEnabled(value != 0);   // on: forgetAccount + checkAccount; off: preview.stop()
     else if (rowId == "library.ss.sound") s->setScreenScraperVolume(library::volumeAt(value));
     else if (rowId == "library.ss.region") s->setScreenScraperRegion(library::regionAt(value));

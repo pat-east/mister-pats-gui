@@ -55,6 +55,7 @@ public:
     struct Fallbacks {
         TheGamesDBClient *theGamesDb = nullptr;
         ScreenScraperService *screenScraper = nullptr;
+        std::function<bool()> theGamesDbBoxart;               // Settings -> Game data -> TheGamesDB -> Use as boxart source; unset = on
         std::function<bool()> screenScraperEnabled;           // Settings -> Game data -> ScreenScraper.fr switch
         std::function<std::string()> screenScraperRegion;     // "eu" "us" "jp"
     };

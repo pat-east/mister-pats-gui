@@ -6,6 +6,8 @@
 #include "app/tests/Generic.h"
 #include "app/tests/Test.h"
 
+#include "app/ModalInput.h"
+
 namespace tt {
 namespace {
 
@@ -149,4 +151,16 @@ struct Registration {
 static Registration registration;
 
 }  // namespace
+}  // namespace tt
+
+namespace tt {
+// Start is the quick confirm of a dialog (owner decision 2026-12-27), except over a list to choose from, where A selects.
+TEST(dialogs_start_confirms_like_a_except_over_a_choose_list) {
+    ui::ModalStack ask, choose;
+    ask.push(ui::Modal::confirm(ui::Text::data("Delete?"), ui::Text::data("Sure?")));
+    choose.push(ui::Modal::choose(ui::Text::data("Pick"), {ui::ModalChoice()}));
+    ui::ModalEvent me;
+    CHECK(patsgui::toModalEvent(patsgui::Event::Start, me, ask) && me == ui::ModalEvent::Confirm);
+    CHECK(!patsgui::toModalEvent(patsgui::Event::Start, me, choose));
+}
 }  // namespace tt

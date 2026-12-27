@@ -135,15 +135,25 @@ public:
         icon.draw(p, x, y, t.palette.focus);
         const int titleX = x + side + t.px(24);
         const int titleH = p.lineHeight(ui::FontRole::Bold, t.size(ui::TextRole::Heading));
+        // A playlist of the user's: [pencil] Edit (A) at the top right. The cursor is on the row, so the button is the one A presses (drawn focused).
+        int editW = 0;
+        if (list && !list->builtIn) {
+            const int bh = std::max(t.px(50), p.lineHeight(ui::FontRole::Bold, t.size(ui::TextRole::Body)) + t.px(16));
+            editW = std::min(r.w * 36 / 100, t.px(250));
+            ui::ActionButtonExtra edit;
+            edit.icon = "pencil";
+            ui::drawActionButton(p, t, {r.right() - pad - editW, y, editW, bh}, ui::Text::key("settings.library.playlists.edit").str(), ui::ButtonState::Ready, true, edit);
+            editW += t.px(16);
+        }
         const std::string name = isNew ? ui::Text::key("settings.library.playlists.new").str() : (list ? list->name : std::string());
-        drawLabel(p, t, {titleX, y + t.px(6), r.right() - pad - titleX, titleH}, name, ui::TextRole::Heading, ui::TextTier::Primary, ui::Align::Left, true);
+        drawLabel(p, t, {titleX, y + t.px(6), r.right() - pad - titleX - editW, titleH}, name, ui::TextRole::Heading, ui::TextTier::Primary, ui::Align::Left, true);
         std::string sub;
         if (isNew) sub = ui::Text::key("settings.library.playlists.detail.new").str();
         else if (list)
             sub = list->id == kFavoritesList ? ui::Text::key("settings.library.playlists.builtin.favorites").str()
                 : list->id == kRecentList ? ui::Text::key("settings.library.playlists.builtin.recent").str()
                 : ui::format(list->count == 1 ? "playlists.games.one" : "playlists.games.other", {std::to_string(list->count)});
-        drawTextBlock(p, t, {titleX, y + t.px(6) + titleH + t.px(8), r.right() - pad - titleX, side}, sub, ui::TextRole::Body, ui::TextTier::Muted);
+        drawTextBlock(p, t, {titleX, y + t.px(6) + titleH + t.px(8), r.right() - pad - titleX - editW, side}, sub, ui::TextRole::Body, ui::TextTier::Muted);
         y += side + t.px(28);
         if (!list) return;
         p.fillRect({x, y, w, 1}, t.palette.textMuted.withAlpha(80));
@@ -217,6 +227,7 @@ private:
             PlaylistEditor::Spec spec;
             spec.title = ui::Text::key("playlist.new.title");
             spec.button = ui::Text::key("playlist.new.create");
+            spec.buttonIcon = "plus-lg";
             stack.push(std::unique_ptr<SettingsPage>(new PlaylistEditorPage(
                 lib, spec, [&lib](const std::string &name, const std::string &icon) { std::string id; return lib.createPlaylist(name, icon, id); },
                 [&stack](const std::string &name) { stack.toast(ui::Text::data(ui::format("note.playlist.created", {name}))); })));
@@ -290,6 +301,7 @@ void registerPlaylistsStrings(ui::Catalog &c) {
     c.set("settings.library.playlists.detail.new", "Make a list of your own, with a name and an icon.");
     c.set("settings.library.playlists.detail.empty", "No games yet. Hold X on a game and choose this list.");
     c.set("settings.library.playlists.detail.more", "and {1} more");
+    c.set("settings.library.playlists.edit", "Edit");
     c.set("settings.library.playlists.rename", "Rename");
     c.set("settings.library.playlists.icon", "Change icon");
     c.set("settings.library.playlists.delete", "Delete");

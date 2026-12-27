@@ -294,7 +294,7 @@ bool handle(State &state, Event event) {
     // Start + Select together: the question "Return to MiSTer menu?". Not over a dialog or a flow of a tab, and not twice.
     if (!state.leaveMenu.empty()) {
         ui::ModalEvent me;
-        if (toModalEvent(event, me) && state.leaveMenu.handle(me) == ui::ModalResult::Confirmed) {
+        if (toModalEvent(event, me, false) && state.leaveMenu.handle(me) == ui::ModalResult::Confirmed) {
             if (state.services && state.services->settings && state.services->settings->systemService)
                 state.services->settings->systemService->returnToMisterMenu();
         }
@@ -355,7 +355,14 @@ bool handle(State &state, Event event) {
                 switchTo(state, Tab::Home);
             }
             break;
-        default: break;
+        default: {
+            int n;   // a number key or an F key of a physical keyboard: the n-th tab of the row that is shown (none beyond the last)
+            if (isTabNumberEvent(event, n)) {
+                const std::vector<Tab> row = visibleTabs(state);
+                if (n <= int(row.size())) { forgetBackTarget(state); switchTo(state, row[size_t(n - 1)]); }
+            }
+            break;
+        }
     }
     return false;
 }

@@ -1,4 +1,5 @@
 #include "app/SystemsTab.h"
+#include "app/SystemNames.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -182,7 +183,7 @@ void SystemsTab::drawGrid(Painter &p, const Theme &t, const Rect &area) {
     for (const SystemInfo &s : shown_) o.secondLine = o.secondLine || s.noCore || lacksBios(s.id);   // the second line says "No core" (D17) or "BIOS missing"
     grid_.draw(p, t, area, false, int(shown_.size()), cursor_, true, o, [&](int i, bool, GridTile &tile) {
         const SystemInfo &s = shown_[size_t(i)];
-        tile.label = s.name;                               // the name only, as Classic; "No core" where it applies
+        tile.label = getSystemName(s.name, true);                               // the name only, as Classic; "No core" where it applies
         if (s.noCore) tile.sublabel = Text::key("systems.noCore").str();                 // without a core nothing starts, so that says more
         else if (lacksBios(s.id)) tile.sublabel = Text::key("systems.noBios").str();
         tile.art = library_.systemArt(s.id, ArtSize::Grid);   // the icon, centered in the standard tile

@@ -115,6 +115,7 @@ bool Preferences::load(const std::string &file) {
     highContrastColor_ = ThemeNames::kDefaultHighContrastColor;
     colorTheme_ = ThemeNames::kDefaultColorTheme;
     darkMode_ = true;
+    theGamesDbBoxart_ = false;
     screenScraperEnabled_ = false;
     screenScraperVolume_ = 0;
     screenScraperDelay_ = 5;
@@ -194,6 +195,7 @@ bool Preferences::load(const std::string &file) {
                 value == 1200 || value == 1800 || value == 3600)
                 screensaverDelay_ = value;
         }
+        else if (line == "theGamesDbBoxart=1") theGamesDbBoxart_ = true;
         else if (line == "screenScraper=1") screenScraperEnabled_ = true;
         else if (line == "screenScraperSound=1") screenScraperVolume_ = 25;   // the first version's switch
         else if (line.compare(0, 20, "screenScraperVolume=") == 0) {
@@ -396,6 +398,11 @@ void Preferences::setDarkMode(bool enabled) {
     save();
 }
 
+void Preferences::setTheGamesDbBoxart(bool enabled) {
+    theGamesDbBoxart_ = enabled;
+    save();
+}
+
 void Preferences::setScreenScraperEnabled(bool enabled) {
     screenScraperEnabled_ = enabled;
     save();
@@ -586,6 +593,7 @@ bool Preferences::save() const {
     if (colorTheme_ != ThemeNames::kDefaultColorTheme)
         out << "colorTheme=" << ThemeNames::colorThemeName(colorTheme_) << "\n";
     if (!darkMode_) out << "darkMode=0\n";
+    if (theGamesDbBoxart_) out << "theGamesDbBoxart=1\n";
     if (screenScraperEnabled_) out << "screenScraper=1\n";
     if (screenScraperVolume_ != 0) out << "screenScraperVolume=" << screenScraperVolume_ << "\n";
     if (screenScraperDelay_ != 5) out << "screenScraperDelay=" << screenScraperDelay_ << "\n";

@@ -25,6 +25,8 @@ public:
     void update(float deltaSeconds) override;
     bool organizeGameVersions() const override;
     void setOrganizeGameVersions(bool on) override;
+    bool theGamesDbBoxart() const override;
+    void setTheGamesDbBoxart(bool on) override;
     bool screenScraperEnabled() const override;
     void setScreenScraperEnabled(bool on) override;
     int screenScraperVolume() const override;

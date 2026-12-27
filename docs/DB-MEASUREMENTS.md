@@ -30,13 +30,14 @@ every measurement, what it decides, the pass criterion, what happens if it fails
 | **M9** | Size and memory: what do SQLite (with and without FTS5), RapidFuzz and the ORM add to the binary and to the resident size of the GUI and of the API service? | Build sizes, `/proc/<pid>/status` of the harness with a database loaded | binary +1 MB at most; the service stays within 15 MB idle and 25 MB in a search | smaller caches, FTS5 left out, the service reads per request | the compile options, the budgets in `docs/API.md` | host, device |
 | **M10** | **Roots.** Does the MiSTer's Linux give a volume id for the SD card and USB drives, and what are the mount options and file systems? | Read only: `ls -l /dev/disk/by-uuid`, `blkid`, `mount`, `/proc/mounts`, `df`, and the contents of `gamesdb/roots.tsv` | a stable id per drive | the probe path stays the key, with the weakness noted in 3.14 | `tbl_root` recognition, `sync` mounts (feeds M2) | device, read only |
 | **M11** | The real sizes: how many games, files, favorites, playlist entries, history entries, info files, how large is `mister-pat/`? | Read only: `du`, `wc -l`, `ls` over the files of DATABASE.md section 10 | none; these are inputs | none | the estimates of 3.12, the wizard's time, the size of the backup set | device, read only |
+| **M12** | **Restart of the GUI around a game.** The GUI exits when a game starts and starts again afterwards. How long does it take from process start to the first list, with a warm and with a cold page cache, for 50,000 games? Where does the time go: reading the file, building `Library` and the lists, drawing? Does a core such as Saturn or PSX evict the cached file while it runs? | Harness with a database of the estimated size (3.12): time stamps at open, end of the first library read, first list; once right after a restart of the harness (warm), once after dropping the cache on the host or with a large read on the device; `/proc/meminfo` before and after a large core has run (owner present, read only on the running system) | first list in under one second warm; under three seconds cold | none needed if met. Otherwise in this order: a snapshot of the built lists in a RAM file under `/dev/shm`, read back at start (DATABASE.md, section 3, "Keeping the data in memory between runs"); lazy building of the lists the first screen does not show; a database holder process only as the last resort | decision 14 of DATABASE.md | host, device |
 
 ## Order
 
 1. **Host only, no device:** M0 (harness), M6 (needs the owner's exported lists), the host baselines of M2, M4, M5 and M8 with a synthetic library. A week of work at most, and it already
    answers whether fuzzy search and the title rule are worth the device time.
 2. **Device, read only:** M10 and M11 (a few `ls`, `cat`, `blkid`, `du`), after the owner's okay.
-3. **Device, benchmark binary:** M2, M3, M4, M5, M7, M8, M9 in one session with the owner present at the beginning, each run announced and limited.
+3. **Device, benchmark binary:** M2, M3, M4, M5, M7, M8, M9, M12 in one session with the owner present at the beginning, each run announced and limited.
 4. **Device, power cut:** M1 last, because it is the only one that needs the owner's hands and can interrupt a run in the middle.
 
 ## What each failure changes
@@ -50,6 +51,7 @@ every measurement, what it decides, the pass criterion, what happens if it fails
 | M5 fails | no fuzzy search; exact search over every name (aliases) and the `similar_title` suggestions only in the review lists, computed in batches |
 | M6 below 97 % | the rule's steps change; if it does not reach it, the grouping is left to `GAME-VERSIONS.md` as it is and `title_key` is only a lookup |
 | M7 too slow | `fp1` reads less; moves of games without user data become proposals only |
+| M12 over budget | the snapshot of the built lists (a RAM file under `/dev/shm`), then lazy building; no separate process for the database |
 | M9 over budget | FTS5 stays out; the service answers fuzzy searches with `501` and keeps to exact |
 
 **Nothing is frozen before M1, M2, M4 and M6 are in.** They decide the journal mode, `page_size`, the lookups and the title key, which are the parts of the first schema that cannot be changed later.

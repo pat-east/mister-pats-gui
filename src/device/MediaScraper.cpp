@@ -137,7 +137,8 @@ void MediaScraper::start(const GameDatabase &database, const Options &options,
     theGamesDbFailures_ = 0;
     // Which other sources can be asked in this run.
     theGamesDbKey_ = fallbacks_.theGamesDb ? fallbacks_.theGamesDb->apiKey() : std::string();
-    theGamesDbOn_ = !theGamesDbKey_.empty();
+    // The key alone is not enough: the user may keep TheGamesDB for discs and game options and not spend its allowance on covers.
+    theGamesDbOn_ = !theGamesDbKey_.empty() && (!fallbacks_.theGamesDbBoxart || fallbacks_.theGamesDbBoxart());
     screenScraperOn_ = false;
     if (fallbacks_.screenScraper && fallbacks_.screenScraperEnabled && fallbacks_.screenScraperEnabled()) {
         const ScreenScraperCredentials login = ScreenScraperSettings::load();

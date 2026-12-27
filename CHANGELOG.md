@@ -5,6 +5,14 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.10.15] - Unreleased
+
+### Added
+
+- **Keyboard as an input.** A physical keyboard now stands for the whole controller: arrow keys, **A** or **Space** (A), **B** or **Esc** (B), **Return** (Start), **X**, **Y** or **Z** (Y), **Ctrl + Left / Right** (L1 / R1, switch tab), **Shift** pressed on its own (Select) and **Shift + Return** (Start + Select: Return to MiSTer menu). The number keys **1 to 9** and **F1 to F9** go to the 1st to 9th tab of the row; only the tabs that are shown count, so without the Disc tab 2 is Home. While an on-screen keyboard is open the keys type, as before. Return was A and is now Start, as on a pad. The key list is in Settings -> Help -> Keyboard.
+- **CRT: short system names.** On the CRT displays the long names no longer run off a tile or the header: Commodore 64 is C64, Game Boy Advance GBA, TurboGrafx-16 TGFX-16, Master System SMS (and a few more, such as GBC, N64, Jaguar, Coleco). They are used on the Systems tab, in the header and the tiles of a game list and in the line under a game's title. Settings, search and Full HD keep the full names.
+- **TheGamesDB as a box art source (switch).** Settings -> Game data -> TheGamesDB has a new switch, **Use as boxart source**, off by default. When libretro has no cover for a game, Prepare box art and Missing box art ask TheGamesDB only if it is on. Each game costs two requests of TheGamesDB's monthly allowance, so a large library could use it up; with the switch off, the API key is still used for the Game options, the Disc tab and the box art picker.
+
 ## [0.10.14] - 2026-12-27
 
 ### Added

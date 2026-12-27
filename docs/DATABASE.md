@@ -48,6 +48,16 @@ SQLite is public domain, one C file (the amalgamation, `sqlite3.c` and `sqlite3.
 - **Memory:** the GUI sets the page cache to the size of the file (at most 32 MB) and reads the whole file once at start, in the background, so the first screens do not wait. The API service uses a small cache (2 MB) and reads what it is asked for.
 - **Visibility between the processes:** each process keeps what it needs in its own memory structures and treats the database as storage and meeting point. Changes of the other process are noticed with `PRAGMA data_version` (a cheap call, made by the ORM) when a screen opens and every few seconds on a timer, never in a tight loop.
 
+### Keeping the data in memory between runs
+
+The GUI ends when a game starts and starts again afterwards, so each run reads the database again. The file itself is quick to read (about 25 to 30 MB at 50,000 games, and Linux keeps it in the page cache after the GUI has ended while memory lasts). The costly part is building the structures that `Library` and the lists use. Options, in the order we would take them, and only if measurement M12 shows a need:
+
+1. **Nothing.** The page cache and a fast build are enough (target: first list in under one second warm).
+2. **A snapshot of the built lists** in a RAM file under `/dev/shm`, written when the GUI ends and read back at the next start. It is a cache, not data: a missing or outdated snapshot (a reboot, a changed `tbl_meta` change sequence) is ignored and the lists are built from the database. It holds no information that exists nowhere else, so rule 5 does not apply to it. No new process and no socket.
+3. **A process that holds the database**, like the API service, with the GUI reading through a local socket. This is the last resort. It costs a socket round trip per query, breaks the direct ORM access of the GUI, would exceed the API service's memory budget (15 MB idle), runs only when the service is enabled, and makes the GUI depend on a second process.
+
+The decision is open question 14.
+
 ## 4. Schema conventions
 
 *(Section 5 has the column test and the generic tables; this section is the short list of the naming rules.)*
@@ -387,3 +397,4 @@ Recommendation first.
 11. **Where is the line between "instant" and "deferred"?** Recommendation: every index on a table that existed before the migration is deferred, whatever its size; the only synchronous index is one on a fresh table. Simple to check by lint.
 12. **Calibration of the estimate.** Measure `CREATE INDEX` on 100,000 rows on the device once (spike S0 adds it) and store the cost per row as a constant.
 13. **Derived structures and rule 5.** An FTS5 table is derived: it holds no data that exists nowhere else and is rebuilt with `INSERT INTO t(t) VALUES('rebuild')`. Rule 5 forbids removing tables. Recommendation: an explicit exemption for derived search structures, so a changed tokenizer or normalization can replace one (the new table under a new name, the old one dropped after the rebuild), and so backup copies can leave them out and a restore rebuilds them in the background. Without the exemption the old table stays forever. Needs the owner's yes before FTS5 is used.
+14. **Memory between runs.** Page cache only, a snapshot of the built lists in `/dev/shm`, or a process that holds the database (section 3, "Keeping the data in memory between runs")? Recommendation: measure first (M12 in DB-MEASUREMENTS.md), take the snapshot only if the first list takes more than one second warm, and keep a holder process as the last resort.

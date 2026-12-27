@@ -39,6 +39,7 @@ public:
     std::string tgdbResult = "success";  // success | invalid | neterror
     std::string tgdbKey;                 // what saveTheGamesDbKey() was given last
     int tgdbKeySaves = 0;
+    bool tgdbBoxart = false;
     // Counters of what the category called (a test compares them with what Classic would have called).
     int reloads = 0, tasksClosed = 0, accountChecks = 0, tgdbChecks = 0, scanStarts = 0, artworkStarts = 0, coreChecks = 0,
         coreFreshChecks = 0, coreInstalls = 0, loginSaves = 0, jumpStarts = 0, jumpArtworkStarts = 0;
@@ -179,6 +180,8 @@ public:
         ssEnabled = on;
         if (on) { forget(); checkAccount(); }
     }
+    bool theGamesDbBoxart() const override { return tgdbBoxart; }
+    void setTheGamesDbBoxart(bool on) override { tgdbBoxart = on; }
     int screenScraperVolume() const override { return ssVolume; }
     void setScreenScraperVolume(int v) override {
         if (v == 0 || v == 100 || v == 75 || v == 50 || v == 25 || v == 10) ssVolume = v;

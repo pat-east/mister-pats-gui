@@ -705,6 +705,8 @@ void PatsGuiScreen::handle(Action action) {
         case Action::Search:  event = patsgui::Event::Search; break;
         case Action::Delete:  event = patsgui::Event::X; break;   // Backspace in a keyboard: the delete key of the dialog
         default: {
+            int tab;
+            if (isTabAction(action, tab)) { event = patsgui::tabNumberEvent(tab); break; }
             char typed;
             if (!isTextAction(action, typed)) return;
             event = patsgui::textEvent(typed);
