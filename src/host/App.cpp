@@ -168,6 +168,7 @@ bool App::initialize(const Options &options) {
     // What the new GUI's Settings adapters (src/host/bridge/settings/) use of App (Context::settingsHost).
     context_->settingsHost.captureMode = capturing();   // a screenshot copy: developer mode stays off
     context_->settingsHost.scan = &scan_;
+    scan_.skipArcadeVerification = [this] { return preferences_.skipArcadeVerification(); };
     context_->settingsHost.scraper = &scraper_;
     {   // Where a cover comes from when libretro has none: TheGamesDB (the user's key), then ScreenScraper.fr (the user's account, the switch on)
         MediaScraper::Fallbacks fallbacks;

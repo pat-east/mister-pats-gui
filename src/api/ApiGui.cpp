@@ -338,6 +338,16 @@ bool Api::guiRoute(const Request &request, Response &out) {
             }
             JsonWriter args;
             args.beginObject().key("system").value(system->name).key("game").value(game.path).key("version").value(path == game.path ? std::string() : path).endObject();
+            // While a game runs the GUI cannot look anything up: the set it saved earlier is served instead.
+            const StatusSnapshot status = source_ ? source_->read() : StatusSnapshot();
+            std::string saved;
+            if (!status.guiShowing && settings_.savedAchievements && settings_.savedAchievements(path, saved)) {
+                out = Response();
+                out.body = saved;
+                out.headers.push_back({"Cache-Control", "no-store"});
+                out.headers.push_back({"X-Content-Type-Options", "nosniff"});
+                return true;
+            }
             askGui("achievements", args.str(), out);
             return true;
         }

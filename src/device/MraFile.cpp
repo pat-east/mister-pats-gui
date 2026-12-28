@@ -179,6 +179,13 @@ std::string findMameDir(const ArcadeEntry &entry, const std::vector<std::string>
     return std::string();
 }
 
+// Where Main opens a zip of the list: below games/mame, or, when the name starts with a slash ("/hbmame/x.zip", "/sound/x.zip"), below the
+// folder that holds "mame" (mra_loader.cpp).
+std::string zipPath(const std::string &mameDir, const std::string &name) {
+    if (!name.empty() && name[0] == '/') return mameDir.substr(0, mameDir.find_last_of('/')) + name;
+    return mameDir + "/" + name;
+}
+
 const ArchiveEntry *findByName(const std::vector<ArchiveEntry> &entries, const std::string &name) {
     for (const ArchiveEntry &entry : entries)
         if (entry.name == name) return &entry;
@@ -257,8 +264,6 @@ bool MraFile::parse(const std::string &path, ArcadeEntry &entry) {
         pos = nextPos;
 
         const std::string zip = attrValue(openTag, "zip");
-        if (zip.empty()) continue;  // e.g. the index="0" game selector: no external file at all
-
         ArcadeRomBlock block;
         block.zip = zip;
 
@@ -286,9 +291,12 @@ bool MraFile::parse(const std::string &path, ArcadeEntry &entry) {
             ArcadeRomPart part;
             part.name = partName;
             part.zip = attrValue(partTag, "zip");
+            if (zip.empty() && part.zip.empty()) continue;  // no zip anywhere: nothing to look up
             part.crc = parseHexCrc(attrValue(partTag, "crc"), part.hasCrc);
             block.parts.push_back(std::move(part));
         }
+
+        if (zip.empty() && block.parts.empty()) continue;  // data inside the .mra (the game selector, or a whole ROM): no external file
 
         // Kept even with zero named parts: a real block seen on hardware (a filler/pattern
         // region, e.g. Decathlete's "decathlt.zip") has nothing to check a CRC against but is
@@ -361,11 +369,16 @@ void MraFile::resolveCore(ArcadeEntry &entry) {
 void MraFile::describeRom(ArcadeEntry &entry) {
     entry.romName.clear();
     std::vector<std::string> zipNames;
-    for (const ArcadeRomBlock &block : entry.romBlocks) {
-        bool already = false;
+    const auto add = [&zipNames](const std::string &zip) {
+        if (zip.empty()) return;
         for (const std::string &z : zipNames)
-            if (z == block.zip) { already = true; break; }
-        if (!already) zipNames.push_back(block.zip);
+            if (z == zip) return;
+        zipNames.push_back(zip);
+    };
+    for (const ArcadeRomBlock &block : entry.romBlocks) {
+        add(block.zip);
+        if (block.zip.empty())
+            for (const ArcadeRomPart &part : block.parts) add(part.zip);
     }
     for (size_t i = 0; i < zipNames.size(); ++i) {
         if (i) entry.romName += ", ";
@@ -387,7 +400,7 @@ std::string MraFile::fingerprint(const ArcadeEntry &entry, const std::vector<std
     fp += "|" + mameDir;
     if (mameDir.empty()) return fp;
     const auto addZips = [&](const std::string &attr) {
-        for (const std::string &name : splitZipAlternates(attr)) fp += "|" + name + "=" + statStamp(mameDir + "/" + name);
+        for (const std::string &name : splitZipAlternates(attr)) fp += "|" + name + "=" + statStamp(zipPath(mameDir, name));
     };
     for (const ArcadeRomBlock &block : entry.romBlocks) {
         addZips(block.zip);
@@ -402,9 +415,11 @@ void MraFile::resolveRom(ArcadeEntry &entry, const std::vector<std::string> &gam
     entry.romCrcOk = false;
     describeRom(entry);   // descriptive regardless of whether anything is found: the column stays informative even for a completely missing set
 
-    // No zip-backed rom block at all (rare — an NVRAM-only or pure-selector .mra) means there
-    // is nothing to check, so neither a hard "found" nor a hard "missing" claim is honest.
-    if (entry.romBlocks.empty()) return;
+    // No zip-backed rom block at all (Pong, Breakout: the core or the .mra holds everything): nothing can be missing.
+    if (entry.romBlocks.empty()) {
+        entry.romFound = entry.romCrcOk = true;
+        return;
+    }
 
     const std::string mameDir = findMameDir(entry, gameSearchRoots);
     if (mameDir.empty()) return;  // nowhere to even look; found/crcOk stay false
@@ -419,7 +434,7 @@ void MraFile::resolveRom(ArcadeEntry &entry, const std::vector<std::string> &gam
         const std::vector<std::string> blockZips = splitZipAlternates(block.zip);
         if (block.parts.empty()) {
             bool any = false;
-            for (const std::string &name : blockZips) any = any || fileExists(mameDir + "/" + name);
+            for (const std::string &name : blockZips) any = any || fileExists(zipPath(mameDir, name));
             if (!any) { allFound = false; allCrcOk = false; }
             continue;
         }
@@ -429,7 +444,7 @@ void MraFile::resolveRom(ArcadeEntry &entry, const std::vector<std::string> &gam
             bool zipThere = false;
             bool matched = false;
             for (const std::string &name : zips) {
-                const std::string full = mameDir + "/" + name;
+                const std::string full = zipPath(mameDir, name);
                 if (!fileExists(full)) continue;
                 zipThere = true;
                 const std::vector<ArchiveEntry> &entries = zipList(full);

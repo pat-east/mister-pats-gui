@@ -1,3 +1,4 @@
+#include "bridge/RaAnswer.h"
 #include "MainBinary.h"
 #include "bridge/PatsGuiScreen.h"
 #include "bridge/LineSqueeze.h"
@@ -260,20 +261,7 @@ void PatsGuiScreen::answerApiCalls() {
             api::JsonWriter j;
             j.beginObject().key("phase").value(progress.phase == Phase::Working ? "searching" : progress.phase == Phase::Ready ? "ready"
                                                   : progress.phase == Phase::NoSet ? "notFound" : progress.phase == Phase::Failed ? "failed" : "unsupported");
-            if (progress.phase == Phase::Ready) {
-                j.key("title").value(progress.title).key("earned").value(long(progress.earned)).key("total").value(long(progress.total))
-                    .key("pointsEarned").value(long(progress.pointsEarned)).key("pointsTotal").value(long(progress.pointsTotal)).key("items").beginArray();
-                auto item = [&](const patsgui::RaGameAchievement &a, bool earned) {
-                    j.beginObject().key("title").value(a.title).key("description").value(a.description).key("points").value(long(a.points)).key("earned").value(earned);
-                    if (earned && !a.earned.empty()) j.key("earnedOn").value(a.earned);
-                    if (earned) j.key("hardcore").value(a.hardcore);
-                    if (!a.badge.empty()) j.key("imageUrl").value(apigui::raImageUrl("Badge/" + a.badge + (earned ? ".png" : "_lock.png")));
-                    j.endObject();
-                };
-                for (const auto &a : progress.achieved) item(a, true);
-                for (const auto &a : progress.notAchieved) item(a, false);
-                j.endArray();
-            }
+            if (progress.phase == Phase::Ready) apigui::writeAchievements(j, progress);
             j.endObject();
             status = 200;
             body = j.str();

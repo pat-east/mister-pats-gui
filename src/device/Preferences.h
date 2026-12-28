@@ -85,6 +85,14 @@ public:
     void setDarkMode(bool enabled);
     // TheGamesDB as a source of the box art run (Settings -> Game data -> TheGamesDB). Off by default: each game it is asked about costs two
     // API calls of a small monthly allowance.
+    // Settings -> Cores -> Skip verification: every Arcade .mra is listed, unchecked. Off by default.
+    bool skipArcadeVerification() const { return skipArcadeVerification_; }
+    void setSkipArcadeVerification(bool skip);
+    // Settings -> Cores, Arcade: what "Core and MRA updates" covers besides the official files. All off by default.
+    bool loadAlternativeMras() const { return loadAlternativeMras_; }
+    bool loadJtCores() const { return loadJtCores_; }
+    bool loadJtMras() const { return loadJtMras_; }
+    void setCoreSources(bool alternatives, bool jtCores, bool jtMras);
     bool theGamesDbBoxart() const { return theGamesDbBoxart_; }
     void setTheGamesDbBoxart(bool enabled);
 
@@ -186,6 +194,8 @@ private:
     int colorTheme_ = 0;
     bool darkMode_ = true;
     bool theGamesDbBoxart_ = false;
+    bool loadAlternativeMras_ = false, loadJtCores_ = false, loadJtMras_ = false;
+    bool skipArcadeVerification_ = false;
     bool screenScraperEnabled_ = false;
     int screenScraperVolume_ = 0;
     int screenScraperDelay_ = 5;

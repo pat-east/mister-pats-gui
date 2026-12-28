@@ -106,6 +106,7 @@ public:
 std::shared_ptr<KeyInput> makeKeyInput() { return std::make_shared<SampleKeys>(); }
 std::function<std::string()> makeBackupLists() { return {}; }
 
+std::function<bool(const std::string &, std::string &)> makeSavedAchievements() { return {}; }
 std::shared_ptr<IconSource> makeIconSource() { return std::make_shared<SampleIcons>(); }
 
 std::shared_ptr<InstallSource> makeInstallSource() {

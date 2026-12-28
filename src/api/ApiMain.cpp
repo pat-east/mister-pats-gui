@@ -94,6 +94,7 @@ int apiServiceMain(int argc, char **argv) noexcept {
         options.facts = makeMisterFacts();
         options.gui = makeGuiLink(kStateDir);
         options.icons = makeIconSource();
+        options.savedAchievements = makeSavedAchievements();
         options.install = makeInstallSource();
         options.ini = makeIniSource();
         options.keys = makeKeyInput();

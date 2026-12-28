@@ -222,6 +222,11 @@ void Launcher::slotFor(const GameSystem &system, const std::string &romPath, int
     }
     for (char &c : key)
         if (c >= 'A' && c <= 'Z') c = char(c + 32);
+    // The GBA_accuracy build numbers its ROM line ("FS1,GBA"), the other GBA cores do not: the slot follows the core, not the system (#7).
+    std::string core = system.core;
+    for (char &c : core)
+        if (c >= 'A' && c <= 'Z') c = char(c + 32);
+    if (core.find("gba_accuracy") != std::string::npos) { index = 1; type = 'f'; }
     if (key != "c64") return;
     const std::string ext = extensionOf(romPath);
     if (ext == "d64" || ext == "g64" || ext == "t64" || ext == "d81") { index = 0; type = 's'; }

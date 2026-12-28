@@ -57,6 +57,16 @@ Official documentation:
 - [Downloader_MiSTer: filter behavior](https://github.com/MiSTer-devel/Downloader_MiSTer/blob/main/docs/download-filters.md)
 - [Downloader_MiSTer](https://github.com/MiSTer-devel/Downloader_MiSTer)
 
+## Extra sources (Settings -> Cores, Core - Arcade)
+
+Three switches, all off by default, add files to the check and the installation; each file is verified like the official ones.
+
+- **Alternative cores:** the official `_Arcade/_alternatives` MRAs, listed by `mra_alternatives_summary.json.zip` (named in the official
+  manifest's `archives`) and fetched one by one. The archive is not unpacked.
+- **JTCORES cores** and **JTCORES MRAs:** `jtbindb.json.zip` of `jotego/jtcores_mister`, only files below `_Arcade`.
+
+A file two lists name is taken from the official one. Saved lists: `cache/core-alternatives.zip`, `cache/core-jtcores.zip`.
+
 ## How this relates to the official update scripts
 
 `Scripts/update.sh` launches the official MiSTer Downloader. A normal run follows the existing

@@ -119,6 +119,8 @@ bool Preferences::load(const std::string &file) {
     colorTheme_ = ThemeNames::kDefaultColorTheme;
     darkMode_ = true;
     theGamesDbBoxart_ = false;
+    loadAlternativeMras_ = loadJtCores_ = loadJtMras_ = false;
+    skipArcadeVerification_ = false;
     screenScraperEnabled_ = false;
     screenScraperVolume_ = 0;
     screenScraperDelay_ = 5;
@@ -210,7 +212,11 @@ bool Preferences::load(const std::string &file) {
                 value == 1200 || value == 1800 || value == 3600)
                 screensaverDelay_ = value;
         }
+        else if (line == "loadAlternativeMras=1") loadAlternativeMras_ = true;
+        else if (line == "loadJtCores=1") loadJtCores_ = true;
+        else if (line == "loadJtMras=1") loadJtMras_ = true;
         else if (line == "theGamesDbBoxart=1") theGamesDbBoxart_ = true;
+        else if (line == "skipArcadeVerification=1") skipArcadeVerification_ = true;
         else if (line == "screenScraper=1") screenScraperEnabled_ = true;
         else if (line == "screenScraperSound=1") screenScraperVolume_ = 25;   // the first version's switch
         else if (line.compare(0, 20, "screenScraperVolume=") == 0) {
@@ -413,6 +419,18 @@ void Preferences::setDarkMode(bool enabled) {
     save();
 }
 
+void Preferences::setSkipArcadeVerification(bool skip) {
+    skipArcadeVerification_ = skip;
+    save();
+}
+
+void Preferences::setCoreSources(bool alternatives, bool jtCores, bool jtMras) {
+    loadAlternativeMras_ = alternatives;
+    loadJtCores_ = jtCores;
+    loadJtMras_ = jtMras;
+    save();
+}
+
 void Preferences::setTheGamesDbBoxart(bool enabled) {
     theGamesDbBoxart_ = enabled;
     save();
@@ -604,7 +622,11 @@ bool Preferences::save() const {
     if (colorTheme_ != ThemeNames::kDefaultColorTheme)
         out << "colorTheme=" << ThemeNames::colorThemeName(colorTheme_) << "\n";
     if (!darkMode_) out << "darkMode=0\n";
+    if (loadAlternativeMras_) out << "loadAlternativeMras=1\n";
+    if (loadJtCores_) out << "loadJtCores=1\n";
+    if (loadJtMras_) out << "loadJtMras=1\n";
     if (theGamesDbBoxart_) out << "theGamesDbBoxart=1\n";
+    if (skipArcadeVerification_) out << "skipArcadeVerification=1\n";
     if (screenScraperEnabled_) out << "screenScraper=1\n";
     if (screenScraperVolume_ != 0) out << "screenScraperVolume=" << screenScraperVolume_ << "\n";
     if (screenScraperDelay_ != 5) out << "screenScraperDelay=" << screenScraperDelay_ << "\n";

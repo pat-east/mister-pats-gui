@@ -63,7 +63,6 @@ void strings(ui::Catalog &c) {
     c.set("settings.hint.cancelDownload", "Cancel download");   // Classic: "B Cancel download" while an update downloads
     c.set("settings.updates.installTarget", "Install v{1} update");
     c.set("settings.updates.changelog.title", "Changelog");
-    c.set("settings.updates.changelog.subtitle", "Full project changelog from GitHub");
     c.set("settings.updates.changelog.loading", "Loading the changelog");
     c.set("settings.updates.changelog.error", "Could not load the changelog");
     c.set("settings.updates.changelog.busy", "Another online task is running. Try again when it finishes.");

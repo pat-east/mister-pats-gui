@@ -1,5 +1,7 @@
 #include "api/ApiServer.h"
 
+#include <algorithm>
+#include <fstream>
 #include <chrono>
 #include <cstdlib>
 #include <thread>
@@ -17,8 +19,8 @@ struct ApiServer::Impl {
 
 ApiServer::ApiServer(Api &api) : impl_(new Impl), api_(api) {
     httplib::Server &s = impl_->server;
-    // Four workers: at most two of them can be held by event streams, one by an upload, so requests still get answered. No more than four wait.
-    s.new_task_queue = [] { return new httplib::ThreadPool(4, 4, 4); };
+    // Five workers: at most two of them can be held by event streams, one by an upload and one by a download, so requests still get answered. No more than four wait.
+    s.new_task_queue = [] { return new httplib::ThreadPool(5, 5, 4); };
     // The library's limit is one number for every route. It is set to the largest part of an upload; every other route is held to 64 KB below, before its body is read.
     s.set_payload_max_length(size_t(kMaxChunk) + 1024);
     s.set_read_timeout(10, 0);
@@ -47,6 +49,18 @@ ApiServer::ApiServer(Api &api) : impl_(new Impl), api_(api) {
                 const std::string block = sub->next(20.0);
                 if (block.empty()) { sink.done(); return true; }
                 return sink.write(block.data(), block.size());
+            });
+            return;
+        }
+        if (!out.filePath.empty()) {   // a game file: httplib answers Range requests from the same provider
+            std::shared_ptr<std::ifstream> in = std::make_shared<std::ifstream>(out.filePath, std::ios::binary);
+            std::shared_ptr<void> hold = out.fileHold;
+            res.set_content_provider(size_t(out.fileSize), out.contentType, [in, hold](size_t offset, size_t length, httplib::DataSink &sink) {
+                char buffer[64 * 1024];
+                in->clear();
+                in->seekg(std::streamoff(offset));
+                in->read(buffer, std::streamsize(std::min(length, sizeof buffer)));
+                return in->gcount() > 0 && sink.write(buffer, size_t(in->gcount()));
             });
             return;
         }

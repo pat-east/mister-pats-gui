@@ -1106,6 +1106,46 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
 
+  /api/v1/games/{systemId}/{gameId}/files:
+    get:
+      summary: The files of a game
+      description: >-
+        Needs Allow managing games and is refused while Kiosk mode is on. A disc game lists its cue sheet and tracks, or the files of its folder;
+        an Arcade game its .mra only (not the ROM archives it loads).
+      parameters:
+        - { name: systemId, in: path, required: true, schema: { type: string } }
+        - { name: gameId, in: path, required: true, schema: { type: string } }
+        - { name: versionId, in: query, schema: { type: string } }
+      responses:
+        '200':
+          description: The files.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties: { versionId: { type: string }, name: { type: string }, sizeBytes: { type: integer } }
+        '403': { description: Allow managing games is off, or Kiosk mode is on. }
+        '404': { description: No such system or game. }
+  /api/v1/games/{systemId}/{gameId}/files/content:
+    get:
+      summary: Download one file of a game
+      description: Needs Allow managing games. `Range` requests are answered, so a broken download can go on. One download at a time.
+      parameters:
+        - { name: systemId, in: path, required: true, schema: { type: string } }
+        - { name: gameId, in: path, required: true, schema: { type: string } }
+        - { name: name, in: query, required: true, schema: { type: string } }
+        - { name: versionId, in: query, schema: { type: string } }
+      responses:
+        '200': { description: The bytes., content: { application/octet-stream: { schema: { type: string, format: binary } } } }
+        '206': { description: The part asked for with Range. }
+        '403': { description: Allow managing games is off, or Kiosk mode is on. }
+        '404': { description: The game has no file of that name. }
+        '429': { description: A download is running already. }
   /api/v1/uploads:
     get:
       tags: [Install]
@@ -2097,8 +2137,9 @@ paths:
       summary: RetroAchievements of a game
       description: |
         Found by the ROM's hash and asked at RetroAchievements, so the first call can take a moment (`phase: searching`; ask again).
-        `unsupported` when RetroAchievements is not set up or the system has none. The service asks the menu GUI (it owns the lookup), so the call
-        answers `409 gui_not_showing` while a game runs and `409 gui_busy` when the GUI does not answer within 3 seconds. Earned ones come first
+        `unsupported` when RetroAchievements is not set up or the system has none. The service asks the menu GUI (it owns the lookup). While a game
+        runs it answers itself with the list the GUI saved for this game (`saved: true`, `fetchedAt` in epoch seconds; progress earned since then is
+        missing) and answers `409 gui_not_showing` when none is saved; `409 gui_busy` when the GUI does not answer within 3 seconds. Earned ones come first
         (newest first), then the open ones, easiest first.
       parameters:
         - $ref: "#/components/parameters/SystemId"
@@ -2117,7 +2158,7 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
         "409":
-          description: The menu GUI is not on screen (`gui_not_showing`) or did not answer (`gui_busy`).
+          description: The menu GUI is not on screen and no list is saved (`gui_not_showing`) or the GUI did not answer (`gui_busy`).
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
@@ -3205,6 +3246,8 @@ components:
       type: object
       required: [phase]
       properties:
+        saved: { type: boolean, description: The saved list, served while a game runs. }
+        fetchedAt: { type: integer, description: "With saved: when it was fetched, epoch seconds." }
         phase: { type: string, enum: [unsupported, searching, ready, notFound, failed] }
         title: { type: string, description: The game's name at RetroAchievements. }
         earned: { type: integer, minimum: 0 }

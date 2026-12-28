@@ -1279,6 +1279,16 @@ void guiCallChecks() {
     r = a.handle(get(path, "K7M29QXA"));
     check(r.status == 409 && has(r.body, "gui_not_showing") && gui->lastOp.empty(), "a game running: 409 gui_not_showing, the GUI is not asked");
     check(a.handle(get(path, "WRONG123")).status == 401, "needs the token");
+    {   // a game runs and the GUI saved the set earlier: the service answers it itself
+        api::ApiSettings withSaved = settings;
+        withSaved.savedAchievements = [](const std::string &file, std::string &body) { body = "{\"phase\":\"ready\",\"saved\":true}"; return file == "/g/Sonic.md"; };
+        api::Api b(withSaved, status, std::make_shared<FakeLibrary>());
+        b.setConfig(config);
+        b.setGui(gui);
+        r = b.handle(get(path, "K7M29QXA"));
+        check(r.status == 200 && has(r.body, "\"saved\":true") && gui->lastOp.empty(), "a game running: the saved list, the GUI is not asked");
+        check(b.handle(get("/api/v1/games/genesis/" + rage + "/achievements", "K7M29QXA")).status == 409, "no saved list: 409 as before");
+    }
 
     // The profile.
     gui->lastOp.clear();
@@ -1593,6 +1603,7 @@ void installChecks() {
     r = call("POST", "/api/v1/uploads", "{\"systemId\":\"nes\",\"storageId\":\"sd\",\"name\":\"a.nes\",\"sizeBytes\":10}");
     check(r.status == 403 && has(r.body, "forbidden_read_only"), "an upload without Allow managing games: 403");
     check(call("DELETE", "/api/v1/games/nes/g1", "", {{"confirm", "true"}}).status == 403, "a delete without Allow managing games: 403");
+    check(call("GET", "/api/v1/games/nes/g1/files").status == 403, "a download without Allow managing games: 403");
     config.allowManageGames = true;
     a.setConfig(config);
     status->snapshot.kiosk = true;
@@ -1713,6 +1724,13 @@ void installChecks() {
     writeAll(sd + "/games/NES/Two.nes", "a");
     writeAll(sd + "/games/NES/Two (B).nes", "b");
     const std::string goodId = api::gameIdOf(sd + "/games/NES/Good Game.nes"), twoId = api::gameIdOf(sd + "/games/NES/Two.nes");
+    r = call("GET", "/api/v1/games/nes/" + goodId + "/files");
+    check(r.status == 200 && has(r.body, "\"name\":\"Good Game.nes\"") && !has(r.body, sd), "a game's files are listed by name");
+    r = call("GET", "/api/v1/games/nes/" + goodId + "/files/content", "", {{"name", "Good Game.nes"}});
+    check(r.status == 200 && r.filePath == sd + "/games/NES/Good Game.nes", "a file of the game is served");
+    check(call("GET", "/api/v1/games/nes/" + goodId + "/files/content", "", {{"name", "Good Game.nes"}}).status == 429, "one download at a time");
+    r = api::Response();
+    check(call("GET", "/api/v1/games/nes/" + goodId + "/files/content", "", {{"name", "../x"}}).status == 404, "a name that is not in the list is not opened");
     store->favorites.push_back({"NES", sd + "/games/NES/Good Game.nes", "Good Game"});
     store->recent.push_back({"NES", sd + "/games/NES/Good Game.nes", "Good Game"});
     check(call("PATCH", "/api/v1/games/nes/" + goodId, "{\"name\":\"a/b\"}").status == 400, "rename: a bad name is refused");

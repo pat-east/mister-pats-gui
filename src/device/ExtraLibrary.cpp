@@ -9,7 +9,7 @@
 
 namespace extracores {
 
-LibrarySync syncLibrary(const std::vector<std::string> &mraPaths) {
+LibrarySync syncLibrary(const std::vector<std::string> &mraPaths, bool skipVerification) {
     LibrarySync result;
     const std::unique_ptr<GameDatabase> list = GameDatabase::open();
     GameDatabase &db = *list;
@@ -27,7 +27,7 @@ LibrarySync syncLibrary(const std::vector<std::string> &mraPaths) {
         if (stat(path.c_str(), &st) == 0 && S_ISREG(st.st_mode) && MraFile::parse(path, entry)) {
             MraFile::resolveCore(entry);
             MraFile::resolveRom(entry, searchOrder);
-            wanted = entry.mightWork();   // what the scan lists: the library lists what works, the Extra Cores page explains the rest
+            wanted = skipVerification || entry.mightWork();   // what the scan lists: the library lists what works, the Extra Cores page explains the rest
         }
         const bool isListed = listed.count(path) != 0;
         if (wanted && !isListed) change.add.push_back({path, entry.manufacturer, entry.category});

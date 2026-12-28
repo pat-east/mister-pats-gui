@@ -33,6 +33,8 @@ const Alias kAliases[] = {
     {"SNES", "SFC"},
     {"SEGACD", "MEGACD"},
     {"TURBOGRAFX16", "PCE"},
+    // With the disc under the pad; PCECD stays for a card that has not fetched the newer file.
+    {"TURBOGRAFX16CD", "TGFX16CD"},
     {"TURBOGRAFX16CD", "PCECD"},
     {"VIRTUALBOY", "VB"},
     {"BALLYASTROCADE", "FLASHBACK"},
@@ -87,7 +89,7 @@ const char *kRepositoryIcons[] = {
     "NEOGEO", "NGC", "NGP", "OPENBOR", "PALMOS", "PANASONIC", "PC88", "PC98", "PCE",
     "PCECD", "PCFX", "PGM", "PICO", "POKEMINI", "PORTS", "PS", "PSP", "PSPMINIS",
     "SATELLAVIEW", "SATURN", "SCUMMVM", "SEGA32X", "SEGACD", "SFC", "SFCMSU", "SFX",
-    "SG1000", "SGB", "SUFAMI", "SUPERVISION", "SUPERVISION-alt", "THOMSON", "TI83",
+    "SG1000", "SGB", "SUFAMI", "SUPERVISION", "SUPERVISION-alt", "TGFX16CD", "THOMSON", "TI83",
     "TIC", "TYRQUAKE", "UZEBOX", "VB", "VECTREX", "VIC20", "VIDEOPAC", "VIDEOPAC-alt",
     "VIDEOS", "VIDEOTON", "VMAC", "WS", "WSC", "X1", "X68000", "XRICK", "ZXS",
     "cpc-alt",

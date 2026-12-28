@@ -38,6 +38,20 @@ std::string slurp(const std::string &path) {
 }  // namespace
 
 int main() {
+    {
+        check(RaFiles::raCoreFor("_Console/SNES_20260823") == "SNES", "a core named with its date is still the core");
+        check(RaFiles::raCoreFor("_Console/SNES_20261024_eb276a7_DB9") == "SNES", "and with a commit and a variant");
+        check(RaFiles::raCoreFor("_Console/Atari7800") == "Atari7800", "digits in a name are not a date");
+        RaFiles::Paths p;
+        p.directory = "/tmp/ra-ids-" + std::to_string(getpid());
+        mkdir(p.directory.c_str(), 0755);
+        RaFiles::rememberGame(p, "/g/SNES/A.zip/A.sfc", 12);
+        RaFiles::rememberGame(p, "/g/SNES/B.sfc", 13);
+        check(RaFiles::rememberedGame(p, "/g/SNES/A.zip") == 12, "an archived ROM is found by its zip");
+        check(RaFiles::rememberedGame(p, "/g/SNES/B.sfc") == 13 && RaFiles::rememberedGame(p, "/g/SNES/B") == 0, "a file by its path only");
+        std::remove((p.directory + "/game-ids.tsv").c_str());
+        rmdir(p.directory.c_str());
+    }
     // ---- parseCredentials: the RA Main's rules
     {
         const RaFiles::Credentials c = RaFiles::parseCredentials("# a comment\nUserName=Pat\r\npassword= secret pass \nhardcore=1\n");

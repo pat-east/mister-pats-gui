@@ -180,6 +180,14 @@ public:
         ssEnabled = on;
         if (on) { forget(); checkAccount(); }
     }
+    bool skipArcadeVerification() const override { return skipArcade; }
+    void setSkipArcadeVerification(bool on) override { skipArcade = on; }
+    bool clearMraCache() override { ++mraCacheClears; return true; }
+    bool skipArcade = false;
+    int mraCacheClears = 0;
+    bool coreSource(CoreSource source) const override { return coreSources[int(source)]; }
+    void setCoreSource(CoreSource source, bool on) override { coreSources[int(source)] = on; }
+    bool coreSources[3] = {false, false, false};
     bool theGamesDbBoxart() const override { return tgdbBoxart; }
     void setTheGamesDbBoxart(bool on) override { tgdbBoxart = on; }
     int screenScraperVolume() const override { return ssVolume; }

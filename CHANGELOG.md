@@ -5,6 +5,26 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.10.17] - Unreleased
+
+### Added
+
+- **More than the official cores.** Settings -> Cores -> Core - Arcade: **Alternative cores** (the official `_alternatives` MRAs), **JTCORES cores** and **JTCORES MRAs**. All off by default; Core and MRA updates then covers them too.
+- **API: download your game files.** With **Allow managing games**, `GET /api/v1/games/{system}/{game}/files` lists a game's files and `.../files/content?name=` sends one, with resume.
+- **Settings -> Cores -> Core - Arcade.** **Skip verification** (off by default) lists every Arcade game without checking its core and ROM files; it applies when the game list is next built. **Clear MRA cache** forgets earlier check results.
+
+### Fixed
+
+- **Game Boy Advance games did not start (#7).** The core stayed on its start screen. The ROM now goes to the slot of the chosen GBA core.
+- **RetroAchievements: no achievements for a system whose core is named with a date** (on such a list SNES games showed none, in the GUI and in the API).
+- **API: achievement lists while a game runs.** A list the GUI looked up before is served from the card.
+- **Arcade: more games pass the check (#10).** ROM archives named from the games folder (`/hbmame/...`, `/sound/...`) are found, and games without any ROM archive (such as Pong or Breakout) are listed.
+
+### Changed
+
+- **Icon for TurboGrafx-16 CD.** It now shows a disc under the pad, as Sega CD does. On an existing installation, run Settings -> System -> Download missing icons once.
+- **CRT: more of the changelog on a screen.** Settings -> Updates -> Read full changelog starts with the newest version right under the heading, and on a CRT the text uses the whole width.
+
 ## [0.10.16] - 2026-12-28
 
 ### Added

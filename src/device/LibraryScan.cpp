@@ -2,6 +2,7 @@
 
 #include "ArcadeGroups.h"
 
+#include <cerrno>
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
@@ -300,6 +301,10 @@ void buildGroups(const char *prefix, const Buckets &by, std::vector<DatabaseGrou
 
 } // namespace
 
+bool LibraryScan::clearArcadeCache() {
+    return std::remove(MISTER_PAT_ROOT "/arcade-check.tsv") == 0 || errno == ENOENT;
+}
+
 bool LibraryScan::prepareArcade() {
     arcadePrepared_ = true;
 
@@ -311,7 +316,7 @@ bool LibraryScan::prepareArcade() {
     std::set<std::string> seen;
     std::vector<const ArcadeEntry *> kept;
     for (const ArcadeEntry &entry : arcade_.entries()) {
-        if (!entry.mightWork()) continue;
+        if (!arcadeSkipped_ && !entry.mightWork()) continue;
 
         // the same game on two volumes is one game; the same file name in two different folders (_Arcade and _Extra) is two
         const std::string arcadeRoot = MraFile::arcadeRootOf(entry.mraPath);
@@ -515,6 +520,8 @@ void LibraryScan::step() {
                     phaseStartedMs_ = nowMs();
                     struct stat patRoot {};
                     arcade_.setCachePath(stat(MISTER_PAT_ROOT, &patRoot) == 0 && S_ISDIR(patRoot.st_mode) ? MISTER_PAT_ROOT "/arcade-check.tsv" : "");
+                    arcadeSkipped_ = skipArcadeVerification && skipArcadeVerification();
+                    arcade_.setSkipVerification(arcadeSkipped_);
                     arcade_.start(roots_, romSearchOrder_, maxArcadeTitles_);
                     current_ = "Arcade";
                     if (!progressItems_.empty()) {

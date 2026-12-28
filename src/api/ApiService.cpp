@@ -67,6 +67,7 @@ int runService(const ServiceOptions &o) {
     settings.version = o.version;
     settings.openApi = o.openApi;
     settings.help = o.help;
+    settings.savedAchievements = o.savedAchievements;
     settings.onDataChanged = [dir = o.stateDir] { touchRefresh(dir); };
     settings.hostNames = o.hostNames;
     settings.uploadDir = o.uploadDir;

@@ -600,6 +600,7 @@ void AppRetroAchievementsSettings::gameWorker(std::string user, std::string key)
             if (!gameIdFor(console, hash, key, gameId, message, detail)) { failed(message, detail); continue; }
             if (gameId == 0) { patsgui::RaGameProgress p; p.phase = patsgui::RaGameProgress::Phase::NoSet; finish(p, 0); continue; }
         }
+        RaFiles::rememberGame(paths_, path, gameId);
         // The saved set of this game: shown at once (also after a restart, also without the network); the network is asked only when it is older than ten minutes.
         const std::string cacheFile = RaFiles::gameCachePath(paths_, user, gameId);
         if (!force) {

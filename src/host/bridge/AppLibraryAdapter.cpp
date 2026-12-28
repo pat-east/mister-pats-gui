@@ -1192,8 +1192,11 @@ void AppLibraryAdapter::startBoxartSearch(const GameRef &ref) {
     request.arcade = sys->isArcade;
     if (sys->isArcade) {   // an .mra's name is no game title: ScreenScraper is asked by the ROM's zip name
         ArcadeEntry entry;
-        if (MraFile::parse(ref.id, entry) && !entry.romBlocks.empty()) {
-            std::string zip = entry.romBlocks.front().zip;
+        std::string zip;
+        if (MraFile::parse(ref.id, entry))
+            for (const ArcadeRomBlock &block : entry.romBlocks)
+                if (!block.zip.empty()) { zip = block.zip; break; }
+        if (!zip.empty()) {
             zip = zip.substr(0, zip.find('|'));
             const size_t slash = zip.find_last_of('/');
             request.romName = slash == std::string::npos ? zip : zip.substr(slash + 1);

@@ -100,6 +100,12 @@ std::string raCoreFor(const std::string &core) {
     const size_t slash = core.find_last_of('/');
     std::string name = slash == std::string::npos ? core : core.substr(slash + 1);
     std::transform(name.begin(), name.end(), name.begin(), [](unsigned char c) { return char(std::tolower(c)); });
+    // A list may name the core of one release ("_Console/SNES_20260823", "SNES_20261024_eb276a7_DB9"): the core is what stands before the date.
+    for (size_t i = 1; i + 9 <= name.size(); ++i)
+        if (name[i] == '_' && (i + 9 == name.size() || name[i + 9] == '_') && name.find_first_not_of("0123456789", i + 1) >= i + 9) {
+            name.resize(i);
+            break;
+        }
     static const struct { const char *stock, *ra; } kMap[] = {
         {"nes", "NES"}, {"snes", "SNES"}, {"megadrive", "MegaDrive"}, {"genesis", "MegaDrive"}, {"gba", "GBA"}, {"gameboy", "Gameboy"},
         {"sms", "SMS"}, {"n64", "N64"}, {"psx", "PSX"}, {"megacd", "MegaCD"}, {"neogeo", "NeoGeo"}, {"tgfx16", "TurboGrafx16"},
@@ -311,6 +317,35 @@ std::string gameCachePath(const Paths &paths, const std::string &user, long long
     for (char ch : user) safe += (std::isalnum(static_cast<unsigned char>(ch)) || ch == '_' || ch == '-') ? ch : '_';
     if (safe.empty()) safe = "user";
     return paths.directory + "/games/" + safe + "-" + std::to_string(gameId) + ".json";
+}
+
+// game-ids.tsv: "<ROM path>\t<game id>", the newest last.
+void rememberGame(const Paths &paths, const std::string &romPath, long long gameId) {
+    if (gameId <= 0 || romPath.empty() || romPath.compare(0, 3, "ra:") == 0 || romPath.find_first_of("\t\r\n") != std::string::npos) return;
+    const std::string file = paths.directory + "/game-ids.tsv", line = romPath + "\t" + std::to_string(gameId);
+    std::vector<std::string> lines;
+    std::ifstream in(file);
+    for (std::string old; std::getline(in, old);) {
+        if (old == line) return;   // known: nothing is written
+        if (old.compare(0, romPath.size() + 1, romPath + "\t") != 0) lines.push_back(old);
+    }
+    lines.push_back(line);
+    std::string text;
+    for (size_t i = lines.size() > 500 ? lines.size() - 500 : 0; i < lines.size(); ++i) text += lines[i] + "\n";
+    SafeFileWrite::atomicWrite(file, text);
+}
+
+long long rememberedGame(const Paths &paths, const std::string &path) {
+    std::ifstream in(paths.directory + "/game-ids.tsv");
+    long long found = 0;
+    for (std::string line; std::getline(in, line);) {
+        const size_t tab = line.rfind('\t');
+        if (tab == std::string::npos) continue;
+        const std::string rom = line.substr(0, tab);
+        // an archived ROM is remembered as "<zip>/<inner>", the library names the zip
+        if (rom == path || rom.compare(0, path.size() + 1, path + "/") == 0) found = std::atoll(line.c_str() + tab + 1);
+    }
+    return found;
 }
 
 void pruneGameCache(const Paths &paths, size_t keep) {

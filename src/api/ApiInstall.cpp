@@ -2,6 +2,7 @@
 #include <cstdlib>
 #include <map>
 #include <set>
+#include <sys/stat.h>
 
 #include "MiniJson.h"
 #include "api/ApiCore.h"
@@ -137,6 +138,7 @@ bool Api::installRoute(const Request &request, Response &out) {
     const std::string &top = p[2];
 
     if (top == "games" && p.size() == 5 && (request.method == "PATCH" || request.method == "DELETE")) return gameFilesRoute(p, request, out);
+    if (top == "games" && p.size() >= 6 && p[5] == "files") return gameDownloadRoute(p, request, out);
     if (top == "bios") return biosRoute(p, request, out);
 
     if (top == "events") {
@@ -265,6 +267,70 @@ bool Api::installRoute(const Request &request, Response &out) {
     out = okJson(200, j);
     out.headers.push_back({"Upload-Offset", std::to_string(info.offset)});
     if (info.phase == "done" && hub_) hub_->publish("uploads", "{}");
+    return true;
+}
+
+// GET /games/{system}/{game}/files lists the game's files; GET .../files/content?name=... sends one (owner decision 2026-12-28: the user gets their own
+// files back). Behind Allow managing games; names only, never a path of the card.
+bool Api::gameDownloadRoute(const std::vector<std::string> &p, const Request &request, Response &out) {
+    const bool content = p.size() == 7 && p[6] == "content";
+    if (!library_ || (p.size() != 6 && !content)) { out = problem(404, "not_found", "There is nothing here"); return true; }
+    if (request.method != "GET") { out = methodNot("GET"); return true; }
+    StatusSnapshot status;
+    if (!mayManage(out, true, status)) return true;
+
+    const std::vector<LibSystem> systems = library_->systems();
+    const LibSystem *system = nullptr;
+    for (const LibSystem &s : systems) if (systemIdOf(s.name) == p[3]) system = &s;
+    if (!system) { out = problem(404, "not_found", "There is no such system"); return true; }
+    LibGame game;
+    bool found = false;
+    for (LibGame &g : library_->gamesOf(system->name)) if (gameIdOf(g.path) == p[4]) { game = std::move(g); found = true; break; }
+    if (!found) { out = problem(404, "not_found", "There is no such game"); return true; }
+
+    std::vector<LibVersion> versions = game.versions;
+    if (versions.empty()) versions.push_back({game.path, "Standard"});
+    if (const std::string *wanted = param(request, "versionId")) {
+        std::vector<LibVersion> one;
+        for (const LibVersion &v : versions) if (versionIdOf(v.path) == *wanted) one.push_back(v);
+        if (one.empty()) { out = bad("versionId is not one of the game's versions."); return true; }
+        versions = one;
+    }
+
+    if (!content) {
+        JsonWriter j;
+        j.beginObject().key("items").beginArray();
+        for (const LibVersion &v : versions)
+            for (const std::string &file : gameFileList(v.path)) {
+                struct stat st {};
+                if (stat(file.c_str(), &st) != 0) continue;
+                j.beginObject().key("versionId").value(versionIdOf(v.path)).key("name").value(baseName(file)).key("sizeBytes").value((long long)st.st_size).endObject();
+            }
+        j.endArray().endObject();
+        out = okJson(200, j);
+        return true;
+    }
+
+    const std::string *name = param(request, "name");
+    if (!name) { out = bad("name is required (see the file list)."); return true; }
+    // Only a name the list holds is opened, so no path can be made up.
+    for (const LibVersion &v : versions)
+        for (const std::string &file : gameFileList(v.path)) {
+            if (baseName(file) != *name) continue;
+            struct stat st {};
+            if (stat(file.c_str(), &st) != 0) break;
+            if (downloading_->exchange(true)) { out = problem(429, "too_many", "A download is running already", "Fetch one file at a time."); return true; }
+            out = Response();
+            out.contentType = "application/octet-stream";
+            out.filePath = file;
+            out.fileSize = (long long)st.st_size;
+            const std::shared_ptr<std::atomic<bool>> busy = downloading_;
+            out.fileHold = std::shared_ptr<void>(nullptr, [busy](void *) { busy->store(false); });
+            out.headers.push_back({"Cache-Control", "no-store"});
+            out.headers.push_back({"X-Content-Type-Options", "nosniff"});
+            return true;
+        }
+    out = problem(404, "not_found", "The game has no file of that name");
     return true;
 }
 

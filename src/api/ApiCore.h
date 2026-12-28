@@ -5,6 +5,7 @@
 //
 // Order of checks for every request: Host header (421), route (404, 405), token (401, 429), then the handler.
 
+#include <atomic>
 #include <functional>
 #include <map>
 #include <memory>
@@ -50,6 +51,10 @@ struct Response {
     std::string body;
     std::vector<std::pair<std::string, std::string>> headers;
     int delayMs = 0;
+    // A file of the card as the body, read in blocks while it is sent (never into memory); `fileHold` lives as long as the transfer does.
+    std::string filePath;
+    long long fileSize = 0;
+    std::shared_ptr<void> fileHold;
     std::shared_ptr<EventSubscription> events;   // GET /events: the server keeps the connection open and writes what this yields             // the server waits this long before it sends (a wrong token while many are guessed)
 };
 
@@ -91,6 +96,8 @@ struct ApiSettings {
     std::string version;                      // the GUI release, "0.10.3"
     std::string openApi;                      // docs/openapi.yaml as built in
     std::vector<HelpTopic> help;              // docs/help/*.md as built in
+    // The achievement set the GUI saved for a game file (answers while a game runs); empty in tests that do not set it.
+    std::function<bool(const std::string &path, std::string &body)> savedAchievements;
     std::function<void()> onDataChanged;      // called after the API changed data the GUI shows (the refresh signal); empty in tests
     std::vector<std::string> hostNames;       // accepted Host names besides IP addresses and mister.local
     std::function<double()> now;              // seconds; default: a steady clock
@@ -146,6 +153,8 @@ private:
     bool installRoute(const Request &request, Response &out);
     bool biosRoute(const std::vector<std::string> &p, const Request &request, Response &out);
     bool gameFilesRoute(const std::vector<std::string> &p, const Request &request, Response &out);
+    bool gameDownloadRoute(const std::vector<std::string> &p, const Request &request, Response &out);
+    std::shared_ptr<std::atomic<bool>> downloading_ = std::make_shared<std::atomic<bool>>(false);
     bool mayManage(Response &out, bool refuseInKiosk, StatusSnapshot &status);
     bool playlistIconKnown(const std::string &icon) const;
     bool credentialsRoute(const Request &request, const std::vector<std::string> &parts, Response &out);

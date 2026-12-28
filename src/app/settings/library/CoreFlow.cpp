@@ -423,7 +423,7 @@ void registerCoreStrings(ui::Catalog &c) {
     c.set("settings.library.cores.title", "Core and MRA updates");
     // Intro (SS:1355-1366)
     c.set("settings.library.cores.intro.headline", "Check for new cores and MRAs");
-    c.set("settings.library.cores.intro.p1", "Compares your cores and Arcade MRAs with the official MiSTer Distribution. The check changes nothing.");
+    c.set("settings.library.cores.intro.p1", "Compares your cores and MRAs with the sources chosen under Cores. The check changes nothing.");
     c.set("settings.library.cores.intro.p2", "You choose what to download. BIOS files and ROMs are not included.");
     c.set("settings.library.cores.intro.offline", "No internet connection");
     c.set("settings.library.cores.intro.offline.p1", "Checking for updates needs an Internet connection. Your installed cores keep working.");
@@ -469,7 +469,7 @@ void registerCoreStrings(ui::Catalog &c) {
     // Review (SS:1571-1624)
     c.set("settings.library.cores.review.count.one", "{1} file will be downloaded ({2}).");
     c.set("settings.library.cores.review.count.other", "{1} files will be downloaded ({2}).");
-    c.set("settings.library.cores.review.note1", "Each file is checked against the official manifest before it replaces its target.");
+    c.set("settings.library.cores.review.note1", "Each file is checked against its source's list before it replaces its target.");
     c.set("settings.library.cores.review.note2", "No system files, firmware, BIOS files or ROMs are updated.");
     c.set("settings.library.cores.hint.install", "Install");
     // Installing and results (SS:1625-1640)

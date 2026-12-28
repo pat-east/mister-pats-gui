@@ -554,6 +554,8 @@ dated. Finished work is recorded in [CHANGELOG.md](CHANGELOG.md), not here.
 Not decided yet; each one waits for a decision before it gets a place in the backlog.
 
 - **Arcade ROM validation as a hint, not a filter** ([#10](https://github.com/pat-east/mister-pats-gui/issues/10)).
+  Settings -> Cores -> Skip verification already lists everything; marking the single games is the open part.
+ 
   Today a game whose ROM check fails is left out of the Arcade tab. The idea is to list every `.mra` that Update All maintains,
   including the alternatives, and to mark a missing ROM or core on the game, or to make the check an optional filter. That would
   stop valid games from disappearing silently when the check and Main's loader differ.

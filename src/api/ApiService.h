@@ -19,9 +19,13 @@ namespace api {
 
 constexpr const char *kStateDir = "/tmp/mister-api";
 
+// The achievement sets the GUI saved (DeviceAchievements.cpp; the development build has none).
+std::function<bool(const std::string &, std::string &)> makeSavedAchievements();
+
 struct ServiceOptions {
     std::string configFile = kConfigFile;
     std::string stateDir = kStateDir;
+    std::function<bool(const std::string &, std::string &)> savedAchievements;
     std::string version;
     std::string openApi;
     std::vector<HelpTopic> help;

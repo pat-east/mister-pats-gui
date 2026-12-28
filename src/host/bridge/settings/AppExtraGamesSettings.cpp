@@ -69,6 +69,7 @@ std::vector<ExtraGame> AppExtraGamesSettings::games() const {
 void AppExtraGamesSettings::refresh() {
     if (checking_.exchange(true)) return;   // one inspection at a time
     if (checker_.joinable()) checker_.join();
+    skipVerification_ = env_.context.preferences.skipArcadeVerification();   // read here, on the thread that owns the preferences
     checker_ = std::thread([this] {
         inspectAll();
         checking_ = false;
@@ -143,7 +144,7 @@ void AppExtraGamesSettings::inspectAll() {
     std::vector<std::string> mras;
     for (const extracores::Entry &entry : catalog)
         for (const extracores::Game &game : entry.games) mras.push_back(root_ + "/" + game.mra);
-    if (!stop_ && extracores::syncLibrary(mras).changed) libraryChanged_ = true;
+    if (!stop_ && extracores::syncLibrary(mras, skipVerification_).changed) libraryChanged_ = true;
 }
 
 bool AppExtraGamesSettings::startInstall(const std::string &id, bool replace) {

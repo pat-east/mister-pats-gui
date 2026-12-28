@@ -158,6 +158,15 @@ public:
     // ---- Reload saved game list (Classic: setScanningAllowed(true); App::reloadLibrary(); setScanningAllowed(false))
     virtual void reloadSavedGameList() = 0;
 
+    // ---- Arcade (Settings -> Cores)
+    virtual bool skipArcadeVerification() const { return false; }          // Preferences::skipArcadeVerification(); off by default
+    virtual void setSkipArcadeVerification(bool on) { (void)on; }
+    virtual bool clearMraCache() { return false; }                         // LibraryScan::clearArcadeCache()
+    // What "Core and MRA updates" covers besides the official cores and MRAs (Preferences::setCoreSources); all off by default.
+    enum class CoreSource { Alternatives, JtCores, JtMras };
+    virtual bool coreSource(CoreSource source) const { (void)source; return false; }
+    virtual void setCoreSource(CoreSource source, bool on) { (void)source; (void)on; }
+
     // ---- TheGamesDB
     virtual bool theGamesDbBoxart() const = 0;                             // Preferences::theGamesDbBoxart(); off by default
     virtual void setTheGamesDbBoxart(bool on) = 0;

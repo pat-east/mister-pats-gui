@@ -23,6 +23,7 @@
 #include "DebugLog.h"
 #include "DiscDriveService.h"
 #include "LibraryScan.h"
+#include "Preferences.h"
 
 namespace {
 
@@ -499,6 +500,9 @@ bool parse(int argc, char **argv, App::Options &options) {
 // that has no controller attached.
 int runScanOnly() {
     LibraryScan scan;
+    Preferences preferences;
+    preferences.load();
+    scan.skipArcadeVerification = [&preferences] { return preferences.skipArcadeVerification(); };
     scan.start();
 
     std::string last;
@@ -620,7 +624,9 @@ int mister_gui_core_setup_v1(int argc, char **argv) noexcept {
     }
     try {
         CoreMraUpdater updater;
-        if (!updater.startCheck(true)) {
+        Preferences preferences;
+        preferences.load();
+        if (!updater.startCheck(true, {preferences.loadAlternativeMras(), preferences.loadJtCores(), preferences.loadJtMras()})) {
             std::fprintf(stderr, "Core setup could not start. Try again after restarting MiSTer.\n");
             return 1;
         }

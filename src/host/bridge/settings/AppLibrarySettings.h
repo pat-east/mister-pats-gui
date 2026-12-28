@@ -25,6 +25,11 @@ public:
     void update(float deltaSeconds) override;
     bool organizeGameVersions() const override;
     void setOrganizeGameVersions(bool on) override;
+    bool skipArcadeVerification() const override;
+    void setSkipArcadeVerification(bool on) override;
+    bool clearMraCache() override;
+    bool coreSource(CoreSource source) const override;
+    void setCoreSource(CoreSource source, bool on) override;
     bool theGamesDbBoxart() const override;
     void setTheGamesDbBoxart(bool on) override;
     bool screenScraperEnabled() const override;

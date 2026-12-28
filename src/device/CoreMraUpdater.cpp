@@ -36,6 +36,9 @@ const uint64_t kManifestZipLimit = 32u * 1024u * 1024u;
 const size_t kManifestLimit = 96u * 1024u * 1024u;
 const std::string kDistributionPrefix =
     "https://raw.githubusercontent.com/MiSTer-devel/Distribution_MiSTer/";
+const char *kJtManifestUrl = "https://raw.githubusercontent.com/jotego/jtcores_mister/main/jtbindb.json.zip";
+const std::string kJtPrefix = "https://raw.githubusercontent.com/jotego/jtcores_mister/";
+const size_t kEntryLimit = 12000;
 
 struct Json {
     enum class Type { Null, Bool, Number, String, Array, Object } type = Type::Null;
@@ -167,7 +170,7 @@ uint32_t le32(const unsigned char *p) {
     return uint32_t(p[0]) | uint32_t(p[1]) << 8 | uint32_t(p[2]) << 16 | uint32_t(p[3]) << 24;
 }
 
-bool inflateManifest(const std::string &zip, std::string &json, std::string &error) {
+bool inflateManifest(const std::string &zip, std::string &json, std::string &error, const char *entryName = "db.json") {
     const unsigned char *data = reinterpret_cast<const unsigned char *>(zip.data());
     const size_t size = zip.size();
     if (size < 22) { error = "distribution manifest archive is truncated"; return false; }
@@ -197,7 +200,7 @@ bool inflateManifest(const std::string &zip, std::string &json, std::string &err
             error = "distribution manifest archive entry is truncated"; return false;
         }
         const std::string name(reinterpret_cast<const char *>(data + pos + 46), nameLen);
-        if (name == "db.json") {
+        if (name == entryName) {
             if ((flags & 1) || (method != 0 && method != 8) || uncompressed == 0 ||
                 uncompressed > kManifestLimit || compressed > size || localAt + 30 > size ||
                 std::memcmp(data + localAt, "PK\x03\x04", 4)) {
@@ -350,25 +353,82 @@ bool ensureParentDirectories(const std::string &root, const std::string &relativ
     }
 }
 
-bool parseManifest(const std::string &text, std::vector<CoreMraEntry> &entries, std::string &error) {
+// "base_files_url" of a list: it must lie below `prefix` and name a plain revision. Returned without its trailing slash.
+bool safeBase(const Json *base, const std::string &prefix, std::string &baseUrl) {
+    if (!base || base->type != Json::Type::String || base->text.compare(0, prefix.size(), prefix) != 0) return false;
+    baseUrl = base->text;
+    while (!baseUrl.empty() && baseUrl.back() == '/') baseUrl.pop_back();
+    const std::string revision = baseUrl.size() > prefix.size() ? baseUrl.substr(prefix.size()) : std::string();
+    return !revision.empty() && revision.find_first_not_of(
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~") == std::string::npos;
+}
+
+// One file of a list (hash, size, replacements) as an entry below `baseUrl`.
+bool addEntry(const std::string &path, const Json &item, CoreMraType type, const std::string &baseUrl, const std::string &prefix,
+              std::vector<CoreMraEntry> &entries, std::string &error) {
+    const Json *hash = field(item, "hash"), *size = field(item, "size");
+    if (!hash || hash->type != Json::Type::String || !hexHash(hash->text) ||
+        !size || size->type != Json::Type::Number) {
+        error = "invalid hash or size for distribution file: " + path; return false;
+    }
+    char *end = nullptr; unsigned long long bytes = std::strtoull(size->text.c_str(), &end, 10);
+    if (!end || *end || bytes == 0 || bytes > 8ull * 1024 * 1024 * 1024) {
+        error = "invalid file size in distribution manifest: " + path; return false;
+    }
+    CoreMraEntry entry;
+    entry.path = path; entry.name = path.substr(path.find_last_of('/') + 1);
+    entry.type = type; entry.hash = hash->text;
+    std::transform(entry.hash.begin(), entry.hash.end(), entry.hash.begin(),
+                   [](unsigned char c) { return char(std::tolower(c)); });
+    entry.size = uint64_t(bytes);
+    entry.url = baseUrl + "/" + encodePath(path);
+    if (!Downloader::safeUrl(entry.url) || entry.url.compare(0, prefix.size(), prefix) != 0) {
+        error = "unsafe distribution URL for: " + path; return false;
+    }
+    const Json *tangle = field(item, "tangle");
+    if (tangle) {
+        if (tangle->type != Json::Type::Array) { error = "invalid replacement list: " + path; return false; }
+        for (const Json &old : tangle->array) {
+            if (old.type != Json::Type::String || old.text.empty() || old.text.size() > 255) {
+                error = "invalid replacement entry: " + path; return false;
+            }
+            entry.replacements.push_back(old.text);
+        }
+    }
+    entries.push_back(std::move(entry));
+    return true;
+}
+
+// Where the official list keeps the _alternatives: a list of its own, named in "archives".
+struct Alternatives {
+    std::string summaryUrl, summaryHash, baseUrl;
+    uint64_t summarySize = 0;
+};
+
+bool parseManifest(const std::string &text, std::vector<CoreMraEntry> &entries, std::string &error, Alternatives *alternatives) {
     Json root;
     if (!JsonReader(text).parse(root) || root.type != Json::Type::Object) {
         error = "distribution manifest is not valid JSON"; return false;
     }
-    const Json *base = field(root, "base_files_url"), *files = field(root, "files"), *tags = field(root, "tag_dictionary");
-    if (!base || base->type != Json::Type::String ||
-        base->text.compare(0, kDistributionPrefix.size(), kDistributionPrefix) != 0 ||
-        !files || files->type != Json::Type::Object || !tags || tags->type != Json::Type::Object) {
+    const Json *files = field(root, "files"), *tags = field(root, "tag_dictionary");
+    std::string baseUrl;
+    if (!safeBase(field(root, "base_files_url"), kDistributionPrefix, baseUrl) || !files || files->type != Json::Type::Object || !tags || tags->type != Json::Type::Object) {
         error = "distribution manifest has an unsupported schema or source"; return false;
     }
-    // The official file lists "base_files_url" with a trailing slash; the URLs below add their own.
-    std::string baseUrl = base->text;
-    while (!baseUrl.empty() && baseUrl.back() == '/') baseUrl.pop_back();
-    const std::string revision = baseUrl.size() > kDistributionPrefix.size()
-                                     ? baseUrl.substr(kDistributionPrefix.size()) : std::string();
-    if (revision.empty() || revision.find_first_not_of(
-            "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~") != std::string::npos) {
-        error = "distribution manifest has an unsafe base URL"; return false;
+    if (alternatives) {
+        const Json *archives = field(root, "archives");
+        const Json *archive = archives ? field(*archives, "mra_alternatives") : nullptr;
+        const Json *summary = archive ? field(*archive, "summary_file") : nullptr;
+        const Json *url = summary ? field(*summary, "url") : nullptr, *hash = summary ? field(*summary, "hash") : nullptr;
+        const Json *size = summary ? field(*summary, "size") : nullptr;
+        if (!url || url->type != Json::Type::String || url->text.compare(0, kDistributionPrefix.size(), kDistributionPrefix) != 0 ||
+            !Downloader::safeUrl(url->text) || !hash || hash->type != Json::Type::String || !hexHash(hash->text) ||
+            !size || size->type != Json::Type::Number || !safeBase(field(*archive, "base_files_url"), kDistributionPrefix, alternatives->baseUrl)) {
+            error = "distribution manifest does not describe the alternatives"; return false;
+        }
+        alternatives->summaryUrl = url->text;
+        alternatives->summaryHash = hash->text;
+        alternatives->summarySize = std::strtoull(size->text.c_str(), nullptr, 10);
     }
     std::map<int64_t, std::string> tagNames;
     for (const auto &tag : tags->object) {
@@ -415,43 +475,10 @@ bool parseManifest(const std::string &text, std::vector<CoreMraEntry> &entries, 
             type = CoreMraType::ArcadeMra; include = true;
         }
         if (!include) continue;
-        const Json *hash = field(item.second, "hash"), *size = field(item.second, "size");
-        if (!hash || hash->type != Json::Type::String || !hexHash(hash->text) ||
-            !size || size->type != Json::Type::Number) {
-            error = "invalid hash or size for distribution file: " + path; return false;
-        }
-        char *end = nullptr; unsigned long long bytes = std::strtoull(size->text.c_str(), &end, 10);
-        if (!end || *end || bytes == 0 || bytes > 8ull * 1024 * 1024 * 1024) {
-            error = "invalid file size in distribution manifest: " + path; return false;
-        }
-        CoreMraEntry entry;
-        entry.path = path; entry.name = path.substr(path.find_last_of('/') + 1);
-        entry.type = type; entry.hash = hash->text;
-        std::transform(entry.hash.begin(), entry.hash.end(), entry.hash.begin(),
-                       [](unsigned char c) { return char(std::tolower(c)); });
-        entry.size = uint64_t(bytes);
-        entry.url = baseUrl + "/" + encodePath(path);
-        if (!Downloader::safeUrl(entry.url) || entry.url.compare(0, kDistributionPrefix.size(), kDistributionPrefix) != 0) {
-            error = "unsafe distribution URL for: " + path; return false;
-        }
-        const Json *tangle = field(item.second, "tangle");
-        if (tangle) {
-            if (tangle->type != Json::Type::Array) { error = "invalid replacement list: " + path; return false; }
-            for (const Json &old : tangle->array) {
-                if (old.type != Json::Type::String || old.text.empty() || old.text.size() > 255) {
-                    error = "invalid replacement entry: " + path; return false;
-                }
-                entry.replacements.push_back(old.text);
-            }
-        }
-        entries.push_back(std::move(entry));
-        if (entries.size() > 3000) { error = "distribution selection exceeds supported size"; return false; }
+        if (!addEntry(path, item.second, type, baseUrl, kDistributionPrefix, entries, error)) return false;
+        if (entries.size() > kEntryLimit) { error = "distribution selection exceeds supported size"; return false; }
     }
     if (entries.empty()) { error = "distribution manifest contains no supported core or MRA files"; return false; }
-    std::sort(entries.begin(), entries.end(), [](const CoreMraEntry &a, const CoreMraEntry &b) {
-        if (a.type != b.type) return int(a.type) < int(b.type);
-        return a.path < b.path;
-    });
     return true;
 }
 
@@ -465,6 +492,8 @@ bool parseManifest(const std::string &text, std::vector<CoreMraEntry> &entries, 
 // meantime is never reported with an old answer. A clock that went backwards (the MiSTer has no
 // battery clock) makes the result unusable rather than eternally fresh.
 const char *kCacheManifestPath = MISTER_PAT_ROOT "/cache/core-manifest.zip";
+const char *kCacheAlternativesPath = MISTER_PAT_ROOT "/cache/core-alternatives.zip";
+const char *kCacheJtPath = MISTER_PAT_ROOT "/cache/core-jtcores.zip";
 const char *kCacheIndexPath = MISTER_PAT_ROOT "/cache/core-check.tsv";
 const int64_t kCacheSeconds = 15 * 60;
 
@@ -516,20 +545,53 @@ void saveCacheIndex(const CheckCache &cache) {
 }
 
 
+bool endsWith(const std::string &text, const char *tail) {
+    const size_t n = std::strlen(tail);
+    return text.size() > n && strcasecmp(text.c_str() + text.size() - n, tail) == 0;
+}
+
+bool parseAlternatives(const std::string &text, const Alternatives &source, std::vector<CoreMraEntry> &entries, std::string &error) {
+    Json root;
+    const Json *files = JsonReader(text).parse(root) && root.type == Json::Type::Object ? field(root, "files") : nullptr;
+    if (!files || files->type != Json::Type::Object) { error = "the list of alternatives is not valid"; return false; }
+    for (const auto &item : files->object) {
+        const std::string &path = item.first;
+        if (!validPath(path) || item.second.type != Json::Type::Object || path.compare(0, 22, "_Arcade/_alternatives/") != 0 || !endsWith(path, ".mra")) continue;
+        if (!addEntry(path, item.second, CoreMraType::ArcadeMra, source.baseUrl, kDistributionPrefix, entries, error)) return false;
+        if (entries.size() > kEntryLimit) { error = "distribution selection exceeds supported size"; return false; }
+    }
+    return true;
+}
+
+// JTCORES: only what lies below _Arcade, the cores and the MRAs each by their own switch.
+bool parseJtcores(const std::string &text, const CoreMraSources &sources, std::vector<CoreMraEntry> &entries, std::string &error) {
+    Json root;
+    std::string baseUrl;
+    const Json *files = JsonReader(text).parse(root) && root.type == Json::Type::Object ? field(root, "files") : nullptr;
+    if (!files || files->type != Json::Type::Object || !safeBase(field(root, "base_files_url"), kJtPrefix, baseUrl)) {
+        error = "the JTCORES list has an unsupported schema or source"; return false;
+    }
+    for (const auto &item : files->object) {
+        const std::string &path = item.first;
+        if (!validPath(path) || item.second.type != Json::Type::Object || path.compare(0, 8, "_Arcade/") != 0) continue;
+        const bool core = path.compare(0, 14, "_Arcade/cores/") == 0 && endsWith(path, ".rbf");
+        if (!(core ? sources.jtCores : sources.jtMras && endsWith(path, ".mra"))) continue;
+        if (!addEntry(path, item.second, core ? CoreMraType::ArcadeCore : CoreMraType::ArcadeMra, baseUrl, kJtPrefix, entries, error)) return false;
+        if (entries.size() > kEntryLimit) { error = "distribution selection exceeds supported size"; return false; }
+    }
+    return true;
+}
+
+// One list: the saved copy when `useSaved`, else downloaded. `entryName` is the file inside the zip; `expected` (md5) is checked when given.
 // `error` is the technical reason, kept for the log and the small "Details" line. `advice`
 // is what the screen tells the user: what went wrong in plain words and what to do about it.
-bool loadManifest(std::atomic<bool> &cancel, std::vector<CoreMraEntry> &entries,
-                  std::string &error, std::string &advice, bool useSaved, bool &fromCache) {
-    fromCache = false;
+bool loadList(std::atomic<bool> &cancel, const std::string &url, const char *savedPath, const char *entryName, const std::string &expected,
+              std::string &json, std::string &error, std::string &advice, bool useSaved, bool &fromCache) {
     if (useSaved) {
-        std::string saved, json, ignored;
-        if (UpdateFiles::readLimited(kCacheManifestPath, kManifestZipLimit, saved) &&
-            inflateManifest(saved, json, ignored) && parseManifest(json, entries, ignored)) {
-            fromCache = true;
-            return true;
-        }
-        entries.clear();
+        std::string saved, ignored;
+        if (UpdateFiles::readLimited(savedPath, kManifestZipLimit, saved) && inflateManifest(saved, json, ignored, entryName)) return true;
     }
+    fromCache = false;
     // A private directory instead of a pre-created file: VerifiedDownloader creates its output
     // exclusively, so a file that mkstemp() already made would always be refused.
     char directory[] = "/tmp/mister-pat-core-manifest-XXXXXX";
@@ -542,7 +604,7 @@ bool loadManifest(std::atomic<bool> &cancel, std::vector<CoreMraEntry> &entries,
     auto cleanup = [&] { unlink(path.c_str()); rmdir(directory); };
 
     VerifiedDownloader downloader;
-    const DownloadResult fetched = downloader.fetch(kManifestUrl, path, kManifestZipLimit, 60, cancel, {});
+    const DownloadResult fetched = downloader.fetch(url, path, kManifestZipLimit, 60, cancel, {});
     if (!fetched.ok()) {
         cleanup();
         error = fetched.error;
@@ -567,13 +629,45 @@ bool loadManifest(std::atomic<bool> &cancel, std::vector<CoreMraEntry> &entries,
         advice = "The downloaded list could not be read.";
         return false;
     }
+    std::string actual;
+    if (!expected.empty() && (!runMd5sum(path, actual, error) || actual != expected)) {
+        cleanup();
+        error = "the downloaded list does not match its checksum";
+        advice = "The downloaded list was damaged. Try again.";
+        return false;
+    }
     cleanup();
-    std::string json;
-    if (!inflateManifest(archive, json, error) || !parseManifest(json, entries, error)) {
+    if (!inflateManifest(archive, json, error, entryName)) {
         advice = "The downloaded list is not in the expected format. Try again later.";
         return false;
     }
-    SafeFileWrite::atomicWrite(kCacheManifestPath, archive); // best effort; the check does not depend on it
+    SafeFileWrite::atomicWrite(savedPath, archive); // best effort; the check does not depend on it
+    return true;
+}
+
+// All lists the check covers. `fromCache` stays true only when every one of them came from its saved copy.
+bool loadManifest(std::atomic<bool> &cancel, const CoreMraSources &sources, std::vector<CoreMraEntry> &entries,
+                  std::string &error, std::string &advice, bool useSaved, bool &fromCache) {
+    fromCache = useSaved;
+    const char *kBadFormat = "The downloaded list is not in the expected format. Try again later.";
+    std::string json;
+    Alternatives alternatives;
+    if (!loadList(cancel, kManifestUrl, kCacheManifestPath, "db.json", std::string(), json, error, advice, useSaved, fromCache)) return false;
+    if (!parseManifest(json, entries, error, sources.alternatives ? &alternatives : nullptr)) { advice = kBadFormat; return false; }
+    if (sources.alternatives) {
+        if (!loadList(cancel, alternatives.summaryUrl, kCacheAlternativesPath, "mra_alternatives_summary.json", alternatives.summaryHash, json, error, advice, useSaved, fromCache)) return false;
+        if (!parseAlternatives(json, alternatives, entries, error)) { advice = kBadFormat; return false; }
+    }
+    if (sources.jtCores || sources.jtMras) {
+        if (!loadList(cancel, kJtManifestUrl, kCacheJtPath, "jtbindb.json", std::string(), json, error, advice, useSaved, fromCache)) return false;
+        if (!parseJtcores(json, sources, entries, error)) { advice = kBadFormat; return false; }
+    }
+    // A file two lists name is taken once, from the first (the official one).
+    std::stable_sort(entries.begin(), entries.end(), [](const CoreMraEntry &a, const CoreMraEntry &b) {
+        if (a.type != b.type) return int(a.type) < int(b.type);
+        return a.path < b.path;
+    });
+    entries.erase(std::unique(entries.begin(), entries.end(), [](const CoreMraEntry &a, const CoreMraEntry &b) { return a.path == b.path; }), entries.end());
     return true;
 }
 
@@ -599,11 +693,12 @@ void CoreMraUpdater::joinFinished() {
     finished.join();
 }
 
-bool CoreMraUpdater::startCheck(bool fresh) {
+bool CoreMraUpdater::startCheck(bool fresh, const CoreMraSources &sources) {
     joinFinished();
     std::lock_guard<std::mutex> lock(mutex_);
     if (workerRunning_) return false;
     forceFresh_ = fresh;
+    sources_ = sources;
     cancel_.store(false);
     workerRunning_ = true;
     state_ = {};
@@ -680,15 +775,17 @@ void CoreMraUpdater::checkWorker() {
     std::string error, advice;
     bool fromCache = false;
     bool fresh = false;
+    CoreMraSources sources;
     CheckCache cache;
     {
         std::lock_guard<std::mutex> lock(mutex_);
         fresh = forceFresh_;
+        sources = sources_;
     }
     const int64_t startedAt = int64_t(std::time(nullptr));
     const bool savedUsable = !fresh && loadCacheIndex(cache) && cacheIsFresh(cache, startedAt);
     if (!savedUsable) cache = CheckCache();
-    if (!loadManifest(cancel_, entries, error, advice, savedUsable, fromCache)) {
+    if (!loadManifest(cancel_, sources, entries, error, advice, savedUsable, fromCache)) {
         std::lock_guard<std::mutex> lock(mutex_);
         state_.phase = CoreMraPhase::Failed;
         state_.message = advice.empty() ? "The official update list could not be loaded." : advice;

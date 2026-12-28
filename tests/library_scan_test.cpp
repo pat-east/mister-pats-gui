@@ -707,6 +707,16 @@ int main() {
         check(Launcher::wantsAutoStart(c64, "/g/C64/Game (USA) (Disk 1).d64"), "c64: a disk is typed in automatically");
         check(!Launcher::wantsAutoStart(c64, "/g/C64/Game.crt"), "c64: a cartridge is not");
         check(!Launcher::wantsAutoStart(c64, "/g/C64/Game (USA) (Save Disk).d64"), "c64: a save disk is not");
+        GameSystem gba;
+        gba.name = "Game Boy Advance";
+        gba.dbKey = "GBA";
+        gba.fileIndex = 0;
+        gba.core = "_Console/GBA";
+        Launcher::slotFor(gba, "/g/GBA/Game.gba", index, type);
+        check(index == 0 && type == 'f', "gba: the system's slot");
+        gba.core = "_Console/GBA_accuracy_20261024_8d3c74d_DB9";
+        Launcher::slotFor(gba, "/g/GBA/Game.gba", index, type);
+        check(index == 1 && type == 'f', "gba: the accuracy core has its ROM in slot 1");
         GameSystem other;
         other.name = "SNES";
         other.dbKey = "SNES";

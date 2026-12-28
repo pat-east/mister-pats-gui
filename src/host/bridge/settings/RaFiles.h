@@ -70,6 +70,10 @@ bool saveStamped(const std::string &path, long long fetchedAt, const std::string
 // name is reduced to letters, digits, "_" and "-". At most `keep` files stay (the oldest go), so the folder cannot grow without bounds.
 std::string gameCachePath(const Paths &paths, const std::string &user, long long gameId);
 void pruneGameCache(const Paths &paths, size_t keep);
+// Which RetroAchievements game a ROM file is (<directory>/game-ids.tsv, at most 500 lines, written only for a new one), so that the saved set can be
+// served without reading the ROM. 0: not looked up yet.
+void rememberGame(const Paths &paths, const std::string &romPath, long long gameId);
+long long rememberedGame(const Paths &paths, const std::string &path);
 bool loadProfileCache(const Paths &paths, long long &fetchedAt, std::string &json);
 bool saveProfileCache(const Paths &paths, long long fetchedAt, const std::string &json, std::string &error);
 

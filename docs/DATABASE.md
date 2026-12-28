@@ -16,7 +16,7 @@ API service, and every new feature adds another one. A database that is added to
 | 2 | **Narrow tables, no inflation of columns** | Settings are rows `(name, value)`, never one column per setting. The same holds for every table: see "the column test" in section 5 |
 | 3 | **Extensibility** | A new field is a new column and it is **always nullable**; `NULL` means "not known yet". No `NOT NULL`, `CHECK`, `REFERENCES` or column `UNIQUE`: constraints cannot be changed later without rebuilding a table. Where uniqueness matters it is a **unique index** (an index can be replaced) plus the ORM's upsert |
 | 4 | **Compatibility** | An update loses no information and refills no table. A new column starts as `NULL` and is filled when the data is next touched, or by an optional background job. Old and new binaries open the same file |
-| 5 | **Migration framework** | Updates add columns and tables, in numbered, recorded migrations. **Nothing is ever removed afterwards**: no `DROP`, no `RENAME`, no type change This counts from 0.10.16, the first release with the database (behind the developer switch): revision 6 is frozen, and every change from now on is a new migration. A released database is never set aside to be rebuilt. |
+| 5 | **Migration framework** | Updates add columns and tables, in numbered, recorded migrations. **Nothing is ever removed afterwards**: no `DROP`, no `RENAME`, no type change This counts from the official rollout of the database. As long as it is behind the developer switch (0.10.16 on), the schema may still change directly: the revision is raised, the old file is set aside and the migration wizard runs again from the flat files. What was changed only in the database is not carried over (owner, 2026-12-28). |
 | 6 | **Performance** | The database is read into memory at start (page cache sized to the file, up to a cap), so browsing never waits for the SD card |
 | 7 | **Maintenance** | Writes are collected and committed as batches (section 8). A background source never causes more than one commit in five seconds on average |
 | 8 | **Backups** | Automatic and regular, consistent snapshots of the file, kept in a rotation (section 9) |
@@ -94,7 +94,7 @@ The decision is open question 14.
 
 ### The data model
 
-Revision 4. `──<` reads "one to many". Columns and comments: CURATION.md, 3.4; the statements: `src/device/db/Migrations.cpp`. Tables marked `*` exist but nothing writes them yet.
+Revision 6. `──<` reads "one to many". Columns and comments: CURATION.md, 3.4; the statements: `src/device/db/Migrations.cpp`. Tables marked `*` exist but nothing writes them yet.
 
 ```
   tbl_system                 tbl_work

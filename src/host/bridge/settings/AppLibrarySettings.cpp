@@ -212,6 +212,23 @@ void AppLibrarySettings::setOrganizeGameVersions(bool on) {
     ++env_.context.libraryRevision;   // AppLibraryAdapter reads organize() live: this makes it drop what it cached for the old grouping
 }
 
+bool AppLibrarySettings::skipArcadeVerification() const { return env_.context.preferences.skipArcadeVerification(); }
+
+void AppLibrarySettings::setSkipArcadeVerification(bool on) { env_.context.preferences.setSkipArcadeVerification(on); }
+
+bool AppLibrarySettings::clearMraCache() { return LibraryScan::clearArcadeCache(); }
+
+bool AppLibrarySettings::coreSource(CoreSource source) const {
+    const Preferences &p = env_.context.preferences;
+    return source == CoreSource::Alternatives ? p.loadAlternativeMras() : source == CoreSource::JtCores ? p.loadJtCores() : p.loadJtMras();
+}
+
+void AppLibrarySettings::setCoreSource(CoreSource source, bool on) {
+    Preferences &p = env_.context.preferences;
+    p.setCoreSources(source == CoreSource::Alternatives ? on : p.loadAlternativeMras(), source == CoreSource::JtCores ? on : p.loadJtCores(),
+                     source == CoreSource::JtMras ? on : p.loadJtMras());
+}
+
 bool AppLibrarySettings::theGamesDbBoxart() const { return env_.context.preferences.theGamesDbBoxart(); }
 
 void AppLibrarySettings::setTheGamesDbBoxart(bool on) { env_.context.preferences.setTheGamesDbBoxart(on); }
@@ -566,7 +583,8 @@ patsgui::ArtworkProgress AppLibrarySettings::artwork() const {
 bool AppLibrarySettings::internetRouteAvailable() const { return routeAvailable(); }
 
 bool AppLibrarySettings::startCoreCheck(bool fresh) {
-    const bool started = coreUpdater_.startCheck(fresh);
+    const Preferences &p = env_.context.preferences;
+    const bool started = coreUpdater_.startCheck(fresh, {p.loadAlternativeMras(), p.loadJtCores(), p.loadJtMras()});
     refreshCores();   // the dialog goes to Checking at once
     return started;
 }

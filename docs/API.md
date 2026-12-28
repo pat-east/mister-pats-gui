@@ -18,10 +18,9 @@ The API is off by default and is switched on in **Settings → System**.
 
 These follow from the project premises (`AGENTS.md`) and are part of the contract:
 
-- **No game data leaves the API.** No ROM, BIOS, disc image or save file is served, and none is listed by file name. Games are addressed by
-  opaque ids and titles; no endpoint returns a path on the card. Files only go **in**, through the installer below, and the state of BIOS
-  files is reported as data (name, size, hash match), never the file itself.
-- **Game files are the user's to manage, and only through the API's "Allow managing games"** (install, rename, delete; owner decision 2026-12-19). The GUI itself
+- **Game data goes only to its owner** (owner decision 2026-12-28). With "Allow managing games" the files of a game can be downloaded again
+  (`GET /games/{system}/{game}/files` and `…/files/content?name=`); no BIOS and no save file is served, and no endpoint returns a path on the card.
+- **Game files are the user's to manage, and only through the API's "Allow managing games"** (install, rename, delete, download; owner decisions 2026-12-19 and 2026-12-28). The GUI itself
   never deletes a game file.
 - **No remote desktop.** No framebuffer stream, no mouse. The one input the API has is key presses on a virtual keyboard (`/controller/keyboard/press`, owner decision 2026-12-20, for
   steps that need a key without a keyboard, such as skipping a button in a core's controller mapping); it needs Allow control and is refused in Kiosk mode. (Screenshots of a game's box art are served, the screen is not.)
@@ -235,6 +234,7 @@ Full contract: [openapi.yaml](openapi.yaml). The conventions:
 | Meta | `GET /api/v1`, `/openapi.yaml`, `/status`, `/events` | no |
 | Library | `GET /systems`, `/systems/{id}`, `/systems/{id}/games`, `/games` (search, filters), `/games/random`, `/games/{uid}` (everything about a game), `/games/{uid}/artworks/boxart` (`PUT` sets it from a PNG or JPEG body or a finished file upload), `/games/{uid}/artworks/screenshots/{1-4}`, `/games/{system}/{game}`, `…/art`, `…/screenshots/{n}`, `…/achievements`, `/systems/{id}/art`, `/filters/{field}`, `POST /games/resolve` (titles to library games), `GET /library/taste`, `GET /library/missing-boxart` (games without a cover file), `GET /profile` (the RetroAchievements account and profile; it and `…/achievements` carry `imageUrl`s on `media.retroachievements.org`, which the client loads itself) | no |
 | Files | `POST /files`, `PATCH`, `GET`, `DELETE /files/{id}` (a file sent in pieces; a call that uses it names its id, today the box art `PUT`) | writes: yes |
+| Game files | `GET /games/{system}/{game}/files` (names and sizes per version), `GET …/files/content?name=&versionId=` (one file, `Range` supported, one download at a time) | needs Allow managing games |
 | Play | `POST /games/{system}/{game}/launch`, `POST /mister/menu` | yes |
 | Controller | `GET /controller` (connected controllers and the keyboard), `GET /controller/{id}`, `POST /controller/{id}/press` (keyboard and gamepads) | press: yes |
 | Playlists | `GET/POST /playlists` (a new list can take games at once), `GET/PATCH/DELETE /playlists/{id}`, `POST /playlists/{id}/games` (many), `PUT/DELETE /playlists/{id}/games/{system}/{game}` (`favorites` and `recent` are lists too) | writes: yes |
@@ -288,6 +288,10 @@ The GUI picks up a finished job through the files' modification time, like every
   backup is under way. The update replaces the GUI library, which is also the service's program; the running service keeps answering from the old one until the reboot starts the new one. Also available as the MCP tools `check_for_update` and `install_update`.
 
 Not in v1, on purpose: `MiSTer.ini`, Wi-Fi, the Kiosk PIN, core and MRA updates, reading file content of any kind.
+
+**Achievements while a game runs.** The GUI remembers which RetroAchievements game each file is (`retroachievements/game-ids.tsv`) and keeps the
+last fetched set on the card. While a game runs the service answers `…/achievements` from these two files (`saved: true`): no network, the ROM is not
+read. A game the GUI has never looked up still answers `409 gui_not_showing`.
 
 ## Installing, renaming and deleting games; managing BIOS files
 

@@ -35,6 +35,11 @@ void makeDirs(const std::string &path) {
     system(cmd.c_str());
 }
 
+std::string readBack(const std::string &path) {
+    std::ifstream in(path, std::ios::binary);
+    return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+}
+
 void removeAll(const std::string &path) {
     std::string cmd = "rm -rf '" + path + "'";
     system(cmd.c_str());
@@ -329,8 +334,16 @@ int main() {
     ArcadeEntry noBlocks;
     noBlocks.root = root;
     MraFile::resolveRom(noBlocks, {root});
-    check(!noBlocks.romFound && !noBlocks.romCrcOk,
-          ".mra with no zip-backed rom block claims neither found nor missing");
+    check(noBlocks.romFound && noBlocks.romCrcOk, ".mra with no zip-backed rom block has nothing that could be missing");
+
+    // "/hbmame/x.zip" is below games/, not below games/mame
+    makeDirs(root + "/games/hbmame");
+    writeFile(root + "/games/hbmame/dino.zip", readBack(root + "/games/mame/dino.zip"));
+    ArcadeEntry slash;
+    slash.root = root;
+    slash.romBlocks.push_back({0, "/hbmame/dino.zip", {{"cpu.bin", 0xA1A1A1A1, true, ""}}});
+    MraFile::resolveRom(slash, {root});
+    check(slash.romFound && slash.romCrcOk, "a zip name starting with a slash is found below games/");
 
     // --- misterGameSearchOrder() ------------------------------------------------------------
     const std::vector<std::string> ordered = MraFile::misterGameSearchOrder(

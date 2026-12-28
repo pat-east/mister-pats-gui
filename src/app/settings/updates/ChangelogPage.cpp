@@ -5,12 +5,18 @@
 namespace patsgui {
 namespace {
 
+// The file opens with its title and a note about its format, a whole screen on a CRT: the page starts at the first version.
+std::string fromFirstVersion(const std::string &changelog) {
+    if (changelog.compare(0, 3, "## ") == 0) return changelog;
+    const size_t at = changelog.find("\n## ");
+    return at == std::string::npos ? changelog : changelog.substr(at + 1);
+}
+
 class ChangelogPage : public SettingsPage {
 public:
     explicit ChangelogPage(UpdatesService &service) : service_(service) {
         InfoSpec spec;
         spec.title = ui::Text::key("settings.updates.changelog.title");
-        spec.subtitle = ui::Text::key("settings.updates.changelog.subtitle");
         page_ = InfoPage::viewer(spec);
         page_->onRetry = [this](PageStack &stack) {   // Classic: A on the error view -> onShowChangelog_()
             if (service_.startChangelog()) lastView_ = View::None;   // scroll back to the top once the new text is there
@@ -45,7 +51,7 @@ private:
         if (view == View::Loading) page_->setLoading(ui::Text::key("settings.updates.changelog.loading"));
         else if (view == View::Error)
             page_->setError(ui::Text::key("settings.updates.changelog.error"), ui::Text::data(info.changelogError), true);
-        else page_->setText(info.changelog);
+        else page_->setText(fromFirstVersion(info.changelog));
         return true;
     }
 

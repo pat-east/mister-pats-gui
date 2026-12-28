@@ -1,5 +1,6 @@
 #pragma once
 
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -42,6 +43,11 @@ public:
     // First-use sample with bounded titles per console and working Arcade entries.
     void startJumpStart(const std::vector<std::string> &roots = {},
                         size_t maxTitlesPerSystem = 20, size_t maxArcadeTitles = 20);
+
+    // Settings -> Cores, Arcade: true = list every .mra without the core / ROM check. Asked when a scan reaches Arcade; unset = check.
+    std::function<bool()> skipArcadeVerification;
+    // Settings -> Cores -> Clear MRA cache: forgets what earlier scans found for each .mra. False: the file is there and could not be removed.
+    static bool clearArcadeCache();
 
     // Where Arcade ROM zips are looked for, in order. Left alone, this is MiSTer's own order
     // for the roots being scanned; only a test with scratch folders has a reason to set it.
@@ -136,6 +142,7 @@ private:
     std::vector<std::string> romSearchOrder_;
     bool arcadeStarted_ = false;
     ArcadeScan arcade_;
+    bool arcadeSkipped_ = false;
     size_t arcadeKept_ = 0;   // working games recorded
     bool writeStarted_ = false;   // whether beginFinish() has been called for this Writing pass
     std::string current_;

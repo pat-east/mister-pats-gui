@@ -445,7 +445,8 @@ void InfoPage::draw(ui::Painter &p, const ui::Theme &t, const ui::Rect &content)
     // The text is a reading column centred on the page (the same padding left and right, text left-aligned); its scroll
     // bar sits right next to it, the pair is centred.
     const int bar = ui::scrollbarGutter(t);
-    const int textW = std::min(std::max(0, inner.w - bar), ui::readingWidth(t));
+    // A CRT has no width to spare: the text takes the whole panel there.
+    const int textW = t.compact() ? std::max(0, inner.w - bar) : std::min(std::max(0, inner.w - bar), ui::readingWidth(t));
     const ui::Rect column{inner.x + (inner.w - (textW + bar)) / 2, inner.y, textW, inner.h};
     layoutText(p, t, column.w);
     visibleLines_ = std::max(1, column.h / step);
