@@ -22,6 +22,8 @@ public:
         return fail ? State::Failed : State::Done;
     }
 
+    float progress() const override { return starts && polls > 0 ? float(polls - left_) / float(polls) : 0.0f; }
+
     bool set(const std::string &key, const std::string &v) override {
         if (key == "migration.fail") { fail = sampleBool(v); return true; }
         return false;

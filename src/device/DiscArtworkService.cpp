@@ -1590,17 +1590,6 @@ DiscArtworkService::Snapshot DiscArtworkService::fetch(const Request &request,
     return out;
 }
 
-std::string gameScreenshotKey(const std::string &system, const std::string &title) {
-    uint64_t hash = 14695981039346656037ull;
-    for (unsigned char ch : system + ":" + title) {
-        hash ^= ch;
-        hash *= 1099511628211ull;
-    }
-    char value[19];
-    std::snprintf(value, sizeof(value), "g-%016llx", static_cast<unsigned long long>(hash));
-    return value;
-}
-
 namespace {
 
 const char *gamePlatformName(const std::string &key) { return theGamesDbPlatformName(key); }

@@ -3,6 +3,7 @@
 // The database layer (docs/DATABASE.md). Everything SQL lives in this folder; nothing outside it includes sqlite3.h or holds a statement.
 // The callers see plain structures and these repository functions.
 
+#include <functional>
 #include <map>
 #include <string>
 #include <vector>
@@ -46,6 +47,8 @@ struct Group { std::string name, key; long count = 0; };
 struct FileRow {
     int rootId = 0;
     std::string path;   // relative to the root
+    // For a file of a system's list only: what makes it part of a game. Files of a system with the same titleKey are one game.
+    std::string title, titleKey, region, mediaKey;
     bool operator==(const FileRow &o) const { return rootId == o.rootId && path == o.path; }
 };
 struct GameList {
@@ -60,7 +63,9 @@ std::vector<System> systems(Database &database);
 std::vector<Group> groups(Database &database, const std::string &catalogue);
 std::vector<FileRow> files(Database &database, const std::string &listKey);
 // Makes the stored game list equal to `list`, writing only the parts that differ. One transaction.
-bool replaceGameList(Database &database, const GameList &list);
+// `progress`, if given, is told how far the file lists are (0..1); it is called on the calling thread.
+using Progress = std::function<void(float)>;
+bool replaceGameList(Database &database, const GameList &list, const Progress &progress = Progress());
 
 // ---- the user's lists (favorites, recently played, playlists) and version choices
 

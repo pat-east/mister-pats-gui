@@ -59,8 +59,10 @@ void addWorking(WizardFlowPage &flow, MigrationService *service) {
     page->cancelable = false;   // one short transaction: all or nothing
     page->status = ui::Text::key("migration.working");
     page->waitNote = ui::Text::key("migration.working.wait");
-    page->onUpdate = [service](float, ui::Wizard &w) {
+    ui::BusyPage *raw = page.get();
+    page->onUpdate = [service, raw](float, ui::Wizard &w) {
         const MigrationService::State state = service->update();
+        raw->fraction = service->progress();
         if (state == MigrationService::State::Running) return false;
         w.go(state == MigrationService::State::Done ? kMigrationDone : kMigrationFailed);
         return true;

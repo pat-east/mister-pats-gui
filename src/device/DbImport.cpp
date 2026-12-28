@@ -1,5 +1,6 @@
 #include "DbImport.h"
 
+#include <algorithm>
 #include <cstdlib>
 #include <dirent.h>
 #include <fstream>
@@ -9,12 +10,15 @@
 #include "DebugLog.h"
 #include "Favorites.h"
 #include "GameDatabase.h"
+#include "GameNames.h"
 #include "History.h"
 #include "Playlists.h"
 #include "SettingsText.h"
 #include "Storage.h"
 #include "Version.h"
 #include "VersionChoice.h"
+
+std::string gameScreenshotKey(const std::string &system, const std::string &title);   // GameNames.cpp
 
 namespace dbimport {
 namespace {
@@ -46,12 +50,28 @@ std::vector<std::vector<std::string>> rowsOf(const std::string &file, size_t fie
 
 const char *const kCatalogues[] = {GameDatabase::kArcadeManufacturers, GameDatabase::kArcadeCategories};
 
-bool readList(const std::string &directory, const std::string &key, db::GameList &list) {
+// What a system's file says about its game: the title and the key that make one game, and its region. `system` null: a group's list.
+void identify(db::FileRow &file, const db::System &system, const std::vector<db::Root> &roots) {
+    const std::string root = file.rootId >= 0 && size_t(file.rootId) < roots.size() ? roots[file.rootId].path : std::string();
+    const std::vector<std::string> directories = {root + "/" + system.dir};
+    const std::string name = gamenames::nameFor(root + "/" + file.path, system.discBased, directories);
+    std::vector<std::string> labels;
+    std::string title = gamenames::versionTitle(name, &labels);
+    const std::string alternative = system.key == "Arcade" ? gamenames::arcadeAlternativeTitle(file.path) : std::string();
+    if (!alternative.empty()) title = alternative;
+    file.title = title.empty() ? name : title;
+    file.titleKey = gamenames::versionKey(file.title);
+    file.region = gamenames::regionsOf(labels);
+    file.mediaKey = gameScreenshotKey(system.key, file.title);
+}
+
+bool readList(const std::string &directory, const std::string &key, db::GameList &list, const db::System *system = nullptr) {
     std::vector<db::FileRow> &rows = list.lists[key];
     for (const auto &row : rowsOf(directory + "/" + key + ".tsv", 2)) {
         db::FileRow file;
         file.rootId = std::atoi(row[0].c_str());
         file.path = row[1];
+        if (system) identify(file, *system, list.roots);
         rows.push_back(file);
     }
     return true;
@@ -133,7 +153,7 @@ bool exportSettings(db::Database &database, const std::string &directory) {
     return ok;
 }
 
-bool importGameList(db::Database &database, const std::string &directory) {
+bool importGameList(db::Database &database, const std::string &directory, const db::Progress &progress) {
     std::ifstream catalog(directory + "/catalog.tsv");
     std::string header;
     if (!catalog || !std::getline(catalog, header) || header != kGamesDbHeader) return true;   // no game list here (or an older layout): nothing to take over
@@ -155,7 +175,8 @@ bool importGameList(db::Database &database, const std::string &directory) {
         system.rootId = std::atoi(row[6].c_str());
         system.dir = row[7];
         list.systems.push_back(system);
-        readList(directory, system.key, list);
+        readList(directory, system.key, list, &system);
+        if (progress) progress(std::min(0.1f, 0.002f * float(list.systems.size())));
     }
     for (const char *catalogue : kCatalogues)
         for (const auto &row : rowsOf(directory + "/" + catalogue, 3)) {
@@ -166,7 +187,7 @@ bool importGameList(db::Database &database, const std::string &directory) {
             list.groups[catalogue].push_back(group);
             readList(directory, group.key, list);
         }
-    return db::replaceGameList(database, list);
+    return db::replaceGameList(database, list, progress ? db::Progress([&](float done) { progress(0.1f + 0.85f * done); }) : db::Progress());
 }
 
 bool exportGameList(db::Database &database, const std::string &directory) {
@@ -218,7 +239,7 @@ bool exportGameList(db::Database &database, const std::string &directory) {
 
 bool takenOver(db::Database &database) { return !db::meta(database, kDone).empty(); }
 
-bool flatFiles(db::Database &database) {
+bool flatFiles(db::Database &database, const db::Progress &progress) {
     static thread_local bool running = false;
     if (running || !db::meta(database, kDone).empty()) return true;
     running = true;
@@ -238,7 +259,7 @@ bool flatFiles(db::Database &database) {
                 playlists.load();
                 choices.load();
             }
-            ok = importGameList(database, GameDatabase::kDirectory) && favorites.storeIn(database) && history.storeIn(database) &&
+            ok = importGameList(database, GameDatabase::kDirectory, progress) && favorites.storeIn(database) && history.storeIn(database) &&
                  playlists.storeIn(database) && choices.storeIn(database) && db::setMeta(database, kDone, "done") && transaction.commit();
             if (ok)
                 DebugLog::info("database: took over " + std::to_string(db::systems(database).size()) + " systems, " +

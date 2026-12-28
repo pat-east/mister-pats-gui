@@ -20,6 +20,7 @@ public:
     virtual MigrationPlan plan() const = 0;   // what will be taken over
     virtual void start() = 0;                 // returns at once; nothing happens while it runs
     virtual State update() = 0;               // polls; on Done the GUI already reads from the database
+    virtual float progress() const = 0;       // 0..1 while Running
 };
 
 }  // namespace patsgui

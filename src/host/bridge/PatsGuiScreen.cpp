@@ -121,6 +121,9 @@ PatsGuiScreen::PatsGuiScreen(Context &context, std::function<void()> onClose)
     : context_(context), onClose_(std::move(onClose)) {}
 
 void PatsGuiScreen::open(bool atStart) {
+    // The adapters made below register what they run (Context::busyProbes). Those of the adapters they replace would point at
+    // deleted objects, and the screensaver asks every one of them once the GUI has been idle for a while.
+    context_.busyProbes.clear();
     // Fall back to generic sample data when the real library is not ready (nothing scanned yet).
     if (AppLibraryAdapter::ready(context_)) library_.reset(new AppLibraryAdapter(context_));
     else library_.reset(new patsgui::SampleLibrary());
@@ -679,6 +682,26 @@ PatsGuiScreen::Presentation PatsGuiScreen::renderLogical(int width, int height, 
     return fullRedraw ? Presentation::Whole : Presentation::Regions;
 }
 
+namespace {
+// For the developer mode's log. A typed character is only "text": passwords and keys are typed with the same actions.
+const char *actionName(Action action) {
+    static const char *const names[] = {"None", "Up", "Down", "Left", "Right", "Confirm", "Start", "Back", "Select", "MenuChord", "X",
+                                        "ToggleFavorite", "RemoveRecent", "CycleView", "TabPrev", "TabNext", "JumpPrev", "JumpNext",
+                                        "Profile", "Quit", "Search", "Delete"};
+    static_assert(sizeof(names) / sizeof(names[0]) == size_t(Action::Delete) + 1, "a name for every action");
+    char typed;
+    int tab;
+    if (isTextAction(action, typed)) return "text";
+    if (isTabAction(action, tab)) return "tab number";
+    return size_t(action) < sizeof(names) / sizeof(names[0]) ? names[size_t(action)] : "?";
+}
+const char *tabName(patsgui::Tab tab) {
+    static const char *const names[] = {"Disc", "Home", "Favorites", "Playlists", "Systems", "Arcade", "Games", "Settings", "Profile"};
+    static_assert(sizeof(names) / sizeof(names[0]) == size_t(patsgui::Tab::Count), "a name for every tab");
+    return names[size_t(tab)];
+}
+}  // namespace
+
 void PatsGuiScreen::handle(Action action) {
     if (splash_) return;   // the splash is not interactive; Back works once the shell is up
     {   // latency probe: stamped here, closed in notePresent() when the frame that shows the result is on the framebuffer
@@ -686,6 +709,13 @@ void PatsGuiScreen::handle(Action action) {
         ++input_.keys;
         if (keyStamps_.size() < 16) keyStamps_.push_back(nowSeconds());
     }
+    // Developer mode: every input with where it went, so that a crash can be told from what was done before it.
+    patsgui::DeveloperService *dev = settingsAdapters_ ? patsgui::usable(settingsAdapters_->services().developerService) : nullptr;
+    const bool trace = dev && dev->developerMode();
+    const patsgui::Tab tabBefore = state_.tab;
+    if (trace)
+        DebugLog::info(std::string("dev: input ") + actionName(action) + " on " + tabName(tabBefore) +
+                       (patsgui::firstRunActive(state_) ? " (first run or library update)" : ""));
     patsgui::Event event;
     switch (action) {
         case Action::TabPrev: event = patsgui::Event::TabPrev; break;
@@ -721,7 +751,9 @@ void PatsGuiScreen::handle(Action action) {
             event = patsgui::textEvent(typed);
         }
     }
-    if (patsgui::handle(state_, event)) {
+    const bool close = patsgui::handle(state_, event);
+    if (trace && state_.tab != tabBefore) DebugLog::info(std::string("dev: tab ") + tabName(state_.tab));
+    if (close) {
         if (onClose_) onClose_();
         return;
     }

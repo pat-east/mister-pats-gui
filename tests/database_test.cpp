@@ -13,6 +13,8 @@
 #include <vector>
 
 #include "DbImport.h"
+#include "GameNames.h"
+#include "sqlite3.h"
 #include "KeptFile.h"
 #include "KioskLock.h"
 #include "api/ApiConfig.h"
@@ -191,6 +193,73 @@ int main() {
     bool exists = false;
     hand("systems.conf", "# comment\nSega CD 2 s\nPSX 1\n");
     check(keptfile::read(card + "/systems.conf", exists, text) && exists && text == "PSX 1 f\nSega CD 2 s\n", "the slot overrides");
+
+    // ---- games, files and regions (revision 5)
+    {
+        const std::string games = dir + "/games.db";
+        db::Database *g = db::open(games);
+        db::GameList list;
+        list.roots = {{"/media/fat", "games"}, {"/media/usb0", "games"}};
+        list.systems = {{"SNES", "SNES", "Consoles", "", "games/SNES", 1, 3, false}};
+        auto rom = [](int root, const char *name) {
+            db::FileRow row;
+            row.rootId = root;
+            row.path = std::string("games/SNES/") + name;
+            std::vector<std::string> labels;
+            row.title = gamenames::versionTitle(gamenames::nameFor(row.path, false, {}), &labels);
+            row.titleKey = gamenames::versionKey(row.title);
+            row.region = gamenames::regionsOf(labels);
+            return row;
+        };
+        list.lists["SNES"] = {rom(1, "Zelda (Europe).sfc"), rom(1, "Zelda (USA).sfc"), rom(1, "Columns (USA, Europe).sfc")};
+        float last = -1.0f;
+        bool rising = true;
+        check(g && db::replaceGameList(*g, list, [&](float done) { rising = rising && done >= last && done <= 1.0f; last = done; }) && db::files(*g, "SNES").size() == 3 && db::systems(*g).size() == 1, "a game list is stored and read back");
+        check(rising && last >= 0.0f, "writing the lists reports a rising progress");
+        auto query = [&](const std::string &sql) {
+            sqlite3 *h = nullptr;
+            std::string out;
+            sqlite3_open(games.c_str(), &h);
+            sqlite3_stmt *st = nullptr;
+            sqlite3_prepare_v2(h, sql.c_str(), -1, &st, nullptr);
+            while (sqlite3_step(st) == SQLITE_ROW) out += std::string(out.empty() ? "" : "|") + reinterpret_cast<const char *>(sqlite3_column_text(st, 0));
+            sqlite3_finalize(st);
+            sqlite3_close(h);
+            return out;
+        };
+        check(query("SELECT count(*) FROM tbl_game") == "2" && query("SELECT count(*) FROM tbl_work") == "2", "two regions of a title are one game");
+        check(query("SELECT gfl_region FROM tbl_game_file ORDER BY gfl_sort") == "eu|us|us,eu", "each file has its region, a mixed one both");
+        const std::string zelda = query("SELECT DISTINCT gam_id FROM tbl_game JOIN tbl_game_title ON gtt_gam_id = gam_id WHERE gtt_title = 'Zelda'");
+        check(query("SELECT gtt_seq || ' ' || gtt_region || ' ' || gtt_title FROM tbl_game_title WHERE gtt_gam_id = '" + zelda + "' ORDER BY gtt_seq") ==
+                  "0 eu Zelda|1 us Zelda", "a game has one numbered name per region of its files");
+        const std::string usa = "/media/usb0/games/SNES/Zelda (USA).sfc";
+        check(db::writeList(*g, {"favorites", "favorites", "", "", {{"SNES", usa, "Zelda"}}}) && db::entries(*g, "favorites")[0].path == usa &&
+                  query("SELECT lse_gam_id FROM tbl_list_entry") == zelda,
+              "a favorite hangs on the game and keeps its path");
+        check(db::writeList(*g, {"ab12cd34", "playlist", "Co-Op", "people", {}}) && db::lists(*g, "playlist")[0].icon == "people", "a playlist keeps its icon");
+        check(db::setVersionChoice(*g, {"SNES", "Zelda", usa}) && db::versionChoices(*g).size() == 1 && db::versionChoices(*g)[0].path == usa &&
+                  query("SELECT prp_owner FROM tbl_prop WHERE prp_name = 'preferred_file'") == zelda,
+              "a version choice is the game's preferred file");
+        const std::string ids = query("SELECT gam_id FROM tbl_game ORDER BY gam_id");
+        const std::string changes = db::meta(*g, "change.seq");
+        check(db::replaceGameList(*g, list) && db::meta(*g, "change.seq") == changes, "the same list again writes nothing");
+        list.lists["SNES"].erase(list.lists["SNES"].begin() + 1);
+        std::swap(list.roots[0], list.roots[1]);
+        for (db::FileRow &row : list.lists["SNES"]) row.rootId = 0;
+        list.systems[0].rootId = 0;
+        check(db::replaceGameList(*g, list) && db::files(*g, "SNES").size() == 2 && query("SELECT gam_id FROM tbl_game ORDER BY gam_id") == ids &&
+                  query("SELECT gfl_state FROM tbl_game_file ORDER BY gfl_id") == "ok|missing|ok" && query("SELECT count(*) FROM tbl_game_file") == "3",
+              "a file that is gone is marked, ids stay, a drive keeps its number");
+        check(db::entries(*g, "favorites")[0].path == usa, "the favorite still names the same file");
+
+        const std::string old = dir + "/old.db";
+        sqlite3 *h = nullptr;
+        sqlite3_open(old.c_str(), &h);
+        sqlite3_exec(h, "CREATE TABLE tbl_x (x); PRAGMA user_version = 3", nullptr, nullptr, nullptr);
+        sqlite3_close(h);
+        db::Database *fresh = db::open(old);
+        check(fresh && db::schemaVersion(*fresh) == db::supportedSchemaVersion() && access((old + ".rev3").c_str(), F_OK) == 0, "an older revision is set aside, not migrated");
+    }
 
     std::system(("rm -rf '" + dir + "'").c_str());
     std::printf("\n%s\n", failures ? "database: FAILED" : "database: all passed");

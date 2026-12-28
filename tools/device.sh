@@ -2,6 +2,7 @@
 # Looking at the MiSTer. Reads only; starts nothing there.
 #   tools/device.sh status        core, running GUI, version, free space, database
 #   tools/device.sh log [TEXT]    the last lines of the GUI's log (filtered by TEXT)
+#   tools/device.sh crash              the last crash, its addresses resolved to function and line
 #   tools/device.sh shot [FILE]   what is on the screen, as PNG (build/device-shot.png)
 #   tools/device.sh font          copies the GUI's font to build/fonts for tests/layout.sh
 set -eu
@@ -12,6 +13,20 @@ run() { ssh -o BatchMode=yes -o ConnectTimeout=8 "$DEVICE" "$@" 2>/dev/null; }
 case "${1:-status}" in
     status) run "cd $R; echo core: \$(cat /tmp/CORENAME); echo library: \$(readlink mister-pats-gui.so); ps w | grep '[m]ister-gui\|[M]iSTer_gui'; df -h /media/fat | tail -1; ls -l db 2>/dev/null" ;;
     log)    if [ -n "${2:-}" ]; then run "grep -F -- '$(printf %s "$2" | tr -d "'")' $R/logs/debug.log | tail -30"; else run "grep -v 'image cache' $R/logs/debug.log | tail -30"; fi ;;
+    crash)
+        lib=$(run "cd $R; readlink mister-pats-gui.so"); sum=$(run "cd $R; md5sum $lib" | cut -d' ' -f1)
+        base=0x$(run "grep -m1 'r-xp.*mister-pats-gui' $R/logs/module-map.log" | cut -d- -f1)
+        last=$(run "grep -v '^stack-callers' $R/logs/crash.log | tail -1")
+        echo "$last" | sed 's/ pid=.*//'
+        debug=
+        for f in "build/deployed/$lib" "build/$lib"; do
+            [ -f "$f.debug" ] && [ "$(md5 -q "$f")" = "$sum" ] && { debug=$f.debug; break; }
+        done
+        [ -n "$debug" ] || { echo "no symbols here for the library on the device ($lib)"; exit 1; }
+        for a in $(printf '%s\n' "$last" | sed 's/ pid=.*//' | grep -oE '(pc=|lr=| )0x[0-9a-f]{6,}' | grep -oE '0x[0-9a-f]+'); do
+            o=$(( a - base ))
+            [ "$o" -gt 0 ] && [ "$o" -lt 67108864 ] && arm-unknown-linux-gnueabihf-addr2line -Cfipe "$debug" "$(printf '0x%x' $(( o - 1 )))"
+        done ;;
     shot)
         out=${2:-build/device-shot.png}; mkdir -p "$(dirname "$out")"
         geometry=$(run 'cat /sys/module/MiSTer_fb/parameters/mode')   # format rb width height stride
@@ -36,5 +51,5 @@ PY
         scp -q "$DEVICE:$R/fonts/SpaceGrotesk-Medium.ttf" build/fonts/SpaceGrotesk-Regular.ttf 2>/dev/null
         scp -q "$DEVICE:$R/fonts/SpaceGrotesk-Bold.ttf" build/fonts/SpaceGrotesk-Bold.ttf 2>/dev/null
         echo build/fonts ;;
-    *) sed -n '2,7p' "$0"; exit 2 ;;
+    *) sed -n '2,8p' "$0"; exit 2 ;;
 esac

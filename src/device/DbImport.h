@@ -12,7 +12,7 @@ namespace dbimport {
 
 // Once per database: the game list, favorites, recently played, playlists and version choices. Nothing to take over is fine (a new user).
 // False when something could not be written; it is tried again at the next start.
-bool flatFiles(db::Database &database);
+bool flatFiles(db::Database &database, const db::Progress &progress = db::Progress());
 
 bool takenOver(db::Database &database);
 
@@ -24,7 +24,7 @@ bool settingsTakenOver(db::Database &database);
 bool exportSettings(db::Database &database, const std::string &directory);
 
 // The game list between the database and a directory in the form GameDatabase reads and writes.
-bool importGameList(db::Database &database, const std::string &directory);
+bool importGameList(db::Database &database, const std::string &directory, const db::Progress &progress = db::Progress());
 bool exportGameList(db::Database &database, const std::string &directory);
 
 // The settings backup holds the lists and the settings files. On the database side they are written from the database for the archive, and

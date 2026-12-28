@@ -3,6 +3,7 @@
 // Which side the stores use, and the database they share when it is SQLite (docs/MILESTONES.md, "Two ways behind one switch"). Either-or:
 // with the switch off the database is never opened; with it on the flat files are only read once, to take them over.
 
+#include <functional>
 #include <string>
 
 #include "Paths.h"
@@ -19,7 +20,7 @@ bool switchSet(const std::string &developerModeFile = kDeveloperModeFile, const 
 // Existing users: the switch is on, there are flat files and the database has not taken them over yet. Until migrate() has run (the GUI's
 // library update), everything stays on the flat-file side.
 bool migrationPending();
-bool migrate();
+bool migrate(const std::function<void(float)> &progress = std::function<void(float)>());   // progress: 0..1, on the calling thread
 
 // The GUI calls latch() at its start, so that a change of the switch takes effect at its next start. A process that does not (the API service)
 // follows the switch as it is.

@@ -8,6 +8,8 @@
 - **No blobs in the database.** Pictures, artwork and videos stay files; the database holds text, numbers and paths.
 - **No SQL in the application.** All access goes through the ORM layer (DATABASE.md, rule 12).
 
+The feedback on Issue #12 (2026-12-28) is worked into this page; [part 10](#10-feedback-on-issue-12) says point by point what became of it.
+
 This page has six parts:
 
 1. [Outline of the requirements](#1-outline-of-the-requirements)
@@ -102,12 +104,12 @@ Names follow DATABASE.md, section 4: tables `tbl_<name>`, columns `<table code>_
 | D3 | Which files make one game is decided **when the file is first seen**, by the grouping rules of `GAME-VERSIONS.md` (same system, same normalized title), and is then **stored** (`tbl_game_file.gfl_gam_id`). The setting "Organize game-versions" only decides how entries are shown: grouped, or one entry per file | The setting can be switched without changing identity. Later improvements of the grouping rules apply to new files, not silently to existing games; a deliberate "regroup" action (dry run first) is possible later |
 | D4 | A new file whose group matches **exactly one** existing game joins it (a new region ROM next to an old one), unless that game already has a file with the same label (3.2). Two candidates: a new game, listed for review | Never merge on a guess |
 | D5 | **Id is not the path.** A move changes `tbl_game_file.gfl_path`, not the game. The old path goes to a history, so lists, covers and old API ids can be followed | R1 |
-| D6 | Same path, different size: the same game, the file's hashes are dropped and taken again | A replaced dump is still the game the user knew |
+| D6 | Same path, different size: the same game, the file's hashes are dropped and taken again. A game **with user data** whose new `fp1` differs is additionally set to `replaced` and listed for review; its data stays where it is until the user moves it | Usually a better dump of the same game, but it can be another game under the old name |
 | D7 | Two files with the same content (a copy): both are listed as candidates for a move, so none is chosen; the one that stays at its old path simply stays | Copies are not moves |
 | D8 | A root that is not mounted marks its files `offline`. They are not missing | USB drives |
-| D9 | A game with **user data** (an override, a reference, a chosen medium, a list entry) is **never purged**. A game without user data whose files are all missing, with the root present, may be purged after a delay (open decision) | Rows do not pile up forever; user data is never at risk |
+| D9 | A game with **user data** (an override, a reference, a chosen medium, a list entry) is **never purged**, only by the user's "forget". A game without user data whose files are all missing, with the root present, may be purged after a delay (open decision) | Rows do not pile up forever; user data is never at risk |
 | D10 | The displayed name is **not** identity: it is the game's `scan` title (a row of `tbl_game_title`) unless an override says otherwise | R4 |
-| D11 | Merge and split of games are not offered. To split, forget the game's user data and let the scan group again; to merge, locate a file of one game under the other | Keep the first version small; every operation must be safe |
+| D11 | **Merge, split and move of a file** are operations of a later stage (7, stage 8). The first stages offer none, and nothing they do may prevent it: the grouping is stored per file and applies to new files only, so a correction by the user is never undone by a scan. None of the three discards user data; where two games carry different values, the user chooses | Grouping will be wrong sometimes, and a correction must not cost curation work |
 | D12 | A **work** is "the same game" as a person says it: the ports of a title on other systems, and the regional titles of one game (*Beyond Oasis* on the Mega Drive in Europe, *Story of Thor* in the US). It is an equivalence class of games: every game belongs to exactly one work, a game with no relative is alone in its own. A work is a **link**, not a merge: each game keeps its own files, user data and sources | Same game on other systems and under other names must be derivable from the structure, without touching the games |
 | D13 | A game has **several names** (`tbl_game_title`): the one from the scan, the user's, the regional and alternate names that sources list. Search and matching look at all of them | Search finds *Beyond Oasis* when the user types *Story of Thor* |
 
@@ -129,6 +131,7 @@ A per-file identity would be simpler for the scan, but it would split one favori
 | A PlayStation game with disc 1 and disc 2 | 1 | 2, with `disc` 1 and 2, `disc_of` 2 |
 | A disc as `.cue` with its `.bin` tracks | 1 | 1: the `.cue` (the file that starts); the tracks are not rows, the folder is hashed (`dir1`) |
 | The same disc as `.cue` and as `.chd` | 1 | 2, with `format` |
+| A multi-disc set with an `.m3u` playlist | 1 | the `.m3u` and the discs it names (`role` `playlist`); the discs of a set carry the same `label`, which keeps a set apart from another version |
 | A Commodore 64 or Amiga game on several floppies | 1 | one per floppy, with `disc`, `side`, `role` (`boot`, `data`, `save`) |
 | A folder of several disks of one title | 1, named like the folder | the files inside |
 | An Arcade MRA, and its copies in `_alternatives` | 1 for the MRAs of one `setname`, grouped by the rules of `ARCADE.md` | one per MRA |
@@ -154,7 +157,7 @@ When the scan finds a file it asks the questions in this order. The first answer
 
 | # | Evidence | Strength | Used for | Never used for |
 |---|---|---|---|---|
-| 1 | Same `(gfl_rot_id, gfl_path)` as a known file | certain | "this is that file" | |
+| 1 | Same `(gfl_rot_id, gfl_path)` as a known file | certain | "this is that file"; new content under the old path is D6 | |
 | 2 | Arcade `arc1` (`rbf`, `setname`) equal, one candidate | strong | a move | |
 | 3 | `crc32` equal and the same size, one candidate | strong | a move of a game with user data | |
 | 4 | `fp1` equal and the same size, one candidate | strong | a move of a game without user data; a game with user data needs 3 as well, else a proposal | |
@@ -200,6 +203,7 @@ work        the same game, as a person says it            "Beyond Oasis", "Sonic
   - Under which names is it known? `SELECT gtt_title, gtt_source FROM tbl_game_title WHERE gtt_gam_id IN (the work's games)`.
   - Which games of my library are the same game as this one? The games of its work.
 - **A link, not a merge.** *Beyond Oasis* and *Story of Thor* stay two games with their own files, labels and user data; the work says they are the same. A screen may show them as versions of one entry later (a display decision, not a data one); a wrong link is undone by unlinking, and nothing else has changed.
+- **Making one game of two** (owner, 2026-12-28). Two regional titles start as two games, and the user merges them by hand through the API (`POST .../games/{uid}/merge`); no source and no scan does it. After the merge the one game holds both files, each with its region, and both names, each with its region, so the region order picks the file, the name and the picture. Use case: *Beyond Oasis* (USA) and *The Story of Thor* (PAL).
 
 **How games are linked** (the evidence ladder for works; the first certain answer wins, the user's choice is never overridden):
 
@@ -208,11 +212,11 @@ work        the same game, as a person says it            "Beyond Oasis", "Sonic
 | W1 | The user linked or separated the games | certain | `prop('game', id, 'work.source')` = `user`; automatic rules never touch it |
 | W2 | Both games have the same external id from one source (`tbl_source_part.spt_ref` equal, same source). ScreenScraper lists the regional titles of one game under one id, so *Beyond Oasis* and *Story of Thor* meet here | strong | linked, `work.source` = `ref` |
 | W3 | A cross-platform id equal (`prop('work', id, 'ref.<source>')`), once a source gives one | strong | linked, `ref` |
-| W4 | One game's name (any `tbl_game_title`) has the same `gtt_title_key` as another game's name, on another system | medium | linked, `work.source` = `title`; flagged, because a name is not an identity (*Aladdin* on the Mega Drive and on the SNES are two different games) |
+| W4 | One game's name (any `tbl_game_title`) has the same `gtt_title_key` as another game's name, on another system | medium | **a suggestion only** (`same_name`), linked when the user confirms (owner, 2026-12-28): *Aladdin* on the Mega Drive and on the SNES are two different games |
 | W5 | A similar title (the suggestion matcher) | a guess | listed in the review (`similar_title`), never linked |
 
-- **When it runs.** At the creation of a game (W4, from the scan's name) and whenever a source part is stored or a name is added (W2, W3, W4 again). A game is moved to another work only when its `work.source` is not `user`.
-- **Auto-linking is visible and reversible.** `GET /games/{uid}` lists `alsoOn` with the link source of each relative. `title` links are the ones to check; `ref` links are as reliable as the source. Unlinking gives the game a work of its own with `work.source` = `user`, so the rule does not link it again.
+- **When it runs.** Whenever a source part is stored (W2, W3). A game is moved to another work only when its `work.source` is not `user`. Suggestions (W4, W5) are computed when asked for and change nothing.
+- **Auto-linking is visible and reversible.** `GET /games/{uid}` lists `alsoOn` with the link source of each relative; `ref` links are as reliable as the source. Unlinking gives the game a work of its own with `work.source` = `user`, so the rule does not link it again.
 - **Not a duplicate.** The same game on two systems or under two names is not reported as a duplicate; duplicates are the same thing twice on one system (above).
 - **Where the names come from** (`tbl_game_title.gtt_source`): `scan` (the file or folder name, always), `user` (an override of the name), `catalog` (Neo Geo `romsets.xml`), and the alternate and regional names that the sources list: ScreenScraper (a name per region for the game), LaunchBox (its alternate-names table), TheGamesDB (alternates). The import of the LaunchBox data set has to keep the alternate names, which gives the aliases of the whole library at once, without a network (to check
   what each import keeps). A refresh replaces only the rows of its own source.
@@ -312,7 +316,7 @@ The results come after the exact ones as "Similar titles", each with the name th
 scan      tbl_system, tbl_root, tbl_game, tbl_game_file, tbl_file_hash, tbl_file_path_history, tbl_game_candidate,
           tbl_source_field(sfl_source='scan')   -- what the scan itself learned: arcade manufacturer and category, the MRA's name and year
 source    tbl_source_part, tbl_source_field     -- one part per source: screenscraper, thegamesdb, launchbox, libretro
-user      tbl_game_field (overrides), tbl_game_ref (references), tbl_game_media (chosen files), tbl_game_edit (log),
+user      tbl_game_field (overrides), tbl_game_ref (references), tbl_game_media (artwork files; the chosen ones are user data), tbl_game_edit (log),
           tbl_list, tbl_list_entry (favorites, playlists, recently played)
 generic   tbl_gui_option, tbl_gui_secret, tbl_prop, tbl_job_item, tbl_meta, tbl_migration   (DATABASE.md)
 ```
@@ -321,6 +325,144 @@ The resolver reads `tbl_game_field`, then `tbl_source_field` in the user's order
 there is no second, "resolved" table, so nothing can drift apart.
 
 ### 3.4 The tables
+
+The model at a glance (made from the statements below; the generic tables of DATABASE.md are left out). The region is a column of the file, of a source's value and of a picture, never of the game.
+
+```mermaid
+erDiagram
+    tbl_system ||--o{ tbl_game : "gam_sys_key"
+    tbl_work ||--o{ tbl_game : "gam_wrk_id"
+    tbl_game ||--o{ tbl_game_title : "gtt_gam_id"
+    tbl_game ||--o{ tbl_game_file : "gfl_gam_id"
+    tbl_root ||--o{ tbl_game_file : "gfl_rot_id"
+    tbl_game_file ||--o{ tbl_file_hash : "fhs_gfl_id"
+    tbl_game_file ||--o{ tbl_file_path_history : "fph_gfl_id"
+    tbl_game_file ||--o{ tbl_game_candidate : "gcd_gfl_id"
+    tbl_game ||--o{ tbl_source_part : "spt_gam_id"
+    tbl_game ||--o{ tbl_source_field : "sfl_gam_id"
+    tbl_game ||--o{ tbl_game_media : "gmd_gam_id"
+    tbl_game ||--o{ tbl_game_field : "gfd_gam_id"
+    tbl_game ||--o{ tbl_game_ref : "grf_gam_id"
+    tbl_game ||--o{ tbl_game_edit : "ged_gam_id"
+    tbl_list ||--o{ tbl_list_entry : "lse_lst_id"
+    tbl_game |o--o{ tbl_list_entry : "lse_gam_id"
+    tbl_root {
+        TEXT rot_id PK
+        TEXT rot_probe
+    }
+    tbl_system {
+        TEXT sys_key PK
+        TEXT sys_name
+        TEXT sys_group
+    }
+    tbl_work {
+        TEXT wrk_id PK
+        INTEGER wrk_created_at
+    }
+    tbl_game {
+        TEXT gam_id PK
+        TEXT gam_sys_key FK
+        TEXT gam_wrk_id FK
+        TEXT gam_media_key
+        INTEGER gam_created_at
+    }
+    tbl_game_title {
+        TEXT gtt_gam_id PK, FK
+        INTEGER gtt_seq PK
+        TEXT gtt_source
+        TEXT gtt_region
+        TEXT gtt_title
+        TEXT gtt_title_key
+    }
+    tbl_game_file {
+        INTEGER gfl_id PK
+        TEXT gfl_gam_id FK
+        TEXT gfl_rot_id FK
+        TEXT gfl_path
+        TEXT gfl_region
+        INTEGER gfl_size_bytes
+        TEXT gfl_state
+    }
+    tbl_file_hash {
+        INTEGER fhs_gfl_id PK, FK
+        TEXT fhs_algo PK
+        TEXT fhs_value
+    }
+    tbl_file_path_history {
+        INTEGER fph_id PK
+        INTEGER fph_gfl_id FK
+        TEXT fph_rot_id
+        TEXT fph_path
+        INTEGER fph_until_at
+    }
+    tbl_game_candidate {
+        INTEGER gcd_id PK
+        INTEGER gcd_gfl_id FK
+        TEXT gcd_rot_id
+        TEXT gcd_path
+        TEXT gcd_reason
+        INTEGER gcd_found_at
+    }
+    tbl_game_field {
+        TEXT gfd_gam_id PK, FK
+        TEXT gfd_field PK
+        TEXT gfd_value
+    }
+    tbl_game_ref {
+        TEXT grf_gam_id PK, FK
+        TEXT grf_source PK
+        TEXT grf_ref
+    }
+    tbl_game_media {
+        TEXT gmd_gam_id PK, FK
+        TEXT gmd_kind PK
+        INTEGER gmd_seq PK
+        TEXT gmd_source
+        TEXT gmd_region
+        TEXT gmd_source_url
+        TEXT gmd_path
+        INTEGER gmd_chosen
+    }
+    tbl_game_edit {
+        INTEGER ged_id PK
+        TEXT ged_gam_id FK
+        TEXT ged_field
+        TEXT ged_old_value
+        TEXT ged_new_value
+        TEXT ged_actor
+        TEXT ged_batch_id
+        INTEGER ged_changed_at
+    }
+    tbl_source_part {
+        TEXT spt_gam_id PK, FK
+        TEXT spt_source PK
+        TEXT spt_status
+        INTEGER spt_fetched_at
+        TEXT spt_ref
+    }
+    tbl_source_field {
+        TEXT sfl_gam_id PK, FK
+        TEXT sfl_field PK
+        INTEGER sfl_seq PK
+        TEXT sfl_source
+        TEXT sfl_region
+        TEXT sfl_value
+    }
+    tbl_list {
+        TEXT lst_id PK
+        TEXT lst_kind
+        TEXT lst_name
+    }
+    tbl_list_entry {
+        INTEGER lse_id PK
+        TEXT lse_lst_id FK
+        TEXT lse_gam_id FK
+        TEXT lse_sys_key
+        TEXT lse_rot_id
+        TEXT lse_path
+        TEXT lse_name
+    }
+```
 
 Migration `0002_registry` (the library):
 
@@ -351,14 +493,16 @@ CREATE TABLE IF NOT EXISTS tbl_game (
     gam_created_at INTEGER
 );
 
--- Every name of a game. Exactly one row has source 'scan' (the title the scan derived: version tags removed); the others are the user's name,
--- the catalog's and the alternate and regional names that sources list (the region is a prop row of scope 'title').
+-- Every name of a game. Rows of source 'scan' are the title the scan derived (version tags removed), one per region the game's files name; the others are the user's name,
+-- the catalog's and the alternate and regional names that sources list (each with its region: a game is called differently from region to region).
 CREATE TABLE IF NOT EXISTS tbl_game_title (
-    gtt_id        INTEGER PRIMARY KEY,
     gtt_gam_id    TEXT,
+    gtt_seq       INTEGER,              -- running number within the game
+    gtt_source    TEXT,                 -- 'scan', 'user', 'catalog', 'screenscraper', 'launchbox', 'thegamesdb'
+    gtt_region    TEXT,                 -- the codes as in gfl_region ('eu', 'us,eu', ...); empty: not regional
     gtt_title     TEXT,
     gtt_title_key TEXT,                 -- the normalized key of the title (3.2); derived, recomputed when the rule's version changes
-    gtt_source    TEXT                  -- 'scan', 'user', 'catalog', 'screenscraper', 'launchbox', 'thegamesdb'
+    PRIMARY KEY (gtt_gam_id, gtt_seq)
 );
 
 CREATE TABLE IF NOT EXISTS tbl_game_file (
@@ -366,6 +510,7 @@ CREATE TABLE IF NOT EXISTS tbl_game_file (
     gfl_gam_id     TEXT,
     gfl_rot_id     TEXT,
     gfl_path       TEXT,                -- relative to the root
+    gfl_region     TEXT,                -- from the file name: 'eu', 'us', 'jp', 'wor', ...; several as 'us,eu', the first counts; NULL when unknown
     gfl_size_bytes INTEGER,
     gfl_state      TEXT                 -- 'ok', 'offline', 'missing', 'ambiguous', 'proposal'
 );
@@ -417,13 +562,17 @@ CREATE TABLE IF NOT EXISTS tbl_game_ref (
     PRIMARY KEY (grf_gam_id, grf_source)
 );
 
--- Files the user chose for a game (a cover). A row means "chosen"; no row means automatic. The file itself is on disk, never in the database.
+-- The artwork files of a game and where each came from. One row per file; the file itself is on disk, never in the database.
 CREATE TABLE IF NOT EXISTS tbl_game_media (
-    gmd_gam_id TEXT,
-    gmd_kind   TEXT,                    -- 'boxart', 'screenshot', 'background'
-    gmd_slot   TEXT,                    -- 'main', '1' .. '4'
-    gmd_path   TEXT,                    -- 'app:<path under mister-pat>' or 'root:<root id>:<path under the root>'
-    PRIMARY KEY (gmd_gam_id, gmd_kind, gmd_slot)
+    gmd_gam_id     TEXT,
+    gmd_kind       TEXT,                -- 'boxart', 'screenshot', 'background'
+    gmd_seq        INTEGER,             -- 0, 1, ... per game and kind; tells the rows apart and orders several screenshots
+    gmd_source     TEXT,                -- 'libretro', 'thegamesdb', 'screenscraper', 'user', 'unknown' (on the card before this table)
+    gmd_region     TEXT,                -- as sfl_region; NULL when the picture holds for no particular region
+    gmd_source_url TEXT,                -- where it was fetched, without keys, tokens or passwords; NULL for an upload or an unknown origin
+    gmd_path       TEXT,                -- 'app:<path under mister-pat>' or 'root:<root id>:<path under the root>'
+    gmd_chosen     INTEGER,             -- 1: picked by the user; otherwise automatic
+    PRIMARY KEY (gmd_gam_id, gmd_kind, gmd_seq)
 );
 
 -- Every change the user, the API or an assistant made. ged_batch_id groups one bulk call, so it can be undone as one.
@@ -448,12 +597,15 @@ CREATE TABLE IF NOT EXISTS tbl_source_part (
     PRIMARY KEY (spt_gam_id, spt_source)
 );
 
+-- What the sources say about a game: one row per value, so a source can answer once per region.
 CREATE TABLE IF NOT EXISTS tbl_source_field (
     sfl_gam_id TEXT,
-    sfl_source TEXT,                    -- 'scan', 'screenscraper', 'thegamesdb', 'launchbox', 'libretro'
     sfl_field  TEXT,
+    sfl_seq    INTEGER,                 -- 0, 1, ... per game and field; only tells the rows apart, carries no order of preference
+    sfl_source TEXT,                    -- 'scan', 'screenscraper', 'thegamesdb', 'launchbox', 'libretro'
+    sfl_region TEXT,                    -- 'eu', 'us', 'jp', 'wor', ...; NULL when the value holds for no particular region
     sfl_value  TEXT,
-    PRIMARY KEY (sfl_gam_id, sfl_source, sfl_field)
+    PRIMARY KEY (sfl_gam_id, sfl_field, sfl_seq)
 );
 ```
 
@@ -477,7 +629,7 @@ CREATE TABLE IF NOT EXISTS tbl_list_entry (
 );
 ```
 
-Indexes are created with the table in its own migration (the table is empty then). An index that a later migration adds to a filled table is deferred and built by the background index job (DATABASE.md, section 7, "Long-running steps and indexes"); the first library read fills the tables first and builds the registered indexes afterwards, as a row on its progress page. Indexes (each for a query that is named): `tbl_game_title(gtt_title_key)` (group lookup, work links, search), `tbl_game_title(gtt_gam_id)`, `tbl_game(gam_wrk_id)`, `tbl_source_part(spt_source, spt_ref)` (the same external game), `tbl_game_file(gfl_gam_id)`, `tbl_game_file(gfl_rot_id, gfl_path)` (the scan's diff), `tbl_file_hash(fhs_algo, fhs_value)` (candidate search),
+Indexes are created with the table in its own migration (the table is empty then). An index that a later migration adds to a filled table is deferred and built by the background index job (DATABASE.md, section 7, "Long-running steps and indexes"); the first library read fills the tables first and builds the registered indexes afterwards, as a row on its progress page. Indexes (each for a query that is named): `tbl_game_title(gtt_title_key)` (group lookup, work links, search), `tbl_game(gam_wrk_id)`, `tbl_source_part(spt_source, spt_ref)` (the same external game), `tbl_game_file(gfl_gam_id)`, `tbl_game_file(gfl_rot_id, gfl_path)` (the scan's diff), `tbl_file_hash(fhs_algo, fhs_value)` (candidate search),
 `tbl_source_field(sfl_source, sfl_field, sfl_value)` (Arcade manufacturer and category lists, filters), `tbl_game_edit(ged_gam_id)`, `tbl_game_edit(ged_batch_id)`, `tbl_list_entry(lse_lst_id)`, `tbl_list_entry(lse_gam_id)`, `tbl_game_candidate(gcd_gfl_id)`.
 
 ### 3.5 Properties and vocabularies
@@ -492,14 +644,13 @@ Strings, open sets. The code knows the names it uses; it keeps and ignores the r
 | **File state** | `ok`, `offline`, `missing`, `ambiguous`, `proposal` |
 | **Hash algorithms** | `fp1`, `crc32`, `arc1`, `dir1` |
 | **Actors** | `gui`, `api`, `mcp`, `import` |
-| `tbl_prop` scope `game` | `uid_seed` (what the API uid was built from), `created_by` (`scan`, `import`), `preferred_file` (the file that starts, replacing `version-choice.txt`), `work.source` (`user`, `ref`, `title`: why the game is in its work), `note`, `tag.<name>` |
+| `tbl_prop` scope `game` | `uid_seed` (what the API uid was built from), `created_by` (`scan`, `import`), `preferred_file` (the file that starts, replacing `version-choice.txt`), `work.source` (`user`, `ref`: why the game is in its work), `rev` (raised by every user change), `media.written.<kind>` (a file the GUI wrote itself), `note`, `tag.<name>` |
 | `tbl_prop` scope `work` | `ref.<source>` (a cross-platform id), `series` |
-| `tbl_prop` scope `title` (owner `<tbl_game_title.gtt_id>`) | `region` |
 | `tbl_prop` scope `file` | `kind` (`rom`, `disc`, `mra`, `folder`), `label` (the version label, "USA"), `disc`, `disc_of` (a disc or floppy number), `side`, `role` (`boot`, `data`, `save`), `format` (`cue`, `chd`, `iso`), `missing_since` |
 | `tbl_meta` | `normalize.version` (the version of the title-key rule that wrote `tbl_game_title.gtt_title_key`) |
 | `tbl_prop` scope `system` | `core`, `dir`, `disc_based`, `icon` |
 | `tbl_prop` scope `list` | `icon` |
-| `tbl_prop` scope `part` (owner `<game id>/<source>`) | `match` (`exact`, `normalized`, `fuzzy`), `variant` (the region or language asked for) |
+| `tbl_prop` scope `part` (owner `<game id>/<source>`) | `match` (`exact`, `normalized`, `fuzzy`), `variant` (the region or language asked for), `last_try_at`, `last_error` |
 
 ### 3.6 How the code reads
 
@@ -510,8 +661,8 @@ Strings, open sets. The code knows the names it uses; it keeps and ignores the r
   SELECT gfd_field, gfd_value FROM tbl_game_field WHERE gfd_gam_id = ?;                    -- overrides
   SELECT sfl_source, sfl_field, sfl_value FROM tbl_source_field WHERE sfl_gam_id = ?;      -- scan and sources
 ```
-  The resolver picks per field: override, then the sources in the user's order, then `scan`, then the title. The result carries the winning source.
-- **A system's list:** `SELECT gam_id, gtt_title FROM tbl_game JOIN tbl_game_title ON gtt_gam_id = gam_id AND gtt_source = 'scan' WHERE gam_sys_key = ?`, joined in memory with the overrides, sorted by display name.
+  The resolver picks per field: override, then the sources in the user's order, then `scan`, then the title (the name has the order of part 4, R5). The result carries the winning source.
+- **A system's list:** `SELECT gam_id, gtt_region, gtt_title FROM tbl_game JOIN tbl_game_title ON gtt_gam_id = gam_id AND gtt_source = 'scan' WHERE gam_sys_key = ?` (one name per game is chosen by the region order), joined in memory with the resolved names (overrides and sure source names), sorted by display name.
 - **Arcade by manufacturer:** `SELECT sfl_gam_id FROM tbl_source_field WHERE sfl_source='scan' AND sfl_field='manufacturer' AND sfl_value = ?`.
 - **Same game elsewhere:** `SELECT gam_id, gam_sys_key FROM tbl_game WHERE gam_wrk_id = ?` (the work of the game); its names: `tbl_game_title` of those games.
 - **Entry to game:** a shown entry is a game (versions grouped) or one file of a game (not grouped); either way its game id is a column of its first file.
@@ -520,10 +671,10 @@ Strings, open sets. The code knows the names it uses; it keeps and ignores the r
 
 | Writer | Writes | Never writes |
 |---|---|---|
-| Scan (with reconcile) | `tbl_root`, `tbl_system`, `tbl_game`, `tbl_game_file`, `tbl_file_path_history`, `tbl_game_candidate`, `tbl_source_field` with source `scan`, `tbl_game_title` (source `scan`), `tbl_work` and `tbl_game.gam_wrk_id` (automatic links, never over a `user` link), `tbl_prop` of scope `file` and `tbl_system` | user data, other sources |
+| Scan (with reconcile) | `tbl_root`, `tbl_system`, `tbl_game`, `tbl_game_file`, `tbl_file_path_history`, `tbl_game_candidate`, `tbl_source_field` with source `scan`, `tbl_game_title` (source `scan`), `tbl_work` and `tbl_game.gam_wrk_id` (a work of its own for a new game), `tbl_prop` of scope `file` and `tbl_system` | user data, other sources |
 | Hash job (background, idle) | `tbl_file_hash` | everything else |
-| Scraper or refresh | `tbl_source_part`, `tbl_source_field` and `tbl_game_title` rows with its own source, automatic work links (W2, W3) | `scan`, user data, other sources |
-| User, API, assistant | `tbl_game_field`, `tbl_game_ref`, `tbl_game_media`, `tbl_game_edit`, `tbl_list`, `tbl_list_entry`, `tbl_game_title` (source `user`), `tbl_game.gam_wrk_id` (link and unlink, with `work.source` = `user`), `tbl_prop` scope `game` | scan data, source data |
+| Scraper or refresh | `tbl_source_part`, `tbl_source_field` and `tbl_game_title` rows with its own source, the `tbl_game_media` rows of the files it fetched (never `gmd_chosen`), automatic work links (W2, W3) | `scan`, user data, other sources |
+| User, API, assistant | `tbl_game_field`, `tbl_game_ref`, `tbl_game_media` (`gmd_chosen`, and rows of uploads with source `user`), `tbl_game_edit`, `tbl_list`, `tbl_list_entry`, `tbl_game_title` (source `user`), `tbl_game.gam_wrk_id` (link and unlink, with `work.source` = `user`), `tbl_prop` scope `game` | scan data, source data |
 | The import (wizard) | every table once, with `actor='import'` | |
 
 All through the write queue, kinds as in DATABASE.md section 8: user edits `user`; scan results and hashes `bulk`; lists `soon`.
@@ -545,12 +696,12 @@ Until a file has its hash, a move can only be proposed (same size and name), nev
 
 ### 3.9 The scan and the schema
 
-A scan builds the list of what is on the mounted roots and compares it with `tbl_game_file`:
+A scan builds the list of what is on the mounted roots and compares it with `tbl_game_file`. **Only a completed reading says that something is gone:** a scan that was stopped, or a directory or drive that could not be read, marks nothing `missing`.
 
 1. Found at a known (root, path): nothing to write (a changed size updates the row and deletes its hashes).
 2. Found, unknown: **new**. Vanished: known path, root mounted, file gone. Known path on a root that is not mounted: `offline`, nothing else.
 3. New against vanished: Arcade `arc1`; then `fp1` (computed now for the few new files that share a size with a vanished one); then, where the vanished file has no hash yet, same size and file name as a proposal only. Exactly one match: **moved** (the row is updated, the old path goes to `tbl_file_path_history`, list entries and covers follow, see 4). Several: **ambiguous**, rows in `tbl_game_candidate`.
-4. New files left: grouped by the rules of D3 and D4; they join the one game of their group or create a game with a new id and `gam_media_key`, its `scan` title row, and a work (the work of a game with the same name on another system, W4, else a new one).
+4. New files left: grouped by the rules of D3 and D4; they join the one game of their group or create a game with a new id and `gam_media_key`, its `scan` title row, and a work of its own.
 5. Vanished files left: `missing` (`prop missing_since`).
 6. List entries with `gam_id` NULL whose (root, path) is now known get their game id.
 
@@ -620,9 +771,9 @@ Every item is answered in this document, then again in the review of the migrati
 6. **Datasets of Libretro and LaunchBox.** Today read at run time and matched by title. Materializing the match as `tbl_source_field` rows (sources `libretro`, `launchbox`) would make filters, the source order and the resolver pure queries; the cost is 300,000 rows for a large library, written once by the "Game info" job in batches. Recommendation: yes, but in its own stage after the registry (stage 6), so the first release keeps the run-time read.
 7. **Purge of games without user data** whose files are gone (D9): after 90 days missing with the root present, by the scan, in a batch. Recommendation: yes.
 8. **Root recognition.** A root is recognized by its probe path, "the first game directory found on it" (`GameDatabase`). Two drives with the same layout have the same probe. Check whether the MiSTer's Linux offers a volume id (`/dev/disk/by-uuid`, the FAT volume serial) and use it as the first key, with the probe as the fallback.
-9. **Merging games.** Not in the first version (D11). If duplicates of the kind `same_content_other_name` turn out to be common, one `merge` operation on `tbl_game_file.gfl_gam_id`, with the edit log, is small. Recommendation: add it after stage 2, on demand.
+9. **Merging games.** Decided (owner, 2026-12-28): merged by hand through the API, never automatically (3.2). It moves the files and names of one game to the other and records the change in the edit log; where both games have a value of the user's, the user chooses. Open: whether it comes before stage 8 of the plan.
 10. **Same label, different content (3.2).** A second file with the same label and different content becomes a new game flagged `same_title`. Alternative: a second file of the same game flagged `same_version_twice`. Recommendation: the new game, because identical labels say that two things claim to be the same version, and the user sees both in the review list.
-11. **Auto-linking by name across systems (W4).** On by default, shown as `title` links and reversible; the alternative is to list them only as suggestions. Recommendation: on. A wrong link costs a wrong "also on" line, never data.
+11. ~~**Auto-linking by name across systems (W4).**~~ Decided (owner, 2026-12-28): suggestions only; only a shared external id links by itself.
 12. **Where the aliases come from.** Check what the LaunchBox import and the ScreenScraper answers keep (alternate names, regional names with their regions), and whether TheGamesDB lists alternates. Recommendation: LaunchBox first (local, whole library at once).
 13. **Showing a work as one entry.** Grouping the entries of one work on one system as versions (*Beyond Oasis* with *Story of Thor* as a US version) is a display setting for later; the data allows it now.
 14. **Fuzzy search threshold and scope.** RapidFuzz as SQL functions inside SQLite, as chosen above (step 1 without schema change, step 2 FTS5 only if measured); the threshold (about 85) and the three-stage limits are tuned on the real corpus and on the device (spike S1). Recommendation: exact search and aliases in stage 1; "Similar titles" in the GUI search and `fuzzy=true` in the API one stage later, `similar_title` suggestions with stage 1.
@@ -635,17 +786,22 @@ Every item is answered in this document, then again in the review of the migrati
 
 - **Fields.** Name, description, developer, publisher, genre, year, players. The rating is a community value and has no override. Short texts have at most 120 characters, the description at most 1200 (the length the reading panel shows). Year is four digits, players is "1" or "1-2". Anything else is refused with the reason.
 - **Reset.** One field back to the automatic value (`null`), or the whole game's overrides (the rows are removed; the game stays).
+- **Name from the sources** (owner, 2026-12-28). Without an override, the name comes from a match that is sure: a reference the user confirmed, or a part whose `match` is `exact` or `normalized`, then the Neo Geo catalog, else the file. A `fuzzy` match never renames. A setting switches source names off (`names.from_sources`).
+- **Region order** (owner, 2026-12-28). One setting with six presets says which region comes first, second and third: `eu,us,jp` (default, today's behavior), `eu,jp,us`, `us,jp,eu`, `us,eu,jp`, `jp,us,eu`, `jp,eu,us`. The screen shows them as "PAL → USA → JP" and so on. PAL is `eu` with the European country codes and `au`. It decides which name, picture and value are shown and which file of a game is preferred: without a version the user chose, the file whose `gfl_region` comes first in the order is started (a chosen version always wins). For artwork and values within a source the first region wins, then `wor`, then a row without a region, then the second and third region, then any other. The picture follows the file first (owner, 2026-12-28): the region of the file that would be started (`gfl_region`) comes before the order, so a chosen Japanese version shows the Japanese cover; where the source has none for that region, or the file names none, the order above decides. A picture the user chose (`gmd_chosen`) comes before both. It replaces the single ScreenScraper region (`screenScraperRegion`, API `videoRegion`), whose value becomes the first region of the order; the API field stays and keeps meaning that. All regional values are kept (`sfl_region`, `gmd_region`). The setting works in all three display modes.
+- **Language.** One preferred language for descriptions, with fallbacks when a source has none. One representation per game, not one per region. A field a preferred source lacks comes from the next one.
 - **Name.** The override replaces the title part of the displayed name everywhere: tiles, lists, detail panel, search, letter jump, sort order, Favorites and playlists, Home, screensaver, API. Version labels stay, so with "Organize game-versions" off the entries read
   "Art of Fighting 2 (USA)". Search also finds the file name and the original title. The sort order follows the displayed name.
 - **Lookups use the corrected name.** A scrape, the box art picker and the reference search use the override name. This is how `aof2.zip` becomes findable: set the name once, then refresh.
 - **System catalog.** The Neo Geo core's `romsets.xml` (set name to title), read from the card when it is there, becomes the source `catalog` and fills the name below all other sources. Nothing is downloaded.
-- **Cover.** A cover picked by the user (picker or `PUT .../boxart`) becomes a `tbl_game_media` row. Prepare box art with "overwrite" on does not replace a game that has one. Only a single-game action that says so replaces it.
+- **Cover.** A cover picked by the user (picker or `PUT .../boxart`) sets `gmd_chosen` on its `tbl_game_media` row. Prepare box art with "overwrite" on does not replace a game that has one. Without a chosen one, the picture is picked like a value: source order, then the preferred region, then a picture without a region (`gmd_region`). Only a single-game action that says so replaces it.
+- **Whose file is it.** The GUI replaces or deletes by itself only files it wrote (`media.written.<kind>`). A picture that lies in the games' folders from the user or another program is never overwritten by an automatic run. Managed media sit under `mister-pat/`, keyed by `gam_media_key`, so they follow a rename.
 - **Scans never touch user data.** Kiosk mode and "Allow control" apply as for every write of the API.
 
 ### R2: references
 
 - Per source one reference, set by id, by a search result, or `none`. From then on every scrape of the game, single or library-wide, asks that source by the stored id and never searches by title.
 - A reference the source no longer knows is reported as "unknown to the source"; the stored data stays.
+- **A sure match of its own is reused** (`spt_ref` with `match` `exact` or `normalized`): a later refresh asks by that id and does not search again. It stays apart from a confirmed reference. Searching again is its own, explicit call (identify).
 - What a scrape matched on its own is kept in `tbl_source_part.spt_ref` and the `part` property `match`. It is shown, and it lets the API list the games whose identification is doubtful (`match=fuzzy`). It is not authoritative: only `tbl_game_ref` is.
 - LaunchBox: the import has to keep the DatabaseID (old imports work without it and say so).
 
@@ -653,13 +809,15 @@ Every item is answered in this document, then again in the review of the migrati
 
 - Sources: ScreenScraper (if switched on), TheGamesDB (if a key is set). LaunchBox and Libretro are local data sets and need no refresh.
 - Kinds of data: description and facts, cover, screenshots. A cover that the user chose is only replaced when the call names the cover and says `replaceChosenCover`.
+- **A refresh only adds and replaces.** A failed request, a used-up allowance, an unavailable service or "not found" leaves the part's status, reference, fields and pictures as they are and notes only `last_try_at` and `last_error`. A field the source no longer returns keeps its value. Old fields of a source go only when the user changes its reference or resets the data.
 - It uses what exists (`GameInfoJob`, `ScreenScraperService`, `MediaScraper::storeCover`) with their pauses and rate limits. It writes only the part of the chosen source. Overrides stay. The result is one line per source and kind (found, no match, refused, allowance used up). The cost is stated before it is spent.
 
 ### R5: sources and their order
 
 | Kind | Sources | Default order (today's behavior) |
 |---|---|---|
-| Name and description | ScreenScraper, TheGamesDB, LaunchBox, Libretro, then `scan`, `catalog` | in this order |
+| Name | ScreenScraper, TheGamesDB, LaunchBox, Libretro (sure matches only), then `catalog`, `scan` | in this order |
+| Description | ScreenScraper, TheGamesDB, LaunchBox, Libretro, then `scan` | in this order |
 | Facts (year, genre, developer, publisher, players) | the same | the same |
 | Rating | LaunchBox, ScreenScraper, TheGamesDB | LaunchBox first |
 
@@ -675,7 +833,8 @@ Every item is answered in this document, then again in the review of the migrati
 - A move is recognized by `arc1`, by `fp1` (and `crc32` for games with user data), and only when exactly one candidate matches. Otherwise the game is `ambiguous` or has a `proposal`, and the API lists the candidates.
 - A confirmed move updates `tbl_game_file`, keeps the old path in `tbl_file_path_history`, and the following **follow without a rewrite of any list**: list entries find the game through `gam_id`; the API `uid` stays because it is built from `uid_seed`; the cover is copied to the new file name when the old name had one and the new has none (the old file stays).
 - States as the API reports them for a file: `ok`, `offline`, `missing`, `ambiguous`, `proposal`; and for a move that just happened, `moved` until acknowledged (a `tbl_prop` row).
-- The user resolves `ambiguous` and `proposal` with `locate` (choose a candidate), `missing` by leaving it or forgetting the game's files.
+- The user resolves `ambiguous` and `proposal` with `locate` (choose a candidate), `missing` by leaving it, restoring the file, locating it elsewhere or forgetting the entry. The missing games are one list (`GET /library/curation?state=missing`).
+- **Present is not the same as startable.** A game can be there while its core or a ROM set it needs is not (after `update_all`). That comes from the Arcade and core checks, is shown as its own state in the API, and never marks a file `missing` or touches user data. Hidden by the user is a third, separate thing.
 - **The first read.** The first release with the database has no inventory in it. At the first start the GUI reads the library once, with the progress page (part 7, stage 1; as long as "Build game list" takes today). Existing favorites, playlists and source data keep their old files until the wizard release, and
   find their games by path and key.
 
@@ -688,7 +847,7 @@ Every item is answered in this document, then again in the review of the migrati
 
 ### R9, R10, R11 and the non-functional requirements
 
-- A game nobody touched shows what it shows today: the scan's title and facts, the sources in today's order.
+- A game nobody touched shows what it shows today: the scan's title and facts, the sources in today's order. The one change: a sure match gives the game its proper name (R4).
 - The database is the only store for the inventory and the user data after the migration releases; no flat file is written next to it (DATABASE.md rule 9).
 - No `BLOB` anywhere. Covers, screenshots, videos and downloads remain files; the database holds their paths.
 - No database read in the render path. Names and resolved facts are in memory; the rest is loaded when a panel or an API call needs it.
@@ -705,6 +864,7 @@ Every item is answered in this document, then again in the review of the migrati
 
 Curating is not done on the device with a controller. Looking through a collection, typing a name, a year and a description, searching an external database and choosing among results is a keyboard and screen job, and often a bulk job. A controller would make it unusable, so
 **no editing screens are built into the GUI** (decision 2026-12-27).
+The feedback asks for simple corrections in the GUI; the owner keeps it API only for now (2026-12-28), and the management is built in the companion app. GUI and clients use the same curation calls of the device layer, so screens can be added later without a second way into the data.
 
 ### API first, MCP as the main client
 
@@ -719,7 +879,7 @@ Curating is not done on the device with a controller. Looking through a collecti
 - The pages the database itself needs: the progress page of the first library read, the migration wizard (DATABASE.md section 11), and in Settings the database state (backups, size, "Delete the old files"). Each works in Full HD, 480p and 240p.
 - Settings has the source order (a small list of the sources per kind of data), because settings are reachable there and by `/gui/settings`.
 - Optional and small: a read-only **Library, Curated games** table (game, system, state) so the owner can see what a run did without a PC. Actions stay in the API.
-- The existing "Set different box art" picker stays. It now also records the choice in `tbl_game_media`.
+- The existing "Set different box art" picker stays. It now also records the file, its source and the choice in `tbl_game_media`.
 
 ### API surface
 
@@ -741,11 +901,13 @@ Curating is not done on the device with a controller. Looking through a collecti
 | 4 | `POST /games/{uid}/refresh` | `{"sources": [...], "data": [...]}`, `202` and a job; event `refresh` |
 | 5 | `GET /games/{uid}/identify?source=&q=` | Search results of one source (title, year, platform, id) |
 | 5 | `PUT/DELETE /games/{uid}/refs/{source}` | `{"id": "1234"}` or `{"none": true}` |
+| 8 | `POST /library/curation/files/{fileId}/move`, `POST .../games/{uid}/split`, `POST .../games/{uid}/merge` | Regroup with `dryRun`; conflicting values are listed and the user chooses |
+| 9 | `GET /library/curation/export`, `POST .../import` | Curated data as a versioned JSON file |
 | 5 | `GET /library/curation/attention?system=` | Games with no cover, no info, only a fuzzy match, or a file state other than `ok` |
 | 6 | `GET/PATCH /gui/settings` | Keys for the source order |
 
 Rules for all of them: the token is needed, writes need "Allow control" and are refused in Kiosk mode (`403 kiosk_locked`), long jobs return `202`, text from the client is checked (length, characters, format) and never run. Every write answers with the new resolved value and the old one. Batch calls are applied game by
-game and report per game, so one bad entry does not discard the rest. While the library is being read for the first time, the calls that need the registry answer `503 library_reading`.
+game and report per game, so one bad entry does not discard the rest. Every answer carries the game's `rev`; a write may name the `rev` it was based on and is refused (`409`) when the game has changed since, so a bulk run does not overwrite a newer correction. While the library is being read for the first time, the calls that need the registry answer `503 library_reading`.
 
 ### The companion app
 
@@ -787,6 +949,8 @@ The guide ships with the GUI like the other help guides (`docs/help/curating-you
 | U8 | Review what was curated | "Show me everything I changed." | `list_curated_games`, `get_game_curation`, `list_edits` |
 | U9 | Undo | "Put Street Fighter II back as it was." | `reset_game_fields`, `undo_batch` |
 | U10 | Prefer another source | "I want LaunchBox ratings and ScreenScraper descriptions." | `get_gui_settings`, `update_gui_settings` (source order) |
+| U13 | Fix a wrong grouping (stage 8) | "These two entries are one game." / "This disk belongs elsewhere." | `list_duplicates`, `merge_games`, `split_game`, `move_game_file` |
+| U14 | Take the curation along (stage 9) | "Save my corrections." | `export_curation`, `import_curation` |
 | U12 | Link the same game | "Beyond Oasis and Story of Thor are the same game." / "Which of my games are on other systems too?" | `get_game_by_uid` (`alsoOn`, `names`), `link_games`, `unlink_game`, `list_duplicates` |
 | U11 | Safe before a big edit | "Back up first." | `create_gui_backup` |
 
@@ -817,7 +981,7 @@ the assistant says so rather than treating it as missing. It also says how far t
 Every game's user data can be read and shown as a table. The edit log lists changes by game, field, time and actor, and an undo takes back a whole batch.
 
 ### U12: the same game elsewhere
-The assistant reads `alsoOn` and `names` of a game and shows where else it is and under which names. It can list the automatic links with the source `title` (the ones to check), propose links that the structure cannot find (`similar_title`), and link or unlink after the user's yes. It never links on a guess alone.
+The assistant reads `alsoOn` and `names` of a game and shows where else it is and under which names. It can propose games with the same or a similar name on other systems (`same_name`, `similar_title`), and link or unlink after the user's yes. It never links on a guess alone.
 
 ### U10 and U11: settings and backup
 The source order is a setting like others. A backup before a large run is a normal step of the guide, and the batch call takes one itself.
@@ -841,9 +1005,11 @@ Each stage is releasable alone and ships its API, its MCP tools, its guide text 
 | 5 | **References and identify**, the attention list | R2 | 2, 4 |
 | 6 | **Source order**, and the Libretro and LaunchBox matches as `tbl_source_field` rows (3.14, question 6) | R5 | 3 |
 | 7 | **ScreenScraper for whole systems**, computer systems | R5 | 5, 6 |
+| 8 | **Merge, split, move a file** | R6 | 2 |
+| 9 | **Export and import** of curated data | R6 | 2, 5 |
 | beside | Curation screens in the companion app (its own repository) | R8 | the API of the stage they show |
 
-Stage 7 in short: ScreenScraper becomes a source of a library-wide run. It is announced with the number of games and the estimated time, can be paused and resumed, survives a restart (the list of done games is `tbl_job_item`), and stops at the account's allowance. Lookup order per game: stored reference, then ROM name and size, then title. What the API accepts
+Stage 7 in short: ScreenScraper becomes a source of a library-wide run. It is announced with the number of games and the estimated time, can be paused and resumed, survives a restart (the list of done games is `tbl_job_item`), and stops at the account's allowance. The pace follows what ScreenScraper reports for the configured account (requests per day and per minute, parallel requests), within its API rules and our own limits; the careful values are the fallback. Lookup order per game: stored reference, then ROM name and size, then title. What the API accepts
 without hashing the file is checked first (`docs/SCREENSCRAPER.md`), so large files are never read in full; `crc32` is only used where the user switches it on.
 
 Display modes: the GUI gets no new editing screen. What it shows (corrected values in lists, tiles, panels, Home, the screensaver; the progress page of the first read; the wizard; the database settings; the source-order setting; the optional read-only table) is checked in Full HD, 480p and 240p, with golden images, as every other screen. Mockups for the three modes come before the code of each stage.
@@ -860,11 +1026,11 @@ Docs to update as each stage is built: `docs/API.md`, `docs/openapi.yaml`, `docs
 | A corrected name survives later scrapes | 2 | `tbl_game_field` is above every source |
 | One provider's update does not overwrite another's | exists, 3 | One `tbl_source_part` and its `tbl_source_field` rows per source |
 | Changing source priorities does not modify stored data | 6 | The order is an option read by the resolver |
-| Chosen artwork stays unless the user replaces it | 2 | `tbl_game_media` row; runs skip such games |
+| Chosen artwork stays unless the user replaces it | 2 | `tbl_game_media.gmd_chosen`; runs skip such games |
 | Rename or move keeps metadata, favorites, playlists | 1 | The game id and `tbl_file_path_history`; lists hang on `gam_id` |
 | Ambiguous identities are not merged or reassigned | 1 | Ambiguous means nobody gets the file; the user decides by `locate` |
 | Existing libraries migrate without losing data | 1, 3 | A first read for the registry; the wizard with a full copy of every old file |
-| The same game on other systems and under other names is derivable; search finds every name | 1, 2 | `tbl_work`, `tbl_game.gam_wrk_id`, `tbl_game_title`; links by shared external id and by name, user links win |
+| The same game on other systems and under other names is derivable; search finds every name | 1, 2 | `tbl_work`, `tbl_game.gam_wrk_id`, `tbl_game_title`; links by shared external id, by name after confirmation, user links win |
 | The library is usable without curation | all | Defaults in the schema's absence of rows; today's order and titles |
 | An assistant can find and fix wrong games through the API | 1 to 5 | Parts 5 and 6 |
 
@@ -883,4 +1049,31 @@ Recommendation first. The schema questions are in 3.14. **Nothing is frozen befo
 7. **Name override with versions not grouped:** applies to the whole game, labels stay; no per-file names.
 8. **Neo Geo catalog:** read the core's `romsets.xml` from the card if there. To check on the owner's device, read only: where it is and whether it covers the user's sets.
 9. ~~**Proof-of-concept web page.**~~ Decided: the companion app exists, in its own repository (part 5).
-10. **Reply to Issue #12:** after this plan is agreed. The direction fits, curation comes through the API and MCP on top of a database that identifies every game, the graphical tool is the companion app. Posted only when the owner says so.
+10. **Reply to Issue #12:** after this plan is agreed. The direction fits, curation comes through the API and MCP on top of a database that identifies every game, the graphical tool is the companion app; editing in the GUI is not planned for now. Posted only when the owner says so.
+
+---
+
+## 10. Feedback on Issue #12
+
+The requester's review of this plan and of [DATABASE.md](DATABASE.md) (2026-12-28), point by point. His priorities: identity independent of file layout, curated data preserved, lasting and correctable references, robust with regular MiSTer updates, basic curation in the frontend, the rest by API or MCP.
+
+| # | Point | Outcome | Where |
+|---|---|---|---|
+| 1 | Neither path nor hash alone identifies a file or a game | Covered by the evidence ladder; added: another file under the old path (`replaced`) | D6, 3.2 |
+| 2 | Disc and disk sets are not alternative versions; `.m3u`, `.mgl`, `.cue` | Covered by `disc`, `side`, `role`, `label`; added `.m3u` | 3.2 |
+| 3 | Merge and split without losing curation | Taken over, stage 8 | D11 |
+| 4 | No automatic links across systems by name | Taken over: suggestions only | 3.2, W4 |
+| 5 | References last; automatic ones are reused, identifying is not refreshing | Taken over | R2 |
+| 6 | A failed or thinner scrape removes nothing | Taken over | R3 |
+| 7 | Resolved names everywhere; preferred region and language, fallbacks | Taken over | R4, R5 |
+| 8 | ScreenScraper pace follows the account | Taken over, stage 7 | part 7 |
+| 9 | Missing is not deleted, not startable is not missing, no harm from a broken scan | Taken over | 3.9, R1 |
+| 10 | Basic corrections in the GUI | **Not for now** (owner): API only, screens in the companion app | part 5 |
+| 11 | Versioned export and import of curated data | Taken over, stage 9 | part 5 |
+| 12 | Own media apart from the user's files | Taken over | R4 and R6 |
+| 13 | Integrity and concurrent edits | Taken over: `rev`, consistency check | part 5, DATABASE.md 8 and 9 |
+| 14 | `synchronous=NORMAL` can lose the last user edits | Taken over: user changes are written durably | DATABASE.md 3 and 8 |
+| 15 | Additive is not the same as compatible for older releases | Taken over: a lowest writing version in the file | DATABASE.md 7 |
+| 16 | Documented places, backup and restore procedure | Taken over | DATABASE.md 9 |
+
+The export of point 11 names each game by its id **and** by what finds it again on another card (system, file paths, sizes, hashes, references), and carries overrides, references, chosen media, work links, groupings, favorites and playlists, with a format version. An import matches like a scan does, writes nothing on a doubtful match and reports it.

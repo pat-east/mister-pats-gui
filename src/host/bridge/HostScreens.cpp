@@ -137,53 +137,37 @@ std::string lastCrashSummary() {
     return last;
 }
 
+// What stopped it, without the addresses (they are in the log): the line up to its backtrace or register values.
+std::string shortSummary(std::string line) {
+    for (const char *from : {" backtrace:", " code=", " address=", " pid="}) line = line.substr(0, line.find(from));
+    return line;
+}
+
 void drawCrash(Framebuffer &framebuffer, int exitStatus) {
     const Preferences preferences;   // the defaults: the crash screen must not depend on files that may be what failed
-    Look look(framebuffer.width(), framebuffer.height(), preferences);
-    const ui::Theme &theme = look.theme;
-    const ui::Palette &palette = theme.palette;
-    ui::Canvas canvas(framebuffer.width(), framebuffer.height());
-    canvas.verticalGradient(canvas.bounds(), palette.background, palette.backgroundLo);
+    // The display modes as in the GUI: a CRT gets the compact type, and a 15 kHz screen is drawn for twice the lines and squeezed.
+    const bool half = framebuffer.height() <= lines240::kMaxFramebufferLines;
+    const int fullHeight = half ? framebuffer.height() * 2 : framebuffer.height();
+    const int drawW = half ? framebuffer.width() - 2 * lines240::kSafeX : framebuffer.width();
+    const int drawH = half ? fullHeight - lines240::kSafeY : fullHeight;
+    Look look(drawW, fullHeight, preferences);
+    look.theme.setCompact(fullHeight <= 600, half ? lines240::kFontFactor : ui::Theme::kCompactFontFactor);
+    ui::Canvas canvas(drawW, drawH);
+    ui::SoftPainter painter(canvas, look.regular, look.bold);
 
-    const int cardWidth = std::min(theme.px(980), canvas.width() - theme.px(48));
-    const int cardHeight = std::min(theme.px(590), canvas.height() - theme.px(48));
-    const ui::Rect card{(canvas.width() - cardWidth) / 2, (canvas.height() - cardHeight) / 2, cardWidth, cardHeight};
-    const ui::Color shadow = ui::Color::rgb(0x000000);
+    ui::drawCrashScreen(painter, look.theme, "The GUI stopped", "It will not restart by itself.",
+                        "Exit status " + std::to_string(exitStatus) + ". " + shortSummary(lastCrashSummary()), "Log: mister-pat/logs/crash.log",
+                        "Restart the MiSTer");
 
-    canvas.dropShadow(card, theme.px(24), theme.px(12), shadow.withAlpha(90));
-    canvas.fillRoundedRect(card, theme.px(18), palette.surface);
-    canvas.fillRoundedRect({card.x, card.y, card.w, theme.px(6)}, theme.px(3), palette.warning);
-
-    const int iconSize = theme.px(74);
-    const ui::Rect icon{canvas.width() / 2 - iconSize / 2, card.y + theme.px(48), iconSize, iconSize};
-    canvas.strokeRoundedRect(icon, theme.px(18), theme.px(3), palette.warning);
-    look.bold.drawCentered(canvas, icon, "!", theme.px(48), palette.warning);
-
-    const int innerWidth = card.w - theme.px(96);
-    const int innerX = card.x + (card.w - innerWidth) / 2;
-    look.bold.drawCentered(canvas, {innerX, icon.bottom() + theme.px(28), innerWidth, theme.px(58)},
-                           "GUI STOPPED AFTER AN ERROR", theme.px(36), palette.textPrimary);
-    look.regular.drawCentered(canvas, {innerX, icon.bottom() + theme.px(102), innerWidth, theme.px(36)},
-                              "It will not restart automatically.", theme.px(22), palette.textMuted);
-    look.bold.drawCentered(canvas, {innerX, icon.bottom() + theme.px(148), innerWidth, theme.px(36)},
-                           "Please restart your MiSTer manually.", theme.px(22), palette.textPrimary);
-
-    char status[64];
-    std::snprintf(status, sizeof(status), "EXIT STATUS: %d", exitStatus);
-    const int pillWidth = theme.px(250);
-    const ui::Rect pill{canvas.width() / 2 - pillWidth / 2, icon.bottom() + theme.px(210), pillWidth, theme.px(42)};
-    canvas.fillRoundedRect(pill, theme.px(12), palette.surfaceHi);
-    look.regular.drawCentered(canvas, pill, status, theme.px(17), palette.textMuted);
-
-    look.regular.drawCentered(canvas, {innerX, pill.bottom() + theme.px(22), innerWidth, theme.px(30)},
-                              "Crash log (if available): /media/fat/mister-pat/logs/crash.log", theme.px(16),
-                              palette.textMuted);
-    const int detailSize = theme.px(16);
-    const std::string summary = look.regular.elide(lastCrashSummary(), detailSize, innerWidth);
-    look.regular.drawCentered(canvas, {innerX, pill.bottom() + theme.px(60), innerWidth, theme.px(34)}, summary,
-                              detailSize, palette.textPrimary);
-
-    framebuffer.present(canvas);
+    if (!half) {
+        framebuffer.present(canvas);
+        return;
+    }
+    ui::Canvas squeezed(framebuffer.width(), framebuffer.height());
+    std::vector<uint32_t> buffer;
+    squeezed.fillRect(squeezed.bounds(), look.theme.palette.background);
+    lines240::squeeze(canvas, squeezed, canvas.bounds(), buffer);
+    framebuffer.present(squeezed);
 }
 
 }  // namespace

@@ -19,11 +19,13 @@ public:
     patsgui::MigrationPlan plan() const override;
     void start() override;
     State update() override;
+    float progress() const override { return float(permille_) / 1000.0f; }
 
 private:
     AdapterEnv env_;
     std::thread worker_;
     std::atomic<int> result_{0};   // 0: running, 1: done, -1: failed
+    std::atomic<int> permille_{0};
     State state_ = State::Idle;
     mutable patsgui::MigrationPlan plan_;
 };

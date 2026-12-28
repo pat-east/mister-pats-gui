@@ -123,9 +123,9 @@ bool migrationPending() {
     return access(MISTER_PAT_ROOT "/gamesdb/catalog.tsv", F_OK) == 0 || access(MISTER_PAT_ROOT "/favorites.txt", F_OK) == 0;
 }
 
-bool migrate() {
+bool migrate(const std::function<void(float)> &progress) {
     db::Database *d = db::open(testDatabase.empty() ? std::string(kDatabaseFile) : testDatabase);
-    return d && dbimport::flatFiles(*d) && dbimport::settings(*d);
+    return d && dbimport::flatFiles(*d, progress) && dbimport::settings(*d);
 }
 
 void repairDatabase() {

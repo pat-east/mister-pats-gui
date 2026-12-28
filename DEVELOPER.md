@@ -6,7 +6,7 @@ The everyday commands, run from the repository root.
 |---|---|
 | `tools/check.sh` | all tests on the development machine; single steps: `tools/check.sh app layout` (`tests app layout api arm`) |
 | `tools/dev-deploy.sh` | build, copy to the MiSTer, restart the GUI without reboot |
-| `tools/device.sh status\|log\|shot\|font` | look at the MiSTer; reads only |
+| `tools/device.sh status\|log\|crash\|shot\|font` | look at the MiSTer; reads only |
 | `tools/powercut-test.sh [CUTS]` | the database's power cut test; you pull the plug when it says so |
 | `tools/api-test.sh [URL TOKEN]` | the companion project's API tests, against a service on this machine or, with URL and token, against the MiSTer |
 

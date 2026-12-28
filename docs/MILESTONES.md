@@ -12,7 +12,7 @@ The status of a feature is updated in the commit that changes it.
 |---|---|---|---|
 | 1 | From flat file to database | done | Library, lists, tabs, game options, search and filters |
 | 2 | Settings and profile | active | Settings and the RetroAchievements login and profile |
-| 3 | To be defined | | Defined after milestone 2 |
+| 3 | Game registry: rebuild milestone 1 on the model of CURATION.md | planned | Games with a fixed id, their files and regions; lists and version choice by game |
 
 ## Milestone 1: from flat file to database
 
@@ -21,7 +21,7 @@ Done when every feature below is `done`. They are worked through in this order.
 | ID | Feature | Status | Comment |
 |---|---|---|---|
 | 1.0 | Interfaces and the switch | done | |
-| 1.1 | Database schema | done | SQLite 3.55.0, migrations 1 to 3, schema version, lint. Backups and repair (DATABASE.md, section 9): daily copy seen on the device (2026-12-27), repair tested on the host only. Identity tables and write queue: not needed by milestone 1, moved below |
+| 1.1 | Database schema | done | SQLite 3.55.0, schema version, lint (the schema was written anew in 3.2). Backups and repair (DATABASE.md, section 9): daily copy seen on the device (2026-12-27), repair tested on the host only. Identity tables and write queue: not needed by milestone 1, moved below |
 | 1.2 | Build game list writes into the database | done | Checked on the device by the owner (2026-12-27) |
 | 1.3 | Run-time tests | done | Load, scan, import, lists and WAL with two processes measured. Power cut: 1 of 20 planned cuts, passed; the owner closed it there (2026-12-27), `tools/powercut-test.sh` can add more |
 | 1.4 | Migration wizard, basic flow | done | With its pages; run by the owner on the device (2026-12-27) |
@@ -65,33 +65,58 @@ These two rules replace what DATABASE.md says (sections 7 and 11) until the data
 
 | ID | Feature | Status | Comment |
 |---|---|---|---|
-| 2.1 | Settings: migration | active | Built: preferences, hidden systems and core choices are taken over once, also into a database that already holds the lists; keys and accounts by their stores (DATABASE.md, section 10) |
-| 2.2 | Settings: reading | active | Built: from the database |
-| 2.3 | Settings: writing | active | Built: to the database |
-| 2.4 | Settings: fallback | active | Built: a database that cannot be opened, read or written leaves the flat file in charge; a restored settings backup is taken over |
+| 2.1 | Settings: migration | done | Built: preferences, hidden systems and core choices are taken over once, also into a database that already holds the lists; keys and accounts by their stores (DATABASE.md, section 10). Checked on the device (2026-12-28): database and files identical |
+| 2.2 | Settings: reading | done | Built: from the database. Checked on the device by the owner (2026-12-28): theme and dark mode kept over a restart |
+| 2.3 | Settings: writing | done | Built: to the database. Checked on the device (2026-12-28): 30 settings and the hidden systems through the API, theme and dark mode by the owner on the Settings page |
+| 2.4 | Settings: fallback | active | Built: a database that cannot be opened, read or written leaves the flat file in charge; a restored settings backup is taken over. Device test (2026-12-28) with a database that cannot be opened: the settings came from the files; the game list stayed empty, so the GUI showed the sample data, and the log got an error every 2 seconds. Open |
 | 2.5 | RetroAchievements login | active | Built: login, account and Web API key from the database; `retroachievements.cfg` is still written for the RA Main, an edit by hand is taken over |
-| 2.6 | Profile view | active | Built: the saved profile is in the database. The saved achievements per game stay files (a cache that would bloat every backup). `GET /profile` follows |
+| 2.6 | Profile view | done | Built: the saved profile is in the database. The saved achievements per game stay files (a cache that would bloat every backup). `GET /profile` follows. Checked on the device by the owner (2026-12-28). |
 
-All of milestone 2 is tested on the development machine only. It becomes `done` when the owner has checked it on the device.
+2.4 and 2.5 are tested on the development machine only. Milestone 2 becomes `done` when the owner has checked them on the device.
 
 `api.txt`, `api-port.txt`, `kiosk.txt` and `systems.conf` are in the database too (owner, 2026-12-28). `developer-mode` and `use-sqlite` stay files: they are read before there is a database.
 
-## Milestone 3: to be defined
+## Milestone 3: game registry (planned)
 
-## Not assigned to a milestone yet
+Owner, 2026-12-28: nothing with the database is released, so the schema may be written anew instead of extended (DATABASE.md, rule 5 counts from the first release with the database). Model: CURATION.md, 3.4.
 
-Planned in the design pages, to be placed when milestone 3 and later are defined.
+| Step | What |
+|---|---|
+| 3.1 | Fix the fallback found in 2.4: never show the sample data on a device, say that the database cannot be opened (all three display modes), log it once; the API service logs `database: loaded` once |
+| 3.2 | New schema (`tbl_game`, `tbl_work`, `tbl_game_title`, `tbl_game_file` with `gfl_region`), changed directly, with a higher database revision. No migration: a database of an older revision is set aside and a new one is built from the files on the card. Built 2026-12-28 and checked on the host, also with a copy of the device's lists (43 systems, 14713 files, 10748 games, every list file identical after export); on the device 2026-12-28: library update run by the owner, every system list, arcade group, favorites, recently played and all playlists identical to the files, API read and write tests passed, games start |
+| 3.3 | The scan writes differences only and finds moved files again (hash job, reconcile) |
+| 3.4 | Tabs, search, lists and version choice by game id |
+| 3.5 | Setting "region order" (six presets): preferred file and picture; the picture follows the region of the started file first |
+| 3.6 | Test on the device, compared before and after |
+
+Not part of it: texts and artwork of the sources (`tbl_source_field`, `tbl_game_media`), the stage after.
+
+Open: what becomes of `tbl_group` (arcade groups), which the model does not have. 2.5 of milestone 2 (login edited by hand) is not tested on the device yet.
+
+## Before the database becomes the default
+
+From the feedback on Issue #12 (2026-12-28, CURATION.md part 10); nothing of this is built.
 
 | Topic | Design |
 |---|---|
-| Recognizing renamed and moved files (hashes, reconcile) | CURATION.md, 3.2 and 3.8 |
+| User changes are written durably (`synchronous=FULL` for them) | DATABASE.md, 3 and 8 |
+| Lowest writing version in the file, obeyed by every release from the first one | DATABASE.md, 7 |
+| Page for users: places of the data, backup and restore | DATABASE.md, 9 |
+
+## Not assigned to a milestone yet
+
+Planned in the design pages, to be placed when later milestones are defined.
+
+| Topic | Design |
+|---|---|
 | Works, names, duplicates, search over all names | CURATION.md, 3.2 |
 | Manual corrections, curation API and MCP tools (Issue #12) | CURATION.md, parts 4 to 6 |
 | Refresh one game, references, identify, attention list | CURATION.md, part 4 |
 | Source order, data sets as source rows | CURATION.md, part 4 |
 | ScreenScraper for whole systems | CURATION.md, part 7 |
 | Fuzzy search | CURATION.md, 3.2 |
-| Game identity tables | CURATION.md, 3.4: nothing in milestone 1 reads them, lists address files by system and path |
+| Merge, split, move a file; export and import of curated data | CURATION.md, part 7, stages 8 and 9 |
+| Sure source names, preferred language; refresh that removes nothing | CURATION.md, part 4 |
 | Write queue | DATABASE.md, section 8: each action is already one transaction of what differs (commit of one row 6 ms). Needed once something writes often (hashes, scrape results) |
 | Backup on the USB drive, database in the settings backup, database state in `GET /gui` | DATABASE.md, section 9 |
 | Index job | DATABASE.md, section 7 |

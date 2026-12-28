@@ -16,7 +16,7 @@ API service, and every new feature adds another one. A database that is added to
 | 2 | **Narrow tables, no inflation of columns** | Settings are rows `(name, value)`, never one column per setting. The same holds for every table: see "the column test" in section 5 |
 | 3 | **Extensibility** | A new field is a new column and it is **always nullable**; `NULL` means "not known yet". No `NOT NULL`, `CHECK`, `REFERENCES` or column `UNIQUE`: constraints cannot be changed later without rebuilding a table. Where uniqueness matters it is a **unique index** (an index can be replaced) plus the ORM's upsert |
 | 4 | **Compatibility** | An update loses no information and refills no table. A new column starts as `NULL` and is filled when the data is next touched, or by an optional background job. Old and new binaries open the same file |
-| 5 | **Migration framework** | Updates add columns and tables, in numbered, recorded migrations. **Nothing is ever removed afterwards**: no `DROP`, no `RENAME`, no type change |
+| 5 | **Migration framework** | Updates add columns and tables, in numbered, recorded migrations. **Nothing is ever removed afterwards**: no `DROP`, no `RENAME`, no type change This counts from the first release with the database; until then the schema is changed directly and the revision raised, without a migration (owner, 2026-12-28; MILESTONES.md, milestone 3). |
 | 6 | **Performance** | The database is read into memory at start (page cache sized to the file, up to a cap), so browsing never waits for the SD card |
 | 7 | **Maintenance** | Writes are collected and committed as batches (section 8). A background source never causes more than one commit in five seconds on average |
 | 8 | **Backups** | Automatic and regular, consistent snapshots of the file, kept in a rotation (section 9) |
@@ -39,7 +39,7 @@ SQLite is public domain, one C file (the amalgamation, `sqlite3.c` and `sqlite3.
 
 - **One file:** `/media/fat/mister-pat/db/pats.db`. Always on the SD card, never on a USB drive (drives come and go). Backups next to it (section 9).
 - **Two processes use it:** the GUI and the API service (`--api-service`, the same binary). Both open the file themselves, through the ORM.
-- **Mode:** `journal_mode=WAL`, `synchronous=NORMAL`. A commit appends to the write-ahead log (sequential, no second copy of the page), and the log is merged into the file at a checkpoint we choose, not after every commit. That is the least wear for a card and never leaves a half-written database after a power cut
+- **Mode:** `journal_mode=WAL`, `synchronous=NORMAL`, and `FULL` for the commits of user changes (section 8), so a MiSTer that is switched off right after does not lose them. **Not built yet:** today every commit is `NORMAL`. A commit appends to the write-ahead log (sequential, no second copy of the page), and the log is merged into the file at a checkpoint we choose, not after every commit. That is the least wear for a card and never leaves a half-written database after a power cut
   (the last commits can be lost, the file is not corrupt).
 - **Measurements before decisions** (owner, 2026-12-27): nothing in this page is final until the numbers of [DB-MEASUREMENTS.md](DB-MEASUREMENTS.md) are in. M1 is the spike S0 below, M5 is the fuzzy-search spike S1.
 - **Spike S0 before anything else is built:** WAL needs working file locks and a shared-memory file on the card's file system (exFAT or FAT32), and the card may be mounted with `sync`. The spike runs two processes against one file on the real device, with a power-cut test (pull the plug during a write loop, repeat, `PRAGMA integrity_check`). If WAL
@@ -84,12 +84,77 @@ The decision is open question 14.
 | `tbl_game_field` | `gfd` | `tbl_game_ref` | `grf` | `tbl_game_media` | `gmd` |
 | `tbl_game_edit` | `ged` | `tbl_list` | `lst` | `tbl_list_entry` | `lse` |
 | `tbl_source_part` | `spt` | `tbl_source_field` | `sfl` | | |
+| `tbl_group` | `grp` | `tbl_group_file` | `gpf` | | |
 
 - Types: only `INTEGER`, `TEXT`, `REAL`. Booleans are `INTEGER` 0 or 1 or `NULL`. Times are Unix seconds in UTC (the MiSTer may have a wrong clock until the network sets it, so a time is data to show and to order by, never something a decision rests on). JSON is stored as `TEXT`.
 - Ids: a random 16-digit hex `TEXT` for things the user's data hangs on; `INTEGER PRIMARY KEY` for plain rows (their order is the order of insertion).
 - The ORM always names its columns (`INSERT INTO t (a, b)`, `SELECT a, b`), never `SELECT *`, so an old binary that does not know a new column keeps working on a newer file.
 - Indexes are an optimization and no data. They may be added, and replaced by one under a new name (the old one may then be dropped). Tables and columns are never dropped.
 - Unused fields stay and are listed in the register at the end of section 5.
+
+### The data model
+
+Revision 4. `──<` reads "one to many". Columns and comments: CURATION.md, 3.4; the statements: `src/device/db/Migrations.cpp`. Tables marked `*` exist but nothing writes them yet.
+
+```
+  tbl_system                 tbl_work
+  ----------                 --------
+  sys_key (PK)               wrk_id (PK)
+  sys_name                   wrk_created_at
+  sys_group                      |
+      |                          |
+      +------------< tbl_game >--+
+                     --------
+                     gam_id (PK)
+                     gam_sys_key, gam_wrk_id
+                     gam_media_key, gam_created_at
+                        |
+                        +--< tbl_game_title      every name of the game
+                        |      gtt_seq, gtt_source, gtt_region
+                        |      gtt_title, gtt_title_key
+                        |
+                        +--< tbl_game_file >-------------------- tbl_root
+                        |      gfl_rot_id, gfl_path              rot_id (PK)
+                        |      gfl_region          <- region     rot_probe
+                        |      gfl_sort, gfl_state
+                        |      gfl_size_bytes
+                        |         |
+                        |         +--< tbl_file_hash *           fhs_algo, fhs_value
+                        |         +--< tbl_file_path_history *   fph_rot_id, fph_path, fph_until_at
+                        |         +--< tbl_game_candidate *      gcd_rot_id, gcd_path, gcd_reason
+                        |
+                        +--< tbl_source_part *     spt_source, spt_status, spt_fetched_at, spt_ref
+                        +--< tbl_source_field *    sfl_field, sfl_seq, sfl_source, sfl_region, sfl_value
+                        +--< tbl_game_media *      gmd_kind, gmd_seq, gmd_source, gmd_region,
+                        |                          gmd_source_url, gmd_path, gmd_chosen
+                        +--< tbl_game_field *      gfd_field, gfd_value          (the user's corrections, they win)
+                        +--< tbl_game_ref *        grf_source, grf_ref
+                        +--< tbl_game_edit *       ged_field, ged_old_value, ged_new_value, ged_actor
+                        |
+                        +--< tbl_list_entry >------------------- tbl_list
+                               lse_gam_id, lse_sys_key           lst_id (PK)
+                               lse_rot_id, lse_path, lse_name    lst_kind, lst_name
+
+
+  Arcade groups (plain file lists)          Generic tables (no fixed relations: a row names its owner as text)
+  --------------------------------          ------------------------------------------------------------------
+  tbl_group ──< tbl_group_file              tbl_prop          prp_scope, prp_owner, prp_name, prp_value
+    grp_catalogue    gpf_grp_key            tbl_gui_option    opt_name, opt_text_value, opt_json_value
+    grp_name         gpf_sort               tbl_gui_secret    sct_name, sct_text_value, sct_json_value
+    grp_key          gpf_rot_id             tbl_job_item      job_name, job_key, job_state, job_done_at
+    grp_count        gpf_path               tbl_meta          met_name, met_value, met_updated_at
+                                            tbl_migration     mig_id, mig_applied_at, mig_app_version, mig_note
+```
+
+What `tbl_prop` holds for the tables above:
+
+| Scope (owner) | Names |
+|---|---|
+| `root` (`rot_id`) | `path` |
+| `system` (`sys_key`) | `core`, `dir`, `root_id`, `count`, `disc_based`, `sort` (its place in the last game list; none: it left the list) |
+| `list` (`lst_id`) | `icon` |
+| `game` (`gam_id`) | `preferred_file`, `preferred_system`, `preferred_title` (the version choice) |
+| `version` (system name) | a version choice whose file no game list knows |
 
 ### Keys and indexes
 
@@ -238,6 +303,7 @@ tests). A column that is in the file but not in a descriptor is allowed (it belo
 - **Running them:** at start, before anything else opens the file, those with a number above the file's schema version (below), in order, each in its own transaction, each recorded in `tbl_migration` and counted into the schema version in the same transaction. Before the first pending one the runner takes a backup copy (`pats.pre-<id>.db`, the last three are kept). A failing migration is rolled back and leaves the file as it was; the GUI then says so
   in its status and runs without the features that need the new tables (no retry loop). A migration that needs more than a moment (rare) shows a splash with a bar.
 - **Older binary, newer file:** it opens the file, uses the tables and columns it knows, ignores the rest, logs once that the file is newer, and never writes `tbl_migration` or the schema version.
+- **Additive is not always compatible.** A migration that changes what existing rows mean, or adds a relation a writer has to keep up, raises `meta schema.min_writer`. A binary below it does not write the database: it uses its fallback and says so. **Has to be built before the database becomes the default**, because only releases that know the value can obey it.
 - **Newer binary, older file:** the migrations above the file's version run. Nothing else is needed, no table is refilled.
 - **Enforced by tests, not by care:** a lint test reads the SQL of every migration and fails on the forbidden words; a fixture test keeps a database file of each released schema in `tests/fixtures/db/`, migrates it to the current one and compares every row of every old table with the original. Adding a migration means adding the
   fixture of the schema before it.
@@ -248,7 +314,7 @@ tests). A column that is in the file but not in a descriptor is allowed (it belo
 - **One whole number** that says how far the file's schema is: the number of the last migration applied (`0001_initial` is 1, `0002_registry` is 2). Numbers are consecutive, without gaps, and never reused; a lint test checks this. There is no second numbering and no major or minor part.
 - **In the file** it is `PRAGMA user_version`: part of the file header, readable before any table exists, and 0 in a new file. The ORM sets it in the same transaction as the migration's steps and its `tbl_migration` row, so the three cannot disagree. `tbl_migration` stays the history (when, by which app version).
 - **In the binary** it is the number of the last migration compiled in. It is not written by hand: it comes from the list in `Migrations.cpp`.
-- **Comparing them** decides what happens at start: file lower, the missing migrations run; equal, nothing; file higher, a newer release wrote it, and it is used as described below. Because the schema only grows, there is no "oldest version that may still open this file".
+- **Comparing them** decides what happens at start: file lower, the missing migrations run; equal, nothing; file higher, a newer release wrote it, and it is used as described below, within `schema.min_writer`.
 - **Only the schema counts.** A deferred index build, a data backfill and a wizard import keep their own state in `tbl_meta` and do not change the version.
 - **Visible:** the start-up log names both numbers, and `GET /gui` reports them (`schema`, `schemaSupported`). A backup carries its version in its header, so a restore knows which migrations it needs.
 
@@ -294,10 +360,11 @@ The SD card is the thing to protect (the premises in `AGENTS.md`).
 
 | Kind | Used for | Commit | What a power cut can cost |
 |---|---|---|---|
-| `user` | an explicit edit through the API (overrides, references, a chosen cover, forget a file) | at the end of the request, one transaction per request, so a batch call of 50 games is one commit | nothing (the call answers after the commit) |
+| `user` | an explicit edit through the API (overrides, references, a chosen cover, forget a file) | at the end of the request, one transaction per request, so a batch call of 50 games is one commit, with `synchronous=FULL` | nothing (the call answers after the synced commit) |
 | `soon` | options, favorites, playlists, history | 5 s after the first change; further changes in that window join it | at most the last 5 s |
 | `bulk` | scan results, hashes, scrape results, resumable jobs | after 30 s, or 500 statements, or 1 MB of data, whichever comes first | at most 30 s of work, which a job repeats |
 
+- **Operations of several rows** (move, merge, split, forget, a batch entry) are one transaction each, so no half of them can exist.
 - **Flush points for all kinds:** when the GUI ends or restarts, on `SIGTERM` and `SIGINT`, before a game or core is launched (the MiSTer is often switched off while a game runs), before a backup, before a migration. A running index build is stopped, not waited for (section 7).
 - **Checkpoints:** the log is merged into the file when it passes 4 MB, when nothing was written for 60 s and the log is not empty, at exit and before a backup. Not after every commit.
 - **Budget:** everything but `user` causes at most one commit per 5 s on average. The queue counts commits and rows, a test asserts the budget with a simulated scan and scrape, and the count is part of the debug status. **An unchanged library writes nothing** (the scan writes only differences).
@@ -322,6 +389,10 @@ The SD card is the thing to protect (the premises in `AGENTS.md`).
 - **Automatic repair:** at start, `PRAGMA quick_check`. On failure the file is renamed `pats.corrupt-<date>.db` (kept, never deleted by the program), the newest backup that passes the check is restored, and the status says what happened and how much time lies between the backup and now.
 - **Visible in the API:** `GET /gui` reports the date of the last backup, its size, the number of backups, the schema version and the state of the database (`ok`, `repaired`, `migration_pending`, `migration_failed`, `unavailable`).
 - Pictures are not in the backup file (rule 11); the GUI backup's archive carries the user's chosen files (`tbl_game_media` paths under `mister-pat/`) next to it.
+
+**Integrity.** With no constraints in the schema (rule 3), the ORM keeps the relations: unique indexes where a value has to be unique, one transaction per operation, and a consistency check (orphaned rows, a game without a scan title or work, two rows for one file) that runs with the daily backup and reports what it finds. It deletes no user data.
+
+**For the user.** Before the database becomes the default, a page says where the persistent data is, what is a cache that can be rebuilt and what was made by the user, how to take a consistent copy (the GUI backup, or a file from `db/backups/`, never a plain copy of the open `pats.db`) and how to restore it (GUI and API service closed).
 
 ## 10. What happens to each file
 

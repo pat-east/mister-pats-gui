@@ -18,7 +18,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Fixed
 
 - **API: the game list is in title order.** `GET /api/v1/games` listed the games system by system; it now sorts over all systems before paging, and takes `sort=title`, `year` or `rating`.
+- **The GUI no longer freezes or stops while idle** after it reloaded the library (for example after building the game list).
+- **API: playlists and favorites answer much faster,** and a game whose favorite is one of its other versions is reported as a favorite.
 - **CRT 240p: labels in result rows** are no longer cut off.
+- **Crash screen on a CRT.** The screen shown after the GUI stopped is now laid out for Full HD, 480p and 240p like every other screen.
 
 ## [0.10.14] - 2026-12-27
 

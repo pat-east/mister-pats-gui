@@ -9,6 +9,9 @@ LIB=mister-pats-gui-$VERSION.so
 mkdir -p build/check
 make -j8 > build/check/arm.log 2>&1 || { grep -E 'error:|Error [0-9]' build/check/arm.log | head -15; exit 1; }
 echo "built $LIB"
+# The symbols of what goes to the device, kept past later builds (tools/device.sh crash).
+mkdir -p build/deployed
+cp "build/$LIB" "build/$LIB.debug" build/deployed/
 hash() { shasum -a 256 "$1" | cut -d' ' -f1; }
 quiet() { grep -viE 'post-quantum|store now|openssh' >&2 || :; }
 stage=/tmp/dev-deploy
@@ -30,5 +33,9 @@ pids() { ps w | awk '/mister-pat\/mister-gui$|mister-gui --api-service$/ {print 
 old=$(pids)
 for p in $old; do kill -TERM "$p" 2>/dev/null || :; done
 sleep 8
+# A frozen GUI ignores the signal; its process is still there and must not count as the restarted one.
+for p in $old; do
+    case " $(pids | tr '\n' ' ') " in *" $p "*) echo "installed, but the old GUI (process $p) does not end: restart the MiSTer"; exit 1 ;; esac
+done
 [ -n "$(pids)" ] && echo "installed, GUI restarted" || { echo "installed, but the GUI has not come back"; exit 1; }
 REMOTE

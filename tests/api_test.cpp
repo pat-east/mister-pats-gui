@@ -872,6 +872,15 @@ void playlistChecks() {
     check(r.status == 204 && store->favorites.size() == 1 && signals == 1, "a game becomes a favorite and the GUI is told");
     check(call("PUT", "/api/v1/playlists/favorites/games/genesis/" + sonic).status == 204 && store->favorites.size() == 1 && signals == 1, "again: idempotent, no second signal");
     r = call("GET", "/api/v1/playlists/favorites");
+    {   // a favorite on a version other than the game's first file, and the library asked once for two entries of one system
+        const auto kept = store->favorites;
+        store->favorites.push_back({"Genesis", "/g/SoR-us.md", "Streets of Rage"});
+        lib->calls = 0;
+        const std::string body = call("GET", "/api/v1/playlists/favorites").body;
+        check(body.find("\"favorite\":false") == std::string::npos && body.find("Streets of Rage") != std::string::npos, "a favorite version marks its game");
+        check(lib->calls == 1, "one system is asked once for all its entries");
+        store->favorites = kept;
+    }
     check(has(r.body, "\"total\":1") && has(r.body, "Sonic The Hedgehog") && has(r.body, "\"favorite\":true") && !has(r.body, "/g/"), "the favorites list shows it, no path");
     check(call("PUT", "/api/v1/playlists/recent/games/genesis/" + sonic).status == 409, "Recently played cannot be added to");
     check(call("PUT", "/api/v1/playlists/favorites/games/genesis/gnope0000000").status == 404 && call("PUT", "/api/v1/playlists/favorites/games/nope/" + sonic).status == 404, "an unknown game or system: 404");

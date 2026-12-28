@@ -67,7 +67,7 @@ CXXFLAGS := -std=gnu++14 $(COMMON_FLAGS) -fPIC -fvisibility=hidden -pthread \
             -I$(CONFIG_DIR) -Isrc -Isrc/device -Isrc/host -Ithird_party/httplib -Ithird_party/sqlite -Wno-psabi -I$(SYSROOT)/include -I$(SYSROOT)/include/freetype2
 CFLAGS := -std=c11 $(COMMON_FLAGS) -Isrc/device -Isrc/host
 LIBRARY_LDFLAGS := -shared -static-libstdc++ -static-libgcc -Wl,--build-id=sha1 \
-                   -Wl,--no-undefined -L$(SYSROOT)/lib
+                   -Wl,--no-undefined -Wl,--wrap=__cxa_throw -L$(SYSROOT)/lib
 LIBRARY_LIBS := -lfreetype -lpng16 -ljpeg -lavformat -lavcodec -lswscale -lswresample -lavutil -lz -lm -pthread
 LOADER_LDFLAGS := -Wl,--build-id=sha1 -ldl
 

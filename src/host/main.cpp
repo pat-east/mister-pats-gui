@@ -127,6 +127,18 @@ void writeSafeExceptionMessage(int fd, const char *message) {
     if (message[input]) writeLiteral(fd, " [truncated]");
 }
 
+// The stack where the last exception of this thread was thrown (__wrap___cxa_throw below). By the time it is caught, the stack is gone.
+thread_local void *g_thrownAt[32];
+thread_local int g_thrownFrames = 0;
+
+void writeThrownAt(int fd) {
+    writeLiteral(fd, " thrown-at:");
+    for (int i = 0; i < g_thrownFrames; ++i) {
+        writeLiteral(fd, " ");
+        writeHex(fd, reinterpret_cast<uintptr_t>(g_thrownAt[i]));
+    }
+}
+
 void appendCaughtException(const char *type, const char *message) {
     const int fd = openCrashLog();
     if (fd < 0) return;
@@ -136,6 +148,7 @@ void appendCaughtException(const char *type, const char *message) {
     writeLiteral(fd, type ? type : "unknown");
     writeLiteral(fd, " message=");
     writeSafeExceptionMessage(fd, message);
+    writeThrownAt(fd);
     writeLiteral(fd, " backtrace:");
     for (int i = 0; i < count; ++i) {
         writeLiteral(fd, " ");
@@ -333,7 +346,9 @@ void onTerminate() {
     const std::exception_ptr exception = std::current_exception();
     const int fd = openCrashLog();
     if (fd >= 0) {
-        writeLiteral(fd, "std::terminate backtrace:");
+        writeLiteral(fd, "std::terminate");
+        writeThrownAt(fd);
+        writeLiteral(fd, " backtrace:");
         for (int i = 0; i < count; ++i) {
             writeLiteral(fd, " ");
             writeHex(fd, reinterpret_cast<uintptr_t>(frames[i]));
@@ -537,6 +552,13 @@ static int runGui(int argc, char **argv) {
     if (g_stopSignal == SIGINT) DebugLog::warn("run: stopped by SIGINT");
     else if (g_stopSignal == SIGTERM) DebugLog::warn("run: stopped by SIGTERM");
     return result;
+}
+
+// The linker sends every throw in the GUI library through here (-Wl,--wrap=__cxa_throw, libstdc++ included, it is linked in statically).
+extern "C" void __real___cxa_throw(void *, void *, void (*)(void *)) __attribute__((noreturn));
+extern "C" __attribute__((noreturn)) void __wrap___cxa_throw(void *object, void *type, void (*destroy)(void *)) {
+    g_thrownFrames = backtrace(g_thrownAt, int(sizeof(g_thrownAt) / sizeof(g_thrownAt[0])));
+    __real___cxa_throw(object, type, destroy);
 }
 
 extern "C" __attribute__((visibility("default")))

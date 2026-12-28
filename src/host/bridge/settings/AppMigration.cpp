@@ -1,5 +1,8 @@
 #include "bridge/settings/AppMigration.h"
 
+#include <string>
+
+#include "DebugLog.h"
 #include "Storage.h"
 
 patsgui::MigrationPlan AppMigration::plan() const {
@@ -20,16 +23,21 @@ void AppMigration::start() {
     if (worker_.joinable()) worker_.join();
     plan();
     state_ = State::Running;
+    DebugLog::info("library update: started");
     result_ = 0;
-    worker_ = std::thread([this] { result_ = storage::migrate() ? 1 : -1; });
+    permille_ = 0;
+    worker_ = std::thread([this] { result_ = storage::migrate([this](float done) { permille_ = int(done * 1000.0f); }) ? 1 : -1; });
 }
 
 patsgui::MigrationService::State AppMigration::update() {
     if (state_ != State::Running || result_ == 0) return state_;
+    DebugLog::info(std::string("library update: import ") + (result_ < 0 ? "failed" : "done"));
     worker_.join();
     if (result_ < 0) return state_ = State::Failed;
     storage::latch();   // no longer pending: the database side from here on
     env_.context.library.reopen(storage::useSqlite());
+    DebugLog::info("library update: library reopened on the database");
     if (env_.context.settingsHost.reloadLibrary) env_.context.settingsHost.reloadLibrary();
+    DebugLog::info("library update: GUI reloaded");
     return state_ = State::Done;
 }

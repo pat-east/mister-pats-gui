@@ -16,9 +16,10 @@ void drawCrashScreen(Painter &p, const Theme &t, const std::string &title, const
     const int textW = cardW - textX - pad;
     const int headH = p.lineHeight(FontRole::Bold, t.size(TextRole::Heading));
     const int bodyLine = p.lineHeight(FontRole::Regular, t.size(TextRole::Body));
+    const int bodyStep = bodyLine + t.px(Space::lineExtra);   // as drawTextBlock sets its lines
     const int smallLine = p.lineHeight(FontRole::Regular, t.size(TextRole::Small));
-    const int whatH = int(wrapText(p, t, what, TextRole::Body, false, textW).size()) * bodyLine;
-    const int changedH = int(wrapText(p, t, changed, TextRole::Body, false, textW).size()) * bodyLine;
+    const int whatH = int(wrapText(p, t, what, TextRole::Body, false, textW).size()) * bodyStep;
+    const int changedH = int(wrapText(p, t, changed, TextRole::Body, false, textW).size()) * bodyStep;
     const int gap = t.px(12);
     const int cardH = t.px(6) + pad + headH + gap + whatH + changedH + t.px(20) + smallLine + t.px(24) + bodyLine + pad + t.px(10);
     const Rect card{(W - cardW) / 2, (H - cardH) / 2, cardW, cardH};
