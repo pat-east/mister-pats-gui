@@ -132,6 +132,7 @@ bool setAsideOld(const std::string &file) {
 
 Database *open(const std::string &file) {
     static std::mutex mutex;
+    static std::set<std::string> failed;   // said once in the log, however often it is tried again
     static std::map<std::string, std::unique_ptr<Database>> opened;
     std::lock_guard<std::mutex> lock(mutex);
     static std::vector<std::unique_ptr<Database>> replaced;   // kept: another thread may still hold one
@@ -150,7 +151,7 @@ Database *open(const std::string &file) {
     const FileLock guard(file + ".lock");
     if (!setAsideOld(file)) return nullptr;
     if (sqlite3_open(file.c_str(), &d->handle) != SQLITE_OK) {
-        DebugLog::error("database: cannot open " + file);
+        if (failed.insert(file).second) DebugLog::error("database: cannot open " + file);
         return nullptr;
     }
     sqlite3_busy_timeout(d->handle, 5000);
@@ -160,6 +161,7 @@ Database *open(const std::string &file) {
     if (stat(file.c_str(), &st) == 0) d->inode = st.st_ino;
     Database *out = d.get();
     opened[file] = std::move(d);
+    failed.erase(file);
     return out;
 }
 

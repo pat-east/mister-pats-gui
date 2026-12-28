@@ -15,6 +15,7 @@
 namespace storage {
 namespace {
 int latched = -1;                 // -1: not latched
+bool unavailable = false;         // at latch(): the switch is on, the database cannot be opened
 thread_local int flatOnly = 0;
 std::string testDatabase;         // set by tests
 std::string testDirectory;
@@ -135,11 +136,20 @@ void repairDatabase() {
     if (FILE *marker = std::fopen(kChecked, "w")) std::fclose(marker);
 }
 
-void latch() { latched = switchSet() && !migrationPending() ? 1 : 0; }
+namespace {
+bool opens() { return db::open(testDatabase.empty() ? std::string(kDatabaseFile) : testDatabase) != nullptr; }
+}  // namespace
+
+void latch() {
+    unavailable = switchSet() && !opens();
+    latched = switchSet() && !unavailable && !migrationPending() ? 1 : 0;
+}
+
+bool databaseUnavailable() { return unavailable; }
 
 bool useSqlite() {
     if (!testDatabase.empty()) return true;
-    return latched >= 0 ? latched == 1 : switchSet() && !migrationPending();
+    return latched >= 0 ? latched == 1 : switchSet() && opens() && !migrationPending();
 }
 
 db::Database *database() {

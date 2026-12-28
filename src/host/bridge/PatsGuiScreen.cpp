@@ -5,6 +5,7 @@
 #include "Image.h"
 #include "bridge/ImageConvert.h"
 #include "DebugLog.h"
+#include "Storage.h"
 #include "Version.h"
 #include "bridge/AppLibraryAdapter.h"
 #include "bridge/LookBridge.h"
@@ -387,6 +388,11 @@ void PatsGuiScreen::update(float deltaSeconds) {
     if (firstRunSeen_ && !patsgui::firstRunActive(state_)) {
         firstRunSeen_ = false;
         open(true);
+    }
+    if (!databaseSaid_ && !splash_ && storage::databaseUnavailable()) {
+        databaseSaid_ = true;
+        state_.notice.toast(ui::Text::data("Database cannot be opened. Showing your files."), ui::Tone::Warning, 15.0f);
+        dirty_ = true;
     }
     // The screen was opened with sample data (nothing scanned yet) and a scan has built the library since: the real games show after the next start.
     if (!sampleHinted_ && !splash_ && library_ && !dynamic_cast<AppLibraryAdapter *>(library_.get()) && AppLibraryAdapter::ready(context_)) {

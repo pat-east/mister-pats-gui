@@ -52,7 +52,9 @@ bool DbGameDatabase::load() {
     std::stable_sort(systems_.begin(), systems_.end(), [](const DatabaseSystem &a, const DatabaseSystem &b) {
         return strcasecmp(a.name.c_str(), b.name.c_str()) < 0;
     });
-    DebugLog::info("database: loaded " + std::to_string(systems_.size()) + " systems, " + std::to_string(totalGames()) + " games");
+    static std::string said;   // the API service loads again and again: only a change is worth a line
+    const std::string loaded = "database: loaded " + std::to_string(systems_.size()) + " systems, " + std::to_string(totalGames()) + " games";
+    if (loaded != said) DebugLog::info(said = loaded);
     if (systems_.empty()) error_ = "no game list yet";
     return !systems_.empty();
 }

@@ -145,6 +145,9 @@ int main() {
 
     check(storage::changedByHand(*d, "x", "one") && !storage::changedByHand(*d, "x", "one") && storage::changedByHand(*d, "x", ""), "a hand edit is seen once");
 
+    // A database that cannot be opened leaves the flat files in charge.
+    storage::useDatabaseForTest(dir);   // a folder, so no database
+    check(db::open(dir) == nullptr && db::open(dir) == nullptr, "a folder is not a database");
     storage::useDatabaseForTest(dir + "/stores.db");
     {
         Preferences preferences;

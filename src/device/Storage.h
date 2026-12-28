@@ -26,6 +26,8 @@ bool migrate(const std::function<void(float)> &progress = std::function<void(flo
 // follows the switch as it is.
 void latch();
 bool useSqlite();
+// The switch is on but the database cannot be opened: everything stays with the flat files, and the GUI says so.
+bool databaseUnavailable();
 
 // Looks at the database and restores it from a backup when it is damaged (db/Backup.h). Once per boot, before the GUI opens it: the
 // file is read whole, and damage comes with a power cut, which is followed by a boot.
