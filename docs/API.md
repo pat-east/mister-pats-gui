@@ -215,9 +215,9 @@ Full contract: [openapi.yaml](openapi.yaml). The conventions:
 - Base path `/api/v1`. JSON, UTF-8. Field names `camelCase`. Additive changes keep `v1`; a breaking change is `v2` beside it.
 - **Ids are opaque.** A game has a **`uid`** (one id for the game, used in `/games/{uid}`), and it is also the pair `(systemId, gameId)`, which the older
   routes `/games/{system}/{game}/…` take. All come from earlier responses; never parse them (the same rule as `Library.h`). The `uid` changes only when the game's file is renamed.
-- **Paging:** `offset` and `limit` (default 50, max 200); responses carry `total`. Games are in title order, as in the GUI.
+- **Paging:** `offset` and `limit` (default 50, max 200); responses carry `total`. Games are in title order, as in the GUI; `GET /games` sorts over all systems before it cuts the page, and also offers `sort=year` (oldest first) and `sort=rating` (best first), with unknown values last.
 - **Search** uses the GUI's rule (every word of the query starts a word of the title or the system name), capped at 500 results with
-  `more: true`, as `SearchState` does.
+  `more: true`, as `SearchState` does. The 500 are the first ones in the chosen order, so every system is read before the cap applies.
 - **Errors:** `application/problem+json` (RFC 9457) with a stable `code`, a plain-words `title`, and `detail` for the technical reason.
   Codes: `unauthorized`, `forbidden_read_only`, `kiosk_locked`, `not_found`, `needs_version`, `busy`, `gui_busy`, `no_network`,
   `invalid_request`, `rate_limited`, `internal`.
@@ -562,7 +562,7 @@ Mega-CD but not the SNES, that they favorited three Treasure games, and that Gra
    in one call and returns the matches or an empty answer. The model never fabricates an id.
 3. **One call, many games.** A playlist of 25 games is `create_playlist` with a `games` list (or `add_games_to_playlist`), not 25 calls.
 4. **Small answers first.** Lists are compact (title, system, year, genre, players, rating, favorite) with a default of 25 and a hard
-   limit of 100; long text (the overview) only in `get_game`. `get_library_overview` and `get_taste_profile` give the model the shape of the collection
+   limit of 100; long text (the overview) only in the single game (`get_game`, `get_game_by_uid`): the text the GUI shows, read from the card, also with `showDescriptions` off, left out when none is stored. `get_library_overview` and `get_taste_profile` give the model the shape of the collection
    and of the user's taste (top genres, systems, decades, developers of the favorites and recent games) in two small calls instead of thousands of rows.
 5. **Say what is missing.** Genre, players and rating exist only for games with game facts. Each answer that depends on them carries `coverage`
    ("1,204 of 3,310 games have a genre"), and the instructions tell the model to say it when an answer is thin, and to offer

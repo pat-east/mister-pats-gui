@@ -279,6 +279,9 @@ struct FakeLibrary : api::LibrarySource {
         return {{"Genesis", "Consoles", false, 3, false, true}, {"NES", "Consoles", false, 120, false, true}, {"Neo Geo CD", "Consoles", true, 1, false, false}};
     }
     bool gameInfoAvailable() override { return true; }
+    std::string overview(const std::string &, const api::LibGame &game) override {
+        return game.path == "/g/Sonic.md" ? "A hedgehog runs.\nFast." : "";
+    }
     bool art(const std::string &, const api::LibGame &game, const std::string &kind, const std::string &size, int index, std::string &bytes, std::string &mime) override {
         if (game.path != "/g/Sonic.md") return false;
         if (kind == "screenshot" && index > 1) return false;
@@ -345,6 +348,7 @@ void libraryChecks() {
         q.query["q"] = "sonicthe";
         check(has(a.handle(q).body, "Sonic The Hedgehog"), "search: 'sonicthe' finds 'Sonic The Hedgehog' (spaces ignored, 4+ letters)");
         q.query["q"] = "Sónic";
+        q.query["system"] = "genesis";
         check(has(a.handle(q).body, "Sonic The Hedgehog"), "search: an accent in the query is folded");
         q.query["q"] = "sonicx";
         check(has(a.handle(q).body, "\"total\":0"), "search: no false match");
@@ -395,8 +399,11 @@ void libraryChecks() {
         check(r.status == 200 && has(r.body, "\"uid\":\"" + uid + "\"") && has(r.body, "\"system\":{\"id\":\"genesis\"") && has(r.body, "\"genre\":\"Platform\"") && has(r.body, "\"format\":\"md\""), "GET /games/{uid}: facts, system and the ROM's file type");
         check(has(r.body, "\"boxart\":\"/api/v1/games/" + uid + "/artworks/boxart\"") && has(r.body, "/artworks/screenshots/1\"") && has(r.body, "/artworks/screenshots/2\"") && !has(r.body, "/artworks/screenshots/3") && has(r.body, "\"screenshotCount\":2"), "the details link the pictures that exist");
         check(!has(r.body, "/g/Sonic"), "no path in the details");
+        check(has(r.body, "\"overview\":\"A hedgehog runs.\\nFast.\""), "the details carry the stored description");
+        check(!has(a.handle(get("/api/v1/games", "K7M29QXA")).body, "\"overview\"") && !has(a.handle(get("/api/v1/systems/genesis/games", "K7M29QXA")).body, "\"overview\""), "no description in lists");
         r = a.handle(get("/api/v1/games/genesis." + api::gameIdOf("/g/SoR-eu.md"), "K7M29QXA"));
         check(r.status == 200 && has(r.body, "\"boxart\":null") && has(r.body, "\"screenshots\":[]") && has(r.body, "\"USA\""), "a game without pictures says null and an empty list; both discs or ROMs are listed");
+        check(!has(r.body, "\"overview\""), "without a stored description the field is left out");
         r = a.handle(get("/api/v1/games/" + uid + "/artworks/boxart", "K7M29QXA"));
         check(r.status == 200 && r.contentType == "image/png" && r.body == "PIC-cover-grid-0", "boxart");
         api::Request q = get("/api/v1/games/" + uid + "/artworks/boxart", "K7M29QXA");
@@ -410,6 +417,7 @@ void libraryChecks() {
         check(a.handle(get("/api/v1/games/" + uid, "WRONG123")).status == 401 && a.handle(get("/api/v1/games/" + uid + "/artworks/boxart", "WRONG123")).status == 401, "the uid routes need the token");
         q = get("/api/v1/games", "K7M29QXA");
         q.query["q"] = "sonic";
+        q.query["system"] = "genesis";
         r = a.handle(q);
         check(has(r.body, "\"uid\":\"" + uid + "\""), "every game in a list carries its uid");
     }
@@ -497,6 +505,44 @@ void libraryChecks() {
     big.setConfig(config);
     r = big.handle(getq("/api/v1/games", {{"q", "sonic"}, {"limit", "200"}, {"offset", "400"}}));
     check(has(r.body, "\"total\":500") && has(r.body, "\"more\":true"), "a search finds at most 500 and says there is more");
+
+    // Over all systems the order is by title (or year, rating), and the page is cut after sorting.
+    struct Mixed : FakeLibrary {
+        std::vector<api::LibGame> gamesOf(const std::string &system, bool withFacts = false) override {
+            std::vector<api::LibGame> g;
+            if (system == "Genesis") g = {{"/g/b", "bravo", {}, {}}, {"/g/d", "Delta", {}, {}}};
+            if (system == "NES") g = {{"/g/a", "Alpha", {}, {}}, {"/g/c", "Charlie", {}, {}}, {"/g/e", "Echo", {}, {}}};
+            if (withFacts && system == "Genesis") { g[0].facts = {true, "", "", "", "1993", "", "3.0", "900"}; g[1].facts = {true, "", "", "", "1990", "", "4.5", "900"}; }
+            if (withFacts && system == "NES") { g[0].facts = {true, "", "", "", "1993", "", "", ""}; g[1].facts = {true, "", "", "", "1985", "", "4.8", "900"}; }
+            return g;
+        }
+    };
+    api::Api mixed(settings, fake, std::make_shared<Mixed>());
+    mixed.setConfig(config);
+    auto titles = [&](std::map<std::string, std::string> query) {
+        const std::string body = mixed.handle(getq("/api/v1/games", std::move(query))).body;
+        std::string out;
+        const std::string key = "\"title\":\"";
+        for (size_t at = body.find(key); at != std::string::npos; at = body.find(key, at + 1))
+            out += body.substr(at + key.size(), body.find('"', at + key.size()) - at - key.size()) + " ";
+        return out;
+    };
+    check(titles({}) == "Alpha bravo Charlie Delta Echo ", "title order over all systems, without case");
+    check(titles({{"limit", "2"}}) == "Alpha bravo " && titles({{"limit", "2"}, {"offset", "2"}}) == "Charlie Delta " && titles({{"limit", "2"}, {"offset", "4"}}) == "Echo " && titles({{"offset", "9"}}).empty(), "pages are cut after sorting");
+    check(titles({{"sort", "year"}}) == "Charlie Delta Alpha bravo Echo ", "sort=year: oldest first, equal years by title, no year last");
+    check(titles({{"sort", "rating"}, {"limit", "3"}}) == "Charlie Delta bravo " && titles({{"sort", "rating"}, {"offset", "3"}}) == "Alpha Echo ", "sort=rating: best first, no rating last");
+    check(mixed.handle(getq("/api/v1/games", {{"sort", "size"}})).status == 400, "an unknown sort: 400");
+    // The cap keeps the first 500 by title, not the first 500 found.
+    struct Late : Big {
+        std::vector<api::LibGame> gamesOf(const std::string &system, bool withFacts = false) override {
+            if (system == "NES") return {{"/g/first", "Sonic 0", {}, {}}};
+            return Big::gamesOf(system, withFacts);
+        }
+    };
+    api::Api late(settings, fake, std::make_shared<Late>());
+    late.setConfig(config);
+    r = late.handle(getq("/api/v1/games", {{"q", "sonic"}, {"limit", "1"}}));
+    check(has(r.body, "\"title\":\"Sonic 0\"") && has(r.body, "\"total\":500") && has(r.body, "\"more\":true"), "the cap applies after sorting");
 
     // A game with its versions.
     const std::string gid = api::gameIdOf("/g/SoR-eu.md");

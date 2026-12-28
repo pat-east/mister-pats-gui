@@ -35,12 +35,20 @@ db::Database *database();
 // Whether a store holding `file` keeps it in the database: only the device's own file, and not while the flat files are being taken over.
 bool inDatabase(const std::string &file, const char *deviceFile);
 
-// For the settings backup: a folder with favorites.txt and history.txt as the database has them, to be archived instead of the flat files.
+// The database for the settings in `file` (the device's own `deviceFile`), or null: then the flat file is used. That is the case on the
+// flat-file side, and as the safety net when the database cannot be opened or has not taken the settings over.
+db::Database *settings(const std::string &file, const char *deviceFile);
+// Keys that are also files a user edits by hand (TheGamesDB, ScreenScraper.fr, RetroAchievements): true when the file says something else
+// than it did when last looked at, which is then remembered. The file then wins over the database.
+bool changedByHand(db::Database &database, const std::string &name, const std::string &fileValue);
+
+// For the settings backup: a folder with the lists and settings files as the database has them, to be archived instead of the flat files.
 // Empty on the flat-file side, or when it cannot be written.
 std::string backupLists();
 
 // Tests: the database side over a scratch file, whatever the switch on a device says.
-void useDatabaseForTest(const std::string &databaseFile);
+// `directory`: where the hand-editable files (KeptFile.h) are looked for instead of the device's folder.
+void useDatabaseForTest(const std::string &databaseFile, const std::string &directory = std::string());
 
 // While one lives (on this thread), every store reads and writes its flat file.
 class FlatFilesOnly {

@@ -79,6 +79,12 @@ public:
     // Paths of the favorites and of Recently played (any version of a game counts for the game).
     virtual std::vector<std::string> favoritePaths() = 0;
     virtual std::vector<std::string> recentPaths() = 0;
+    // The description the GUI shows for the game, read from the card (nothing is fetched); empty when none is stored. Whether the GUI
+    // displays descriptions (showDescriptions) does not matter here. Only for the single game, never for lists.
+    virtual std::string overview(const std::string &systemName, const LibGame &game) {
+        (void)systemName; (void)game;
+        return std::string();
+    }
     // Size of a game file in bytes, -1 when unknown (a disc game's folder).
     virtual long long fileSize(const std::string &path) = 0;
 };

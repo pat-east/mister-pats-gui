@@ -789,7 +789,7 @@ void AppRetroAchievementsSettings::cancelLogin() {
 bool AppRetroAchievementsSettings::signOut(std::string &error) {
     std::lock_guard<std::mutex> lock(mutex_);
     struct stat info{};
-    if (stat(paths_.config.c_str(), &info) == 0) {          // no file: nothing to remove
+    if (stat(paths_.config.c_str(), &info) == 0 || RaFiles::inDatabase(paths_)) {          // no file and no database: nothing to remove
         if (!RaFiles::saveCredentials(paths_, std::string(), std::string(), error)) return false;
     }
     RaFiles::forgetAccount(paths_);

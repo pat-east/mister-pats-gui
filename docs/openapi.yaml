@@ -208,9 +208,13 @@ paths:
       operationId: searchGames
       summary: Search and filter games
       description: |
-        Search uses the GUI's rule: every word of `q` starts a word of the title or the system name. At most 500 matches are found;
-        `more` says there are further matches. Filters need the game facts from Settings → Game data → Game info; a game without
-        facts never matches a filter. Without any parameter this lists every game in title order.
+        Search uses the GUI's rule: every word of `q` starts a word of the title or the system name. Filters need the game facts from
+        Settings → Game data → Game info; a game without facts never matches a filter. Without any parameter this lists every game
+        in title order.
+
+        The matches of all searched systems are sorted together (`sort`, by default by title without case, as in the GUI), then
+        `offset` and `limit` are applied. A search (`q`) has at most 500 matches: the first 500 in the sorted order. `total` is then
+        500 and `more` is `true`.
       parameters:
         - name: q
           in: query
@@ -248,6 +252,12 @@ paths:
           in: query
           description: Stars and up, from LaunchBox.
           schema: { type: string, enum: ["3+", "4+"] }
+        - name: sort
+          in: query
+          description: |
+            `title` (default), `year` (oldest first) or `rating` (best first). Equal values are in title order. Games without the
+            year or rating come last; both need the game facts.
+          schema: { type: string, enum: [title, year, rating], default: title }
         - $ref: "#/components/parameters/Offset"
         - $ref: "#/components/parameters/Limit"
       responses:
@@ -2913,7 +2923,7 @@ components:
             players: { type: string }
             rating: { type: string, description: "Average of 1 to 5 stars from LaunchBox, only with enough votes." }
             ratingVotes: { type: string }
-            overview: { type: string }
+            overview: { type: string, description: "The description the GUI shows (stored from ScreenScraper or TheGamesDB), whether or not `showDescriptions` is on. Absent when none is stored; asking never looks one up online. Not part of lists." }
             developer: { type: string }
             publisher: { type: string }
             genre: { type: string }

@@ -1,4 +1,6 @@
 #include "MraFile.h"
+#include "KeptFile.h"
+#include "SettingsText.h"
 #include "LegacyGameLibrary.h"
 
 #include "CoreAssociations.h"
@@ -13,6 +15,7 @@
 #include <cstring>
 #include <dirent.h>
 #include <fstream>
+#include <sstream>
 #include <iomanip>
 #include <map>
 #include <set>
@@ -382,41 +385,26 @@ void LegacyGameLibrary::applySlotDefaults() {
 }
 
 void LegacyGameLibrary::applyOverrides() {
-    std::ifstream in(kOverridesFile);
-    if (!in) return;
-
-    size_t applied = 0;
-    std::string line;
-
-    while (std::getline(in, line)) {
-        const std::string trimmed = trim(line);
-        if (trimmed.empty() || trimmed[0] == '#' || trimmed[0] == ';') continue;
-
-        // Name may contain spaces, so the numeric field is found from the right.
-        const size_t lastSpace = trimmed.find_last_of(" \t");
-        if (lastSpace == std::string::npos) continue;
-
-        std::string rest = trim(trimmed.substr(lastSpace + 1));
-        std::string head = trim(trimmed.substr(0, lastSpace));
-
-        char type = 'f';
-        if (rest.size() == 1 && (rest[0] == 'f' || rest[0] == 's')) {
-            type = rest[0];
-            const size_t prev = head.find_last_of(" \t");
-            if (prev == std::string::npos) continue;
-            rest = trim(head.substr(prev + 1));
-            head = trim(head.substr(0, prev));
-        }
-
-        const int index = atoi(rest.c_str());
-        for (GameSystem &system : systems_) {
-            if (strcasecmp(system.name.c_str(), head.c_str()) != 0) continue;
-            system.fileIndex = index;
-            system.fileType = type;
-            ++applied;
-        }
+    std::stringstream in;
+    std::string kept, line, name;
+    bool exists = false;
+    if (keptfile::read(kOverridesFile, exists, kept)) in << kept;
+    else {
+        std::ifstream file(kOverridesFile);
+        if (!file) return;
+        in << file.rdbuf();
     }
 
+    int index = 0;
+    char type = 'f';
+    while (std::getline(in, line)) {
+        if (!settingstext::slotLine(line, name, index, type)) continue;
+        for (GameSystem &system : systems_) {
+            if (strcasecmp(system.name.c_str(), name.c_str()) != 0) continue;
+            system.fileIndex = index;
+            system.fileType = type;
+        }
+    }
 }
 
 bool LegacyGameLibrary::loadFromDatabase() {

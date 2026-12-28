@@ -43,6 +43,9 @@ public:
         if (system == "PSX") return {{"/g/PSX/Metal Gear Solid", "Metal Gear Solid", {}}};
         return {};
     }
+    std::string overview(const std::string &, const LibGame &game) override {
+        return game.title.find("Sonic") == 0 ? "A made-up description for the development service." : std::string();
+    }
     std::vector<std::string> favoritePaths() override { return {"/g/NES/Super Mario Bros.nes"}; }
     std::vector<std::string> recentPaths() override { return {"/g/Genesis/Sonic The Hedgehog.md"}; }
     long long fileSize(const std::string &) override { return 524288; }

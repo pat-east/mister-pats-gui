@@ -343,6 +343,32 @@ The inventory of what `mister-pat/` holds today, and where it goes. Items marked
 
 `retroachievements/profile.json` is a cached answer of a web service and stays a file unless it is needed per game (check).
 
+### Settings, keys and the RetroAchievements login (built, milestone 2)
+
+| Was | In the database |
+|---|---|
+| `preferences.txt` | options `ui.<name>`, the file's names in snake case (`showGamesTab` is `ui.show_games_tab`) |
+| `hidden-systems.txt` | options `hidden_system.<name>` |
+| `core-associations.txt` | options `core.<system>` |
+| `thegamesdb-settings.ini`, `screenscraper-fr-settings.ini` | secrets `tgdb.api_key`, `screenscraper.<KEY>` |
+| `api.txt` | secret `api.token`, options `api.port`, `api.control`, `api.manage`, `api.mcp` |
+| `api-port.txt` | option `api_port.saved` |
+| `kiosk.txt` | secret `kiosk.pin` |
+| `systems.conf` | options `system_slot.<system>` |
+| `retroachievements.cfg`, `api-key.txt` | secrets `ra.user`, `ra.password`, `ra.api_key` |
+| `account.txt` | options `ra.account.*` |
+| `profile.json` | property `ra` / `profile` / `summary` |
+
+- The stores keep their parsers (`SettingsText.h` makes the lines from the rows), so validation and defaults are the same on both sides.
+- **Fallback:** `storage::settings()` returns null when the database is off, cannot be opened or has not taken the settings over; the store then uses its file. A failed write goes to the file.
+- **Edits by hand** of the key files and of `retroachievements.cfg` still count: what the file said last is remembered (`seen.*`), and when it says something else, the file wins. The config file stays because the RA Main reads it (`hardcore` lives only there).
+- The import is its own step (`import.settings`, `import.retroachievements`) and silent: no new wizard row (the 240 line page holds four).
+- The settings backup writes the files from the database; a restore is taken over (`db/restored`).
+- Database backups hold the keys and the password, as the card holds the files they came from.
+- **The four files a user may edit by hand** (`api.txt`, `api-port.txt`, `kiosk.txt`, `systems.conf`; `KeptFile.h`): their owners read and write the same text, which `Storage.cpp` keeps as rows. A file that is created, edited, `touch`ed or removed by hand is taken over at the next read. Switching the API or Kiosk mode off also removes the file.
+- **Forgotten PIN** with the database in use: `rm kiosk.txt` when there is one, else `touch kiosk.txt` (an empty file is off); the same for `api.txt`. `docs/KIOSK.md` and the help page must say so before the database becomes the default.
+- Not moved: the saved achievements per game, `developer-mode`, `use-sqlite`.
+
 ## 11. The wizard
 
 The wizard is one GUI flow with a list of **tasks**. Each task knows how to detect that it has work (`needed()`), do it (`run(progress)`), and check the result (`verify()`). At start the GUI runs the wizard if any task is needed; with nothing to do it never appears. A fresh install (no files) creates the database silently and goes on

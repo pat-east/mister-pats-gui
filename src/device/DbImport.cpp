@@ -11,6 +11,7 @@
 #include "GameDatabase.h"
 #include "History.h"
 #include "Playlists.h"
+#include "SettingsText.h"
 #include "Storage.h"
 #include "Version.h"
 #include "VersionChoice.h"
@@ -56,7 +57,81 @@ bool readList(const std::string &directory, const std::string &key, db::GameList
     return true;
 }
 
+constexpr const char *kSettingsDone = "import.settings";
+
+std::vector<std::string> linesOf(const std::string &file, bool &exists) {
+    std::vector<std::string> out;
+    std::ifstream in(file);
+    exists = bool(in);
+    std::string line;
+    while (std::getline(in, line)) {
+        while (!line.empty() && line.back() == '\r') line.pop_back();
+        if (!line.empty()) out.push_back(line);
+    }
+    return out;
+}
+
+// One settings file into its options. A file that is not there gives no options: the defaults.
+bool importSettingsFile(db::Database &database, const std::string &directory, const std::string &name) {
+    bool exists = false;
+    const std::vector<std::string> lines = linesOf(directory + "/" + name, exists);
+    if (!exists) return true;
+    if (name == "preferences.txt") return db::replaceValues(database, db::Store::Options, settingstext::kPreferences, settingstext::preferenceOptions(lines));
+    if (name == "hidden-systems.txt") return db::replaceValues(database, db::Store::Options, settingstext::kHidden, settingstext::hiddenOptions(lines));
+    if (name == "core-associations.txt") return db::replaceValues(database, db::Store::Options, settingstext::kCores, settingstext::coreOptions(lines));
+    return true;
+}
+
 }  // namespace
+
+bool settingsTakenOver(db::Database &database) { return !db::meta(database, kSettingsDone).empty(); }
+
+bool settings(db::Database &database, const std::string &directory) {
+    if (settingsTakenOver(database)) return true;
+    db::Transaction transaction(database);
+    if (!transaction.ok()) return false;
+    if (settingsTakenOver(database)) return true;   // the other process did it while we waited
+    for (const char *name : {"preferences.txt", "hidden-systems.txt", "core-associations.txt"})
+        if (!importSettingsFile(database, directory, name)) return false;
+    if (!db::setMeta(database, kSettingsDone, "done") || !transaction.commit()) return false;
+    DebugLog::info("database: took over the settings");
+    return true;
+}
+
+bool exportSettings(db::Database &database, const std::string &directory) {
+    std::map<std::string, std::string> preferences, hidden, tgdb, screenScraper, seenTgdb, seenScreenScraper;
+    if (!db::values(database, db::Store::Options, settingstext::kPreferences, preferences) ||
+        !db::values(database, db::Store::Options, settingstext::kHidden, hidden) ||
+        !db::values(database, db::Store::Secrets, "tgdb.", tgdb) || !db::values(database, db::Store::Secrets, "screenscraper.", screenScraper) ||
+        !db::values(database, db::Store::Secrets, "seen.tgdb", seenTgdb) || !db::values(database, db::Store::Secrets, "seen.screenscraper", seenScreenScraper))
+        return false;
+    auto write = [&](const char *name, const std::string &text) {
+        std::ofstream out(directory + "/" + name, std::ios::trunc);
+        out << text;
+        out.flush();
+        return bool(out);
+    };
+    bool ok = write("preferences.txt", settingstext::preferenceText(preferences)) && write("hidden-systems.txt", settingstext::hiddenText(hidden));
+    std::map<std::string, std::string> slots, seenSlots;
+    ok = ok && db::values(database, db::Store::Options, settingstext::kSlots, slots) && db::values(database, db::Store::Secrets, "seen.file.systems.conf", seenSlots);
+    if (ok && (!slots.empty() || !seenSlots.empty())) {
+        std::string text;
+        for (const auto &entry : slots) text += entry.first.substr(std::string(settingstext::kSlots).size()) + " " + entry.second + "\n";
+        ok = write("systems.conf", text);
+    }
+    // Keys only when the database ever had one (a removed key is written as removed); otherwise the file on the card is what there is.
+    if (ok && (!tgdb.empty() || !seenTgdb.empty())) ok = write("thegamesdb-settings.ini", "apikey=\"" + tgdb["tgdb.api_key"] + "\"\n");
+    if (ok && (!screenScraper.empty() || !seenScreenScraper.empty())) {
+        std::string text;
+        for (const auto &entry : screenScraper) {
+            std::string escaped;
+            for (char c : entry.second) { if (c == '"' || c == '\\') escaped += '\\'; escaped += c; }
+            text += entry.first.substr(std::string("screenscraper.").size()) + "=\"" + escaped + "\"\n";
+        }
+        ok = write("screenscraper-fr-settings.ini", text);
+    }
+    return ok;
+}
 
 bool importGameList(db::Database &database, const std::string &directory) {
     std::ifstream catalog(directory + "/catalog.tsv");
@@ -190,7 +265,7 @@ bool exportLists(db::Database &database, const std::string &directory) {
     return true;
 }
 
-bool restoredLists(db::Database &database, const std::string &marker, const std::string &directory) {
+bool restored(db::Database &database, const std::string &marker, const std::string &directory) {
     std::ifstream in(marker);
     if (!in) return true;
     storage::FlatFilesOnly flatOnly;
@@ -202,9 +277,16 @@ bool restoredLists(db::Database &database, const std::string &marker, const std:
         } else if (name == "history.txt") {
             History history;
             if (history.load(directory + "/" + name) && !history.storeIn(database)) return false;
+        } else if (name == "thegamesdb-settings.ini") {
+            // Forget what the file said before: its owner then takes it over as it is (storage::changedByHand).
+            if (!db::setValue(database, db::Store::Secrets, "seen.tgdb", "-")) return false;
+        } else if (name == "screenscraper-fr-settings.ini") {
+            if (!db::setValue(database, db::Store::Secrets, "seen.screenscraper", "-")) return false;
+        } else if (!importSettingsFile(database, directory, name)) {
+            return false;
         }
     }
-    DebugLog::info("database: took over the restored lists");
+    DebugLog::info("database: took over the restored files");
     return ::unlink(marker.c_str()) == 0;
 }
 

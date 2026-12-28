@@ -5,6 +5,7 @@
 
 #include <string>
 
+#include "Paths.h"
 #include "db/Database.h"
 
 namespace dbimport {
@@ -15,13 +16,20 @@ bool flatFiles(db::Database &database);
 
 bool takenOver(db::Database &database);
 
+// The settings files (preferences, hidden systems, core choices), once per database. Separate from flatFiles(), so a database that already
+// holds the lists takes them over as well. The keys and accounts are taken over by their own stores (storage::changedByHand).
+bool settings(db::Database &database, const std::string &directory = MISTER_PAT_ROOT);
+bool settingsTakenOver(db::Database &database);
+// The settings files as the database has them, for the backup archive.
+bool exportSettings(db::Database &database, const std::string &directory);
+
 // The game list between the database and a directory in the form GameDatabase reads and writes.
 bool importGameList(db::Database &database, const std::string &directory);
 bool exportGameList(db::Database &database, const std::string &directory);
 
-// The settings backup holds favorites.txt and history.txt. On the database side they are written from the database for the archive, and
+// The settings backup holds the lists and the settings files. On the database side they are written from the database for the archive, and
 // after a restore (tools/restore-mister-pat.sh leaves `marker`) the restored files are taken over again.
 bool exportLists(db::Database &database, const std::string &directory);
-bool restoredLists(db::Database &database, const std::string &marker, const std::string &directory);
+bool restored(db::Database &database, const std::string &marker, const std::string &directory);
 
 }  // namespace dbimport

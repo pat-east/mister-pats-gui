@@ -17,6 +17,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **API: the game list is in title order.** `GET /api/v1/games` listed the games system by system; it now sorts over all systems before paging, and takes `sort=title`, `year` or `rating`.
 - **CRT 240p: labels in result rows** are no longer cut off.
 
 ## [0.10.14] - 2026-12-27

@@ -168,10 +168,10 @@ int main() {
     // The settings backup: the lists are written from the database in their file form, and restored files are taken over once.
     {
         db::Database *stores = storage::database();
-        assert(dbimport::exportLists(*d, root) && dbimport::restoredLists(*stores, root + "/restored", root));   // no marker: nothing happens
+        assert(dbimport::exportLists(*d, root) && dbimport::restored(*stores, root + "/restored", root));   // no marker: nothing happens
         assert(db::entries(*stores, "favorites").size() == 1);
         write(root + "/restored", "favorites.txt\n");
-        assert(dbimport::restoredLists(*stores, root + "/restored", root));
+        assert(dbimport::restored(*stores, root + "/restored", root));
         const std::vector<db::Entry> restored = db::entries(*stores, "favorites");
         assert(restored.size() == 2 && restored[0].path == "/b" && restored[1].path == "/a");
         assert(access((root + "/restored").c_str(), F_OK) != 0);

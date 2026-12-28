@@ -7,11 +7,14 @@
 #include <dirent.h>
 #include <fstream>
 #include <iterator>
+#include <sstream>
 #include <sys/stat.h>
 
 #include <time.h>
 
 #include "SafeFileWrite.h"
+#include "SettingsText.h"
+#include "Storage.h"
 
 namespace {
 
@@ -136,8 +139,20 @@ bool Preferences::load(const std::string &file) {
     use24HourClock_ = true;
     timeZone_.clear();
 
-    std::ifstream in(file_);
-    if (!in) {
+    // The same lines from either side: the file, or the database's "ui." options.
+    std::stringstream in;
+    bool found = false;
+    std::map<std::string, std::string> options;
+    db::Database *database = storage::settings(file_, kDefaultFile);
+    if (database && db::values(*database, db::Store::Options, settingstext::kPreferences, options)) {
+        found = !options.empty();
+        in << settingstext::preferenceText(options);
+    } else {
+        std::ifstream file(file_);
+        found = bool(file);
+        if (found) in << file.rdbuf();
+    }
+    if (!found) {
         applyTimeZone();
         return false;
     }
@@ -562,11 +577,7 @@ void Preferences::applyTimeZone() const {
 }
 
 bool Preferences::save() const {
-    std::ofstream out(file_, std::ios::trunc);
-    if (!out) {
-        std::printf("preferences: cannot write %s\n", file_.c_str());
-        return false;
-    }
+    std::ostringstream out;
 
     if (!showGamesTab_) out << "showGamesTab=0\n";
     if (!showArcadeTab_) out << "showArcadeTab=0\n";
@@ -616,5 +627,17 @@ bool Preferences::save() const {
     if (onboardingStarted_) out << "onboardingStarted=1\n";
     if (!use24HourClock_) out << "use24HourClock=0\n";
     if (!timeZone_.empty()) out << "timeZone=" << timeZone_ << "\n";
+
+    if (db::Database *database = storage::settings(file_, kDefaultFile)) {
+        std::vector<std::string> lines;
+        std::istringstream text(out.str());
+        for (std::string line; std::getline(text, line);) lines.push_back(line);
+        if (db::replaceValues(*database, db::Store::Options, settingstext::kPreferences, settingstext::preferenceOptions(lines))) return true;
+    }
+    std::ofstream file(file_, std::ios::trunc);
+    if (!(file << out.str())) {
+        std::printf("preferences: cannot write %s\n", file_.c_str());
+        return false;
+    }
     return true;
 }

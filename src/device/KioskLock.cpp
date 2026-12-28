@@ -1,7 +1,10 @@
 #include "KioskLock.h"
 
+#include "KeptFile.h"
+
 #include <cstdio>
 #include <fstream>
+#include <sstream>
 
 #include <sys/stat.h>
 #include <unistd.h>
@@ -25,9 +28,15 @@ void KioskLock::reload(bool force) {
     read_ = true;
     readAt_ = now;
     pin_.clear();
-    std::ifstream in(file_);
-    std::string line;
-    while (in && std::getline(in, line)) {
+    std::stringstream in;
+    std::string kept, line;
+    bool exists = false;
+    if (keptfile::read(file_, exists, kept)) in << kept;
+    else {
+        std::ifstream file(file_);
+        if (file) in << file.rdbuf();
+    }
+    while (std::getline(in, line)) {
         if (line.compare(0, 4, "pin=") != 0) continue;
         std::string value = line.substr(4);
         while (!value.empty() && (value.back() == '\r' || value.back() == ' ')) value.pop_back();
@@ -48,6 +57,10 @@ bool KioskLock::check(const std::string &pin) {
 
 bool KioskLock::enable(const std::string &pin) {
     if (!validPin(pin)) return false;
+    if (keptfile::write(file_, "pin=" + pin + "\n")) {
+        reload(true);
+        return pin_ == pin;
+    }
     const std::string temporary = file_ + ".new";
     {
         std::ofstream out(temporary, std::ios::trunc);
@@ -63,6 +76,7 @@ bool KioskLock::enable(const std::string &pin) {
 }
 
 bool KioskLock::disable() {
+    keptfile::remove(file_);
     if (std::remove(file_.c_str()) != 0 && access(file_.c_str(), F_OK) == 0) return false;   // gone already is fine
     reload(true);
     return pin_.empty();

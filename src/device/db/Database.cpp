@@ -387,4 +387,84 @@ bool setVersionChoice(Database &d, const VersionRow &row) {
            transaction.commit();
 }
 
+// ---- settings, keys and properties
+
+bool values(Database &d, Store store, const std::string &prefix, std::map<std::string, std::string> &out) {
+    Lock lock(d.mutex);
+    out.clear();
+    sqlite3_stmt *s = nullptr;
+    const char *sql = store == Store::Options
+        ? "SELECT opt_name, opt_text_value FROM tbl_gui_option WHERE substr(opt_name, 1, length(?1)) = ?1 AND opt_text_value IS NOT NULL"
+        : "SELECT sct_name, sct_text_value FROM tbl_gui_secret WHERE substr(sct_name, 1, length(?1)) = ?1 AND sct_text_value IS NOT NULL";
+    int result = sqlite3_prepare_v2(d.handle, sql, -1, &s, nullptr);
+    if (result == SQLITE_OK) {
+        sqlite3_bind_text(s, 1, prefix.data(), int(prefix.size()), SQLITE_TRANSIENT);
+        while ((result = sqlite3_step(s)) == SQLITE_ROW)
+            out[reinterpret_cast<const char *>(sqlite3_column_text(s, 0))] =
+                std::string(reinterpret_cast<const char *>(sqlite3_column_text(s, 1)), size_t(sqlite3_column_bytes(s, 1)));
+    }
+    sqlite3_finalize(s);
+    if (result != SQLITE_DONE) DebugLog::error(std::string("database: ") + sqlite3_errmsg(d.handle));
+    return result == SQLITE_DONE;
+}
+
+namespace {
+bool writeValue(Database &d, Store store, const std::string &name, const std::string &value) {
+    const bool options = store == Store::Options;
+    return Statement(d, options ? "INSERT INTO tbl_gui_option (opt_name, opt_text_value) VALUES (?, ?) ON CONFLICT (opt_name) DO UPDATE SET opt_text_value = excluded.opt_text_value, opt_json_value = NULL"
+                                : "INSERT INTO tbl_gui_secret (sct_name, sct_text_value) VALUES (?, ?) ON CONFLICT (sct_name) DO UPDATE SET sct_text_value = excluded.sct_text_value, sct_json_value = NULL")
+        .text(name).text(value).run();
+}
+
+bool removeValue(Database &d, Store store, const std::string &name) {
+    return Statement(d, store == Store::Options ? "DELETE FROM tbl_gui_option WHERE opt_name = ?" : "DELETE FROM tbl_gui_secret WHERE sct_name = ?")
+        .text(name).run();
+}
+}  // namespace
+
+bool replaceValues(Database &d, Store store, const std::string &prefix, const std::map<std::string, std::string> &entries) {
+    Transaction transaction(d);
+    std::map<std::string, std::string> before;
+    if (!transaction.ok() || !values(d, store, prefix, before)) return false;
+    for (const auto &old : before)
+        if (!entries.count(old.first) && !removeValue(d, store, old.first)) return false;
+    for (const auto &entry : entries) {
+        const auto old = before.find(entry.first);
+        if (old != before.end() && old->second == entry.second) continue;
+        if (!writeValue(d, store, entry.first, entry.second)) return false;
+    }
+    return transaction.commit();
+}
+
+bool setValue(Database &d, Store store, const std::string &name, const std::string &value) {
+    Transaction transaction(d);
+    std::map<std::string, std::string> before;
+    if (!transaction.ok() || !values(d, store, name, before)) return false;
+    const auto old = before.find(name);
+    if (value.empty()) {
+        if (old != before.end() && !removeValue(d, store, name)) return false;
+    } else if (old == before.end() || old->second != value) {
+        if (!writeValue(d, store, name, value)) return false;
+    }
+    return transaction.commit();
+}
+
+std::string prop(Database &d, const std::string &scope, const std::string &owner, const std::string &name) {
+    Statement s(d, "SELECT prp_value FROM tbl_prop WHERE prp_scope = ? AND prp_owner = ? AND prp_name = ?");
+    s.text(scope).text(owner).text(name);
+    return s.row() ? s.textAt(0) : std::string();
+}
+
+bool setProp(Database &d, const std::string &scope, const std::string &owner, const std::string &name, const std::string &value) {
+    Transaction transaction(d);
+    if (!transaction.ok()) return false;
+    if (prop(d, scope, owner, name) != value) {
+        const bool ok = value.empty()
+            ? Statement(d, "DELETE FROM tbl_prop WHERE prp_scope = ? AND prp_owner = ? AND prp_name = ?").text(scope).text(owner).text(name).run()
+            : Statement(d, "INSERT OR REPLACE INTO tbl_prop (prp_scope, prp_owner, prp_name, prp_value) VALUES (?, ?, ?, ?)").text(scope).text(owner).text(name).text(value).run();
+        if (!ok) return false;
+    }
+    return transaction.commit();
+}
+
 }  // namespace db

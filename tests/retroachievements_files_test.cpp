@@ -4,6 +4,7 @@
 // Build and run:  make -C tests
 
 #include <cstdio>
+#include <cstdlib>
 #include <fstream>
 #include <sstream>
 #include <string>
@@ -11,6 +12,7 @@
 #include <unistd.h>
 #include <utime.h>
 
+#include "Storage.h"
 #include "../src/host/bridge/settings/RaFiles.h"
 #include "../src/host/bridge/settings/RaHttp.h"
 #include "../src/host/bridge/settings/RaProfile.h"
@@ -325,6 +327,46 @@ int main() {
         std::string out;
         check(RaHttp::escapeForConfig("a\"b\\c", out) && out == "a\\\"b\\\\c", "quotes and backslashes are escaped for curl");
         check(!RaHttp::escapeForConfig("a\nb", out), "a line break is refused (it would end the curl option)");
+    }
+
+    // ---- with the database in use: the login is read from it, the config file is written for the RA Main
+    {
+        const std::string dir = "/tmp/ra_database_" + std::to_string(getpid());
+        mkdir(dir.c_str(), 0755);
+        storage::useDatabaseForTest(dir + "/pats.db");
+        RaFiles::Paths paths;   // the default folder says "the device's", so the database counts
+        paths.config = dir + "/retroachievements.cfg";
+        paths.account = dir + "/account.txt";
+        paths.apiKey = dir + "/api-key.txt";
+        paths.profileCache = dir + "/profile.json";
+        std::ofstream(paths.config) << "username=Old\npassword=pw\nhardcore=1\n";
+        std::ofstream(paths.account) << "user=Old\nscore=12\n";
+        std::ofstream(paths.apiKey) << "abcdefgh12345678\n";
+        std::ofstream(paths.profileCache) << "fetched=5\n{}";
+        RaFiles::Credentials c;
+        RaFiles::AccountRecord record;
+        long long fetched = 0;
+        std::string json, error;
+        check(RaFiles::inDatabase(paths) && RaFiles::loadCredentials(paths, c) && c.user == "Old" && c.password == "pw", "the login is taken over");
+        check(RaFiles::loadAccount(paths, record) && record.score == 12 && RaFiles::loadApiKey(paths) == "abcdefgh12345678" &&
+                  RaFiles::loadProfileCache(paths, fetched, json) && fetched == 5 && json == "{}",
+              "and the account, the key and the saved profile");
+        check(RaFiles::saveCredentials(paths, "New", "pw2", error) && slurp(paths.config).find("username=New\n") != std::string::npos &&
+                  slurp(paths.config).find("hardcore=1") != std::string::npos,
+              "a sign-in also writes the config file");
+        unlink(paths.config.c_str());
+        check(RaFiles::loadCredentials(paths, c) && c.user == "New" && slurp(paths.config).find("password=pw2") != std::string::npos,
+              "a missing config file is written again");
+        std::ofstream(paths.config) << "username=Hand\npassword=pw3\n";
+        check(RaFiles::loadCredentials(paths, c) && c.user == "Hand" && c.password == "pw3", "an edit by hand is taken over");
+        record.user = "Hand";
+        record.score = 7;
+        check(RaFiles::saveAccount(paths, record, error) && slurp(paths.account).find("Old") != std::string::npos, "the old files stay as they were");
+        check(RaFiles::saveApiKey(paths, "", error) && RaFiles::loadApiKey(paths).empty() && !RaFiles::loadProfileCache(paths, fetched, json),
+              "removing the key removes the saved profile, and the old file does not bring it back");
+        RaFiles::forgetAccount(paths);
+        check(!RaFiles::loadAccount(paths, record), "signed out");
+        std::system(("rm -rf '" + dir + "'").c_str());
     }
 
     std::printf("%s\n", failures ? "FAILED" : "all ok");

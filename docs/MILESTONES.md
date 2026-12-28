@@ -11,7 +11,7 @@ The status of a feature is updated in the commit that changes it.
 | MS | Milestone | Status | Comment |
 |---|---|---|---|
 | 1 | From flat file to database | done | Library, lists, tabs, game options, search and filters |
-| 2 | Settings and profile | planned | Settings and the RetroAchievements login and profile |
+| 2 | Settings and profile | active | Settings and the RetroAchievements login and profile |
 | 3 | To be defined | | Defined after milestone 2 |
 
 ## Milestone 1: from flat file to database
@@ -65,12 +65,16 @@ These two rules replace what DATABASE.md says (sections 7 and 11) until the data
 
 | ID | Feature | Status | Comment |
 |---|---|---|---|
-| 2.1 | Settings: migration | planned | The current settings are carried over into the database |
-| 2.2 | Settings: reading | planned | From the database |
-| 2.3 | Settings: writing | planned | To the database |
-| 2.4 | Settings: fallback | planned | As a safety net |
-| 2.5 | RetroAchievements login | planned | Becomes the identity provider; read from the database instead of the flat file |
-| 2.6 | Profile view | planned | Read from the database instead of the flat file, caching included. `GET /profile` exists (from the flat files) |
+| 2.1 | Settings: migration | active | Built: preferences, hidden systems and core choices are taken over once, also into a database that already holds the lists; keys and accounts by their stores (DATABASE.md, section 10) |
+| 2.2 | Settings: reading | active | Built: from the database |
+| 2.3 | Settings: writing | active | Built: to the database |
+| 2.4 | Settings: fallback | active | Built: a database that cannot be opened, read or written leaves the flat file in charge; a restored settings backup is taken over |
+| 2.5 | RetroAchievements login | active | Built: login, account and Web API key from the database; `retroachievements.cfg` is still written for the RA Main, an edit by hand is taken over |
+| 2.6 | Profile view | active | Built: the saved profile is in the database. The saved achievements per game stay files (a cache that would bloat every backup). `GET /profile` follows |
+
+All of milestone 2 is tested on the development machine only. It becomes `done` when the owner has checked it on the device.
+
+`api.txt`, `api-port.txt`, `kiosk.txt` and `systems.conf` are in the database too (owner, 2026-12-28). `developer-mode` and `use-sqlite` stay files: they are read before there is a database.
 
 ## Milestone 3: to be defined
 

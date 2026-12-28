@@ -79,4 +79,17 @@ struct VersionRow { std::string system, title, path; };
 std::vector<VersionRow> versionChoices(Database &database);
 bool setVersionChoice(Database &database, const VersionRow &row);
 
+// ---- settings and keys (name -> value, names "area.name") and properties (docs/DATABASE.md, section 5)
+
+enum class Store { Options, Secrets };   // the same shape, kept apart so an export can leave the secrets out
+// The entries whose name begins with `prefix`. False when they could not be read.
+bool values(Database &database, Store store, const std::string &prefix, std::map<std::string, std::string> &out);
+// Makes the entries under `prefix` equal to `entries` (their full names), writing only what differs. One transaction.
+bool replaceValues(Database &database, Store store, const std::string &prefix, const std::map<std::string, std::string> &entries);
+// One entry; an empty value removes it.
+bool setValue(Database &database, Store store, const std::string &name, const std::string &value);
+
+std::string prop(Database &database, const std::string &scope, const std::string &owner, const std::string &name);
+bool setProp(Database &database, const std::string &scope, const std::string &owner, const std::string &name, const std::string &value);   // empty removes
+
 }  // namespace db

@@ -15,12 +15,14 @@
 #include "api/LibrarySource.h"
 #include "Favorites.h"
 #include "GameFacts.h"
+#include "GameInfoStore.h"
 #include "GameSearch.h"
 #include "LaunchBoxMetadata.h"
 #include "LibretroMetadata.h"
 #include "HiddenSystems.h"
 #include "GameScreenshotService.h"
 #include "History.h"
+#include "Preferences.h"
 #include "VersionChoice.h"
 #include "GameLibrary.h"
 #include "CoreAssociations.h"
@@ -234,6 +236,41 @@ public:
             for (const LibVersion &v : g.versions) if (v.path == versionPath) return g.path;
         }
         return versionPath;
+    }
+
+    // The text the GUI shows (AppLibraryAdapter::detail()): ScreenScraper first, else TheGamesDB, stored under the system and the title
+    // as the GUI lists it. With "Organize game versions" off the GUI lists every file under its own name, so those names are asked then.
+    std::string overview(const std::string &systemName, const LibGame &game) override {
+        Preferences preferences;
+        preferences.load();
+        std::string key;
+        std::vector<std::string> titles;
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            const GameLibrary &library = fresh();
+            const GameSystem *system = library.findSystem(systemName);
+            if (!system) return std::string();
+            key = system->dbKey.empty() ? system->name : system->dbKey;
+            if (preferences.organizeGameVersions()) titles.push_back(game.title);
+            else {
+                std::vector<std::string> paths;
+                for (const LibVersion &v : game.versions) paths.push_back(v.path);
+                if (paths.empty()) paths.push_back(game.path);
+                const std::vector<Game> &files = library.gamesOf(*system, false);
+                for (const std::string &path : paths)
+                    for (const Game &g : files)
+                        if (g.path == path) { titles.push_back(g.name); break; }
+            }
+        }
+        for (const std::string &title : titles) {
+            const std::string id = gameScreenshotKey(key, title);
+            GameInfoStore::Info screenScraper, theGamesDb;
+            GameInfoStore::load(GameInfoStore::directory(), id, GameInfoStore::Source::ScreenScraper, screenScraper);
+            GameInfoStore::load(GameInfoStore::directory(), id, GameInfoStore::Source::TheGamesDB, theGamesDb);
+            const std::string text = GameInfoStore::merged(screenScraper, theGamesDb).overview;
+            if (!text.empty()) return text;
+        }
+        return std::string();
     }
 
     long long fileSize(const std::string &path) override {

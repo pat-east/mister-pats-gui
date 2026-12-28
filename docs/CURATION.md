@@ -4,6 +4,7 @@
 
 - **The database is the primary source.** Every game of the library has a row; the scan keeps the inventory in the database, and the flat files go away ([DATABASE.md](DATABASE.md)).
 - **Curation is API first**, with the MCP server as the main way to use it. The controller GUI only shows the result.
+  The graphical way is the [companion app](https://github.com/pat-east/mister-pats-gui-companion), a client of the same API (part 5).
 - **No blobs in the database.** Pictures, artwork and videos stay files; the database holds text, numbers and paths.
 - **No SQL in the application.** All access goes through the ORM layer (DATABASE.md, rule 12).
 
@@ -44,7 +45,7 @@ What the owner added:
 - **R12 The same game on several systems** is derived from the database structure (the work, 3.2), not typed in.
 - **R13 The same game under different names** (regional titles: *Beyond Oasis* and *Story of Thor*) is derived the same way, and **search finds a game under any of its names**.
 
-Not part of this work: a companion app or web UI (a proof of concept is described in part 5, as a later and community-driven item), and any change to what the GUI looks like beyond showing the corrected values.
+Not part of this work: the screens of the companion app (its own repository, part 5), and any change to what the GUI looks like beyond showing the corrected values.
 
 ---
 
@@ -746,21 +747,17 @@ Curating is not done on the device with a controller. Looking through a collecti
 Rules for all of them: the token is needed, writes need "Allow control" and are refused in Kiosk mode (`403 kiosk_locked`), long jobs return `202`, text from the client is checked (length, characters, format) and never run. Every write answers with the new resolved value and the old one. Batch calls are applied game by
 game and report per game, so one bad entry does not discard the rest. While the library is being read for the first time, the calls that need the registry answer `503 library_reading`.
 
-### Companion app: out of scope, options noted
+### The companion app
 
-A graphical tool for people who do not use an assistant would be good. It is **not part of this work**. A proof of concept would help to show that the API is enough, and could then be developed further by the community.
+[MiSTer Pat's GUI Companion](https://github.com/pat-east/mister-pats-gui-companion) is the desktop app of the project (Electron, plain HTML and JavaScript, early version, tried on macOS; status 2026-12-28). It settles the earlier question of which graphical tool to start with: no web page served by the MiSTer and no second proof of concept.
 
-| Option | For | Against |
-|---|---|---|
-| Web UI delivered by the GUI (static HTML and JS, calls the API) | Nothing to install, any browser on the PC or phone, same origin as the API, can be embedded like the help guides | Adds files and size to the release; the service must serve static files; the GUI's CPU and memory budget must not suffer |
-| Desktop app, OS independent (Electron with Node.js, or Python with PySide6) | Rich editing, drag and drop, offline notes, can keep its own cache of covers | An installer per OS; the community maintains it; larger |
-| Desktop app in C++ on the GUI's own framework (`src/ui-framework/`) | A companion app that looks and behaves like the GUI: the same components, themes, colors, display modes, key hints and focus rules, so there is one look and feel and no second design to keep in step. The framework is plain C++ with a software renderer and knows nothing of the MiSTer (CLAUDE.md), and it already builds and runs on the host (`make -C src/ui-framework run`, `make -C src/app run`). It talks only to the API, as every client does | A C++ build per OS (macOS, Windows, Linux) with its own window and input layer in place of the framebuffer host; no native widgets, so text entry, accessibility and IME have to come from the framework; fewer contributors than for JavaScript or Python |
-| Mobile app (Android, iOS) | On the sofa next to the controller | Two platforms, store rules, small screen for table editing |
+- **A client of the public API only.** No SSH, no FTP, no library of its own. What the API does not offer, the app does not show.
+- **Curation it offers today:** favorites, playlists (icon, many games from a list of titles), covers, rename and delete of game files. Its rename changes the file; the name of 4.x is metadata and leaves the file alone.
+- **What it gets from the stages:** the calls of the table above are its base for curation screens: fields with their source and reset (stage 2), batch with `dryRun` and undo (2), "same game" links (2), refresh (4), identify and references, the attention list (5), source order (6).
+- **Order:** a stage is done with its API, MCP tools, guide and tests in this repository. The matching screens follow in the companion's repository and do not hold up a stage or a release.
+- **Versions:** the app has to cope with a GUI that does not have a call yet, so it shows curation only where the API answers.
 
-**C++ is the preferred starting point for a real companion app** (owner idea, 2026-12-27). The GUI has its own C++ UI framework, so an app on the same framework would inherit the look and feel for free, and every improvement of the components would reach both. What it needs on top of the framework is a host layer for a desktop window (a window, mouse and keyboard input, a way to present the frame) and an API client. The keyboard mapping of the GUI (`docs/CONTROLLER.md`, Keyboard) already makes the framework usable without a controller. The framework's rule stays: it knows nothing of `device/` or `host/`, so a companion app is a new tree beside `src/app/` that includes the framework and the API contract, never the MiSTer's services.
-
-Recommendation for a first proof of concept (to see which calls are missing, before any of the above): **one static page** (no build step, plain JS) that lists a system's games, shows the source of each field, edits fields and runs Refresh and Identify. It is the cheapest way to see which API calls are missing. It lives in its own folder or repository, is served from the device only if the owner decides so, and is the starting point for anything larger.
-The API contract in `docs/openapi.yaml` is what a community project builds against, so each stage must keep it complete.
+The API contract in `docs/openapi.yaml` is what the companion and any other client build against, so each stage must keep it complete.
 
 ---
 
@@ -844,7 +841,7 @@ Each stage is releasable alone and ships its API, its MCP tools, its guide text 
 | 5 | **References and identify**, the attention list | R2 | 2, 4 |
 | 6 | **Source order**, and the Libretro and LaunchBox matches as `tbl_source_field` rows (3.14, question 6) | R5 | 3 |
 | 7 | **ScreenScraper for whole systems**, computer systems | R5 | 5, 6 |
-| later | Web UI proof of concept (out of scope here) | R8 | API of stages 1 and 2 |
+| beside | Curation screens in the companion app (its own repository) | R8 | the API of the stage they show |
 
 Stage 7 in short: ScreenScraper becomes a source of a library-wide run. It is announced with the number of games and the estimated time, can be paused and resumed, survives a restart (the list of done games is `tbl_job_item`), and stops at the account's allowance. Lookup order per game: stored reference, then ROM name and size, then title. What the API accepts
 without hashing the file is checked first (`docs/SCREENSCRAPER.md`), so large files are never read in full; `crc32` is only used where the user switches it on.
@@ -885,5 +882,5 @@ Recommendation first. The schema questions are in 3.14. **Nothing is frozen befo
 6. **Sort by the displayed name?** Yes. The list cache applies the names while it is built.
 7. **Name override with versions not grouped:** applies to the whole game, labels stay; no per-file names.
 8. **Neo Geo catalog:** read the core's `romsets.xml` from the card if there. To check on the owner's device, read only: where it is and whether it covers the user's sets.
-9. **Proof-of-concept web page:** a separate small repository, started by us.
-10. **Reply to Issue #12:** after this plan is agreed. The direction fits, curation comes through the API and MCP on top of a database that identifies every game, a graphical tool is welcome as a community project. Posted only when the owner says so.
+9. ~~**Proof-of-concept web page.**~~ Decided: the companion app exists, in its own repository (part 5).
+10. **Reply to Issue #12:** after this plan is agreed. The direction fits, curation comes through the API and MCP on top of a database that identifies every game, the graphical tool is the companion app. Posted only when the owner says so.
