@@ -15,6 +15,8 @@
 #include "LibraryScan.h"
 #include "LibretroIndex.h"
 #include "MediaScraper.h"
+#include "RommClient.h"
+#include "RommIndex.h"
 #include "ScreenScraperCache.h"
 #include "SystemCatalog.h"
 
@@ -280,6 +282,37 @@ bool AppLibrarySettings::startTheGamesDbCheck() {
     return started;
 }
 
+// ---- RomM
+patsgui::RommStatus AppLibrarySettings::romm() const {
+    patsgui::RommStatus out;
+    const RommClient *client = env_.context.romm;
+    if (!client) { out.text = "Not configured"; return out; }
+    const RommCredentials login = client->credentials();
+    using S = patsgui::RommStatus::State;
+    switch (client->checkState()) {
+        case RommClient::CheckState::NotChecked: out.state = S::NotChecked; break;
+        case RommClient::CheckState::Checking: out.state = S::Checking; break;
+        case RommClient::CheckState::Ok: out.state = S::Ok; break;
+        case RommClient::CheckState::Rejected: out.state = S::Rejected; break;
+        case RommClient::CheckState::Unreachable: out.state = S::Unreachable; break;
+        case RommClient::CheckState::NotRomm: out.state = S::NotRomm; break;
+    }
+    out.configured = login.configured();
+    out.text = client->checkStatus();
+    out.server = login.url;
+    out.user = login.user;
+    out.tokenSet = !login.token.empty();
+    out.passwordSet = !login.password.empty();
+    return out;
+}
+
+bool AppLibrarySettings::startRommCheck() { return env_.context.romm && env_.context.romm->startCheck(); }
+
+bool AppLibrarySettings::saveRommSetting(const std::string &field, const std::string &value, std::string &error) {
+    if (!env_.context.romm) { error = "RomM is not available here."; return false; }
+    return env_.context.romm->save(field, value, error);
+}
+
 // ---- ScreenScraper account
 patsgui::ScreenScraperAccount AppLibrarySettings::account() const {
     const ScreenScraperService::Account a = env_.context.preview.service().account();
@@ -413,6 +446,7 @@ void AppLibrarySettings::startGameInfo(unsigned sources) {
     unsigned mask = 0;
     if (sources & patsgui::kGameInfoLibretro) mask |= GameInfoJob::Libretro;
     if (sources & patsgui::kGameInfoLaunchBox) mask |= GameInfoJob::LaunchBox;
+    if (sources & patsgui::kGameInfoRomm) mask |= GameInfoJob::Romm;
     env_.context.settingsHost.gameInfo->start(env_.context.library.database(), {}, mask);
     gameInfoRan_ = true;
 }
@@ -423,9 +457,11 @@ void AppLibrarySettings::cancelGameInfo() {
 
 bool AppLibrarySettings::gameInfoSourcePresent(unsigned source) const {
     const bool launchBox = (source & patsgui::kGameInfoLaunchBox) != 0;
+    const bool romm = (source & patsgui::kGameInfoRomm) != 0;
     for (const DatabaseSystem &system : env_.context.library.database().systems()) {
-        const std::string file = launchBox ? LaunchBoxMetadata::cacheFile(LaunchBoxMetadata::kDirectory, system.key)
-                                           : LibretroMetadata::cacheFile(LibretroMetadata::kDirectory, system.key);
+        const std::string file = romm ? RommIndex::cacheFile(RommIndex::kDirectory, system.key)
+                                 : launchBox ? LaunchBoxMetadata::cacheFile(LaunchBoxMetadata::kDirectory, system.key)
+                                             : LibretroMetadata::cacheFile(LibretroMetadata::kDirectory, system.key);
         if (access(file.c_str(), R_OK) == 0) return true;
     }
     return false;
@@ -462,6 +498,7 @@ patsgui::GameInfoProgress AppLibrarySettings::gameInfo() const {
     };
     copy(job->libretro(), out.libretro);
     copy(job->launchBox(), out.launchBox);
+    copy(job->romm(), out.romm);
     return out;
 }
 
@@ -496,9 +533,11 @@ std::vector<patsgui::MissingCover> AppLibrarySettings::missingCovers() const {
         m.title = e.title;
         const auto name = names.find(e.system);
         m.system = name == names.end() ? e.system : name->second;
-        for (const char *source : {"libretro", "thegamesdb", "screenscraper"}) {
-            if (!e.tried.count(source)) continue;
-            m.sources += (m.sources.empty() ? "" : ", ") + std::string(source == std::string("libretro") ? "libretro" : source == std::string("thegamesdb") ? "TheGamesDB" : "ScreenScraper");
+        static const std::pair<const char *, const char *> kSources[] = {
+            {"libretro", "libretro"}, {"romm", "RomM"}, {"thegamesdb", "TheGamesDB"}, {"screenscraper", "ScreenScraper"}};
+        for (const auto &source : kSources) {
+            if (!e.tried.count(source.first)) continue;
+            m.sources += (m.sources.empty() ? "" : ", ") + std::string(source.second);
         }
         out.push_back(std::move(m));
     }
@@ -548,6 +587,7 @@ patsgui::ArtworkProgress AppLibrarySettings::artwork() const {
     out.skipped = s->skipped();
     out.missing = s->missing();
     out.fromOthers = s->fromOtherSources();
+    out.fromRomm = s->fromRomm();
     out.covers = s->coversFetched();
     out.backgrounds = s->backgroundsFetched();
     out.progress = s->progress();

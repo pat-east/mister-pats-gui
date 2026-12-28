@@ -25,6 +25,8 @@ void openArtworkRun(LibraryService &svc, PageStack &pages);           // the pro
 void openScrapedVideos(LibraryService &svc, PageStack &pages);       // A on "Scraped videos" (ScreenScraper.fr)
 void openAccountEntry(LibraryService &svc, PageStack &pages, bool user);   // A on "User name" / "Password"
 void openTheGamesDbKeyEntry(LibraryService &svc, PageStack &pages);       // A on "API key" (and on "TheGamesDB" while no key is set)
+// A on a RomM row: `field` is "url", "token", "user" or "password" (and "Status" while the server or the login is missing).
+void openRommEntry(LibraryService &svc, PageStack &pages, const std::string &field);
 
 // The pages the host runner can open directly (`--page <id>`), and the code path that opens them.
 std::vector<std::string> pageIds();

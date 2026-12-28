@@ -83,6 +83,30 @@ TEST(game_info_result_has_a_row_for_each_source) {
     if (res) CHECK_EQ(int(res->rows.size()), 3);   // libretro, LaunchBox, and the rated games
 }
 
+// RomM is a third source, muted until the server is set up; once it is, it is checked like the others and has its rows in the result.
+TEST(game_info_offers_romm_only_when_it_is_set_up) {
+    {
+        Rig r;
+        r.open("gamedata", "library.info");
+        r.keys("down,down,a,start");                 // A on the muted RomM row does nothing
+        CHECK_EQ(r.lib().gameInfoSources, unsigned(kGameInfoLibretro | kGameInfoLaunchBox));
+    }
+    {
+        Rig r;
+        std::string error;
+        r.lib().saveRommSetting("url", "http://nas:8080", error);
+        r.lib().saveRommSetting("token", "rmm_abc", error);
+        r.open("gamedata", "library.info");
+        r.keys("start");
+        CHECK_EQ(r.lib().gameInfoSources, unsigned(kGameInfoLibretro | kGameInfoLaunchBox | kGameInfoRomm));
+        r.wait(3.0f);
+        CHECK_EQ(r.id(), int(kDone));
+        ui::WizardResult *res = r.result();
+        CHECK(res != nullptr);
+        if (res) CHECK_EQ(int(res->rows.size()), 5);   // libretro, LaunchBox, rated, RomM, found on RomM
+    }
+}
+
 struct GamesScene {
     Rig rig;
     GamesTab tab;

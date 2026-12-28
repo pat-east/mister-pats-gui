@@ -401,6 +401,11 @@ TEST(artwork_done_outcomes) {
         CHECK_EQ(r.id(), int(kArtDone));
         expectResult(r, ui::Tone::Done, "art done");
         CHECK(r.result() && (!r.result()->changed.empty() || !r.result()->rows.empty()));
+        // The sample run has 3 covers from the other sources, 2 of them RomM's: the Covers row tells them apart.
+        std::string covers;
+        if (r.result()) for (const auto &row : r.result()->rows) if (row.label.str() == "Covers downloaded") covers = row.value.str();
+        CHECK_MSG(covers.find("2 from RomM") != std::string::npos, "covers row: \"" + covers + "\"");
+        CHECK_MSG(covers.find("1 from TheGamesDB or ScreenScraper") != std::string::npos, "covers row: \"" + covers + "\"");
         r.keys("a");
         CHECK(!r.active());
         CHECK_EQ(r.lib().tasksClosed, 1);
@@ -692,6 +697,64 @@ TEST(tgdb_row_without_a_key_opens_the_entry_and_with_a_key_tests_it) {
         CHECK(!r.tab.wantsText());
         CHECK_EQ(r.lib().tgdbChecks, 1);            // with a key the row tests it, as before
     }
+}
+
+// ================================================================================================ RomM server
+
+TEST(romm_status_without_a_server_opens_the_address_entry) {
+    Rig r;
+    r.open("gamedata", "library.romm");
+    CHECK(r.tab.wantsText());                       // the address is the first thing to give
+    CHECK_EQ(r.lib().rommChecks, 0);
+    typeText(r, "192.168.1.20:8080");
+    r.keys("start");
+    CHECK_EQ(r.lib().rommSaves, 1);
+    CHECK_EQ(r.lib().rommState.server, std::string("http://192.168.1.20:8080"));
+    CHECK(!r.lib().rommState.configured);           // no login yet: nothing to test
+    CHECK_EQ(r.lib().rommChecks, 0);
+}
+
+TEST(romm_status_with_a_server_but_no_login_opens_the_token_entry) {
+    Rig r;
+    std::string error;
+    r.lib().saveRommSetting("url", "http://nas:8080", error);
+    r.open("gamedata", "library.romm");
+    CHECK(r.tab.wantsText());
+    typeText(r, "rmm_0123456789abcdef");
+    r.keys("start");
+    CHECK_EQ(r.lib().rommToken, std::string("rmm_0123456789abcdef"));
+    CHECK(r.lib().rommState.configured);
+    CHECK_EQ(r.lib().rommChecks, 1);                // server and login there: tested at once
+}
+
+TEST(romm_status_when_set_up_tests_the_connection) {
+    Rig r;
+    std::string error;
+    r.lib().saveRommSetting("url", "https://romm.example.com", error);
+    r.lib().saveRommSetting("user", "alice", error);
+    r.lib().saveRommSetting("password", "secret", error);
+    r.open("gamedata", "library.romm");
+    CHECK(!r.tab.wantsText());
+    CHECK_EQ(r.lib().rommChecks, 1);
+}
+
+TEST(romm_token_with_a_space_is_not_taken) {
+    Rig r;
+    r.open("gamedata", "library.romm.token");
+    typeText(r, "rmm_ab cd");
+    r.keys("start");
+    CHECK_EQ(r.lib().rommSaves, 0);
+    CHECK_EQ(r.stack().size(), size_t(1));          // the keyboard is still there
+}
+
+TEST(romm_address_that_is_refused_says_why) {
+    Rig r;
+    r.open("gamedata", "library.romm.url");
+    typeText(r, "ftp://nas");
+    r.keys("start");
+    CHECK_EQ(r.lib().rommSaves, 1);
+    CHECK(r.lib().rommState.server.empty());        // nothing changed
+    CHECK(r.stack().size() >= size_t(1));           // an error page, not a silent close
 }
 
 // Systems tab: a system whose BIOS check found a gap gets the "BIOS missing" second line when the check's answer arrives (it comes in the background).

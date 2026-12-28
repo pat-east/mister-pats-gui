@@ -185,6 +185,7 @@ const AppLibraryAdapter::SystemMeta &AppLibraryAdapter::metaFor(const GameSystem
         if (!sys.dbKey.empty()) {
             found->second.libretro.load(LibretroMetadata::cacheFile(LibretroMetadata::kDirectory, sys.dbKey));
             found->second.launchBox.load(LaunchBoxMetadata::cacheFile(LaunchBoxMetadata::kDirectory, sys.dbKey));
+            found->second.romm.load(RommIndex::cacheFile(RommIndex::kDirectory, sys.dbKey));
         }
     }
     return found->second;
@@ -195,7 +196,21 @@ bool AppLibraryAdapter::metaOf(const GameSystem &sys, const Game &game, GameMeta
     GameMeta libretro, launchBox;
     const bool fromLibretro = meta.libretro.lookup(game.name, libretro);
     const bool fromLaunchBox = meta.launchBox.lookup(game.name, launchBox);
-    return gamefacts::merge(fromLibretro, libretro, fromLaunchBox, launchBox, out);
+    const bool merged = gamefacts::merge(fromLibretro, libretro, fromLaunchBox, launchBox, out);
+    if (const RommIndex::Entry *romm = rommOf(sys, game)) {
+        if (!merged) out = GameMeta();
+        return gamefacts::preferRomm(romm->meta, out);
+    }
+    return merged;
+}
+
+const RommIndex::Entry *AppLibraryAdapter::rommOf(const GameSystem &sys, const Game &game) const {
+    const SystemMeta &meta = metaFor(sys);
+    if (meta.romm.size() == 0) return nullptr;
+    if (const RommIndex::Entry *e = meta.romm.find(game.path)) return e;
+    for (const Game::Variant &v : game.versions)
+        if (const RommIndex::Entry *e = meta.romm.find(v.path)) return e;
+    return nullptr;
 }
 
 using gamefacts::decadeOf;
@@ -262,7 +277,8 @@ bool AppLibraryAdapter::gameInfoAvailable() {
         gameInfoPresent_ = 0;
         for (const GameSystem &sys : context_.library.systems())
             if (!sys.dbKey.empty() && (access(LibretroMetadata::cacheFile(LibretroMetadata::kDirectory, sys.dbKey).c_str(), R_OK) == 0 ||
-                                       access(LaunchBoxMetadata::cacheFile(LaunchBoxMetadata::kDirectory, sys.dbKey).c_str(), R_OK) == 0)) {
+                                       access(LaunchBoxMetadata::cacheFile(LaunchBoxMetadata::kDirectory, sys.dbKey).c_str(), R_OK) == 0 ||
+                                       access(RommIndex::cacheFile(RommIndex::kDirectory, sys.dbKey).c_str(), R_OK) == 0)) {
                 gameInfoPresent_ = 1;
                 break;
             }
@@ -1482,8 +1498,9 @@ GameDetail AppLibraryAdapter::detail(const GameRef &ref) {
             d.ratingVotes = m.ratingVotes;
         }
     }
-    {   // what ScreenScraper and TheGamesDB told when the game was looked at: ScreenScraper first; the libretro and LaunchBox facts above stay
-        // for what it does not have, and TheGamesDB fills what is still empty (it has no genre, developer or stars of the kind shown here)
+    {   // what ScreenScraper and TheGamesDB told when the game was looked at. The user's RomM server stays first (its facts are in metaOf above and
+        // are put back on top below); ScreenScraper comes next, over libretro and LaunchBox; TheGamesDB fills what is still empty (it has no genre,
+        // developer or stars of the kind shown here)
         const std::string key = gameScreenshotKey(sys->dbKey.empty() ? sys->name : sys->dbKey, game->name);
         GameInfoStore::Info fromSs, fromTgdb;
         GameInfoStore::load(GameInfoStore::directory(), key, GameInfoStore::Source::ScreenScraper, fromSs);
@@ -1495,9 +1512,22 @@ GameDetail AppLibraryAdapter::detail(const GameRef &ref) {
         prefer(d.year, fromSs.year);
         prefer(d.players, fromSs.players);
         if (!fromSs.rating.empty()) { d.rating = fromSs.rating; d.ratingVotes.clear(); }
+        const RommIndex::Entry *romm = rommOf(*sys, *game);
+        if (romm) {   // RomM over ScreenScraper too: the self-hosted server is the user's own choice
+            GameMeta m;
+            m.developer = d.developer; m.publisher = d.publisher; m.genre = d.genre; m.year = d.year; m.players = d.players;
+            m.rating = d.rating; m.ratingVotes = d.ratingVotes;
+            gamefacts::preferRomm(romm->meta, m);
+            d.developer = m.developer; d.publisher = m.publisher; d.genre = m.genre; d.year = m.year; d.players = m.players;
+            d.rating = m.rating; d.ratingVotes = m.ratingVotes;
+        }
         if (d.year.empty()) d.year = fromTgdb.year;
         if (d.players.empty()) d.players = fromTgdb.players;
-        if (context_.preferences.showDescriptions()) d.overview = GameInfoStore::merged(fromSs, fromTgdb).overview;
+        if (context_.preferences.showDescriptions()) {   // RomM's description, else ScreenScraper's, else TheGamesDB's
+            d.overview = romm ? romm->overview : std::string();
+            if (d.overview.empty()) d.overview = fromSs.overview;
+            if (d.overview.empty()) d.overview = fromTgdb.overview;
+        }
     }
     if (const ArcadeEntry *entry = arcadeFor(*game)) d.romFile = entry->romName;
     if (sys->isArcade) d.coreFile = coreFileOf(game->path);

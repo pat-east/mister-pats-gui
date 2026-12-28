@@ -14,6 +14,7 @@
 #include "DiscCoreInstaller.h"
 #include "DiscArtworkService.h"
 #include "TheGamesDBClient.h"
+#include "RommClient.h"
 #include "HiddenSystems.h"
 #include "History.h"
 #include "Icons.h"
@@ -129,6 +130,8 @@ struct Context {
 
     // The screenshot lookup of the Game options (owned by App; one worker for every user of it).
     GameScreenshotService *gameScreenshots = nullptr;
+    // The user's RomM server (Settings -> Game data -> RomM; owned by App).
+    RommClient *romm = nullptr;
 
     // The box art picker's lookup (Game options -> Set different box art), owned by App.
     BoxartChooser *boxartChooser = nullptr;

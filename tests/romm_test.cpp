@@ -1,0 +1,144 @@
+// Host-side checks for the RomM source (src/device/RommSettings.h, RommIndex.h, GameFacts.h): which server addresses are taken, the
+// settings file, how a RomM answer is read, and how a game is found by its file name.
+//
+// Build and run:  make -f tests/Makefile
+
+#include <cstdio>
+#include <cstdlib>
+#include <string>
+#include <unistd.h>
+
+#include "../src/device/GameFacts.h"
+#include "../src/device/MiniJson.h"
+#include "../src/device/RommIndex.h"
+#include "../src/device/RommSettings.h"
+
+namespace {
+
+int failures = 0;
+
+void check(bool condition, const char *what) {
+    std::printf("%-80s %s\n", what, condition ? "ok" : "FAILED");
+    if (!condition) ++failures;
+}
+
+std::string url(const std::string &text) {
+    std::string out, error;
+    return RommSettings::normalizeUrl(text, out, error) ? out : "!" + error;
+}
+
+bool refused(const std::string &text) { return url(text)[0] == '!'; }
+
+}  // namespace
+
+int main() {
+    using namespace RommSettings;
+
+    // ---- the server address
+    check(url("http://192.168.1.20:8080/") == "http://192.168.1.20:8080", "a home address with http and a port is taken, the slash dropped");
+    check(url("192.168.1.20:8080") == "http://192.168.1.20:8080", "no scheme on a home address: http");
+    check(url("romm.example.com") == "https://romm.example.com", "no scheme on an Internet name: https");
+    check(url("HTTPS://RomM.Example.com/romm/") == "https://romm.example.com/romm", "scheme and name lower case, a base path kept");
+    check(url("http://nas:8080/api") == "http://nas:8080", "a copied API link: the server before /api");
+    check(url("  http://romm.local  ") == "http://romm.local", "spaces around are dropped; .local is the home network");
+    check(url("") == "", "empty removes the server");
+    check(refused("http://romm.example.com"), "plain http to an Internet name is refused");
+    check(refused("ftp://nas"), "another scheme is refused");
+    check(refused("http://user:pw@nas"), "a login inside the address is refused");
+    check(refused("http://nas:99999"), "a port above 65535 is refused");
+    check(refused("http://nas/x?y=1"), "a query is refused");
+    check(refused("http://na s"), "a space in the name is refused");
+    check(refused("http://nas'x"), "a quote in the name is refused");
+
+    check(privateHost("10.0.0.5") && privateHost("172.20.1.1") && privateHost("192.168.0.1") && privateHost("127.0.0.1"), "private IPv4 ranges");
+    check(privateHost("100.101.102.103"), "100.64/10 (Tailscale) counts as the home network");
+    check(!privateHost("172.32.0.1") && !privateHost("8.8.8.8") && !privateHost("100.128.0.1"), "public IPv4 is not");
+    check(privateHost("nas") && privateHost("romm.lan") && privateHost("box.home.arpa"), "short names and home suffixes");
+    check(!privateHost("example.com") && !privateHost("evil.local.example.com"), "an Internet name is not, even with .local inside it");
+
+    // ---- the settings file
+    char templ[] = "/tmp/romm_test_XXXXXX";
+    if (!mkdtemp(templ)) return 1;
+    const std::string dir = templ;
+    const std::string file = dir + "/romm-settings.ini";
+    check(!load(file).configured(), "no file: not configured");
+    check(save("ROMM_URL", "http://nas:8080", file), "the address is saved into a new file");
+    check(save("ROMM_PASSWORD", "pa\"ss\\word", file), "a password with a quote and a backslash is saved");
+    check(!save("ROMM_OTHER", "x", file), "an unknown key is refused");
+    check(!save("ROMM_USER", "a\nb", file), "a line break is refused");
+    RommCredentials c = load(file);
+    check(c.url == "http://nas:8080" && c.password == "pa\"ss\\word", "both come back as they were");
+    check(!c.configured(), "a password without a user name is no login");
+    check(save("ROMM_USER", "alice", file) && load(file).configured(), "with the user name it is");
+    check(save("ROMM_TOKEN", "rmm_abc", file) && load(file).token == "rmm_abc", "a token is kept too");
+    check(save("ROMM_URL", "http://example.com", file) && load(file).url.empty(), "an address edited into an unusable one counts as none");
+
+    // ---- one item of GET /api/roms
+    const char *answer = R"({"items":[
+      {"id": 42, "fs_name": "Super Mario World (USA).sfc", "name": "Super Mario World",
+       "summary": "Mario &amp; Luigi<br>go to Dinosaur Land.",
+       "path_cover_large": "/assets/romm/resources/roms/1/42/cover/big.png?ts=2025-01-01 10:00:00",
+       "metadatum": {"genres": ["Platform", "Adventure", "Platform", "Action"], "developers": ["Nintendo EAD"], "publishers": ["Nintendo"],
+                     "player_count": "1-2", "first_release_date": 658454400000, "average_rating": 91.5}},
+      {"id": 7, "fs_name": "Dr. Mario (World).zip", "url_cover": "https://images.igdb.com/igdb/image/upload/t_cover_big/x.jpg",
+       "metadatum": {"genres": [], "companies": ["Nintendo R&D1"], "first_release_date": 640483200}},
+      {"id": 9, "name": "no file"}
+    ]})";
+    JsonValue json;
+    std::string error;
+    check(parseJson(answer, json, error), "the sample answer parses");
+    std::vector<RommIndex::Entry> entries;
+    for (const JsonValue &rom : json["items"].items) {
+        RommIndex::Entry e;
+        if (RommIndex::fromJson(rom, e)) entries.push_back(e);
+    }
+    check(entries.size() == 2, "an item without a file name is skipped");
+    if (entries.size() == 2) {
+        const RommIndex::Entry &smw = entries[0];
+        check(smw.id == 42 && smw.fileName == "Super Mario World (USA).sfc", "id and file name");
+        check(smw.overview == "Mario & Luigi\ngo to Dinosaur Land.", "the summary is made plain");
+        check(smw.meta.genre == "Platform, Adventure", "two genres, no repeat");
+        check(smw.meta.developer == "Nintendo EAD" && smw.meta.publisher == "Nintendo", "developer and publisher");
+        check(smw.meta.players == "1-2" && smw.meta.year == "1990", "players, and the year from milliseconds");
+        check(smw.meta.rating == "4.6", "a rating of 91.5 of 100 is 4.6 stars");
+        check(smw.cover.compare(0, 23, "/assets/romm/resources/") == 0, "the cover on the server");
+        const RommIndex::Entry &dr = entries[1];
+        check(dr.meta.developer == "Nintendo R&D1", "without developers, the first company");
+        check(dr.meta.year == "1990", "a date in seconds (older servers) gives the year too");
+        check(dr.meta.rating.empty(), "no rating: none");
+        check(dr.cover.compare(0, 8, "https://") == 0, "without a cover on the server, the provider's https copy");
+    }
+
+    // ---- the index file and finding a game by its file name
+    const std::string index = RommIndex::cacheFile(dir, "SNES");
+    check(RommIndex::write(index, entries), "the index is written");
+    RommIndex loaded;
+    check(loaded.load(index) && loaded.size() == 2, "and read back");
+    const RommIndex::Entry *found = loaded.find("/media/fat/games/SNES/Super Mario World (USA).sfc");
+    check(found && found->id == 42 && found->overview == entries[0].overview, "found by its file name, the text intact");
+    check(loaded.find("/media/usb0/games/SNES/super mario world (usa).SFC") != nullptr, "case does not matter");
+    check(loaded.find("/media/fat/games/SNES/Super Mario World (USA).zip") != nullptr, "the same name with another extension");
+    found = loaded.find("/media/fat/games/NES/Dr. Mario (World).zip/Dr. Mario (World).nes");
+    check(found && found->id == 7, "a file inside a zip: by the zip's name or its own");
+    check(loaded.find("/media/fat/games/SNES/Super Mario World (Europe).sfc") == nullptr, "another region's file is another game");
+    check(RommIndex::stemKey("Dr. Mario") == "dr. mario", "a dot inside a title is no extension");
+
+    // ---- RomM's facts before libretro's and LaunchBox's
+    GameMeta merged;
+    merged.developer = "Libretro Dev";
+    merged.genre = "Platformer";
+    merged.rating = "4.2";
+    merged.ratingVotes = "300";
+    GameMeta romm;
+    romm.developer = "Nintendo EAD";
+    romm.rating = "4.6";
+    gamefacts::preferRomm(romm, merged);
+    check(merged.developer == "Nintendo EAD" && merged.genre == "Platformer", "RomM's value wins, the others fill what it lacks");
+    check(merged.rating == "4.6" && merged.ratingVotes.empty(), "its rating replaces the voted one, without a vote count");
+
+    unlink(index.c_str());
+    unlink(file.c_str());
+    rmdir(dir.c_str());
+    std::printf("\n%s\n", failures ? "SOME CHECKS FAILED" : "all RomM checks passed");
+    return failures ? 1 : 0;
+}

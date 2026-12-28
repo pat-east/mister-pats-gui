@@ -22,6 +22,17 @@ struct TheGamesDbStatus {
     std::string settingsPath;     // TheGamesDBClient::settingsPath(), named in the "add your key" notice
 };
 
+// Game data -> RomM: the user's own RomM server (RommClient). The secrets are never handed out, only whether they are set.
+struct RommStatus {
+    enum class State { NotChecked, Checking, Ok, Rejected, Unreachable, NotRomm };
+    State state = State::NotChecked;
+    bool configured = false;      // a server address and a token or a user name and password
+    std::string text;             // the Status row's value: "Not configured", "Checking…", "RomM 5.5.2 · alice", "Login not accepted"
+    std::string server;           // the address as stored, empty = none
+    std::string user;
+    bool tokenSet = false, passwordSet = false;
+};
+
 // Game data -> ScreenScraper.fr -> Account (Classic: ScreenScraperService::Account).
 struct ScreenScraperAccount {
     enum class State { Unknown, Checking, Ok, NoDeveloperLogin, NoUserLogin, Rejected, DeveloperRejected, Unavailable,
@@ -54,7 +65,8 @@ struct ArtworkProgress {
     State state = State::Idle;
     std::string statusLine;       // MediaScraper::statusLine()
     uint64_t fetched = 0, prepared = 0, skipped = 0, missing = 0;
-    uint64_t fromOthers = 0;      // covers (part of `fetched`) that came from TheGamesDB or ScreenScraper, not libretro
+    uint64_t fromOthers = 0;      // covers (part of `fetched`) that came from RomM, TheGamesDB or ScreenScraper, not libretro
+    uint64_t fromRomm = 0;        // of `fromOthers`, the covers from the user's RomM server
     uint64_t covers = 0, backgrounds = 0;   // `fetched` told apart: box art covers (the other sources' included) and backgrounds
     float progress = 0.0f;        // MediaScraper::progress(), 0..1
     int64_t etaSeconds = -1;      // MediaScraper::estimatedRemainingSeconds(); -1 before the first game is done
@@ -64,15 +76,15 @@ struct ArtworkProgress {
 };
 
 // The sources of game info (Settings -> Game data -> Game info), a mask for startGameInfo().
-enum GameInfoSource : unsigned { kGameInfoLibretro = 1, kGameInfoLaunchBox = 2 };
+enum GameInfoSource : unsigned { kGameInfoLibretro = 1, kGameInfoLaunchBox = 2, kGameInfoRomm = 4 };
 
 // What one source did in the last run.
 struct GameInfoSourceResult {
     bool selected = false;
     bool ok = false;              // it produced files
     uint64_t systems = 0;         // systems that have its file now
-    uint64_t games = 0;           // LaunchBox: games read for those systems
-    uint64_t rated = 0;           // LaunchBox: of them with a rating
+    uint64_t games = 0;           // LaunchBox, RomM: games read for those systems
+    uint64_t rated = 0;           // LaunchBox, RomM: of them with a rating
     std::string error;            // plain words, empty when it went well or was not chosen
 };
 
@@ -85,7 +97,7 @@ struct GameInfoProgress {
     float progress = 0.0f;        // 0..1, over all chosen sources
     uint64_t updated = 0;         // libretro: systems that got their facts
     uint64_t withoutData = 0;     // libretro: systems with no facts online (disc systems) or that failed
-    GameInfoSourceResult libretro, launchBox;
+    GameInfoSourceResult libretro, launchBox, romm;
     std::string error;            // also the text of a stopped job
 };
 
@@ -164,6 +176,18 @@ public:
     // Writes the API key into thegamesdb-settings.ini (TheGamesDBClient::saveKey); empty removes it. False: nothing changed.
     virtual bool saveTheGamesDbKey(const std::string &key) = 0;
 
+    // ---- RomM (Settings -> Game data -> RomM). Defaults: a host without it (the rows then say "Not configured" and nothing is saved).
+    virtual RommStatus romm() const { RommStatus s; s.text = "Not configured"; return s; }
+    // The connection test (RommClient::startCheck); false when nothing can be checked or a check runs already.
+    virtual bool startRommCheck() { return false; }
+    // Saves one value of the login: "url", "token", "user" or "password" (empty removes it). False: nothing changed, `error` says why
+    // in plain words (an address that cannot be used, a file that could not be written).
+    virtual bool saveRommSetting(const std::string &field, const std::string &value, std::string &error) {
+        (void)field; (void)value;
+        error = "RomM is not available here.";
+        return false;
+    }
+
     // ---- ScreenScraper account
     virtual ScreenScraperAccount account() const = 0;
     virtual void checkAccount() = 0;                                       // forgetAccount() + checkAccount()
@@ -205,7 +229,7 @@ public:
     virtual void retryCovers(const std::vector<std::string> &paths) { (void)paths; }
 
     // ---- Game info: developer, publisher, genre, year and players from the libretro database and from LaunchBox, which also gives
-    // the community rating, for every system that has them. `sources` is a mask of GameInfoSource.
+    // the community rating, and from the user's RomM server (also descriptions and covers), for every system that has them. `sources` is a mask of GameInfoSource.
     // Starts the run (a step per frame in the host's loop); the Library's detail views read the files.
     virtual void startGameInfo(unsigned sources) = 0;
     virtual void cancelGameInfo() = 0;
@@ -215,7 +239,9 @@ public:
     // The other names LaunchBox knows the games by are on the card (Game info with LaunchBox ran after they were added); the box art search uses them.
     // True by default: a service without them has no hint to give.
     virtual bool launchBoxNamesPresent() const { return true; }
-    bool gameInfoPresent() const { return gameInfoSourcePresent(kGameInfoLibretro) || gameInfoSourcePresent(kGameInfoLaunchBox); }
+    bool gameInfoPresent() const {
+        return gameInfoSourcePresent(kGameInfoLibretro) || gameInfoSourcePresent(kGameInfoLaunchBox) || gameInfoSourcePresent(kGameInfoRomm);
+    }
 
     // ---- First-run Jump Start (Classic: ScanScreen::handle() page JumpStart, update() after the scan; src/app/FirstRun.cpp)
     // The quick scan of up to 20 games per system (and 20 working Arcade games) on every detected drive:

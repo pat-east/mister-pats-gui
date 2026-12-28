@@ -12,7 +12,7 @@ Game info adds facts to the games in your library: developer, publisher, genre, 
 
 1. **A game list.** Run **Settings → Library → Build game list** first.
 2. **An Internet connection.**
-3. **No account and no key.** Both sources are free.
+3. **No account and no key.** Both sources are free. RomM, your own server, is optional and set up under **Settings → Game data → RomM**.
 4. For LaunchBox, about 200 MB of free space on the card for a moment. The download (about 110 MB) is deleted when the run ends.
 
 ## Where the facts come from
@@ -21,8 +21,9 @@ Game info adds facts to the games in your library: developer, publisher, genre, 
 | --- | --- | --- |
 | Libretro | Developer, publisher, genre, year and players, system by system | About a minute |
 | LaunchBox | The same facts and the community rating | A few minutes |
+| RomM (optional) | Your own server: the same facts, a rating and the description | Depends on the server |
 
-Games are matched by their title, never by file content. Where both sources know a game, libretro's values are used and LaunchBox fills in what is empty. A rating shows once a game has at least 20 votes.
+Games are matched by their title, never by file content. Where both sources know a game, libretro's values are used and LaunchBox fills in what is empty. A rating shows once a game has at least 20 votes. RomM matches by file name and, when set up, comes before every other source. Details: `docs/ROMM.md`.
 
 ## Description and facts from the scrapers
 
@@ -33,7 +34,7 @@ The description shows under the picture only with **Settings → Interface → L
 ## Fetch the facts
 
 1. Open **Settings → Game data → Game info**.
-2. Both sources are checked. **A** checks or unchecks a row; at least one must stay checked.
+2. The sources are checked (RomM only when it is set up). **A** checks or unchecks a row; at least one must stay checked.
 3. Press **Start**. The page "Getting game information" shows a bar and the current system. **B** stops it; what was saved stays.
 4. The result page "Game information ready" shows a row per source with the number of systems, and under **Rated** the number of games with a rating. Run it again later to update; the page then asks "Update the game info from".
 
@@ -76,6 +77,7 @@ Not every game has every fact. Libretro and LaunchBox list the games they know b
 | The LaunchBox download was not readable / was damaged | Run it again. |
 | None of your systems has game information at libretro | Your systems are not covered by that source. Try LaunchBox. |
 | None of your systems is in the LaunchBox database | Your systems are not covered by that source. Try libretro. |
+| A RomM error | See `docs/ROMM.md`. |
 | Stopped | You stopped it. Start it again to get the rest. |
 | No filter hint on the Games tab | Game info has not been fetched yet, or you are on the Arcade tab, which has no filter. |
 

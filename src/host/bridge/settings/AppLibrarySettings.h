@@ -47,6 +47,9 @@ public:
     std::string screenScraperUser() const override;
     bool screenScraperPasswordSet() const override;
     bool saveScreenScraperLogin(bool user, const std::string &value) override;
+    patsgui::RommStatus romm() const override;
+    bool startRommCheck() override;
+    bool saveRommSetting(const std::string &field, const std::string &value, std::string &error) override;
     std::vector<std::string> scanRoots() const override;
     patsgui::DriveSpace driveSpace(const std::string &root) const override;
     void setScanDepth(int levels) override { scanDepth_ = levels < 1 ? 1 : levels; }

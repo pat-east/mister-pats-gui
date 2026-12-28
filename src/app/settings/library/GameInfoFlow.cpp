@@ -1,6 +1,7 @@
 // Game info: facts about the games (developer, publisher, genre, year, players) from the libretro database and from LaunchBox,
-// which adds the community rating. One short flow of the same look as "Build game list": Sources (which of the two, both are
-// checked) -> Working (a bar, B stops) -> Result (a row per source). The job itself runs behind LibraryService (GameInfoJob, a
+// which adds the community rating, and from the user's own RomM server, which adds descriptions. One short flow of the same look as
+// "Build game list": Sources (libretro and LaunchBox are checked; RomM is checked when it is set up, else muted) -> Working (a bar,
+// B stops) -> Result (a row per source). The job itself runs behind LibraryService (GameInfoJob, a
 // step per frame in the host's loop); these pages only read its state.
 
 #include <memory>
@@ -36,6 +37,15 @@ std::unique_ptr<WizardFlowPage> makeGameInfoFlow(LibraryService *svc, std::share
                 it.checked = true;
                 items.push_back(it);
             }
+            {   // RomM: only when the server and a login are set up (Settings -> Game data -> RomM)
+                const bool ready = svc->romm().configured;
+                ui::ChooseItem it;
+                it.title = ui::Text::key("settings.library.info.source.romm");
+                it.detail = ui::Text::key(ready ? "settings.library.info.source.romm.detail" : "settings.library.info.source.romm.setup");
+                it.checked = ready;
+                it.disabled = !ready;
+                items.push_back(it);
+            }
             data->list.setItems(items);
             data->list.setCursor(0);
         };
@@ -56,7 +66,8 @@ std::unique_ptr<WizardFlowPage> makeGameInfoFlow(LibraryService *svc, std::share
         page->onEvent = [svc, data](ui::WizardEvent e, ui::Wizard &w) {
             if (e != ui::WizardEvent::Start) { data->list.handle(e); return; }
             unsigned sources = 0;
-            for (int row : data->list.checked()) sources |= row == 0 ? unsigned(kGameInfoLibretro) : unsigned(kGameInfoLaunchBox);
+            for (int row : data->list.checked())
+                sources |= row == 0 ? unsigned(kGameInfoLibretro) : row == 1 ? unsigned(kGameInfoLaunchBox) : unsigned(kGameInfoRomm);
             if (sources == 0) return;
             svc->startGameInfo(sources);
             w.go(kWork);
@@ -133,9 +144,16 @@ std::unique_ptr<WizardFlowPage> makeGameInfoFlow(LibraryService *svc, std::share
                     e.value = ui::Text::data(ui::plural("settings.library.info.row.games", long(g.launchBox.rated)));
                     r.rows.push_back(e);
                 }
+                row("settings.library.info.source.romm", g.romm);
+                if (g.romm.ok) {
+                    ui::KeyValueEntry e;
+                    e.label = ui::Text::key("settings.library.info.row.rommGames");
+                    e.value = ui::Text::data(ui::plural("settings.library.info.row.games", long(g.romm.games)));
+                    r.rows.push_back(e);
+                }
                 std::string why;
-                for (const GameInfoSourceResult *src : {&g.libretro, &g.launchBox})
-                    if (!src->ok && !src->error.empty()) why += (why.empty() ? "" : "\n") + src->error;
+                for (const GameInfoSourceResult *src : {&g.libretro, &g.launchBox, &g.romm})
+                    if (!src->error.empty() && (!src->ok || src == &g.romm)) why += (why.empty() ? "" : "\n") + src->error;
                 if (!why.empty()) {
                     r.tone = ui::Tone::Warning;
                     r.details = ui::Text::data(why);
@@ -184,11 +202,15 @@ void registerGameInfoStrings(ui::Catalog &c) {
     c.set("settings.library.info.source.libretro.detail", "Developer, publisher, genre, year and players. About a minute.");
     c.set("settings.library.info.source.launchbox", "LaunchBox");
     c.set("settings.library.info.source.launchbox.detail", "The same facts and the community rating. Loads about 110 MB, takes a few minutes.");
+    c.set("settings.library.info.source.romm", "RomM");
+    c.set("settings.library.info.source.romm.detail", "Your own server: facts, descriptions and ratings, matched by file name.");
+    c.set("settings.library.info.source.romm.setup", "Set up your server first: Settings, Game data, RomM.");
+    c.set("settings.library.info.row.rommGames", "Found on RomM");
     c.set("settings.library.info.toggle", "Select");
     c.set("settings.library.info.none", "Choose at least one source.");
     c.set("settings.library.info.working", "Getting game information");
     c.set("settings.library.info.stopping", "Stopping");
-    c.set("settings.library.info.wait", "Libretro goes system by system. LaunchBox is one big download. Systems a source does not cover are skipped.");
+    c.set("settings.library.info.wait", "Libretro goes system by system. LaunchBox is one big download. RomM is read platform by platform. Systems a source does not cover are skipped.");
     c.set("settings.library.info.done", "Game information ready");
     c.set("settings.library.info.row.systems.one", "{1} system");
     c.set("settings.library.info.row.systems.other", "{1} systems");

@@ -38,6 +38,10 @@ public:
     std::string accountResult = "ok";    // what a started account check turns into: ok | nouser | rejected | unavailable
     std::string tgdbResult = "success";  // success | invalid | neterror
     std::string tgdbKey;                 // what saveTheGamesDbKey() was given last
+    RommStatus rommState;                // the RomM rows (text "Not configured" until a server and a login are given)
+    std::string rommToken, rommPassword; // what saveRommSetting() was given last for the secrets
+    std::string rommResult = "ok";       // what a started RomM check turns into: ok | rejected | unreachable
+    int rommSaves = 0, rommChecks = 0;
     int tgdbKeySaves = 0;
     // Counters of what the category called (a test compares them with what Classic would have called).
     int reloads = 0, tasksClosed = 0, accountChecks = 0, tgdbChecks = 0, scanStarts = 0, artworkStarts = 0, coreChecks = 0,
@@ -48,6 +52,7 @@ public:
 
     SampleLibraryService() {
         tgdb.text = "Not configured";
+        rommState.text = "Not configured";
         tgdb.settingsPath = "/media/fat/mister-pat/thegamesdb-settings.ini";
         accountState.detail = std::string();
         fillCores(24);
@@ -108,7 +113,7 @@ public:
             artState.state = A::Done;
             artState.progress = 1.0f;
             artState.fetched = 40; artState.prepared = 36; artState.skipped = 6; artState.missing = 4;
-            artState.covers = 20; artState.backgrounds = 20; artState.fromOthers = 3;
+            artState.covers = 20; artState.backgrounds = 20; artState.fromOthers = 3; artState.fromRomm = 2;
             artState.etaSeconds = 0;
             artState.statusLine = "Covers downloaded 40  ·  Prepared 36  ·  Already ready 6  ·  Not found 4";
         }
@@ -126,6 +131,11 @@ public:
             infoState.launchBox.systems = 10;
             infoState.launchBox.games = 9000;
             infoState.launchBox.rated = 7800;
+            infoState.romm.selected = (gameInfoSources & kGameInfoRomm) != 0;
+            infoState.romm.ok = infoState.romm.selected;
+            infoState.romm.systems = 6;
+            infoState.romm.games = 1450;
+            infoState.romm.rated = 1200;
         }
         using P = CoreMraProgress::Phase;
         if (coreState.phase == P::Checking) {
@@ -161,6 +171,12 @@ public:
             if (tgdbResult == "invalid") { tgdb.state = TheGamesDbStatus::State::InvalidOrLimited; tgdb.text = "Key invalid or allowance reached"; }
             else if (tgdbResult == "neterror") { tgdb.state = TheGamesDbStatus::State::NetworkError; tgdb.text = "Network/HTTP error; try again"; }
             else { tgdb.state = TheGamesDbStatus::State::Success; tgdb.text = "1,234 left · reset in 3d 4h"; }
+        }
+        if (rommState.state == RommStatus::State::Checking) {
+            using RS = RommStatus::State;
+            if (rommResult == "rejected") { rommState.state = RS::Rejected; rommState.text = "Login not accepted"; }
+            else if (rommResult == "unreachable") { rommState.state = RS::Unreachable; rommState.text = "Server not reachable"; }
+            else { rommState.state = RS::Ok; rommState.text = "RomM 5.5.2 \xC2\xB7 sample"; }
         }
         if (accountState.state == ScreenScraperAccount::State::Checking) {
             using AS = ScreenScraperAccount::State;
@@ -228,6 +244,37 @@ public:
         ++tgdbChecks;
         tgdb.state = TheGamesDbStatus::State::Checking;
         tgdb.text = "Checking API key…";
+        return true;
+    }
+
+    RommStatus romm() const override { return rommState; }
+    bool startRommCheck() override {
+        if (!rommState.configured || rommState.state == RommStatus::State::Checking) return false;
+        ++rommChecks;
+        rommState.state = RommStatus::State::Checking;
+        rommState.text = "Checking\xE2\x80\xA6";
+        return true;
+    }
+    // The address rule of RommSettings::normalizeUrl in short: http:// or https:// (none: http://), nothing after a space.
+    bool saveRommSetting(const std::string &field, const std::string &value, std::string &error) override {
+        ++rommSaves;
+        if (saveFails) { error = "The RomM settings file could not be written."; return false; }
+        if (field == "url") {
+            std::string url = value;
+            if (!url.empty() && url.find("://") == std::string::npos) url = "http://" + url;
+            if (!url.empty() && ((url.compare(0, 7, "http://") != 0 && url.compare(0, 8, "https://") != 0) || url.find(' ') != std::string::npos)) {
+                error = "The address must start with http:// or https://.";
+                return false;
+            }
+            while (!url.empty() && url.back() == '/') url.pop_back();
+            rommState.server = url;
+        } else if (field == "token") { rommToken = value; rommState.tokenSet = !value.empty(); }
+        else if (field == "user") rommState.user = value;
+        else if (field == "password") { rommPassword = value; rommState.passwordSet = !value.empty(); }
+        else return false;
+        rommState.configured = !rommState.server.empty() && (rommState.tokenSet || (!rommState.user.empty() && rommState.passwordSet));
+        rommState.state = RommStatus::State::NotChecked;
+        rommState.text = rommState.server.empty() ? "Not configured" : rommState.configured ? "Configured" : "Needs a token or a login";
         return true;
     }
 

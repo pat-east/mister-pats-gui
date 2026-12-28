@@ -23,7 +23,7 @@ const MenuCategory &table() {
                    "Download missing covers and make copies sized for each view. Covers already on your drives are kept.",
                    "Classic: starts the artwork job (onFetchArtwork)"),
             action("library.missing", "Missing box art",
-                   "The games none of libretro, TheGamesDB and ScreenScraper.fr had a cover for. Try one or all of them again.",
+                   "The games none of libretro, RomM, TheGamesDB and ScreenScraper.fr had a cover for. Try one or all of them again.",
                    "New: list of the games without a cover, with the way to ask again"),
             action("library.reload", "Reload saved game list",
                    "Reload the saved game list and rebuild the box-art index for the next startup. This does not search for newly added games.",
@@ -59,6 +59,9 @@ void strings(ui::Catalog &c) {
     c.set("settings.library.reload.done", "Saved game list loaded");
     c.set("settings.library.tgdb.checking", "Checking TheGamesDB API key\xE2\x80\xA6");
     c.set("settings.library.tgdb.works", "TheGamesDB key works: {1}.");
+    c.set("settings.library.romm.checking", "Checking your RomM server\xE2\x80\xA6");
+    c.set("settings.library.romm.works", "RomM connected: {1}.");
+    c.set("settings.library.romm.failed", "RomM: {1}.");
 }
 
 }  // namespace
@@ -112,6 +115,18 @@ bool LibrarySettings::update(float deltaSeconds) {
     if (previousTgdb_ == TheGamesDbStatus::State::Checking && tg.state == TheGamesDbStatus::State::Success)
         env().pages.toast(ui::Text::data(ui::format("settings.library.tgdb.works", {tg.text})), 7.0f);
     previousTgdb_ = tg.state;
+    const RommStatus romm = s->romm();
+    setStatus("library.romm", romm.text);
+    setStatus("library.romm.url", library::serverText(romm.server));
+    setStatus("library.romm.token", library::keyText(romm.tokenSet));
+    setStatus("library.romm.user", library::userText(romm.user));
+    setStatus("library.romm.password", library::passwordText(romm.passwordSet));
+    // Checking -> the answer: a notice either way (the row keeps the text), so a test started from an entry page is seen.
+    if (previousRomm_ == RommStatus::State::Checking && romm.state != RommStatus::State::Checking && romm.configured) {
+        if (romm.state == RommStatus::State::Ok) env().pages.toast(ui::Text::data(ui::format("settings.library.romm.works", {romm.text})), 7.0f);
+        else if (romm.state != RommStatus::State::NotChecked) env().pages.toast(ui::Text::data(ui::format("settings.library.romm.failed", {romm.text})), 7.0f);
+    }
+    previousRomm_ = romm.state;
     setStatus("library.ss.account", library::accountValueText(s->account()));
     setStatus("library.ss.user", library::userText(s->screenScraperUser()));
     setStatus("library.ss.password", library::passwordText(s->screenScraperPasswordSet()));
@@ -150,6 +165,18 @@ bool LibrarySettings::activate(const std::string &rowId, PageStack &pages) {
         return true;
     }
     if (rowId == "library.tgdb.key") { library::openTheGamesDbKeyEntry(*s, pages); return true; }
+    if (rowId == "library.romm") {
+        const RommStatus r = s->romm();
+        if (r.server.empty()) library::openRommEntry(*s, pages, "url");          // nothing set up: the address is the first thing to give
+        else if (!r.configured) library::openRommEntry(*s, pages, "token");      // an address without a login: the token comes next
+        else if (!s->startRommCheck()) pages.toast(ui::Text::data(s->romm().text), 5.0f);
+        else pages.toast(ui::Text::key("settings.library.romm.checking"), 4.0f);
+        return true;
+    }
+    if (rowId == "library.romm.url") { library::openRommEntry(*s, pages, "url"); return true; }
+    if (rowId == "library.romm.token") { library::openRommEntry(*s, pages, "token"); return true; }
+    if (rowId == "library.romm.user") { library::openRommEntry(*s, pages, "user"); return true; }
+    if (rowId == "library.romm.password") { library::openRommEntry(*s, pages, "password"); return true; }
     if (rowId == "library.missing") { library::openMissingCovers(*s, pages); return true; }
     if (rowId == "library.ss.videos") { library::openScrapedVideos(*s, pages); return true; }
     if (rowId == "library.ss.account") { s->checkAccount(); return true; }   // forgetAccount() + checkAccount()

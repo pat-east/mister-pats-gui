@@ -12,6 +12,7 @@
 #include "GameScreenshotService.h"
 #include "LaunchBoxMetadata.h"
 #include "LibretroMetadata.h"
+#include "RommIndex.h"
 #include "Screen.h"
 #include "app/Library.h"
 
@@ -154,13 +155,17 @@ private:
     const Game &gameAt(const Item &item) const;
     void dropCaches();
     void warmSystemIcons(float deltaSeconds);
-    // Game info: one small file per system and source (libretro facts, LaunchBox facts and rating), read the first time a game of the
-    // system asks. metaOf() joins them: libretro's values first, LaunchBox fills what is empty and alone gives the rating.
+    // Game info: one small file per system and source (libretro facts, LaunchBox facts and rating, the user's RomM server), read the first
+    // time a game of the system asks. metaOf() joins them: libretro's values first, LaunchBox fills what is empty and gives the rating, and
+    // RomM, which knows the very file, comes before both.
     struct SystemMeta {
         LibretroMetadata libretro;
         LaunchBoxMetadata launchBox;
-        size_t size() const { return libretro.size() + launchBox.size(); }
+        RommIndex romm;
+        size_t size() const { return libretro.size() + launchBox.size() + romm.size(); }
     };
+    // The game's entry at RomM: its own file, else the file of one of its versions. Null: none.
+    const RommIndex::Entry *rommOf(const GameSystem &system, const Game &game) const;
     const SystemMeta &metaFor(const GameSystem &system) const;
     bool metaOf(const GameSystem &system, const Game &game, GameMeta &out) const;
     bool passesFilter(const GameSystem &system, const Game &game) const;

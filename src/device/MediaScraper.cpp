@@ -12,6 +12,7 @@
 
 #include "DebugLog.h"
 #include "MraFile.h"
+#include "RommClient.h"
 #include "ScreenScraperNames.h"
 #include "ScreenScraperSettings.h"
 #include "TheGamesDbBoxart.h"
@@ -130,11 +131,16 @@ void MediaScraper::start(const GameDatabase &database, const Options &options,
     currentTitle_.clear();
     error_.clear();
     targetPaths_.clear();
-    fromOthers_ = 0;
+    fromOthers_ = fromRomm_ = 0;
     coversFetched_ = backgroundsFetched_ = 0;
     ssPending_ = false;
     theGamesDbStopped_ = screenScraperStopped_ = false;
     theGamesDbFailures_ = 0;
+    rommLogin_ = fallbacks_.romm ? fallbacks_.romm->credentials() : RommCredentials();
+    rommOn_ = rommLogin_.configured();
+    rommStopped_ = false;
+    rommFailures_ = 0;
+    rommIndex_ = RommIndex();
     // Which other sources can be asked in this run.
     theGamesDbKey_ = fallbacks_.theGamesDb ? fallbacks_.theGamesDb->apiKey() : std::string();
     theGamesDbOn_ = !theGamesDbKey_.empty();
@@ -196,6 +202,7 @@ void MediaScraper::startGames(const GameDatabase &database, const Options &optio
 }
 
 bool MediaScraper::fallbackPossible(const std::string &systemKey) const {
+    if (rommOn_ && access(RommIndex::cacheFile(fallbacks_.rommDirectory, systemKey).c_str(), R_OK) == 0) return true;
     if (theGamesDbOn_ && theGamesDbPlatformName(systemKey)) return true;
     return screenScraperOn_ && ScreenScraperNames::boxartSystemId(systemKey) > 0;
 }
@@ -246,8 +253,16 @@ std::string MediaScraper::statusLine() const {
                       "Covers downloaded %zu  ·  Prepared %zu  ·  Already ready %zu  ·  Not found %zu",
                       fetched_, prepared_, skipped_, missing_);
         if (fromOthers_) {
-            char more[96];
-            std::snprintf(more, sizeof(more), "  ·  %zu of the covers from TheGamesDB or ScreenScraper", fromOthers_);
+            std::string more;
+            char part[96];
+            if (fromRomm_) {
+                std::snprintf(part, sizeof(part), "  ·  %zu of the covers from RomM", fromRomm_);
+                more += part;
+            }
+            if (fromOthers_ > fromRomm_) {
+                std::snprintf(part, sizeof(part), "  ·  %zu from TheGamesDB or ScreenScraper", fromOthers_ - fromRomm_);
+                more += part;
+            }
             return std::string(buffer) + more;
         }
         if (indexFailed_) {
@@ -367,6 +382,7 @@ bool MediaScraper::prepareNextSystem() {
         noLibretro_ = LibretroIndex::platformFor(system.key).empty();
         fallbackTried_ = false;
         fallbackAvailable_ = false;
+        if (!rommOn_ || !rommIndex_.load(RommIndex::cacheFile(fallbacks_.rommDirectory, system.key))) rommIndex_ = RommIndex();
         if (options_.launchBoxDir.empty() || !launchBoxNames_.load(LaunchBoxMetadata::namesFile(options_.launchBoxDir, system.key))) launchBoxNames_ = LaunchBoxMetadata::Names();
         indexAvailable_ = !noLibretro_ && index_.open(LibretroIndex::platformFor(system.key), downloader_,
                                       options_.indexCacheDir, "Named_Boxarts", nullptr, false,
@@ -513,6 +529,12 @@ void MediaScraper::step() {
                 continue;
             }
 
+            // The user's RomM server first, before libretro: when it has the game's cover, that is the one.
+            if (boxart && rommOn_) {
+                const FallbackStart fromRomm = tryRommCover(job, base);
+                if (fromRomm == FallbackStart::Found) { matched = true; continue; }
+            }
+
             // Offline (or the list could not be had): nothing to look up. A system libretro has no covers for goes on to the other sources.
             if (!indexAvailable_ && !noLibretro_) {
                 ++skipped_;
@@ -554,7 +576,7 @@ void MediaScraper::step() {
                 }
             }
             if (remote.empty()) {
-                if (boxart) {   // libretro has nothing: TheGamesDB, then ScreenScraper
+                if (boxart) {   // neither RomM nor libretro has it: TheGamesDB, then ScreenScraper
                     const FallbackStart result = startFallback(job, base);
                     if (result == FallbackStart::Pending) { ssMatchedBefore_ = matched; ssAnyWanted_ = anyWanted; return; }
                     if (result == FallbackStart::Found) { matched = true; continue; }
@@ -585,7 +607,54 @@ void MediaScraper::step() {
 }
 
 // ---- The other sources -------------------------------------------------------------------------------------------------------------------
-// libretro had no cover for the game. In this order, each only when it can be asked: TheGamesDB (the user's API key), ScreenScraper.fr (the user's
+// The user's own RomM server comes before every other source, libretro included: it holds the very file (RommIndex matches by file name), so its
+// cover is the one the user chose. Asked only for the systems a Game info run with RomM has read. Found: the cover is stored.
+MediaScraper::FallbackStart MediaScraper::tryRommCover(const Job &job, const std::string &base) {
+    const long long now = static_cast<long long>(std::time(nullptr));
+    const long long maxAge = options_.retry ? kRetryAfterSeconds : 0;
+    bool tried = false;
+    if (rommOn_ && !rommStopped_ && rommIndex_.size() != 0 && !misses_.askedRecently(job.path, "romm", now, maxAge)) {
+        const RommIndex::Entry *entry = rommIndex_.find(job.path);
+        if (entry && !entry->cover.empty()) {
+            tried = true;
+            int status = 0;
+            std::string why;
+            if (RommClient::fetchCover(rommLogin_, entry->cover, kTempImage, status, &why) && status == 200) {
+                ImagePtr image = Image::load(kTempImage);
+                unlink(kTempImage);
+                rommFailures_ = 0;
+                if (image && makeDirectory(job.mediaDir) && storeImage(image, base, true)) {
+                    ++fetched_;
+                    ++coversFetched_;
+                    ++fromOthers_;
+                    ++fromRomm_;
+                    misses_.remove(job.path);
+                    DebugLog::info("scraper: " + job.name + ": cover from RomM");
+                    return FallbackStart::Found;
+                }
+                misses_.noteMiss(currentKey_, job.name, job.path, "romm", now);   // a picture that could not be read
+            } else {
+                unlink(kTempImage);
+                if (status == 404) {
+                    rommFailures_ = 0;
+                    misses_.noteMiss(currentKey_, job.name, job.path, "romm", now);
+                } else {
+                    // A login that is no longer accepted ends it for the run at once; so does a server that does not answer five times in a row.
+                    if (status == 401 || status == 403 || ++rommFailures_ >= 5) rommStopped_ = true;
+                    DebugLog::warn("scraper: RomM: HTTP " + std::to_string(status) + (why.empty() ? std::string() : ", " + why));
+                }
+            }
+        } else {
+            tried = true;   // RomM has the system but not this game, or the game without a cover
+            misses_.noteMiss(currentKey_, job.name, job.path, "romm", now);
+        }
+    }
+
+    return tried ? FallbackStart::NotFound : FallbackStart::NotTried;
+}
+
+// Neither RomM (asked first, tryRommCover) nor libretro had a cover for the game. In this order, each only when it can be asked: TheGamesDB (the
+// user's API key), ScreenScraper.fr (the user's
 // account, the switch on). A source that found nothing is remembered for 30 days (BoxartMisses), so a repeated run does not ask again; a retry from
 // Settings -> Library -> Missing box art does. A source that hits a limit or an error is left out for the rest of the run.
 

@@ -37,6 +37,7 @@ RELEASEINFO := $(BUILDDIR)/release_info_test
 IMAGECACHE := $(BUILDDIR)/image_cache_worker_test
 SSNAMES := $(BUILDDIR)/screenscraper_names_test
 SSSTORE := $(BUILDDIR)/screenscraper_store_test
+ROMM := $(BUILDDIR)/romm_test
 UISOUNDS := $(BUILDDIR)/ui_sounds_test
 RAFILES := $(BUILDDIR)/retroachievements_files_test
 BOXARTFB := $(BUILDDIR)/boxart_fallback_test
@@ -93,6 +94,12 @@ $(GAMEINFO): game_info_test.cpp ../src/device/GameInfoStore.cpp ../src/device/Ga
 	@mkdir -p $(BUILDDIR)
 	$(CXX) $(CXXFLAGS) game_info_test.cpp ../src/device/GameInfoStore.cpp ../src/device/MiniJson.cpp ../src/device/SafeFileWrite.cpp \
 	    ../src/device/ScreenScraperNames.cpp -o $@
+
+$(ROMM): romm_test.cpp ../src/device/RommSettings.cpp ../src/device/RommSettings.h ../src/device/RommIndex.cpp ../src/device/RommIndex.h \
+         ../src/device/GameFacts.h ../src/device/GameInfoStore.cpp ../src/device/MiniJson.cpp ../src/device/SafeFileWrite.cpp ../src/device/ScreenScraperNames.cpp
+	@mkdir -p $(BUILDDIR)
+	$(CXX) $(CXXFLAGS) romm_test.cpp ../src/device/RommSettings.cpp ../src/device/RommIndex.cpp ../src/device/GameInfoStore.cpp \
+	    ../src/device/MiniJson.cpp ../src/device/SafeFileWrite.cpp ../src/device/ScreenScraperNames.cpp -o $@
 
 $(MISTERINI): mister_ini_test.cpp ../src/device/MisterIni.cpp ../src/device/IniEdit.cpp ../src/device/SafeFileWrite.cpp \
               ../src/device/MisterIni.h ../src/device/SafeFileWrite.h ../src/device/Paths.h
@@ -263,7 +270,7 @@ $(DISCBACKUP): disc_backup_test.cpp ../src/device/DiscBackup.cpp ../src/device/D
 	@mkdir -p $(BUILDDIR)
 	$(CXX) $(CXXFLAGS) disc_backup_test.cpp ../src/device/DiscBackup.cpp -o $@
 
-run: $(APITEST) $(APICONTROL) $(PLAYLISTS) $(DISCBACKUP) $(KIOSKLOCK) $(ATTRACT) $(TRIGGERPROBE) $(KEYTEXT) $(APIKEYFILE) $(DIRLOCK) $(EXTRACHECKS) $(EXTRACORE) $(MAINBIN) $(RAFILES) $(BOXARTFB) $(UISOUNDS) $(DAMAGE) $(ALPHABET) $(DISCFOLDERS) $(GAMESDB) $(MISTERINI) $(GAMEINFO) $(INIEDIT) $(INIGUARD) $(CONTROLLERMAP) $(ARCHIVE) $(LIBVERSIONS) $(MSUCHEATS) $(MRAFILE) $(ARCADESCAN) $(LIBRARYSCAN) $(CORECHOICE) $(LIBRETRO) $(LRMETA) $(LBMETA) $(RELEASEINFO) $(IMAGECACHE) $(SSNAMES) $(SSSTORE)
+run: $(APITEST) $(APICONTROL) $(PLAYLISTS) $(DISCBACKUP) $(KIOSKLOCK) $(ATTRACT) $(TRIGGERPROBE) $(KEYTEXT) $(APIKEYFILE) $(DIRLOCK) $(EXTRACHECKS) $(EXTRACORE) $(MAINBIN) $(RAFILES) $(BOXARTFB) $(UISOUNDS) $(DAMAGE) $(ALPHABET) $(DISCFOLDERS) $(GAMESDB) $(MISTERINI) $(GAMEINFO) $(INIEDIT) $(INIGUARD) $(CONTROLLERMAP) $(ARCHIVE) $(LIBVERSIONS) $(MSUCHEATS) $(MRAFILE) $(ARCADESCAN) $(LIBRARYSCAN) $(CORECHOICE) $(LIBRETRO) $(LRMETA) $(LBMETA) $(RELEASEINFO) $(IMAGECACHE) $(SSNAMES) $(SSSTORE) $(ROMM)
 	@$(APITEST)
 	@echo
 	@$(APICONTROL)
@@ -328,6 +335,8 @@ run: $(APITEST) $(APICONTROL) $(PLAYLISTS) $(DISCBACKUP) $(KIOSKLOCK) $(ATTRACT)
 	@$(SSNAMES)
 	@echo
 	@$(SSSTORE)
+	@echo
+	@$(ROMM)
 	@$(UISOUNDS)
 
 clean:

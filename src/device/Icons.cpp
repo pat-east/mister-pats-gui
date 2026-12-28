@@ -64,6 +64,7 @@ const Alias kAliases[] = {
     {"COMMODOREPET2001", "CPET"},
     {"COMMODOREVIC20", "VIC20"},
     {"MACINTOSHPLUS", "VMAC"},
+    {"PC486", "DOS"},      // AO486, shown as "PC (486)"
     {"PC486SX", "DOS"},
     {"PCXT", "DOS"},
     {"ZXSPECTRUM", "ZXS"},

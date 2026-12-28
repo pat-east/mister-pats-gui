@@ -69,7 +69,76 @@ void openTheGamesDbKeyEntry(LibraryService &svc, PageStack &pages) {
     pages.push(std::unique_ptr<SettingsPage>(new TextInputPage(spec)));
 }
 
+// The RomM server (Settings -> Game data -> RomM): its address, a Client API Token, or a user name and password. The secrets are masked
+// (with the Show/Hide key) and start empty: a stored one is never shown. The address and the user name start with what is stored. Empty
+// and Done removes the value. Once the server and a login are there, every save tests the connection at once.
+void openRommEntry(LibraryService &svc, PageStack &pages, const std::string &field) {
+    LibraryService *s = &svc;
+    const std::string k = "settings.library.romm." + field + ".";
+    const RommStatus now = s->romm();
+    const bool secret = field == "token" || field == "password";
+    TextInputSpec spec;
+    spec.entry.title = ui::Text::key((k + "title").c_str());
+    spec.entry.placeholder = ui::Text::key((k + "placeholder").c_str());
+    spec.entry.value = field == "url" ? now.server : field == "user" ? now.user : std::string();
+    spec.entry.masked = secret;
+    spec.entry.maxLength = field == "url" ? 200 : field == "token" ? 160 : 64;
+    spec.entry.trim = field != "password";   // a password is taken as typed
+    spec.entry.live = false;
+    spec.message = ui::Text::key((k + "message").c_str());
+    if (field == "token") {
+        spec.validate = [](const std::string &value) {
+            for (char c : value)
+                if (c <= ' ' || c >= 127) return ui::Text::key("settings.library.romm.token.invalid");
+            return ui::Text();
+        };
+        spec.invalidTitle = ui::Text::key("settings.library.romm.token.invalidTitle");
+    }
+    spec.onSubmit = [s, field, k](const std::string &value, PageStack &stack) {
+        std::string error;
+        if (!s->saveRommSetting(field, value, error)) {
+            ResultSpec failed;
+            failed.kind = ResultSpec::Error;
+            failed.title = ui::Text::key(field == "url" ? "settings.library.romm.url.badTitle" : "settings.library.romm.saveFailed.title");
+            failed.body = error.empty() ? ui::Text::key("settings.library.romm.saveFailed.body") : ui::Text::data(error);
+            stack.push(std::unique_ptr<SettingsPage>(new ResultPage(failed)));
+            return;
+        }
+        if (value.empty()) { stack.toast(ui::Text::key((k + "removed").c_str())); return; }
+        // The server and a login are there: test them now, so the user learns at once whether they work (the answer comes from the row's update).
+        if (s->romm().configured && s->startRommCheck()) stack.toast(ui::Text::key("settings.library.romm.savedChecking"), 4.0f);
+        else stack.toast(ui::Text::key((k + "saved").c_str()));
+    };
+    pages.push(std::unique_ptr<SettingsPage>(new TextInputPage(spec)));
+}
+
 void registerAccountStrings(ui::Catalog &c) {
+    c.set("settings.library.romm.url.title", "RomM server");
+    c.set("settings.library.romm.url.placeholder", "http://192.168.1.20:8080");
+    c.set("settings.library.romm.url.message", "The address you open RomM at in a browser. Leave it empty and press Done to remove it");
+    c.set("settings.library.romm.url.saved", "RomM server saved");
+    c.set("settings.library.romm.url.removed", "RomM server removed");
+    c.set("settings.library.romm.url.badTitle", "Check the address");
+    c.set("settings.library.romm.token.title", "RomM API token");
+    c.set("settings.library.romm.token.placeholder", "rmm_\xE2\x80\xA6");
+    c.set("settings.library.romm.token.message", "Administration, Client API Tokens on your RomM server. Leave it empty and press Done to remove it");
+    c.set("settings.library.romm.token.invalidTitle", "Check your token");
+    c.set("settings.library.romm.token.invalid", "A token has no spaces. Check what you typed.");
+    c.set("settings.library.romm.token.saved", "RomM API token saved");
+    c.set("settings.library.romm.token.removed", "RomM API token removed");
+    c.set("settings.library.romm.user.title", "RomM user name");
+    c.set("settings.library.romm.user.placeholder", "Enter user name\xE2\x80\xA6");
+    c.set("settings.library.romm.user.message", "The user name of your RomM account (used when no API token is set)");
+    c.set("settings.library.romm.user.saved", "RomM user name saved");
+    c.set("settings.library.romm.user.removed", "RomM user name removed");
+    c.set("settings.library.romm.password.title", "RomM password");
+    c.set("settings.library.romm.password.placeholder", "Enter password\xE2\x80\xA6");
+    c.set("settings.library.romm.password.message", "The password of your RomM account");
+    c.set("settings.library.romm.password.saved", "RomM password saved");
+    c.set("settings.library.romm.password.removed", "RomM password removed");
+    c.set("settings.library.romm.savedChecking", "Saved. Checking your RomM server\xE2\x80\xA6");
+    c.set("settings.library.romm.saveFailed.title", "Could not save");
+    c.set("settings.library.romm.saveFailed.body", "Nothing was changed. The RomM settings file could not be written.");
     c.set("settings.library.tgdb.key.title", "TheGamesDB API key");
     c.set("settings.library.tgdb.key.placeholder", "Enter API key\xE2\x80\xA6");
     c.set("settings.library.tgdb.key.message", "Your key from thegamesdb.net. Leave it empty and press Done to remove the key");

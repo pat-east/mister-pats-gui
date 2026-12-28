@@ -12,6 +12,7 @@
 #include "DiscArtworkService.h"
 #include "GameScreenshotService.h"
 #include "TheGamesDBClient.h"
+#include "RommClient.h"
 #include "DiscCoreManager.h"
 #include "DiscCoreInstaller.h"
 #include "Framebuffer.h"
@@ -122,6 +123,7 @@ private:
     DiscDriveService discDrive_;
     DiscCoreManager discCores_;
     TheGamesDBClient theGamesDB_;
+    RommClient romm_;
     DiscArtworkService discArtwork_;
     GameScreenshotService gameScreenshots_;
     ScreenScraperCache screenScraperCache_{MISTER_PAT_ROOT "/screenscraper"};

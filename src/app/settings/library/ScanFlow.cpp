@@ -374,7 +374,10 @@ ui::KeyValueEntry resultRow(const char *labelKey, const std::string &value, bool
 // What a box art run did, as rows: the covers (and how many of them another source found), the backgrounds, what was there already, what was not found.
 void addArtworkRows(std::vector<ui::KeyValueEntry> &rows, const ArtworkProgress &ap) {
     std::string covers = std::to_string(ap.covers);
-    if (ap.fromOthers) covers += "  \xC2\xB7  " + ui::format("settings.library.done.others", {std::to_string(ap.fromOthers)});
+    // RomM's share first (it is asked first), then what TheGamesDB and ScreenScraper found.
+    const uint64_t romm = ap.fromRomm < ap.fromOthers ? ap.fromRomm : ap.fromOthers;
+    if (romm) covers += "  \xC2\xB7  " + ui::format("settings.library.done.romm", {std::to_string(romm)});
+    if (ap.fromOthers > romm) covers += "  \xC2\xB7  " + ui::format("settings.library.done.others", {std::to_string(ap.fromOthers - romm)});
     rows.push_back(resultRow("settings.library.done.covers", covers));
     rows.push_back(resultRow("settings.library.done.backgrounds", std::to_string(ap.backgrounds)));
     if (ap.skipped) rows.push_back(resultRow("settings.library.done.already", std::to_string(ap.skipped)));
@@ -561,6 +564,7 @@ void registerScanStrings(ui::Catalog &c) {
     c.set("settings.library.done.backgrounds", "Backgrounds downloaded");
     c.set("settings.library.done.already", "Already there");
     c.set("settings.library.done.notFound", "Not found");
+    c.set("settings.library.done.romm", "{1} from RomM");
     c.set("settings.library.done.others", "{1} from TheGamesDB or ScreenScraper");
     c.set("settings.library.done.updated", "{1} updated");
     c.set("settings.library.done.updated.many", "{1} systems updated");

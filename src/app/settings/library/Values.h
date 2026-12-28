@@ -47,6 +47,8 @@ inline std::string accountValueText(const ScreenScraperAccount &account) {
 inline std::string userText(const std::string &user) { return user.empty() ? std::string("Not set") : user; }
 inline std::string passwordText(bool set) { return set ? "********" : "Not set"; }
 inline std::string keyText(bool set) { return set ? "********" : "Not set"; }   // the key itself is never shown
+// The RomM server row: the address as stored, or "Not set".
+inline std::string serverText(const std::string &url) { return url.empty() ? std::string("Not set") : url; }
 
 // ---- Core updater texts (SettingsScreen.cpp:1368-1568)
 // "1.5 MB" from 1 MiB up, else "<n> KB" rounded up.

@@ -40,6 +40,19 @@ inline bool merge(bool haveLibretro, const GameMeta &libretro, bool haveLaunchBo
     return !out.empty();
 }
 
+// The user's RomM server knows the very file (RommIndex matches by file name), so what it has comes before the libretro and LaunchBox
+// values; they stay for what it lacks. Its rating is an average of its providers' ratings, with no vote count.
+inline bool preferRomm(const GameMeta &romm, GameMeta &out) {
+    auto prefer = [](std::string &to, const std::string &from) { if (!from.empty()) to = from; };
+    prefer(out.developer, romm.developer);
+    prefer(out.publisher, romm.publisher);
+    prefer(out.genre, romm.genre);
+    prefer(out.year, romm.year);
+    prefer(out.players, romm.players);
+    if (!romm.rating.empty()) { out.rating = romm.rating; out.ratingVotes.clear(); }
+    return !out.empty();
+}
+
 // `wanted` is "1", "2+", "3+" or "4+".
 inline bool playersMatch(const std::string &players, const std::string &wanted) {
     const int n = firstNumber(players), w = firstNumber(wanted);

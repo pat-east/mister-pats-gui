@@ -12,6 +12,8 @@
 #include "Image.h"
 #include "LaunchBoxMetadata.h"
 #include "LibretroIndex.h"
+#include "RommIndex.h"
+#include "RommSettings.h"
 #include "ScreenScraperService.h"
 #include "TheGamesDBClient.h"
 
@@ -26,6 +28,8 @@
 // that also sets the pace: the drive sees a small write about once a second rather than a
 // continuous stream. Interrupting costs nothing — artwork that is already there is skipped,
 // so the next run carries on where this one stopped.
+class RommClient;
+
 class MediaScraper {
 public:
     enum class State { Idle, Preparing, Working, Done, Failed };
@@ -50,9 +54,12 @@ public:
         std::string launchBoxDir = LaunchBoxMetadata::kDirectory;
     };
 
-    // Where a cover is looked for when libretro's has none, in this order: TheGamesDB (needs the user's API key), then ScreenScraper.fr (needs the
-    // user's account and the switch in Settings). Both are optional; with neither, only libretro is asked, as before. The pointers must outlive the run.
+    // The other sources of covers. The user's RomM server comes first, before libretro (set up, and Game info with RomM run once, which tells which
+    // of its ROMs are which games). When neither RomM nor libretro has a cover: TheGamesDB (needs the user's API key), then ScreenScraper.fr (needs
+    // the user's account and the switch in Settings). All are optional; with none, only libretro is asked, as before. The pointers must outlive the run.
     struct Fallbacks {
+        const RommClient *romm = nullptr;
+        std::string rommDirectory = RommIndex::kDirectory;
         TheGamesDBClient *theGamesDb = nullptr;
         ScreenScraperService *screenScraper = nullptr;
         std::function<bool()> screenScraperEnabled;           // Settings -> Game data -> ScreenScraper.fr switch
@@ -92,8 +99,10 @@ public:
     size_t prepared() const { return prepared_; }
     size_t skipped() const { return skipped_; }
     size_t missing() const { return missing_; }
-    // Covers that came from TheGamesDB or ScreenScraper (a part of fetched()).
+    // Covers that came from RomM, TheGamesDB or ScreenScraper (a part of fetched()).
     size_t fromOtherSources() const { return fromOthers_; }
+    // Of those, the covers from the user's RomM server (a part of fromOtherSources()).
+    size_t fromRomm() const { return fromRomm_; }
     // What was downloaded, told apart: box art covers (also those from the other sources) and backgrounds. fetched() is the sum, plus covers made from files already there.
     size_t coversFetched() const { return coversFetched_; }
     size_t backgroundsFetched() const { return backgroundsFetched_; }
@@ -132,6 +141,7 @@ private:
 
     // ---- the fallback sources (libretro had no cover for the job)
     enum class FallbackStart { NotTried, Found, Pending, NotFound };
+    FallbackStart tryRommCover(const Job &job, const std::string &base);   // before libretro
     FallbackStart startFallback(const Job &job, const std::string &base);
     void pollScreenScraper();
     void concludeJob(const Job &job, bool matched, bool anyWanted, bool boxartMissing);
@@ -169,6 +179,10 @@ private:
     Fallbacks fallbacks_;
     BoxartMisses misses_;
     bool theGamesDbOn_ = false, screenScraperOn_ = false;        // usable in this run (configured, and for ScreenScraper switched on)
+    bool rommOn_ = false, rommStopped_ = false;   // RomM: set up for this run; stopped after five failures in a row
+    int rommFailures_ = 0;
+    RommCredentials rommLogin_;
+    RommIndex rommIndex_;                          // of the system being worked on; empty without a Game info run with RomM
     int theGamesDbFailures_ = 0;   // answers in a row that were neither a cover nor "no such game"
     static constexpr long long kRetryAfterSeconds = 12 * 3600;   // a retry leaves out what a source answered less than this ago
     bool theGamesDbStopped_ = false, screenScraperStopped_ = false;   // a limit or an error ended it for this run
@@ -176,6 +190,7 @@ private:
     bool noLibretro_ = false;       // the system being worked on has no cover set at libretro
     std::string currentKey_;        // its database key
     size_t fromOthers_ = 0;
+    size_t fromRomm_ = 0;
     size_t coversFetched_ = 0, backgroundsFetched_ = 0;
     // A ScreenScraper request in flight (the job is finished when it answers; the run goes on polling meanwhile).
     bool ssPending_ = false;

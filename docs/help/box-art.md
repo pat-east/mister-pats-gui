@@ -1,6 +1,6 @@
 ---
 title: Box art
-summary: Download missing game covers, prepare them for every view, add TheGamesDB and ScreenScraper as extra sources, and retry the games that still have none.
+summary: Download missing game covers, prepare them for every view, add RomM, TheGamesDB and ScreenScraper as extra sources, and retry the games that still have none.
 github: docs/BOXART.md
 ---
 
@@ -12,7 +12,8 @@ Covers appear in Home, the Games grid, the list detail panel and the Game option
 
 1. **A game list.** Run **Settings → Library → Build game list** first if the Games tab is empty.
 2. **An Internet connection** for missing covers. Without it only the covers already on your drives are prepared.
-3. **Nothing else for the first source.** libretro needs no account. Two more sources are optional and are asked only when they are set up:
+3. **Nothing else for the first source.** libretro needs no account. Three more sources are optional and are asked only when they are set up:
+   - **RomM**, your own server, after a **Game info** run with RomM.
    - **TheGamesDB** needs a free API key from thegamesdb.net.
    - **ScreenScraper.fr** needs a free account at screenscraper.fr. The developer login the site requires is part of the program, so you only enter your own user name and password.
 
@@ -22,9 +23,9 @@ Covers appear in Home, the Games grid, the list detail panel and the Game option
 2. Pick the systems. **All systems** is checked by default. Choosing a system takes **All systems** off; **A** checks or unchecks a row. The line under the list says how many games are checked.
 3. Press **Start** (the hint reads **Download**). **B** skips.
 4. Wait while "Downloading and preparing covers" runs. The page shows the current game and the number of covers found. **B** stops the run; what arrived stays, and the next run fills the rest.
-5. The result page lists the rows **Covers downloaded**, **Backgrounds downloaded**, **Already there** and **Not found**. Covers that came from the extra sources are counted as "N from TheGamesDB or ScreenScraper". When some games have no cover, press **Y** (**Show missing box art**).
+5. The result page lists the rows **Covers downloaded**, **Backgrounds downloaded**, **Already there** and **Not found**. Covers that came from the extra sources are counted by source, for example "2 from RomM · 1 from TheGamesDB or ScreenScraper". When some games have no cover, press **Y** (**Show missing box art**).
 
-The sources are asked in this order, and the next one only when the previous had no cover for that game: libretro, then TheGamesDB, then ScreenScraper.fr. The disc backup on the Disc tab runs the same lookup for its game.
+The sources are asked in this order, and the next one only when the previous had no cover for that game: RomM, then libretro, then TheGamesDB, then ScreenScraper.fr. The disc backup on the Disc tab runs the same lookup for its game.
 
 ## Add TheGamesDB (optional)
 

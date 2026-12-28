@@ -151,6 +151,7 @@ bool App::initialize(const Options &options) {
     context_->playlists.load();
     context_->input = &input_;
     context_->gameScreenshots = &gameScreenshots_;
+    context_->romm = &romm_;
     {   // the box art picker asks the same sources as the box art run
         BoxartChooser::Sources sources;
         sources.theGamesDb = &theGamesDB_;
@@ -165,14 +166,16 @@ bool App::initialize(const Options &options) {
     context_->settingsHost.captureMode = capturing();   // a screenshot copy: developer mode stays off
     context_->settingsHost.scan = &scan_;
     context_->settingsHost.scraper = &scraper_;
-    {   // Where a cover comes from when libretro has none: TheGamesDB (the user's key), then ScreenScraper.fr (the user's account, the switch on)
+    {   // Where a cover comes from when libretro has none: RomM (the user's server), TheGamesDB (the user's key), then ScreenScraper.fr (the user's account, the switch on)
         MediaScraper::Fallbacks fallbacks;
+        fallbacks.romm = &romm_;
         fallbacks.theGamesDb = &theGamesDB_;
         fallbacks.screenScraper = &screenScraper_;
         fallbacks.screenScraperEnabled = [this] { return preferences_.screenScraperEnabled(); };
         fallbacks.screenScraperRegion = [this] { return preferences_.screenScraperRegion(); };
         scraper_.setFallbacks(fallbacks);
     }
+    gameInfo_.setRommClient(&romm_);
     context_->settingsHost.gameInfo = &gameInfo_;
     context_->settingsHost.updates = &updateService_;
     context_->settingsHost.backup = &backupTask_;

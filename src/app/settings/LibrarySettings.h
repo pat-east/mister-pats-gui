@@ -1,6 +1,6 @@
 #pragma once
 
-// Library category: game list, box art, core and MRA updates, TheGamesDB, ScreenScraper.fr.
+// Library category: game list, box art, core and MRA updates, RomM, TheGamesDB, ScreenScraper.fr.
 // Table, behavior and pages of this category only; see src/app/settings/PORTING.md. Classic source:
 // src/legacy/SettingsScreen.cpp buildRows() (Library rows), openCoreUpdater()/handleCoreUpdater()/renderCoreUpdater(), openAccountEntry()/handleAccountEntry(); src/legacy/ScanScreen.*, src/legacy/ArcadeGamesScreen.*.
 
@@ -21,6 +21,7 @@ public:
 
 private:
     TheGamesDbStatus::State previousTgdb_ = TheGamesDbStatus::State::NotChecked;
+    RommStatus::State previousRomm_ = RommStatus::State::NotChecked;
     LibraryService *service() const { return usable(env().services.libraryService); }
 };
 
