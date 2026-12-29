@@ -30,6 +30,11 @@ public:
     // which needs an .mgl naming a core plus a ROM. No .mgl is written for this path at all.
     bool launchArcade(const std::string &mraPath, const std::string &name);
 
+    // A game that is an MGL of its own (the PC (486) packs: "_DOS Games/Blockout.mgl", see SystemCatalog::takesMglGames). MiSTer loads it
+    // as it is, with the pack's slots and reset; nothing is written.
+    static bool isMglGame(const std::string &path);
+    bool launchMgl(const std::string &mglPath, const std::string &name);
+
     // For the attract mode (docs: _vnext/ATTRACT-MODE.md): everything launchGame() does except writing the MGL file and sending the command.
     // `value` is the complete MGL text, or the .mra path for an arcade game (loaded directly). Disc-based systems are not prepared.
     struct Prepared {

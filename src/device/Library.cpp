@@ -437,6 +437,11 @@ bool Library::loadFromDatabase() {
         if (!entry.dir.empty()) {
             system.romDirs.push_back(entry.dir);
             system.mediaDirs.push_back(entry.dir + "/media");
+            // PC (486): its games are MGLs in the menu folders ("_DOS Games"); those folders belong to it too, so a favourite or
+            // history entry there maps back to it. Its own folder stays first: covers go to its media folder (resolveArtwork).
+            if (SystemCatalog::takesMglGames(entry.key))
+                for (const std::string &folder : SystemCatalog::mglGameFolders(database_.roots()))
+                    system.romDirs.push_back(folder);
         }
 
         // Needed to look inside a zip: MiSTer addresses an archived ROM as
@@ -675,8 +680,11 @@ void Library::resolveArtwork(const GameSystem &system, Game &game, ArtworkVarian
     // it right no matter which volume the game came from — a system's directories can span
     // the SD card and a USB drive at the same time.
     const size_t slash = path.find_last_of('/');
+    // A PC (486) game is an MGL in a menu folder ("_DOS Games"): its covers sit in the system's own media folder
+    // (games/AO486/media), not in a media folder beside the MGL, where the MiSTer menu would list it.
+    const bool mglGame = hasSuffix(path, ".mgl") && !system.romDirs.empty();
     if (slash != std::string::npos) {
-        const std::string media = path.substr(0, slash) + "/media/" + game.name;
+        const std::string media = (mglGame ? system.romDirs.front() : path.substr(0, slash)) + "/media/" + game.name;
         game.boxartCandidates = boxartCandidates(media, variant);
         game.backgroundCandidates = backgroundCandidates(
             media + "-BG", variant != ArtworkVariant::Full && variant != ArtworkVariant::Detail);
@@ -687,6 +695,7 @@ void Library::resolveArtwork(const GameSystem &system, Game &game, ArtworkVarian
     // Games organised into subfolders keep their artwork one level up, in the system's own
     // media folder, because that is where a scraper puts it.
     for (const std::string &dir : system.romDirs) {
+        if (mglGame) break;
         if (path.compare(0, dir.size(), dir) != 0) continue;
         const std::string media = dir + "/media/" + game.name;
         if (dir + "/media/" == path.substr(0, slash) + "/media/") break;   // already looking there

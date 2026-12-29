@@ -67,4 +67,17 @@ public:
 
     // Where games live, relative to a volume. Both layouts are in the wild.
     static std::vector<std::string> gameParents(const std::string &root);
+
+    // The one exception to "a game is a file in the system's folder": PC (486). Its games come in packs (the 0MHz DOS collection,
+    // Windows 3.1 and 95 sets): the disk images sit in games/AO486/media/<game>/, and the game itself is an MGL in a folder of the
+    // MiSTer menu ("_DOS Games/Blockout.mgl") that mounts them in the right slots. So the games of this system are those MGLs, and
+    // nothing in its own folder (images that only an MGL can mount, drivers, boot ROMs) is listed.
+    static bool takesMglGames(const std::string &systemKey);
+    // The menu folders of a volume that can hold such MGLs: every "_..." folder at its top except the core folders
+    // (_Arcade, _Computer, _Console, _Utility), which hold cores and shortcuts, not games.
+    static std::vector<std::string> mglGameFolders(const std::vector<std::string> &roots);
+    // The MGLs in those folders (and two folder levels below) that start the ao486 core with at least one file, as full paths.
+    static std::vector<std::string> mglGames(const std::vector<std::string> &roots);
+    // Whether an MGL file starts the ao486 core and mounts at least one file (read: at most 16 KiB).
+    static bool isPcMglGame(const std::string &path);
 };

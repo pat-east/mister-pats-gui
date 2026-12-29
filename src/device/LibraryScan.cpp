@@ -135,6 +135,18 @@ std::vector<std::string> LibraryScan::scanOne(const CatalogEntry &system) const 
     std::vector<std::string> games;
     std::vector<std::string> subdirectories;
 
+    // PC (486): its games are the MGLs of the game packs, not the files in its folder (SystemCatalog::takesMglGames).
+    if (SystemCatalog::takesMglGames(system.key)) {
+        games = SystemCatalog::mglGames(roots_);
+        std::sort(games.begin(), games.end(), [](const std::string &a, const std::string &b) {
+            const size_t sa = a.find_last_of('/'), sb = b.find_last_of('/');
+            return strcasecmp(a.c_str() + (sa == std::string::npos ? 0 : sa + 1),
+                              b.c_str() + (sb == std::string::npos ? 0 : sb + 1)) < 0;
+        });
+        if (maxTitlesPerSystem_ && games.size() > maxTitlesPerSystem_) games.resize(maxTitlesPerSystem_);
+        return games;
+    }
+
     DIR *d = opendir(system.dir.c_str());
     if (!d) return games;
 

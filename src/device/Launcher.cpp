@@ -263,6 +263,18 @@ bool Launcher::prepare(const GameSystem &system, const Game &game, Prepared &out
         out.value = game.path;
         return true;
     }
+    if (isMglGame(game.path)) {   // the pack's own MGL, as it is
+        std::string text;
+        if (std::ifstream in{game.path, std::ios::binary}) {
+            text.resize(16384);
+            in.read(&text[0], std::streamsize(text.size()));
+            text.resize(size_t(in.gcount()));
+        }
+        if (text.find("<rbf>") == std::string::npos && text.find("<RBF>") == std::string::npos) { error_ = "cannot read " + game.path; return false; }
+        out.isMra = false;
+        out.value = text;
+        return true;
+    }
     if (!system.launchable() || system.discBased) { error_ = "not prepared: " + system.name; return false; }
 
     struct stat info {};
@@ -331,6 +343,13 @@ bool Launcher::launchGame(const GameSystem &system, const Game &game) {
     if (!system.launchable()) {
         error_ = "no core found for " + system.name;
         return false;
+    }
+
+    // A game that is an MGL of its own (PC (486), SystemCatalog::takesMglGames): MiSTer loads it as it is, so the pack's slots and reset hold.
+    if (isMglGame(game.path)) {
+        if (!launchMgl(game.path, game.name)) return false;
+        rememberStarted(system.name, game.path, game.name);
+        return true;
     }
 
     std::string romPath = resolveDisc(game.path);
@@ -422,6 +441,23 @@ bool Launcher::launchArcade(const std::string &mraPath, const std::string &name)
     }
 
     return sendCommand(std::string("load_core ") + mraPath);
+}
+
+bool Launcher::isMglGame(const std::string &path) {
+    return path.size() > 4 && strcasecmp(path.c_str() + path.size() - 4, ".mgl") == 0;
+}
+
+bool Launcher::launchMgl(const std::string &mglPath, const std::string &name) {
+    error_.clear();
+    mgl_.clear();
+    // One command per line goes to MiSTer: a line break in the path would end it and start another.
+    if (mglPath.find_first_of("\r\n") != std::string::npos) { error_ = "unusable path: " + name; return false; }
+    struct stat info {};
+    if (stat(mglPath.c_str(), &info) != 0 || !S_ISREG(info.st_mode)) {
+        error_ = "could not read " + name + " - " + mglPath + " is gone";
+        return false;
+    }
+    return sendCommand(std::string("load_core ") + mglPath);
 }
 
 bool Launcher::launchCore(const GameSystem &system) {

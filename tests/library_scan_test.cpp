@@ -128,7 +128,7 @@ std::string romInside(const std::string &key, const std::string &zipPath) {
 int main() {
     const std::string base = "/tmp/mister-gui-library-scan-test-" + std::to_string(getpid());
     const std::string dir = base + "-db";
-    const std::string clean = "'" + base + "-share' '" + base + "-classic' '" + base + "-genesis' '" + base + "-megadrive' '" + base + "-both' '" + base + "-oldcore' '" + base + "-card' '" + base + "-drive' '" + base + "-amiga' '" + base + "-deep' '" + dir + "' '" + dir + ".new' '" + dir + ".old'";
+    const std::string clean = "'" + base + "-share' '" + base + "-classic' '" + base + "-genesis' '" + base + "-megadrive' '" + base + "-both' '" + base + "-oldcore' '" + base + "-card' '" + base + "-drive' '" + base + "-amiga' '" + base + "-deep' '" + base + "-pc' '" + dir + "' '" + dir + ".new' '" + dir + ".old'";
     wipe(clean);
 
     // ---- Search depth: a collection sorted into folders within folders (category, then letter range) needs more than the first level.
@@ -149,6 +149,65 @@ int main() {
               "depth 3: three folder levels below the system's folder");
         const Scanned five = scan(card, dir, {}, 0, 5);
         check(five.count("SNES") == 5 && five.has("SNES", "games/SNES/Action/A-K/Zed/Deeper/Four.sfc"), "depth 5: the game five folders below is found");
+        wipe("'" + card + "'");
+    }
+
+    // ---- PC (486): the games are the MGLs of the packs (0MHz DOS collection, Windows 3.1/95 sets), not the files in games/AO486.
+    {
+        const std::string card = base + "-pc";
+        auto write = [](const std::string &path, const std::string &text) {
+            touch(path);
+            std::ofstream out(path, std::ios::binary | std::ios::trunc);
+            out << text;
+        };
+        touch(card + "/_Computer/ao486_20260101.rbf");
+        touch(card + "/_Console/SNES_20260101.rbf");
+        touch(card + "/games/SNES/Top.sfc");
+        touch(card + "/games/AO486/boot0.rom");
+        touch(card + "/games/AO486/drv/MFSLFN.VXD");
+        touch(card + "/games/AO486/media/glider/glider.vhd");
+        touch(card + "/games/AO486/media/blockout/blockout.vhd");
+        write(card + "/_Win 3.1 Games/Glider.mgl",
+              "<mistergamedescription>\n    <rbf>_computer/ao486</rbf>\n"
+              "    <file delay=\"0\" type=\"s\" index=\"2\" path=\"media/glider/glider.vhd\"/>\n"
+              "    <file delay=\"0\" type=\"s\" index=\"4\" path=\"media/glider/glider.chd\"/>\n    <reset delay=\"1\"/>\n</mistergamedescription>\n");
+        write(card + "/_DOS Games/Blockout.mgl",
+              "\n<mistergamedescription>\n    <rbf>_computer/ao486</rbf>\n"
+              "    <file delay=\"0\" type=\"s\" index=\"2\" path=\"media/blockout/blockout.vhd\"/>\n    <reset delay=\"1\"/>\n</mistergamedescription>\n");
+        write(card + "/_DOS Games/A-M/Alone in the Dark.mgl",
+              "<mistergamedescription><rbf>_Computer/ao486</rbf><file delay=\"0\" type=\"s\" index=\"2\" path=\"media/aitd/aitd.vhd\"/></mistergamedescription>");
+        write(card + "/_DOS Games/Just the core.mgl", "<mistergamedescription><rbf>_computer/ao486</rbf></mistergamedescription>");
+        write(card + "/_Other/Some Console Game.mgl",
+              "<mistergamedescription><rbf>_console/snes</rbf><file delay=\"1\" type=\"f\" index=\"1\" path=\"x.sfc\"/></mistergamedescription>");
+        write(card + "/_Computer/ao486.mgl", "<mistergamedescription><rbf>_computer/ao486</rbf><file delay=\"0\" type=\"s\" index=\"2\" path=\"x.vhd\"/></mistergamedescription>");
+
+        const Scanned s = scan(card, dir);
+        check(s.done, "pc: the scan finishes");
+        dump(s, "AO486");
+        check(s.has("AO486", "_DOS Games/Blockout.mgl") && s.has("AO486", "_Win 3.1 Games/Glider.mgl"),
+              "pc: the MGLs of the menu folders are the games");
+        check(s.has("AO486", "_DOS Games/A-M/Alone in the Dark.mgl"), "pc: an MGL a folder level down is found");
+        check(!s.has("AO486", "_DOS Games/Just the core.mgl"), "pc: an MGL that mounts nothing is a shortcut, not a game");
+        check(!s.has("AO486", "_Other/Some Console Game.mgl"), "pc: an MGL of another core is not a PC game");
+        check(!s.has("AO486", "_Computer/ao486.mgl"), "pc: the core folders are not read");
+        check(s.count("AO486") == 3, "pc: nothing from games/AO486 itself (images, drivers, boot ROMs)");
+        check(s.count("SNES") == 1, "pc: the other systems are read as always");
+
+        Library library(dir);
+        library.setCoreRoots({card});
+        check(library.load(), "pc: the library loads");
+        const GameSystem *pc = nullptr;
+        for (const GameSystem &system : library.systems()) if (system.dbKey == "AO486") pc = &system;
+        check(pc && pc->name == "PC (486)", "pc: the system is PC (486)");
+        if (pc) {
+            const Game game = Library::makeGame(*pc, card + "/_DOS Games/Blockout.mgl", ArtworkVariant::Full);
+            check(game.name == "Blockout", "pc: the game is named after its MGL");
+            check(!game.boxartCandidates.empty() && game.boxartCandidates.front().find(card + "/games/AO486/media/Blockout") == 0,
+                  "pc: its cover is in the system's media folder, not beside the MGL");
+            check(library.systemForPath(card + "/_Win 3.1 Games/Glider.mgl") == pc, "pc: a path in a menu folder maps back to PC (486)");
+        }
+        check(Launcher::isMglGame(card + "/_DOS Games/Blockout.mgl") && !Launcher::isMglGame(card + "/games/SNES/Top.sfc"),
+              "pc: an MGL game is started as it is");
         wipe("'" + card + "'");
     }
 

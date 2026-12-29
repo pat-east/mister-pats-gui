@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstring>
 #include <dirent.h>
+#include <fstream>
 #include <sys/stat.h>
 
 #include "CoreIndex.h"
@@ -458,4 +459,76 @@ std::vector<CatalogEntry> SystemCatalog::discover(const std::vector<std::string>
     });
 
     return found;
+}
+
+// ---- PC (486): the MGLs of the game packs --------------------------------------------------------------------------------------------------
+
+bool SystemCatalog::takesMglGames(const std::string &systemKey) {
+    return CoreIndex::normalise(systemKey) == "AO486";
+}
+
+std::vector<std::string> SystemCatalog::mglGameFolders(const std::vector<std::string> &roots) {
+    static const char *const kCoreFolders[] = {"_Arcade", "_Computer", "_Console", "_Utility"};
+    std::vector<std::string> folders;
+    for (const std::string &root : roots) {
+        if (root.empty()) continue;
+        DIR *d = opendir(root.c_str());
+        if (!d) continue;
+        std::vector<std::string> found;
+        while (dirent *entry = readdir(d)) {
+            const std::string name = entry->d_name;
+            if (name.size() < 2 || name[0] != '_') continue;
+            bool core = false;
+            for (const char *folder : kCoreFolders)
+                if (strcasecmp(name.c_str(), folder) == 0) core = true;
+            if (core) continue;
+            const std::string dir = root + "/" + name;
+            if (isDirectory(dir)) found.push_back(dir);
+        }
+        closedir(d);
+        std::sort(found.begin(), found.end());
+        for (const std::string &dir : found)
+            if (std::find(folders.begin(), folders.end(), dir) == folders.end()) folders.push_back(dir);
+    }
+    return folders;
+}
+
+bool SystemCatalog::isPcMglGame(const std::string &path) {
+    std::ifstream in(path, std::ios::binary);
+    if (!in) return false;
+    std::string text(16384, '\0');
+    in.read(&text[0], std::streamsize(text.size()));
+    text.resize(size_t(in.gcount()));
+    const std::string low = lower(text);
+    const size_t open = low.find("<rbf>");
+    const size_t close = open == std::string::npos ? std::string::npos : low.find("</rbf>", open);
+    if (close == std::string::npos || low.find("<file", close) == std::string::npos) return false;
+    std::string rbf = low.substr(open + 5, close - open - 5);
+    const size_t slash = rbf.find_last_of('/');
+    if (slash != std::string::npos) rbf = rbf.substr(slash + 1);
+    return CoreIndex::normalise(rbf).compare(0, 5, "AO486") == 0;
+}
+
+std::vector<std::string> SystemCatalog::mglGames(const std::vector<std::string> &roots) {
+    std::vector<std::string> games;
+    std::vector<std::pair<std::string, int>> pending;
+    for (const std::string &folder : mglGameFolders(roots)) pending.push_back({folder, 0});
+    while (!pending.empty()) {
+        const std::pair<std::string, int> current = pending.back();
+        pending.pop_back();
+        DIR *d = opendir(current.first.c_str());
+        if (!d) continue;
+        while (dirent *entry = readdir(d)) {
+            const std::string name = entry->d_name;
+            if (name.empty() || name[0] == '.') continue;
+            const std::string full = current.first + "/" + name;
+            if (extensionOf(name) == "mgl") {
+                if (isPcMglGame(full)) games.push_back(full);
+            } else if (current.second < 2 && !isIgnoredDirectory(name) && isDirectory(full)) {
+                pending.push_back({full, current.second + 1});
+            }
+        }
+        closedir(d);
+    }
+    return games;
 }
