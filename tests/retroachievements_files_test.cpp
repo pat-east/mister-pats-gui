@@ -9,6 +9,7 @@
 #include <fstream>
 #include <sstream>
 #include <string>
+#include <vector>
 #include <sys/stat.h>
 #include <unistd.h>
 #include <utime.h>
@@ -51,6 +52,7 @@ int main() {
         RaFiles::rememberGame(p, "/g/SNES/B.sfc", 13);
         check(RaFiles::rememberedGame(p, "/g/SNES/A.zip") == 12, "an archived ROM is found by its zip");
         check(RaFiles::rememberedGame(p, "/g/SNES/B.sfc") == 13 && RaFiles::rememberedGame(p, "/g/SNES/B") == 0, "a file by its path only");
+        check(RaFiles::rememberedGame(p, "") == 0, "no ROM (a disc game): no game, not the last one remembered");
         std::remove((p.directory + "/game-ids.tsv").c_str());
         rmdir(p.directory.c_str());
     }
@@ -173,6 +175,49 @@ int main() {
         check(RaGameHash::hashedBytes(7, nes + std::string(512, 't'), covered, e) && covered.size() == 100 + 512 - 512, "NES: a trainer is removed too");
         check(RaGameHash::hashedBytes(1, rom, covered, e) && covered == rom, "Mega Drive: the whole file");
         check(!RaGameHash::hashedBytes(12, rom, covered, e), "an unsupported console is refused");
+        {
+        // A PlayStation disc, made here: sector 16 names the root folder (sector 20), which holds SYSTEM.CNF (21) and the program (22, 23).
+        std::vector<std::string> sectors(24, std::string(2048, '\0'));
+        auto le = [](std::string &s, size_t at, uint32_t v) { for (int b = 0; b < 4; ++b) s[at + b] = char(v >> (8 * b) & 0xff); };
+        size_t at = 0;
+        auto record = [&](const std::string &name, uint32_t sector, uint32_t size) {
+            std::string &dir = sectors[20];
+            const size_t length = (33 + name.size() + 1) & ~size_t(1);
+            dir[at] = char(length);
+            le(dir, at + 2, sector);
+            le(dir, at + 10, size);
+            dir[at + 32] = char(name.size());
+            dir.replace(at + 33, name.size(), name);
+            at += length;
+        };
+        sectors[16].replace(1, 5, "CD001");
+        le(sectors[16], 156 + 2, 20);
+        le(sectors[16], 156 + 10, 2048);
+        record("SYSTEM.CNF;1", 21, 40);
+        record("SLUS_000.01;1", 22, 4096);
+        sectors[21].replace(0, 33, "BOOT = cdrom:\\SLUS_000.01;1\r\nTCB");
+        sectors[22].replace(0, 8, "PS-X EXE");
+        le(sectors[22], 28, 100);   // 100 bytes of program after the header
+        sectors[23] = std::string(2048, 'x');
+        const std::string wanted = RaGameHash::md5("SLUS_000.01" + sectors[22] + sectors[23].substr(0, 100));
+        const std::string folder = "/tmp/ra-disc-" + std::to_string(getpid());
+        mkdir(folder.c_str(), 0700);
+        {
+            std::ofstream iso(folder + "/game.iso", std::ios::binary), bin(folder + "/Game (Disc 1).bin", std::ios::binary);
+            const std::string sync = std::string(1, '\0') + std::string(10, '\xff') + std::string(1, '\0');
+            for (const std::string &data : sectors) {
+                iso << data;
+                bin << sync << std::string(12, '\0') << data << std::string(280, '\0');   // 2352 bytes, user data from 24
+            }
+            std::ofstream(folder + "/game.cue") << "FILE \"Game (Disc 1).bin\" BINARY\r\n  TRACK 01 MODE2/2352\r\n    INDEX 01 00:00:00\r\n";
+        }
+        std::string hash;
+        check(RaGameHash::consoleFor("PSX", "a.cue") == 12 && RaGameHash::consoleFor("PSX", "a.chd") == 0, "PlayStation: cue images, no chd");
+        check(RaGameHash::hashRom(12, folder + "/game.cue", hash, e) && hash == wanted, "PlayStation: a raw image named by a cue sheet");
+        check(RaGameHash::hashRom(12, folder + "/game.iso", hash, e) && hash == wanted, "PlayStation: a cooked image gives the same hash");
+        for (const char *name : {"/game.iso", "/game.cue", "/Game (Disc 1).bin"}) unlink((folder + name).c_str());
+        rmdir(folder.c_str());
+        }
         check(RaGameHash::consoleFor("SNES", "x.sfc") == 3 && RaGameHash::consoleFor("Gameboy", "a.gbc") == 6 && RaGameHash::consoleFor("Gameboy", "a.gb") == 4, "consoleFor: SNES, GB, GBC");
         check(RaGameHash::consoleFor("SMS", "a.gg") == 15 && RaGameHash::consoleFor("MegaDrive", "a.smd") == 0 && RaGameHash::consoleFor("PSX", "a.cue") == 0, "consoleFor: GG, interleaved SMD and PSX");
 

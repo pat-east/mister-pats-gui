@@ -469,16 +469,26 @@ void PatsGuiScreen::update(float deltaSeconds) {
         patsgui::NetworkLink link;
         networkState(address, link);
         if (address != values_.address || link != values_.link) {
-            // The network came up after the GUI (half a minute after power-on): a profile that failed for lack of it is asked for once now,
-            // not on a timer. refreshProfile does nothing without a key, while a request is out, or when the saved answer is fresh.
-            if (values_.link == patsgui::NetworkLink::Offline && link != patsgui::NetworkLink::Offline && settingsAdapters_)
-                if (patsgui::RetroAchievementsService *ra = settingsAdapters_->services().retroAchievementsService) ra->refreshProfile(false);
             values_.address = address;
             values_.link = link;
             dirty_ = true;
         }
         networkTimer_ = link == patsgui::NetworkLink::Offline ? 3.0f : 10.0f;
     }
+    // The network came up after the GUI (half a minute after power-on). Seen here, whichever of the two looks above found it.
+    const int online = values_.link != patsgui::NetworkLink::Offline ? 1 : 0;
+    if (online == 1 && online_ == 0) {
+        // A profile that failed for lack of the network is asked for once now, not on a timer. refreshProfile does nothing without a key,
+        // while a request is out, or when the saved answer is fresh.
+        if (settingsAdapters_)
+            if (patsgui::RetroAchievementsService *ra = settingsAdapters_->services().retroAchievementsService) ra->refreshProfile(false);
+        // A CRT shows no network line (240p) or a small one: say it (bottom right).
+        if (state_.compact) {
+            state_.notice.toast(ui::Text::key("nav.network.connected"));
+            dirty_ = true;
+        }
+    }
+    online_ = online;
     // Developer mode (hidden): CPU and RAM use in the footer, sampled every 2 s from /proc (no storage access).
     patsgui::DeveloperService *dev = settingsAdapters_ ? patsgui::usable(settingsAdapters_->services().developerService) : nullptr;
     if (dev && dev->developerMode()) {

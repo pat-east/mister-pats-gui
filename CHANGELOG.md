@@ -14,12 +14,14 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **More than the official cores.** Settings -> Cores -> Core - Arcade: **Alternative cores** (the official `_alternatives` MRAs), **JTCORES cores** and **JTCORES MRAs**. All off by default; Core and MRA updates then covers them too.
 - **API: the MiSTer Main version.** `GET /api/v1/mister` now returns `mainVersion`, the build stamp the GUI shows next to its version.
 - **API: cover and game data of the inserted disc.** `GET /api/v1/disc` returns what the Disc tab has stored (year, players, co-op, rating, overview, pictures), and `/api/v1/disc/artworks/...` serves cover and screenshots. Reading the disc through the API no longer starts an online lookup.
+- **RetroAchievements for PlayStation games.** The Game options and the API now show the achievements of `.cue`, `.iso` and `.bin` games. `.chd` images have none yet.
 - **API: achievements while a game runs.** `GET /api/v1/games/{system}/{game}/achievements` now works for the game you just started, also one never opened in the GUI, and `POST` fetches what you unlocked since (MCP: `refresh_achievements`).
 - **API: download your game files.** With **Allow managing games**, `GET /api/v1/games/{system}/{game}/files` lists a game's files and `.../files/content?name=` sends one, with resume.
 - **Settings -> Cores -> Core - Arcade.** **Skip verification** (off by default) lists every Arcade game without checking its core and ROM files; it applies when the game list is next built. **Clear MRA cache** forgets earlier check results.
 
 ### Fixed
 
+- **API: a disc game got the achievements of another game.** While it ran, the answer was the set of the game looked up last.
 - **Disc drive status showed "v verified" (#18).** The version was missing until the GUI had reached GitHub. The lines now show the installed version.
 - **Game Boy Advance games did not start (#7).** The core stayed on its start screen. The ROM now goes to the slot of the chosen GBA core.
 - **RetroAchievements: no achievements for a system whose core is named with a date** (on such a list SNES games showed none, in the GUI and in the API).
@@ -27,6 +29,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **CRT: notice when the network is up.** A short "Network connected" appears at the bottom right when the connection is established after the GUI started.
 - **CRT: larger marks and icons.** The round marks and icons in selection lists and the icon of the button at the top right are bigger on the CRT displays.
 - **Icon for TurboGrafx-16 CD.** It now shows a disc under the pad, as Sega CD does. On an existing installation, run Settings -> System -> Download missing icons once.
 - **CRT: more of the changelog on a screen.** Settings -> Updates -> Read full changelog starts with the newest version right under the heading, and on a CRT the text uses the whole width.

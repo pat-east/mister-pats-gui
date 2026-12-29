@@ -38,6 +38,7 @@ void registerStrings() {
     c.set("nav.ethernet", "Ethernet");
     c.set("nav.wifi", "Wi-Fi");
     c.set("nav.offline", "Offline");
+    c.set("nav.network.connected", "Network connected");
     c.set("footer.version", "v{1}");
     c.set("footer.cpu", "CPU");
     c.set("footer.updateAvailable", "Update available");

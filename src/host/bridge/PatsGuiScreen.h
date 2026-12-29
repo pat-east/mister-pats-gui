@@ -104,6 +104,7 @@ private:
     // The network and the drives are looked at on their own timers, as Classic's TopBar does (10 s and 30 s), not only when the minute changes:
     // after boot the network comes up long after the GUI, and the screen must follow within seconds. While offline it looks every 3 s.
     float networkTimer_ = 0.0f, diskTimer_ = 0.0f;
+    int online_ = -1;             // the link at the last look: -1 not looked yet, 0 offline, 1 connected
     float usageTimer_ = 0.0f;     // developer mode: CPU and RAM every 2 s
     ResourceUsage usage_;
     int lastMinute_ = -1;

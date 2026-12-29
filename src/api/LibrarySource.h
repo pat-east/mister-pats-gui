@@ -62,7 +62,7 @@ public:
         (void)systemName;
         return versionPath;
     }
-    // The ROM of a version's file, empty when the system cannot have achievements (arcade, disc, no core).
+    // The ROM of a version's file, empty when the system cannot have achievements (arcade, no core).
     virtual RaRom raRom(const std::string &systemName, const std::string &versionPath) {
         (void)systemName; (void)versionPath;
         return RaRom();

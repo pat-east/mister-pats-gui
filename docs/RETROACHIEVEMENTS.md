@@ -114,5 +114,6 @@ handling have host tests (`make -C tests`).
 
 - Hardcore and the other cores are only as complete as the cores themselves: Mega CD, PC Engine CD and 32X are wired but not
   validated by odelot; NeoGeo, Atari 2600/7800 and Saturn count as casual.
-- Disc systems, N64 and Arcade have no achievements row.
+- PlayStation games have the achievements row for `.cue`, `.iso` and `.bin` images. The hash is rcheevos' one: the boot program named in
+  `SYSTEM.CNF`, only its sectors are read. `.chd` images, the other disc systems, N64 and Arcade have no row.
 - The images folder has no size limit yet.

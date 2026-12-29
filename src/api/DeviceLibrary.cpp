@@ -242,7 +242,7 @@ public:
     RaRom raRom(const std::string &systemName, const std::string &versionPath) override {
         std::lock_guard<std::mutex> lock(mutex_);
         const GameSystem *system = fresh().findSystem(systemName);
-        if (!system || system->isArcade || system->discBased || system->core.empty()) return RaRom();
+        if (!system || system->isArcade || system->core.empty()) return RaRom();
         RaRom rom{system->core, versionPath};
         if (GameLibrary::makeGame(*system, versionPath).isArchive()) {
             const std::string inner = Archive::findRom(versionPath, system->romExts);

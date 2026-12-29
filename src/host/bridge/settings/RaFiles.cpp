@@ -336,6 +336,7 @@ void rememberGame(const Paths &paths, const std::string &romPath, long long game
 }
 
 long long rememberedGame(const Paths &paths, const std::string &path) {
+    if (path.empty()) return 0;   // no ROM (a disc or Arcade game): the prefix test below would match every line
     std::ifstream in(paths.directory + "/game-ids.tsv");
     long long found = 0;
     for (std::string line; std::getline(in, line);) {

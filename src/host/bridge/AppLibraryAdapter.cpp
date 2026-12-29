@@ -1566,7 +1566,7 @@ GameDetail AppLibraryAdapter::detail(const GameRef &ref) {
 patsgui::RaGameProgress AppLibraryAdapter::gameAchievements(const GameRef &ref, const std::string &versionId) {
     if (!achievements_) return patsgui::RaGameProgress();
     const GameSystem *sys = system(ref.system);
-    if (!sys || sys->isArcade || sys->discBased || sys->core.empty()) return patsgui::RaGameProgress();
+    if (!sys || sys->isArcade || sys->core.empty()) return patsgui::RaGameProgress();
     const std::string path = versionId.empty() ? ref.id : versionId;
     const std::string key = sys->name + "|" + path;
     auto it = romPaths_.find(key);
