@@ -1583,6 +1583,12 @@ patsgui::RaGameProgress AppLibraryAdapter::gameAchievements(const GameRef &ref, 
     return achievements_->gameProgress(it->second, sys->core);
 }
 
+void AppLibraryAdapter::refreshGameAchievements(const GameRef &ref, const std::string &versionId) {
+    gameAchievements(ref, versionId);   // finds the ROM
+    const auto it = romPaths_.find(ref.system + "|" + (versionId.empty() ? ref.id : versionId));
+    if (achievements_ && it != romPaths_.end() && !it->second.empty()) achievements_->refreshGame(it->second);
+}
+
 LaunchResult AppLibraryAdapter::launch(const GameRef &ref, const std::string &versionId) {
     LaunchResult result;
     const GameSystem *sys = system(ref.system);
@@ -1665,8 +1671,26 @@ LaunchResult AppLibraryAdapter::launch(const GameRef &ref, const std::string &ve
 DiscStatus AppLibraryAdapter::disc() {
     discWanted_ = true;
     if (!discPolled_) pollDisc();   // the first look must not show the empty defaults
+    return discStatusOf(discSnap_, coreSnap_, artSnap_);
+}
+
+DiscStatus AppLibraryAdapter::discPeek() {
+    const DiscDriveService::Snapshot drive = context_.discDrive.snapshot();
+    const DiscArtworkService::Snapshot art = context_.discArtwork.snapshot();
+    DiscStatus s = discStatusOf(drive, context_.discCores.snapshot(), art);
+    // A PlayStation disc without a known title is never looked up (DiscArtworkService::request): no artwork to wait for.
+    const bool unnamed = drive.system == DiscDriveService::System::PlayStation && drive.title == "PlayStation disc";
+    if (drive.state == DiscDriveService::MediaState::Readable && !drive.title.empty() && !unnamed) {
+        s.artworkId = DiscArtworkService::cacheKeyOf(drive);
+        s.artworkSearching = art.cacheKey == s.artworkId && art.state == DiscArtworkService::State::Searching;
+    }
+    return s;
+}
+
+DiscStatus AppLibraryAdapter::discStatusOf(const DiscDriveService::Snapshot &drive, const DiscCoreManager::Status &cores,
+                                           const DiscArtworkService::Snapshot &art) const {
     DiscStatus s;
-    switch (discSnap_.state) {
+    switch (drive.state) {
         case DiscDriveService::MediaState::NoDrive:      s.media = DiscStatus::Media::NoDrive; break;
         case DiscDriveService::MediaState::NoDisc:       s.media = DiscStatus::Media::NoDisc; break;
         case DiscDriveService::MediaState::Checking:     s.media = DiscStatus::Media::Checking; break;
@@ -1674,33 +1698,33 @@ DiscStatus AppLibraryAdapter::disc() {
         case DiscDriveService::MediaState::Unsupported:  s.media = DiscStatus::Media::Unsupported; break;
         case DiscDriveService::MediaState::Unreadable:   s.media = DiscStatus::Media::Unreadable; break;
     }
-    switch (discSnap_.system) {
+    switch (drive.system) {
         case DiscDriveService::System::PlayStation: s.console = DiscStatus::Console::PlayStation; break;
         case DiscDriveService::System::Saturn:      s.console = DiscStatus::Console::Saturn; break;
         default:                                    s.console = DiscStatus::Console::Unknown; break;
     }
-    s.device = discSnap_.device;
-    s.model = discSnap_.model;
-    s.title = discSnap_.title;
-    s.identifier = discSnap_.identifier;
-    s.region = discSnap_.region;
-    s.error = discSnap_.error;
-    s.generation = discSnap_.generation;
-    s.coreReady = coreSnap_.readyFor(discSnap_.system);
+    s.device = drive.device;
+    s.model = drive.model;
+    s.title = drive.title;
+    s.identifier = drive.identifier;
+    s.region = drive.region;
+    s.error = drive.error;
+    s.generation = drive.generation;
+    s.coreReady = cores.readyFor(drive.system);
     s.packageBusy = context_.discInstaller.busy();
     if (!s.coreReady) {
-        const bool rbfMissing = discSnap_.system == DiscDriveService::System::PlayStation
-            ? !coreSnap_.psxCoreInstalled
-            : discSnap_.system == DiscDriveService::System::Saturn && !coreSnap_.saturnCoreInstalled;
+        const bool rbfMissing = drive.system == DiscDriveService::System::PlayStation
+            ? !cores.psxCoreInstalled
+            : drive.system == DiscDriveService::System::Saturn && !cores.saturnCoreInstalled;
         s.blocker = rbfMissing ? DiscStatus::Blocker::CoreMissing : DiscStatus::Blocker::PackageMissing;
     }
     s.launching = launching_;
     s.backupBusy = backupJob_.active();
     if (s.coreReady) {   // Classic: ready, but the MGL path is empty -> A says "The Physical Disc MGL is unavailable."
-        const std::string &mgl = discSnap_.system == DiscDriveService::System::PlayStation ? coreSnap_.psxMgl : coreSnap_.saturnMgl;
+        const std::string &mgl = drive.system == DiscDriveService::System::PlayStation ? cores.psxMgl : cores.saturnMgl;
         s.mglMissing = mgl.empty();
     }
-    switch (artSnap_.state) {
+    switch (art.state) {
         case DiscArtworkService::State::Idle:      s.artState = DiscStatus::ArtState::Idle; break;
         case DiscArtworkService::State::Searching:
             // Backstop: an artwork lookup that has run for two minutes is shown as "none found".
@@ -1710,12 +1734,12 @@ DiscStatus AppLibraryAdapter::disc() {
         case DiscArtworkService::State::Ready:     s.artState = DiscStatus::ArtState::Ready; break;
         case DiscArtworkService::State::Missing:   s.artState = DiscStatus::ArtState::Missing; break;
     }
-    s.year = artSnap_.releaseYear;
-    s.players = artSnap_.players;
-    s.rating = artSnap_.rating;
-    s.coop = artSnap_.coop;
-    s.overview = artSnap_.overview;
-    s.screenshotCount = int(artSnap_.screenshots.size());
+    s.year = art.releaseYear;
+    s.players = art.players;
+    s.rating = art.rating;
+    s.coop = art.coop;
+    s.overview = art.overview;
+    s.screenshotCount = int(art.screenshots.size());
     return s;
 }
 

@@ -256,6 +256,7 @@ void PatsGuiScreen::answerApiCalls() {
             patsgui::GameRef ref;
             ref.system = args["system"].asString();
             ref.id = args["game"].asString();
+            if (args["refresh"].boolean) adapter->refreshGameAchievements(ref, args["version"].asString());
             const patsgui::RaGameProgress progress = adapter->gameAchievements(ref, args["version"].asString());
             using Phase = patsgui::RaGameProgress::Phase;
             api::JsonWriter j;
@@ -303,6 +304,11 @@ void PatsGuiScreen::answerApiCalls() {
             if (call.op == "job.get") status = apigui::jobGet(service, job, body);
             else if (call.op == "job.start") { status = apigui::jobStart(service, job, call.args, body); apiJobsWatch_ = true; }
             else if (call.op == "job.cancel") status = apigui::jobCancel(service, job, body);
+        }
+        else if (call.op.compare(0, 8, "folders.") == 0 && parsed) {
+            patsgui::LibraryService *service = settingsAdapters_ ? settingsAdapters_->services().libraryService : nullptr;
+            if (call.op == "folders.get") status = apigui::gameFoldersGet(service, body);
+            else if (call.op == "folders.put") status = apigui::gameFoldersPut(service, call.args, body);
         }
         else if (call.op == "arcade.verdicts") status = apigui::arcadeVerdicts(library_.get(), body);
         else if (call.op.compare(0, 5, "disc.") == 0 && parsed) {

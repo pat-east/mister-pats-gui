@@ -49,7 +49,7 @@ layout: c240-look-text130-library_cores.list: elided: "Checked 2 minut..." at 38
 layout: c240-look-text130-library_cores.list: elided: "Pick the files to install. Files that are not installed or c..." at 125,78 383x18
 layout: c240-look-text130-library_cores.list: overlap: "Search connected drives for games and save a list the menus can load quickly. Run" at 30,167 573x18 with "12 selected  ·  9 cores + 3 MRAs  ·  download: 20.7 MB" at 125,170
 layout: c240-look-text130-library_scan.working: overlap: "Search connected drives for games and save a list the menus can load quickly. Run" at 30,167 573x18 with "Running for 0:00" at 274,174
-layout: c240-look-text130-standard_choice: overlap: "Search connected drives for games and save a list the menus can load quickly. Run" at 30,167 573x18 with "Europe" at 215,162
+layout: c240-look-text130-standard_choice: overlap: "Search connected drives for games and save a list the menus can load quickly. Run" at 30,167 573x18 with "Europe" at 224,162
 layout: c240-look-text130-system_discinstall.failed: overlap: "View details about this MiSTer, its hardware, storage, network and software." at 30,167 521x18 with "installed." at 202,163
 layout: c240-look-text130-system_wifi.networks: elided: "Connect to W..." at 202,42 145x24
 layout: c240-look-text130-updates_confirm: overlap: "When on, check GitHub for a newer GUI after startup once Internet is available." at 30,167 538x18 with "Version 0.9.0" at 202,175

@@ -308,6 +308,7 @@ struct FakeLibrary : api::LibrarySource {
         if (system == "Neo Geo CD") return {{"/g/ng/Metal Slug", "Metal Slug", {}, {}}};
         return {};
     }
+    api::RaRom raRom(const std::string &, const std::string &path) override { return {"_Console/Genesis", path}; }
     std::vector<std::string> favoritePaths() override { return {"/g/SoR-us.md"}; }
     std::vector<std::string> recentPaths() override { return {"/g/Sonic.md"}; }
     long long fileSize(const std::string &path) override { return path == "/g/ng/Metal Slug" ? -1 : 1024; }
@@ -935,6 +936,7 @@ struct FakeFacts : api::MisterFactsSource {
     api::MisterFacts mister() override {
         api::MisterFacts f;
         f.hostname = "mister-test";
+        f.mainVersion = "261227";
         f.addresses = {"192.168.1.9"};
         f.uptimeSeconds = 90;
         f.memoryTotal = 1000;
@@ -975,7 +977,7 @@ void misterChecks() {
         return a.handle(q);
     };
     api::Response r = call("GET", "/api/v1/mister");
-    check(r.status == 200 && has(r.body, "\"hostname\":\"mister-test\"") && has(r.body, "\"freeBytes\":400") && has(r.body, "\"name\":\"SD card\"") && has(r.body, "\"label\":\"Processor\""), "GET /mister: facts as data");
+    check(r.status == 200 && has(r.body, "\"hostname\":\"mister-test\"") && has(r.body, "\"freeBytes\":400") && has(r.body, "\"name\":\"SD card\"") && has(r.body, "\"label\":\"Processor\"") && has(r.body, "\"mainVersion\":\"261227\""), "GET /mister: facts as data");
     r = call("GET", "/api/v1/gui");
     check(r.status == 200 && has(r.body, "\"version\":\"0.10.3\"") && has(r.body, "\"apiVersion\":\"1\"") && has(r.body, "\"pinnedVersion\":\"0.10.2\"") && has(r.body, "\"theGamesDb\":true") && has(r.body, "\"gameInfoAvailable\""), "GET /gui: version, library, features");
     check(call("POST", "/api/v1/mister").status == 405 && call("GET", "/api/v1/mister/reboot").status == 405, "wrong methods: 405");
@@ -1248,6 +1250,77 @@ void iniChecks() {
     if (std::system(cmd.c_str()) != 0) std::printf("(scratch files stay in %s)\n", root.c_str());
 }
 
+// GET /disc with what the card holds for the inserted disc, and its pictures.
+void discChecks() {
+    std::printf("-- disc artwork\n");
+    struct DiscGui : api::GuiLink {
+        std::string reply = "{\"media\":\"readable\",\"console\":\"saturn\",\"title\":\"DISCWORLD\",\"coreReady\":true,\"artworkId\":\"saturn-T-1\"}";
+        bool call(const std::string &op, const std::string &, int, int &status, std::string &body) override {
+            status = 200;
+            body = reply;
+            return op == "disc.get";
+        }
+    };
+    char templ[] = "/tmp/mister-disc-XXXXXX";
+    const std::string root = mkdtemp(templ);
+    auto status = std::make_shared<FakeStatus>();
+    auto gui = std::make_shared<DiscGui>();
+    api::ApiSettings settings;
+    settings.hostNames = {"mister"};
+    settings.discCacheDir = root;
+    api::Api a(settings, status, std::make_shared<FakeLibrary>());
+    api::ApiConfig config;
+    config.token = "K7M29QXA";
+    a.setConfig(config);
+    a.setGui(gui);
+    auto call = [&](const std::string &path) { return a.handle(get(path, "K7M29QXA")); };
+
+    api::Response r = call("/api/v1/disc");
+    check(r.status == 200 && has(r.body, "\"title\":\"DISCWORLD\"") && has(r.body, "\"artworkState\":\"notLookedUp\"") && has(r.body, "\"screenshotCount\":0") && has(r.body, "\"boxart\":null") && !has(r.body, "\"year\""), "nothing stored: the drive's state, notLookedUp");
+    check(call("/api/v1/disc/artworks/boxart").status == 404 && call("/api/v1/disc/artworks/screenshots/1").status == 404, "nothing stored: no pictures");
+
+    const std::string dir = root + "/saturn-T-1";
+    mkdir(dir.c_str(), 0755);
+    writeAll(dir + "/metadata.json", "{\"release_year\":\"1996\",\"thegamesdb_game_id\":\"42\"}");
+    r = call("/api/v1/disc");
+    check(has(r.body, "\"artworkState\":\"ready\"") && has(r.body, "\"year\":\"1996\"") && !has(r.body, "\"players\""), "a year only: ready, other fields left out");
+    writeAll(dir + "/metadata.json", "{}");
+    check(has(call("/api/v1/disc").body, "\"artworkState\":\"missing\""), "looked up, nothing found: missing");
+
+    writeAll(dir + "/metadata.json", "{\"release_year\":\"1996\",\"thegamesdb_game_id\":\"42\"}");
+    writeAll(dir + "/thegamesdb-details.json", "{\"game_id\":\"42\",\"players\":\"1\",\"coop\":\"No\",\"rating\":\"T - Teen\",\"overview\":\"A wizard.\"}");
+    writeAll(dir + "/boxart.jpg", "COVER");
+    writeAll(dir + "/screenshot-1.jpg", "SHOT1");
+    writeAll(dir + "/screenshot-3.jpg", "SHOT3");
+    r = call("/api/v1/disc");
+    check(has(r.body, "\"players\":\"1\"") && has(r.body, "\"coop\":\"No\"") && has(r.body, "\"rating\":\"T - Teen\"") && has(r.body, "\"overview\":\"A wizard.\"") && has(r.body, "\"screenshotCount\":2") && has(r.body, "/api/v1/disc/artworks/boxart?disc=saturn-T-1&v="), "stored data: the fields and picture links");
+
+    r = call("/api/v1/disc/artworks/boxart");
+    check(r.status == 200 && r.contentType == "image/jpeg" && r.body == "COVER", "the cover");
+    check(call("/api/v1/disc/artworks/screenshots/2").body == "SHOT3" && call("/api/v1/disc/artworks/screenshots/3").status == 404, "n counts the pictures there are");
+    check(call("/api/v1/disc/artworks/screenshots/0").status == 400, "n starts at 1");
+    api::Request sized = get("/api/v1/disc/artworks/boxart", "K7M29QXA");
+    sized.query["size"] = "huge";
+    check(a.handle(sized).status == 400, "an unknown size: 400");
+    std::string tag;
+    for (const auto &h : r.headers) if (h.first == "ETag") tag = h.second;
+    api::Request again = get("/api/v1/disc/artworks/boxart", "K7M29QXA");
+    again.ifNoneMatch = tag;
+    check(!tag.empty() && a.handle(again).status == 304, "the same disc: 304");
+    gui->reply = "{\"media\":\"readable\",\"artworkId\":\"saturn-T-2\"}";
+    check(a.handle(again).status == 404, "another disc: the old tag does not answer for it");
+
+    gui->reply = "{\"media\":\"readable\",\"artworkId\":\"saturn-T-2\",\"artworkState\":\"searching\"}";
+    check(has(call("/api/v1/disc").body, "\"artworkState\":\"searching\""), "a lookup under way");
+    gui->reply = "{\"media\":\"noDisc\"}";
+    r = call("/api/v1/disc");
+    check(r.status == 200 && !has(r.body, "artwork") && !has(r.body, "screenshotCount"), "no disc: no artwork fields");
+    gui->reply = "{\"media\":\"readable\",\"artworkId\":\"../saturn-T-1\"}";
+    check(call("/api/v1/disc/artworks/boxart").status == 404, "an id that leaves the folder is not read");
+    status->snapshot.guiShowing = false;
+    check(call("/api/v1/disc").status == 409 && call("/api/v1/disc/artworks/boxart").status == 409, "a game runs: gui_not_showing");
+}
+
 void guiCallChecks() {
     std::printf("-- gui calls\n");
     auto status = std::make_shared<FakeStatus>();
@@ -1279,15 +1352,32 @@ void guiCallChecks() {
     r = a.handle(get(path, "K7M29QXA"));
     check(r.status == 409 && has(r.body, "gui_not_showing") && gui->lastOp.empty(), "a game running: 409 gui_not_showing, the GUI is not asked");
     check(a.handle(get(path, "WRONG123")).status == 401, "needs the token");
-    {   // a game runs and the GUI saved the set earlier: the service answers it itself
-        api::ApiSettings withSaved = settings;
-        withSaved.savedAchievements = [](const std::string &file, std::string &body) { body = "{\"phase\":\"ready\",\"saved\":true}"; return file == "/g/Sonic.md"; };
-        api::Api b(withSaved, status, std::make_shared<FakeLibrary>());
+    {   // a game runs: the service looks the set up itself
+        struct FakeAchievements : api::AchievementSource {
+            api::RaRom rom;
+            bool refresh = false;
+            std::string answer(const api::RaRom &r, bool again) override { rom = r; refresh = again; return "{\"phase\":\"searching\"}"; }
+        };
+        auto own = std::make_shared<FakeAchievements>();
+        api::ApiSettings withOwn = settings;
+        withOwn.achievements = own;
+        api::Api b(withOwn, status, std::make_shared<FakeLibrary>());
         b.setConfig(config);
         b.setGui(gui);
         r = b.handle(get(path, "K7M29QXA"));
-        check(r.status == 200 && has(r.body, "\"saved\":true") && gui->lastOp.empty(), "a game running: the saved list, the GUI is not asked");
-        check(b.handle(get("/api/v1/games/genesis/" + rage + "/achievements", "K7M29QXA")).status == 409, "no saved list: 409 as before");
+        check(r.status == 200 && has(r.body, "searching") && own->rom.file == "/g/Sonic.md" && !own->refresh && gui->lastOp.empty(), "a game running: the service answers, the GUI is not asked");
+        api::Request again = get(path, "K7M29QXA");
+        again.method = "POST";
+        check(b.handle(again).status == 202 && own->refresh, "POST asks RetroAchievements again: 202");
+        again.method = "DELETE";
+        check(b.handle(again).status == 405, "other methods: 405");
+        status->snapshot.guiShowing = true;
+        gui->answers = true;
+        again.method = "POST";
+        check(b.handle(again).status == 202 && gui->lastOp == "achievements" && has(gui->lastArgs, "\"refresh\":true"), "POST with the GUI on screen: the GUI refreshes");
+        status->snapshot.guiShowing = false;
+        gui->answers = false;
+        gui->lastOp.clear();
     }
 
     // The profile.
@@ -1315,6 +1405,12 @@ void guiCallChecks() {
     r = patch("{\"startTab\":\"games\"}");
     check(r.status == 200 && gui->lastOp == "settings.patch" && gui->lastArgs == "{\"startTab\":\"games\"}", "PATCH passes the body to the GUI");
     check(patch("").status == 400 && patch(std::string(5000, ' ')).status == 400, "an empty or huge body: 400");
+    auto folders = [&](const std::string &method, const std::string &body) {
+        api::Request p = get("/api/v1/library/folders", "K7M29QXA"); p.method = method; p.body = body; return a.handle(p); };
+    check(folders("GET", "").status == 200 && gui->lastOp == "folders.get", "GET /library/folders asks the GUI");
+    r = folders("PUT", "{\"mergeSameSystem\":true}");
+    check(r.status == 200 && gui->lastOp == "folders.put" && gui->lastArgs == "{\"mergeSameSystem\":true}", "PUT /library/folders passes the body on");
+    check(folders("PUT", "").status == 400 && folders("DELETE", "").status == 405, "folders: no body 400, other methods 405");
     api::Request wrong = get("/api/v1/gui/settings", "K7M29QXA");
     wrong.method = "DELETE";
     check(a.handle(wrong).status == 405, "other methods: 405");
@@ -2129,6 +2225,7 @@ int main() {
     playlistChecks();
     misterChecks();
     guiCallChecks();
+    discChecks();
     arcadeAndPlaylistRandomChecks();
     iconChecks();
     hashChecks();

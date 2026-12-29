@@ -21,19 +21,20 @@ void writeAchievements(api::JsonWriter &j, const patsgui::RaGameProgress &progre
     j.endArray();
 }
 
-bool savedAchievements(const RaFiles::Paths &paths, const std::string &path, std::string &body) {
+bool savedAchievements(const RaFiles::Paths &paths, const std::string &path, std::string &body, long long *fetched) {
     const long long id = RaFiles::rememberedGame(paths, path);
     RaFiles::AccountRecord account;
     if (id <= 0 || !RaFiles::loadAccount(paths, account) || account.user.empty()) return false;
     long long fetchedAt = 0;
     std::string json, why;
     patsgui::RaGameProgress progress;
-    if (!RaFiles::loadStamped(RaFiles::gameCachePath(paths, account.user, id), fetchedAt, json) || !RaProfile::parseGameProgress(json, progress, why)) return false;
+    if (!RaFiles::loadStamped(RaFiles::gameCachePath(paths, account.user, id), fetchedAt, json) || !RaProfile::parseGameProgress(json, progress, why) || progress.phase != patsgui::RaGameProgress::Phase::Ready) return false;
     api::JsonWriter j;
     j.beginObject().key("phase").value("ready").key("saved").value(true).key("fetchedAt").value(fetchedAt);
     writeAchievements(j, progress);
     j.endObject();
     body = j.str();
+    if (fetched) *fetched = fetchedAt;
     return true;
 }
 

@@ -1,10 +1,25 @@
+#include <memory>
+
 #include "api/ApiService.h"
-#include "bridge/RaAnswer.h"
+#include "bridge/RaLookupService.h"
+#include "Preferences.h"
 
 namespace api {
 
-std::function<bool(const std::string &, std::string &)> makeSavedAchievements() {
-    return [](const std::string &path, std::string &body) { return apigui::savedAchievements(RaFiles::Paths(), path, body); };
-}
+namespace {
+class DeviceAchievements : public AchievementSource {
+public:
+    std::string answer(const RaRom &rom, bool refresh) override { return lookup_.answer(rom.core, rom.file, refresh); }
+
+private:
+    apigui::RaLookupService lookup_{RaFiles::Paths(), [] {
+        Preferences preferences;
+        preferences.load();
+        return preferences.retroAchievementsEnabled();
+    }};
+};
+}  // namespace
+
+std::shared_ptr<AchievementSource> makeAchievementSource() { return std::make_shared<DeviceAchievements>(); }
 
 }  // namespace api

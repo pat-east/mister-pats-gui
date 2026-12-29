@@ -11,6 +11,9 @@
 #include <unistd.h>
 #include <sys/statvfs.h>
 
+#include "CoreIndex.h"
+#include "GameDatabase.h"
+#include "GameFolders.h"
 #include "GameInfoJob.h"
 #include "LibraryScan.h"
 #include "LibretroIndex.h"
@@ -204,6 +207,69 @@ void AppLibrarySettings::refreshLogin() {
 }
 
 // ---- Preferences (Classic: the same Preferences setters, SettingsScreen.cpp:310, 664, 704, 713, 720, 734)
+namespace {
+
+// How many system folders a drive or folder holds, for the Game folders window.
+int systemsIn(const std::string &path, const CoreIndex &cores) { return int(SystemCatalog::discover({path}, cores).size()); }
+
+patsgui::GameFolderEntry folderEntry(const std::string &path, bool added, bool on, const CoreIndex &cores) {
+    patsgui::GameFolderEntry out;
+    out.path = path;
+    out.added = added;
+    out.on = on;
+    out.reachable = gamefolders::reachable(path);
+    out.systems = out.reachable ? systemsIn(path, cores) : 0;
+    return out;
+}
+
+}  // namespace
+
+patsgui::GameFolderSettings AppLibrarySettings::gameFolders() {
+    const gamefolders::Config config = env_.context.preferences.gameFolders();
+    std::vector<std::string> drives = GameDatabase::mountPoints();
+    CoreIndex cores;
+    cores.scan(drives);
+    for (const std::string &path : config.off)   // a drive that is switched off stays listed while it is not connected
+        if (gamefolders::isDrive(path) && !gamefolders::contains(drives, path)) drives.push_back(path);
+
+    patsgui::GameFolderSettings out;
+    out.merge = config.merge;
+    for (const std::string &drive : drives)
+        out.entries.push_back(folderEntry(drive, false, !gamefolders::contains(config.off, drive), cores));
+    for (const std::string &folder : config.custom)
+        out.entries.push_back(folderEntry(folder, true, !gamefolders::contains(config.off, folder), cores));
+    return out;
+}
+
+patsgui::GameFolderAdd AppLibrarySettings::checkGameFolder(const patsgui::GameFolderSettings &edited, const std::string &typed,
+                                                           patsgui::GameFolderEntry &entry) {
+    gamefolders::Config config;
+    for (const patsgui::GameFolderEntry &e : edited.entries)
+        if (e.added) config.custom.push_back(e.path);
+    std::string path = typed;
+    switch (gamefolders::add(config, path)) {
+        case gamefolders::AddResult::NotAbsolute: return patsgui::GameFolderAdd::NotAbsolute;
+        case gamefolders::AddResult::NotFound: return patsgui::GameFolderAdd::NotFound;
+        case gamefolders::AddResult::AlreadyThere: return patsgui::GameFolderAdd::AlreadyThere;
+        case gamefolders::AddResult::Covered: return patsgui::GameFolderAdd::Covered;
+        case gamefolders::AddResult::Ok: break;
+    }
+    CoreIndex cores;
+    cores.scan(GameDatabase::mountPoints());
+    entry = folderEntry(path, true, true, cores);
+    return patsgui::GameFolderAdd::Ok;
+}
+
+void AppLibrarySettings::saveGameFolders(const patsgui::GameFolderSettings &settings) {
+    gamefolders::Config config;
+    config.merge = settings.merge;
+    for (const patsgui::GameFolderEntry &e : settings.entries) {
+        if (e.added) config.custom.push_back(e.path);
+        if (!e.on) config.off.push_back(e.path);
+    }
+    env_.context.preferences.setGameFolders(config);
+}
+
 bool AppLibrarySettings::organizeGameVersions() const { return env_.context.preferences.organizeGameVersions(); }
 
 void AppLibrarySettings::setOrganizeGameVersions(bool on) {

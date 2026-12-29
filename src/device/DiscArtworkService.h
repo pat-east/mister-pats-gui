@@ -38,6 +38,8 @@ public:
     void refresh(const DiscDriveService::Snapshot &disc);
     void reload(const DiscDriveService::Snapshot &disc);
     Snapshot snapshot() const;
+    // The folder below disc-cache/ that holds this disc's artwork.
+    static std::string cacheKeyOf(const DiscDriveService::Snapshot &disc);
 
 private:
     struct Request {

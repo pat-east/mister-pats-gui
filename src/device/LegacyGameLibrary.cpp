@@ -3,6 +3,7 @@
 #include "KeptFile.h"
 #include "SettingsText.h"
 #include "LegacyGameLibrary.h"
+#include "GameFolders.h"
 
 #include "CoreAssociations.h"
 #include "CoreIndex.h"
@@ -306,6 +307,11 @@ bool LegacyGameLibrary::loadFromDatabase() {
         if (!entry.dir.empty()) {
             system.romDirs.push_back(entry.dir);
             system.mediaDirs.push_back(entry.dir + "/media");
+            for (const std::string &dir : gamefolders::otherSystemDirs(entry.dir, GameDatabase::mountPoints(), &SystemCatalog::keyFor)) {
+                system.romDirs.push_back(dir);
+                system.mediaDirs.push_back(dir + "/media");
+            }
+            if (!gamefolders::current().custom.empty()) system.mediaDirs.push_back(gamefolders::cardMediaDir(entry.key));
         }
 
         // Needed to look inside a zip: MiSTer addresses an archived ROM as
@@ -543,6 +549,21 @@ void BaseGameLibrary::resolveArtwork(const GameSystem &system, Game &game, Artwo
         game.backgroundCandidates.insert(game.backgroundCandidates.end(),
                                          backgroundFallbacks.begin(), backgroundFallbacks.end());
         break;
+    }
+
+    // A game in an added folder (Game folders): its pictures are written to the SD card, and those come first; pictures lying next to the
+    // game are still shown.
+    if (gamefolders::isInAddedFolder(path)) {
+        const std::string media = gamefolders::cardMediaDir(system.dbKey) + "/" + game.name;
+        const std::vector<std::string> box = boxartCandidates(media, variant);
+        const std::vector<std::string> background = backgroundCandidates(
+            media + "-BG", variant != ArtworkVariant::Full && variant != ArtworkVariant::Detail);
+        game.boxartFallback = game.boxart;
+        game.backgroundFallback = game.background;
+        game.boxart = box.front();
+        game.background = background.front();
+        game.boxartCandidates.insert(game.boxartCandidates.begin(), box.begin(), box.end());
+        game.backgroundCandidates.insert(game.backgroundCandidates.begin(), background.begin(), background.end());
     }
 
     // A grouped game's display name no longer contains its region/revision suffix, while

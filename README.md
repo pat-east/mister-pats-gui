@@ -199,6 +199,7 @@ usual toolkits and calls for careful, measured software rendering — see
 
 - **Everything in one place:** your whole library, by system, by playlist or as one list.
 - **Search and filter:** by name, genre, players, decade or publisher.
+- **Games on a NAS:** add a mounted network share as a game folder, next to the SD card and USB drives.
 - **Looks like a console:** box art, screenshots and preview videos, in four views.
 
 **Play**
@@ -258,6 +259,12 @@ Everything the GUI does, including where to find each setting.
 - **Find games quickly:** search within Home, Favorites, a console, Arcade or Games. With a keyboard, press S to
   search and type; Enter is Done. L2/R2 jump between initial letters in large libraries. In the List and Sliding views the covers of the
   games around the cursor are loaded ahead, so they are there when you get to them.
+- **Choose where your games come from:** Settings → Library → Game folders switches the SD card or a
+  USB drive off and adds folders of your own. A network share on a NAS works this way: mount it as you
+  do today (for example with `cifs_mount.sh`), then add its path. The GUI does not mount or manage
+  shares yet. If a system is in several folders, you choose whether they are merged or only the largest
+  one is read. Box art for added folders is saved on the SD card. See
+  [game-folders.md](docs/help/game-folders.md).
 - **Keep regional and language versions together:** choose a ROM version when needed; the last
   successfully started version is remembered.
 - **Review a game before starting it:** open a detail panel with large box art, sorted ROM
@@ -349,7 +356,7 @@ No. Everything the GUI offers works with a controller. A keyboard works as well,
   adapts
 - SSH access for the existing-installation procedure; a new MiSTer Fusion card can use the
   guided first-install script in [INSTALL.md](docs/INSTALL.md)
-- Your game library on the SD card or one or more USB volumes, wherever the MiSTer finds it
+- Your game library on the SD card, on one or more USB volumes or on a network share you have mounted
 
 ## Installation
 
@@ -520,14 +527,10 @@ dated. Finished work is recorded in [CHANGELOG.md](CHANGELOG.md), not here.
 - [ ] **System updates from the GUI.** Investigate using the official MiSTer updater or Update All;
       show what will change, progress and restart needs, and resolve safe pre-update backup and
       SSH recovery without sourcing or managing ROM or BIOS files.
-- [ ] **Games on a NAS.** Use game collections on a network share (`/media/network`, CIFS/Samba) as
-      library roots, next to the SD card and USB drives.
-- [ ] **Read both folders of one system.** A system found in two places (`games/Genesis` beside
-      `games/MegaDrive`, or the same folder on the SD card and on a USB drive) is read from the folder
-      that holds more games; the other one is left out. An option to merge them instead needs more than
-      a switch: the saved list, the artwork folders and the scrapers work with one folder per system,
-      and the same game on both drives has to be handled. Until then the GUI should at least say that a
-      second folder is not read.
+- [ ] **Set up network shares in the GUI.** Connect an SMB or NFS share from the settings. A share
+      that is already mounted can be added as a game folder today.
+- [ ] **Games inside zip packs.** List the games of a zip that holds many of them, as the MiSTer file
+      browser does. Today a zip counts as one game.
 - [ ] **ScreenScraper for the computer systems.** Game information and video previews come from ScreenScraper
       only for systems the GUI knows a ScreenScraper ID for. The computer systems (Amiga, C64, ZX81 and the
       like, whose "games" are often disks) have none yet, and a game with several disks needs a rule for

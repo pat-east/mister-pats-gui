@@ -218,7 +218,8 @@ $(RAFILES): $(STORAGE_LIB) retroachievements_files_test.cpp ../src/host/bridge/s
             ../src/host/bridge/settings/RaHttp.cpp ../src/host/bridge/settings/RaHttp.h ../src/device/SafeFileWrite.cpp ../src/device/Downloader.cpp ../src/device/DebugLog.cpp
 	@mkdir -p $(BUILDDIR)
 	$(CXX) $(CXXFLAGS) -I../src -I../src/device -I../src/host -I../src/host/bridge retroachievements_files_test.cpp ../src/host/bridge/settings/RaFiles.cpp \
-	    ../src/host/bridge/settings/RaHttp.cpp ../src/host/bridge/settings/RaProfile.cpp ../src/host/bridge/settings/RaGameHash.cpp ../src/device/MiniJson.cpp ../src/device/SafeFileWrite.cpp ../src/device/Downloader.cpp ../src/device/DebugLog.cpp $(STORAGE_LIB) -lz -o $@
+	    ../src/host/bridge/settings/RaHttp.cpp ../src/host/bridge/settings/RaProfile.cpp ../src/host/bridge/settings/RaGameHash.cpp \
+	    ../src/host/bridge/settings/RaLookup.cpp ../src/host/bridge/RaLookupService.cpp ../src/host/bridge/RaAnswer.cpp ../src/api/JsonWriter.cpp ../src/device/MiniJson.cpp ../src/device/SafeFileWrite.cpp ../src/device/Downloader.cpp ../src/device/DebugLog.cpp $(STORAGE_LIB) -lz -o $@
 
 $(MAINBIN): main_binary_test.cpp ../src/device/MainBinary.cpp ../src/device/MainBinary.h ../src/device/UpdateFiles.cpp ../src/device/ReleaseInfo.cpp
 	@mkdir -p $(BUILDDIR)

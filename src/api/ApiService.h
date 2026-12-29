@@ -19,13 +19,13 @@ namespace api {
 
 constexpr const char *kStateDir = "/tmp/mister-api";
 
-// The achievement sets the GUI saved (DeviceAchievements.cpp; the development build has none).
-std::function<bool(const std::string &, std::string &)> makeSavedAchievements();
+// The service's own achievement lookup (DeviceAchievements.cpp; the development build has none).
+std::shared_ptr<AchievementSource> makeAchievementSource();
 
 struct ServiceOptions {
     std::string configFile = kConfigFile;
     std::string stateDir = kStateDir;
-    std::function<bool(const std::string &, std::string &)> savedAchievements;
+    std::shared_ptr<AchievementSource> achievements;
     std::string version;
     std::string openApi;
     std::vector<HelpTopic> help;
@@ -42,6 +42,7 @@ struct ServiceOptions {
     std::shared_ptr<KeyInput> keys;
     std::string uploadDir, biosCatalog, biosBackupDir, backupRoot, backupScript;   // biosCatalog is the catalog text
     std::function<std::string()> backupLists;   // ApiSettings::backupLists
+    std::string discCacheDir;                   // ApiSettings::discCacheDir
     int pollMs = 500;                  // how often the loop looks at signals; the file is read every 4th time
 };
 

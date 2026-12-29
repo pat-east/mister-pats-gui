@@ -14,7 +14,7 @@ namespace apigui {
 // `j` holds an open object with "phase"; adds the title, the totals and the items.
 void writeAchievements(api::JsonWriter &j, const patsgui::RaGameProgress &progress);
 
-// The saved set of the game whose library file is `path` (no network, the ROM is not read). False: none is saved.
-bool savedAchievements(const RaFiles::Paths &paths, const std::string &path, std::string &body);
+// The saved set of the game whose library file is `path` (no network, the ROM is not read). False: none is saved. `fetched`: its age.
+bool savedAchievements(const RaFiles::Paths &paths, const std::string &path, std::string &body, long long *fetched = nullptr);
 
 }  // namespace apigui

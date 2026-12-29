@@ -210,6 +210,68 @@ std::string refusal(const Plain &p, const JsonValue &v) {
 
 }  // namespace
 
+int gameFoldersGet(patsgui::LibraryService *service, std::string &body) {
+    patsgui::LibraryService *s = patsgui::usable(service);
+    if (!s) return fail(body, 404, "not_found", "There is no such service");
+    const patsgui::GameFolderSettings folders = s->gameFolders();
+    api::JsonWriter j;
+    j.beginObject().key("mergeSameSystem").value(folders.merge).key("folders").beginArray();
+    for (const patsgui::GameFolderEntry &e : folders.entries)
+        j.beginObject().key("path").value(e.path).key("added").value(e.added).key("enabled").value(e.on)
+            .key("reachable").value(e.reachable).key("systems").value(long(e.systems)).endObject();
+    j.endArray().endObject();
+    body = j.str();
+    return 200;
+}
+
+int gameFoldersPut(patsgui::LibraryService *service, const std::string &args, std::string &body) {
+    patsgui::LibraryService *s = patsgui::usable(service);
+    if (!s) return fail(body, 404, "not_found", "There is no such service");
+    const char *title = "The request is not valid";
+    JsonValue in;
+    std::string error;
+    if (!parseJson(args, in, error) || !in.isObject() || in.members.empty())
+        return fail(body, 400, "invalid_request", title, "Send mergeSameSystem, folders or both.");
+    patsgui::GameFolderSettings edited = s->gameFolders();
+    for (const auto &member : in.members) {
+        const JsonValue &v = member.second;
+        if (member.first == "mergeSameSystem") {
+            if (v.type != JsonValue::Type::Bool) return fail(body, 400, "invalid_request", title, "mergeSameSystem is true or false.");
+            edited.merge = v.boolean;
+        } else if (member.first == "folders") {
+            if (v.type != JsonValue::Type::Array) return fail(body, 400, "invalid_request", title, "folders is a list of {path, enabled}.");
+            // The drives stay (switched as sent); the added folders are exactly the ones sent.
+            const patsgui::GameFolderSettings before = edited;
+            edited.entries.erase(std::remove_if(edited.entries.begin(), edited.entries.end(), [](const patsgui::GameFolderEntry &e) { return e.added; }),
+                                 edited.entries.end());
+            for (const JsonValue &item : v.items) {
+                const std::string path = item.isObject() ? item["path"].asString() : std::string();
+                if (path.empty()) return fail(body, 400, "invalid_request", title, "Every folder needs a path.");
+                const JsonValue &enabled = item["enabled"];
+                patsgui::GameFolderEntry *known = nullptr;
+                for (patsgui::GameFolderEntry &e : edited.entries)
+                    if (e.path == path) known = &e;
+                if (!known) {
+                    patsgui::GameFolderEntry entry;
+                    const patsgui::GameFolderEntry *old = nullptr;
+                    for (const patsgui::GameFolderEntry &e : before.entries)
+                        if (e.added && e.path == path) old = &e;
+                    if (old) entry = *old;   // kept as it is, also while its share is not mounted
+                    else if (s->checkGameFolder(edited, path, entry) != patsgui::GameFolderAdd::Ok)
+                        return fail(body, 400, "invalid_request", title, "Not a folder that can be added: " + path);
+                    edited.entries.push_back(entry);
+                    known = &edited.entries.back();
+                }
+                if (enabled.type == JsonValue::Type::Bool) known->on = enabled.boolean;
+            }
+        } else {
+            return fail(body, 400, "invalid_request", title, "Unknown field: " + member.first);
+        }
+    }
+    s->saveGameFolders(edited);
+    return gameFoldersGet(s, body);
+}
+
 int settingsGet(Context &context, patsgui::SettingsServices *services, std::string &body) {
     const Preferences &p = context.preferences;
     api::JsonWriter j;
@@ -656,7 +718,7 @@ int jobCancel(patsgui::LibraryService *s, const std::string &job, std::string &b
 
 int discGet(patsgui::Library *library, std::string &body) {
     if (!library) return fail(body, 404, "not_found", "There is no disc drive support");
-    const patsgui::DiscStatus d = library->disc();
+    const patsgui::DiscStatus d = library->discPeek();
     using M = patsgui::DiscStatus::Media;
     using C = patsgui::DiscStatus::Console;
     api::JsonWriter j;
@@ -667,7 +729,10 @@ int discGet(patsgui::Library *library, std::string &body) {
     if (!d.identifier.empty()) j.key("identifier").value(d.identifier);
     if (!d.region.empty()) j.key("region").value(d.region);
     j.key("coreReady").value(d.coreReady).key("canStart").value(d.canStart())
-        .key("blocker").value(d.blocker == patsgui::DiscStatus::Blocker::CoreMissing ? "coreMissing" : d.blocker == patsgui::DiscStatus::Blocker::PackageMissing ? "packageMissing" : "none").endObject();
+        .key("blocker").value(d.blocker == patsgui::DiscStatus::Blocker::CoreMissing ? "coreMissing" : d.blocker == patsgui::DiscStatus::Blocker::PackageMissing ? "packageMissing" : "none");
+    if (!d.artworkId.empty()) j.key("artworkId").value(d.artworkId);
+    if (d.artworkSearching) j.key("artworkState").value("searching");
+    j.endObject();
     body = j.str();
     return 200;
 }

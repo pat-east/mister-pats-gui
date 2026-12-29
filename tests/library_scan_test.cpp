@@ -1,3 +1,4 @@
+#include "GameFolders.h"
 // Host-side check of what LibraryScan makes of the game folders it finds, on scratch folders with
 // empty dummy files: which folder of a disc-based system is one game, and which is only a place
 // where somebody keeps many of them (a mounted share, a folder per region or per letter); which
@@ -342,6 +343,59 @@ int main() {
 
         check(Launcher::discImages(psx + "Charlie").size() == 2, "classic: a game of disc folders still finds both discs");
         check(Launcher::discImages(psx + "Delta").size() == 2, "classic: a game of two images still finds both discs");
+    }
+
+    // ---- Game folders (Settings): a system in two folders, merged or not; a drive switched off; an added folder that is not mounted.
+    {
+        const std::string card = base + "-folders-card", share = base + "-folders-share";
+        touch(card + "/_Console/SNES_20260101.sfc.rbf");
+        touch(card + "/_Console/SNES_20260101.rbf");
+        touch(card + "/games/SNES/Alpha.sfc");
+        touch(card + "/games/SNES/Bravo.sfc");
+        touch(share + "/SNES/Charlie.sfc");
+
+        gamefolders::Config folders;
+        folders.custom = {share};
+        gamefolders::set(folders);
+        {
+            const Scanned s = scan(card, dir);
+            check(s.done && s.count("SNES") == 2, "folders: not merged, the folder with more games is the library");
+        }
+        folders.merge = true;
+        gamefolders::set(folders);
+        {
+            const Scanned s = scan(card, dir);
+            check(s.done && s.count("SNES") == 3, "folders: merged, the games of both folders are listed");
+        }
+        folders.off = {share};
+        gamefolders::set(folders);
+        check(scan(card, dir).count("SNES") == 2, "folders: a folder switched off is not read");
+        folders.off.clear();
+        gamefolders::set(folders);
+        {
+            const Scanned s = scan(card, dir);
+            wipe("'" + share + "'");
+            GameDatabase again(dir);
+            again.setMountPoints({card});
+            check(again.load() && again.pathsFor("SNES").size() == 3, "folders: a share that is gone keeps its games in the list");
+            LibraryScan run(dir);
+            run.start({card});
+            for (int guard = 0; run.running() && guard < 1000; ++guard) run.step();
+            check(run.state() == LibraryScan::State::Failed, "folders: and a new scan stops instead of dropping them");
+        }
+        {
+            gamefolders::Config c;
+            std::string path = card + "/";
+            check(gamefolders::add(c, path) == gamefolders::AddResult::Ok && path == card, "folders: a typed folder is added without the slash");
+            path = card;
+            check(gamefolders::add(c, path) == gamefolders::AddResult::AlreadyThere, "folders: not twice");
+            path = "/media/fat/games/nas";
+            check(gamefolders::add(c, path) == gamefolders::AddResult::Covered, "folders: nothing a drive already reads");
+            path = "relative";
+            check(gamefolders::add(c, path) == gamefolders::AddResult::NotAbsolute, "folders: only a full path");
+        }
+        gamefolders::set(gamefolders::Config());
+        wipe("'" + card + "' '" + share + "'");
     }
 
     // ---- games/Amiga with the core Minimig: the folder and the core have different names.

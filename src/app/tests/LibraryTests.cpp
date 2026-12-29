@@ -743,3 +743,29 @@ TEST(systems_tab_redraws_when_the_bios_answer_changes) {
 
 }  // namespace
 }  // namespace tt
+
+using tt::Rig;
+
+TEST(game_folders_save_switches_and_offers_the_build) {
+    Rig r;
+    r.open("library", "library.folders");
+    r.keys("start");
+    CHECK_EQ(r.lib().folderSaves, 0);   // nothing changed: nothing to save
+    r.keys("right,down,a");             // merge, and the SD card off
+    r.keys("start");
+    CHECK_EQ(r.lib().folderSaves, 1);
+    CHECK(r.lib().folders.merge);
+    CHECK(!r.lib().folders.entries[0].on);
+}
+
+TEST(game_folders_leaving_asks_and_discards) {
+    Rig r;
+    r.open("library", "library.folders");
+    r.keys("down,down,down,x,b");   // remove the added folder, then leave
+    r.keys("a");                    // discard
+    CHECK_EQ(r.lib().folderSaves, 0);
+    CHECK_EQ(r.lib().folders.entries.size(), size_t(3));
+    r.wait(0.3f);
+    CHECK(!r.active());
+}
+

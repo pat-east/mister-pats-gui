@@ -37,6 +37,11 @@ struct LibGame {
     LibFacts facts;                    // only with withFacts
 };
 
+// What RetroAchievements is asked about: the system's core and the ROM file (an archived one as "<zip>/<inner>"). Empty: it has no sets for this.
+struct RaRom {
+    std::string core, file;
+};
+
 class LibrarySource {
 public:
     virtual ~LibrarySource() = default;
@@ -56,6 +61,11 @@ public:
     virtual std::string gamePathOf(const std::string &systemName, const std::string &versionPath) {
         (void)systemName;
         return versionPath;
+    }
+    // The ROM of a version's file, empty when the system cannot have achievements (arcade, disc, no core).
+    virtual RaRom raRom(const std::string &systemName, const std::string &versionPath) {
+        (void)systemName; (void)versionPath;
+        return RaRom();
     }
     // A picture file already on the card, as bytes. kind: "cover" (size: small, grid, home or detail) or "screenshot" (index from 0).
     // False when there is none. Only PNG and JPEG files; nothing is fetched or converted.

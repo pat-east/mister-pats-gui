@@ -24,6 +24,10 @@ public:
     bool available() const override;
     void update(float deltaSeconds) override;
     bool organizeGameVersions() const override;
+    patsgui::GameFolderSettings gameFolders() override;
+    patsgui::GameFolderAdd checkGameFolder(const patsgui::GameFolderSettings &edited, const std::string &typed,
+                                           patsgui::GameFolderEntry &entry) override;
+    void saveGameFolders(const patsgui::GameFolderSettings &settings) override;
     void setOrganizeGameVersions(bool on) override;
     bool skipArcadeVerification() const override;
     void setSkipArcadeVerification(bool on) override;

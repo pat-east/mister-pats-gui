@@ -93,6 +93,7 @@ public:
     void chooseBoxart(const patsgui::GameRef &game, const std::string &id) override;
     patsgui::BoxartSave boxartSave() override;
     patsgui::RaGameProgress gameAchievements(const patsgui::GameRef &game, const std::string &versionId) override;
+    void refreshGameAchievements(const patsgui::GameRef &game, const std::string &versionId);   // the API's POST: ask RetroAchievements again
     ui::ImagePtr achievementImage(const std::string &path) override { return achievements_ ? achievements_->image(path) : ui::ImagePtr(); }
     // The RetroAchievements service the achievements come from (set by PatsGuiScreen once both exist; null = none).
     void setAchievements(patsgui::RetroAchievementsService *service) { achievements_ = service; }
@@ -122,6 +123,7 @@ public:
     void cancelArcadeScan() override;
 
     patsgui::DiscStatus disc() override;
+    patsgui::DiscStatus discPeek() override;
     patsgui::Art discArt(patsgui::ArtSize size) override;
     patsgui::Art discScreenshot(int index, patsgui::ArtSize size) override;
     void startDisc() override;
@@ -263,6 +265,8 @@ private:
 
     // Disc.
     bool discWanted_ = false;
+    patsgui::DiscStatus discStatusOf(const DiscDriveService::Snapshot &drive, const DiscCoreManager::Status &cores,
+                                     const DiscArtworkService::Snapshot &art) const;
     bool installerBusy_ = false;
     std::chrono::steady_clock::time_point artSearchStarted_{};
     bool artTimeoutSeen_ = false;

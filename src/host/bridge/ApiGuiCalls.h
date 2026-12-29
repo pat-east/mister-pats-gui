@@ -16,6 +16,11 @@ int settingsGet(Context &context, patsgui::SettingsServices *services, std::stri
 // `changed` says whether the screen has to draw again.
 int settingsPatch(Context &context, patsgui::SettingsServices *services, const std::string &args, std::string &body, bool &changed);
 
+// GET and PUT /library/folders: where the games are read from, the same service as the Game folders window. PUT replaces the added
+// folders and switches drives and folders; everything is checked first. It does not build the game list.
+int gameFoldersGet(patsgui::LibraryService *service, std::string &body);
+int gameFoldersPut(patsgui::LibraryService *service, const std::string &args, std::string &body);
+
 // The online services' keys and logins (/gui/credentials). A secret never leaves: the answers say only whether a field is set.
 // `provider` is thegamesdb, screenscraper or retroachievements; `ra` is the RetroAchievements adapter (null: not available).
 int credentialsList(Context &context, patsgui::RetroAchievementsService *ra, std::string &body);

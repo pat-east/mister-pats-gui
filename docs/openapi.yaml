@@ -997,6 +997,9 @@ paths:
       tags: [Disc]
       operationId: getDisc
       summary: The drive and the disc in it
+      description: |
+        Adds what the Disc tab has stored on the card for this disc. It never looks anything up online; `artworkState` says whether there is
+        something to wait for. Works with any tab of the menu GUI on screen.
       responses:
         "200":
           description: The disc state.
@@ -1005,6 +1008,59 @@ paths:
               schema: { $ref: "#/components/schemas/Disc" }
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "409":
+          description: The menu GUI is not on screen (a game runs) or did not answer.
+
+  /api/v1/disc/artworks/boxart:
+    get:
+      tags: [Disc]
+      operationId: getDiscBoxart
+      summary: The inserted disc's cover
+      description: The address is the same for every disc. Send the `ETag` back as `If-None-Match`, or use the links of `GET /disc`, which change with the disc.
+      parameters:
+        - { name: size, in: query, schema: { type: string, enum: [small, grid, home, detail] }, description: Accepted as for game pictures; a disc has one stored size. }
+      responses:
+        "200":
+          description: The picture.
+          content:
+            image/jpeg:
+              schema: { type: string, format: binary }
+        "304":
+          description: The picture has not changed.
+        "400":
+          description: Unknown size.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: The menu GUI is not on screen or did not answer.
+
+  /api/v1/disc/artworks/screenshots/{n}:
+    get:
+      tags: [Disc]
+      operationId: getDiscScreenshot
+      summary: A screenshot of the inserted disc
+      description: As `/disc/artworks/boxart`.
+      parameters:
+        - { name: n, in: path, required: true, schema: { type: integer, minimum: 1, maximum: 4 } }
+        - { name: size, in: query, schema: { type: string, enum: [small, grid, home, detail] } }
+      responses:
+        "200":
+          description: The picture.
+          content:
+            image/jpeg:
+              schema: { type: string, format: binary }
+        "304":
+          description: The picture has not changed.
+        "400":
+          description: n is not 1 to 4, or unknown size.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: The menu GUI is not on screen or did not answer.
 
   /api/v1/disc/start:
     post:
@@ -2136,11 +2192,10 @@ paths:
       operationId: getGameAchievements
       summary: RetroAchievements of a game
       description: |
-        Found by the ROM's hash and asked at RetroAchievements, so the first call can take a moment (`phase: searching`; ask again).
-        `unsupported` when RetroAchievements is not set up or the system has none. The service asks the menu GUI (it owns the lookup). While a game
-        runs it answers itself with the list the GUI saved for this game (`saved: true`, `fetchedAt` in epoch seconds; progress earned since then is
-        missing) and answers `409 gui_not_showing` when none is saved; `409 gui_busy` when the GUI does not answer within 3 seconds. Earned ones come first
-        (newest first), then the open ones, easiest first.
+        Found by the ROM's hash and asked at RetroAchievements, so the first call can take a moment (`phase: searching`; ask again every few seconds).
+        `unsupported` when RetroAchievements is not set up or the system has none. With the menu GUI on screen it answers (`409 gui_busy` when it does
+        not within 3 seconds). While a game runs the service answers itself: the saved list (`saved: true`, `fetchedAt` in epoch seconds), and when
+        none is saved it starts the lookup. Earned ones come first (newest first), then the open ones, easiest first.
       parameters:
         - $ref: "#/components/parameters/SystemId"
         - $ref: "#/components/parameters/GameId"
@@ -2158,7 +2213,35 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
         "409":
-          description: The menu GUI is not on screen and no list is saved (`gui_not_showing`) or the GUI did not answer (`gui_busy`).
+          description: The menu GUI is on screen and did not answer (`gui_busy`).
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+    post:
+      tags: [Library]
+      operationId: refreshGameAchievements
+      summary: Ask RetroAchievements again
+      description: |
+        For what was unlocked since the list was fetched, also while the game runs. Then read with `GET` until `refreshing` is gone. A set fetched
+        less than 30 seconds ago is not asked again.
+      parameters:
+        - $ref: "#/components/parameters/SystemId"
+        - $ref: "#/components/parameters/GameId"
+        - name: versionId
+          in: query
+          schema: { type: string }
+      responses:
+        "202":
+          description: Under way; the body is what `GET` would answer now.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Achievements" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: The menu GUI is on screen and did not answer (`gui_busy`).
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
@@ -2201,6 +2284,58 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Gui" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/library/folders:
+    get:
+      tags: [Library]
+      operationId: getGameFolders
+      summary: Where the games are read from
+      description: |
+        The SD card, the USB drives and the added folders (Settings -> Library -> Game folders). The menu GUI answers, so
+        `409 gui_not_showing` while a game runs.
+      responses:
+        "200":
+          description: The folders.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GameFolders" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    put:
+      tags: [Library]
+      operationId: setGameFolders
+      summary: Change the game folders
+      description: |
+        Needs Allow control and is refused while Kiosk mode is on. `folders` switches drives on and off and replaces the list of added
+        folders: an added folder that is left out is removed. A new folder has to exist. Everything is checked first; one bad value is
+        `400` and changes nothing. The game list is not built: start `/api/v1/library/scan` afterwards.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              properties:
+                mergeSameSystem: { type: boolean }
+                folders:
+                  type: array
+                  items:
+                    type: object
+                    required: [path]
+                    properties:
+                      path: { type: string }
+                      enabled: { type: boolean }
+      responses:
+        "200":
+          description: The folders now.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GameFolders" }
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
 
@@ -3006,6 +3141,24 @@ components:
         blocker:
           type: string
           enum: [none, coreMissing, packageMissing]
+        artworkId: { type: string, description: 'Names this disc''s stored data. It changes with the disc.' }
+        artworkState:
+          type: string
+          enum: [ready, searching, missing, notLookedUp]
+          description: |
+            `ready`: something is stored. `searching`: the Disc tab is looking it up, ask again. `missing`: looked up, nothing found.
+            `notLookedUp`: the Disc tab has not been opened with this disc yet. Left out without a readable disc, and for a PlayStation disc whose title is unknown.
+        year: { type: string }
+        players: { type: string }
+        coop: { type: string, description: 'As TheGamesDB says it, "Yes" or "No".' }
+        rating: { type: string, description: 'The age rating as TheGamesDB says it ("T - Teen"), not the community score of a game''s details.' }
+        overview: { type: string }
+        screenshotCount: { type: integer, minimum: 0, maximum: 4 }
+        artworks:
+          type: object
+          properties:
+            boxart: { type: string, nullable: true, description: Link with the disc's id; null without a cover. }
+            screenshots: { type: array, items: { type: string } }
 
     DiscBackup:
       type: object
@@ -3057,7 +3210,7 @@ components:
           type: array
           items: { type: string, description: An IPv4 address. }
         uptimeSeconds: { type: integer, minimum: 0 }
-        mainVersion: { type: string, description: The pinned MiSTer Main build. }
+        mainVersion: { type: string, description: 'Build stamp (YYMMDD) of the installed MiSTer_gui, as the GUI shows it. Left out if it cannot be read.' }
         memory:
           type: object
           properties:
@@ -3106,6 +3259,20 @@ components:
             discDrive: { type: boolean }
             kiosk: { type: boolean }
 
+    GameFolders:
+      type: object
+      properties:
+        mergeSameSystem: { type: boolean, description: "A system found in several folders: all of them are read." }
+        folders:
+          type: array
+          items:
+            type: object
+            properties:
+              path: { type: string }
+              added: { type: boolean, description: "Added by the user (not a drive)." }
+              enabled: { type: boolean }
+              reachable: { type: boolean }
+              systems: { type: integer, description: "System folders found in it." }
     Settings:
       type: object
       description: |
@@ -3247,6 +3414,8 @@ components:
       required: [phase]
       properties:
         saved: { type: boolean, description: The saved list, served while a game runs. }
+        refreshing: { type: boolean, description: "With saved: RetroAchievements is being asked again." }
+        message: { type: string, description: "With failed, while a game runs: why." }
         fetchedAt: { type: integer, description: "With saved: when it was fetched, epoch seconds." }
         phase: { type: string, enum: [unsupported, searching, ready, notFound, failed] }
         title: { type: string, description: The game's name at RetroAchievements. }

@@ -174,6 +174,18 @@ public:
 
     // ---- Preferences (Classic's setters validate: Preferences.cpp:331-355)
     bool organizeGameVersions() const override { return versions; }
+    GameFolderSettings folders{false, {{"/media/fat", false, true, true, 14}, {"/media/usb0", false, true, true, 6}, {"/media/cifs", true, true, true, 9}}};
+    int folderSaves = 0;
+    GameFolderSettings gameFolders() override { return folders; }
+    GameFolderAdd checkGameFolder(const GameFolderSettings &edited, const std::string &typed, GameFolderEntry &entry) override {
+        if (typed.empty() || typed[0] != '/') return GameFolderAdd::NotAbsolute;
+        for (const GameFolderEntry &e : edited.entries)
+            if (e.path == typed) return GameFolderAdd::AlreadyThere;
+        if (typed.compare(0, 7, "/media/") != 0) return GameFolderAdd::NotFound;
+        entry = {typed, true, true, true, 3};
+        return GameFolderAdd::Ok;
+    }
+    void saveGameFolders(const GameFolderSettings &settings) override { folders = settings; ++folderSaves; }
     void setOrganizeGameVersions(bool on) override { versions = on; }
     bool screenScraperEnabled() const override { return ssEnabled; }
     void setScreenScraperEnabled(bool on) override {

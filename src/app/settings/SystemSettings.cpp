@@ -179,7 +179,7 @@ std::vector<ui::KeyValueEntry> discEntries(SystemService &s) {
     const DiscDriveInfo d = s.disc();
     auto key = [](const char *k) { return ui::Text::key(k); };
     auto data = [](const std::string &t) { return ui::Text::data(t); };
-    auto fmt = [&](const char *k) { return data(ui::format(k, {d.packageVersion})); };
+    auto fmt = [&](const char *k) { return data(ui::format(k, {d.installedVersion})); };   // known without the network
     std::vector<ui::KeyValueEntry> out;
     {
         ui::KeyValueEntry e;

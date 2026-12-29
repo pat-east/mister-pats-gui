@@ -271,6 +271,9 @@ struct DiscStatus {
     bool mglMissing = false;
     // A disc backup is running: the drive is in use, so Start and a fresh check wait.
     bool backupBusy = false;
+    // For the API (discPeek): the name of this disc's artwork on the card (empty: none for it) and whether a lookup for it runs now.
+    std::string artworkId;
+    bool artworkSearching = false;
 };
 
 // ---- Backup disc (Disc tab): copies the user's own PlayStation or Saturn disc to a USB device as cue/bin.
@@ -508,6 +511,8 @@ public:
 
     // ---- disc
     virtual DiscStatus disc() = 0;
+    // The same without watching the disc for the Disc tab: no artwork lookup starts (the API reads the drive with it).
+    virtual DiscStatus discPeek() { return disc(); }
     virtual Art discArt(ArtSize size) = 0;
     virtual Art discScreenshot(int index, ArtSize size) = 0;
     // Starts the inserted disc after a fresh re-check (takes a few frames; disc().launching is true).

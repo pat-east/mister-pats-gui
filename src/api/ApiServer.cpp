@@ -35,6 +35,7 @@ ApiServer::ApiServer(Api &api) : impl_(new Impl), api_(api) {
         in.path = req.path;
         in.host = req.get_header_value("Host");
         in.authorization = req.get_header_value("Authorization");
+        in.ifNoneMatch = req.get_header_value("If-None-Match");
         in.remote = req.remote_addr;
         in.body = req.body;
         for (const auto &p : req.params) in.query.insert({p.first, p.second});

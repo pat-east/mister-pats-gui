@@ -25,6 +25,7 @@
 #include "Preferences.h"
 #include "VersionChoice.h"
 #include "GameLibrary.h"
+#include "Archive.h"
 #include "CoreAssociations.h"
 #include "Paths.h"
 
@@ -238,6 +239,19 @@ public:
         return versionPath;
     }
 
+    RaRom raRom(const std::string &systemName, const std::string &versionPath) override {
+        std::lock_guard<std::mutex> lock(mutex_);
+        const GameSystem *system = fresh().findSystem(systemName);
+        if (!system || system->isArcade || system->discBased || system->core.empty()) return RaRom();
+        RaRom rom{system->core, versionPath};
+        if (GameLibrary::makeGame(*system, versionPath).isArchive()) {
+            const std::string inner = Archive::findRom(versionPath, system->romExts);
+            if (inner.empty()) return RaRom();
+            rom.file = versionPath + "/" + inner;   // as the GUI names it (AppLibraryAdapter::gameAchievements)
+        }
+        return rom;
+    }
+
     // The text the GUI shows (AppLibraryAdapter::detail()): ScreenScraper first, else TheGamesDB, stored under the system and the title
     // as the GUI lists it. With "Organize game versions" off the GUI lists every file under its own name, so those names are asked then.
     std::string overview(const std::string &systemName, const LibGame &game) override {
@@ -284,6 +298,7 @@ private:
         const time_t now = time(nullptr);
         if (!library_ || loadedSystems_ >= 6 || now - loadedAt_ > 20) {
             library_.reset(new GameLibrary());
+            Preferences().load();   // the game folders (GameFolders.h), as the GUI has them now
             associations_.load();   // the user's choice of a core per system, so "hasCore" says what the GUI would do
             library_->setCoreAssociations(&associations_);
             library_->load();

@@ -5,6 +5,7 @@
 //
 // Order of checks for every request: Host header (421), route (404, 405), token (401, 429), then the handler.
 
+#include "api/LibrarySource.h"
 #include <atomic>
 #include <functional>
 #include <map>
@@ -42,6 +43,7 @@ struct Request {
     // Only for the body of an upload part, which is read block by block while the handler runs (it is not in `body`).
     long long contentLength = -1;
     std::string uploadOffset;                   // the Upload-Offset header
+    std::string ifNoneMatch;                    // the If-None-Match header
     std::function<bool(const std::function<bool(const char *, size_t)> &)> stream;
 };
 
@@ -92,16 +94,24 @@ public:
     virtual bool returnToMenu(std::string &error) = 0;
 };
 
+// The service's own achievement lookup, for while the menu GUI is away (DeviceAchievements.cpp).
+class AchievementSource {
+public:
+    virtual ~AchievementSource() = default;
+    // The body of …/achievements; never waits for the network. `refresh`: ask RetroAchievements again.
+    virtual std::string answer(const RaRom &rom, bool refresh) = 0;
+};
+
 struct ApiSettings {
     std::string version;                      // the GUI release, "0.10.3"
     std::string openApi;                      // docs/openapi.yaml as built in
     std::vector<HelpTopic> help;              // docs/help/*.md as built in
-    // The achievement set the GUI saved for a game file (answers while a game runs); empty in tests that do not set it.
-    std::function<bool(const std::string &path, std::string &body)> savedAchievements;
+    std::shared_ptr<AchievementSource> achievements;   // empty in the development build and in tests that do not set it
     std::function<void()> onDataChanged;      // called after the API changed data the GUI shows (the refresh signal); empty in tests
     std::vector<std::string> hostNames;       // accepted Host names besides IP addresses and mister.local
     std::function<double()> now;              // seconds; default: a steady clock
     std::string uploadDir;                    // where open uploads keep their state; empty: none is kept
+    std::string discCacheDir;                 // the disc artwork of the Disc tab (/media/fat/mister-pat/disc-cache); empty: none is read
     std::string biosCatalog;                  // the BIOS catalog text (BiosCatalogData.h)
     std::string biosBackupDir;                // where a replaced or deleted BIOS file is copied first
     std::string backupRoot;                   // the folder with the GUI's settings files (/media/fat/mister-pat); empty: no settings backup
@@ -150,6 +160,7 @@ private:
     bool controllerRoute(const Request &request, Response &out);
     bool guiRoute(const Request &request, Response &out);
     bool iconsRoute(const Request &request, Response &out);
+    bool discRoute(const std::vector<std::string> &p, const Request &request, Response &out);
     bool installRoute(const Request &request, Response &out);
     bool biosRoute(const std::vector<std::string> &p, const Request &request, Response &out);
     bool gameFilesRoute(const std::vector<std::string> &p, const Request &request, Response &out);

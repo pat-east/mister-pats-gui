@@ -5,6 +5,7 @@
 
 #include <fstream>
 #include <unistd.h>
+#include "api/ApiCore.h"
 #include "api/ApiMain.h"
 #include "api/DirInstall.h"
 #include "api/FileIni.h"
@@ -60,6 +61,7 @@ public:
     MisterFacts mister() override {
         MisterFacts f;
         f.hostname = "mister-sample";
+        f.mainVersion = "261227";
         f.addresses = {"192.168.1.20"};
         f.uptimeSeconds = 3600;
         f.memoryTotal = 503ull << 20;
@@ -106,7 +108,7 @@ public:
 std::shared_ptr<KeyInput> makeKeyInput() { return std::make_shared<SampleKeys>(); }
 std::function<std::string()> makeBackupLists() { return {}; }
 
-std::function<bool(const std::string &, std::string &)> makeSavedAchievements() { return {}; }
+std::shared_ptr<AchievementSource> makeAchievementSource() { return nullptr; }
 std::shared_ptr<IconSource> makeIconSource() { return std::make_shared<SampleIcons>(); }
 
 std::shared_ptr<InstallSource> makeInstallSource() {

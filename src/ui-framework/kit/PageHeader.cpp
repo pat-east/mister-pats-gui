@@ -51,7 +51,7 @@ Rect drawPageHeader(Painter &p, const Theme &t, const Rect &areaIn, const PageHe
         const Color ink = spec.actionReady ? (focused ? colors.text : t.palette.textPrimary) : t.text(TextTier::Muted);
         p.fillRoundedRect(action, action.h / 2, fill);
         if (focused) p.strokeRoundedRect(action, action.h / 2, std::max(1, t.px(Stroke::focus)), t.palette.focus);
-        const int icon = std::max(12, action.h * 55 / 100);
+        const int icon = std::max(12, action.h * (t.compact() ? 70 : 55) / 100);
         BootstrapIcon glyph(spec.actionIcon.c_str(), icon, icon);
         glyph.drawIn(p, {action.x + t.px(12), action.y + (action.h - icon) / 2, icon, icon}, ink);
         const std::string label = spec.actionLabel.str();

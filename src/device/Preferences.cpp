@@ -102,6 +102,7 @@ bool Preferences::load(const std::string &file) {
     showPlaylistsTab_ = true;
     showArcadeInConsoles_ = false;
     organizeGameVersions_ = true;
+    gameFolders_ = gamefolders::Config();
     tabDisplay_ = TabDisplay::Names;
     startTab_ = "home";
     showBoxArt_ = true;
@@ -155,6 +156,7 @@ bool Preferences::load(const std::string &file) {
         if (found) in << file.rdbuf();
     }
     if (!found) {
+        gamefolders::set(gameFolders_);
         applyTimeZone();
         return false;
     }
@@ -170,6 +172,9 @@ bool Preferences::load(const std::string &file) {
         while (!line.empty() && (line.back() == '\r' || line.back() == '\n')) line.pop_back();
         if (line == "showGamesTab=0") showGamesTab_ = false;
         else if (line == "showArcadeTab=0") showArcadeTab_ = false;
+        else if (line == "gameFoldersMerge=1") gameFolders_.merge = true;
+        else if (line.compare(0, 15, "gameFoldersOff=") == 0) gameFolders_.off = gamefolders::split(line.substr(15));
+        else if (line.compare(0, 12, "gameFolders=") == 0) gameFolders_.custom = gamefolders::split(line.substr(12));
         else if (line == "showFavoritesTab=0") showFavoritesTab_ = false;
         else if (line == "showPlaylistsTab=0") showPlaylistsTab_ = false;
         else if (line == "showArcadeInConsoles=1") showArcadeInConsoles_ = true;
@@ -302,6 +307,7 @@ bool Preferences::load(const std::string &file) {
     if (!hasCheckForUpdates) checkForUpdates_ = false;
 
     applyTimeZone();
+    gamefolders::set(gameFolders_);
     return true;
 }
 
@@ -327,6 +333,12 @@ void Preferences::setShowArcadeTab(bool show) {
 
 void Preferences::setShowArcadeInConsoles(bool show) {
     showArcadeInConsoles_ = show;
+    save();
+}
+
+void Preferences::setGameFolders(const gamefolders::Config &config) {
+    gameFolders_ = config;
+    gamefolders::set(config);
     save();
 }
 
@@ -599,6 +611,9 @@ bool Preferences::save() const {
 
     if (!showGamesTab_) out << "showGamesTab=0\n";
     if (!showArcadeTab_) out << "showArcadeTab=0\n";
+    if (gameFolders_.merge) out << "gameFoldersMerge=1\n";
+    if (!gameFolders_.off.empty()) out << "gameFoldersOff=" << gamefolders::join(gameFolders_.off) << "\n";
+    if (!gameFolders_.custom.empty()) out << "gameFolders=" << gamefolders::join(gameFolders_.custom) << "\n";
     if (!showFavoritesTab_) out << "showFavoritesTab=0\n";
     if (!showPlaylistsTab_) out << "showPlaylistsTab=0\n";
     if (showArcadeInConsoles_) out << "showArcadeInConsoles=1\n";

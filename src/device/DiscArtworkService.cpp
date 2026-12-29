@@ -865,6 +865,8 @@ void DiscArtworkService::reload(const DiscDriveService::Snapshot &disc) {
     DebugLog::info(std::string("disc artwork: manual cache clear and reload queued; game=") + key);
 }
 
+std::string DiscArtworkService::cacheKeyOf(const DiscDriveService::Snapshot &disc) { return safeKey(disc); }
+
 DiscArtworkService::Snapshot DiscArtworkService::snapshot() const {
     std::lock_guard<std::mutex> lock(mutex_);
     return snapshot_;

@@ -94,11 +94,12 @@ int apiServiceMain(int argc, char **argv) noexcept {
         options.facts = makeMisterFacts();
         options.gui = makeGuiLink(kStateDir);
         options.icons = makeIconSource();
-        options.savedAchievements = makeSavedAchievements();
+        options.achievements = makeAchievementSource();
         options.install = makeInstallSource();
         options.ini = makeIniSource();
         options.keys = makeKeyInput();
         options.uploadDir = MISTER_PAT_ROOT "/uploads";
+        options.discCacheDir = MISTER_PAT_ROOT "/disc-cache";
         options.biosCatalog = embeddedBiosCatalog();
         options.biosBackupDir = MISTER_PAT_ROOT "/bios-backup";
         options.backupRoot = MISTER_PAT_ROOT;

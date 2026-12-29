@@ -1,6 +1,7 @@
 #include "MraFile.h"
 #include "ArtworkIndex.h"
 #include "MediaScraper.h"
+#include "GameFolders.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -51,11 +52,7 @@ bool fileExists(const std::string &path) {
     return statExists(path);
 }
 
-bool makeDirectory(const std::string &path) {
-    if (mkdir(path.c_str(), 0777) == 0) return true;
-    struct stat st {};
-    return stat(path.c_str(), &st) == 0 && S_ISDIR(st.st_mode);
-}
+bool makeDirectory(const std::string &path) { return gamefolders::makeDirectories(path); }
 
 // Shared by a fresh download and a local re-shrink of art already on disk — the only
 // difference is where the source image came from.
@@ -399,6 +396,7 @@ bool MediaScraper::prepareNextSystem() {
         GameSystem shape;
         shape.discBased = system.discBased;
         shape.romDirs.push_back(system.dir);
+        for (const std::string &dir : gamefolders::otherSystemDirs(system.dir, GameDatabase::mountPoints(), &SystemCatalog::keyFor)) shape.romDirs.push_back(dir);
 
         arcade_ = system.key == "Arcade";
 
@@ -416,7 +414,8 @@ bool MediaScraper::prepareNextSystem() {
             // its own _Arcade folder, and artwork belongs next to the volume its game is on
             // — the place GameLibrary::resolveArtwork looks.
             std::string where = mediaDir;
-            if (arcade_) {
+            if (gamefolders::isInAddedFolder(path)) where = gamefolders::cardMediaDir(system.key);
+            else if (arcade_) {
                 const std::string arcadeRoot = MraFile::arcadeRootOf(path);   // "_Arcade" or "_Extra" of the game's own volume
                 where = arcadeRoot.empty() ? mediaDir : arcadeRoot + "/media";
             }
@@ -488,6 +487,17 @@ void MediaScraper::step() {
 
             const std::string base = job.mediaDir + "/" + job.name + kind.suffix;
             const bool hasFull = fileExists(base + ".jpg");
+
+            // Pictures that already lie next to a game of an added folder are used where they are.
+            if (!options_.overwrite && gamefolders::isInAddedFolder(job.path)) {
+                const std::string beside = job.path.substr(0, job.path.find_last_of('/')) + "/media/" + job.name + kind.suffix;
+                if (fileExists(beside + ".jpg") || fileExists(beside + ".png")) {
+                    ++skipped_;
+                    matched = true;
+                    if (boxart) misses_.remove(job.path);
+                    continue;
+                }
+            }
 
             if (boxart && !options_.overwrite &&
                 (hasFull || fileExists(base + "-sm.jpg") || fileExists(base + ".png")) &&

@@ -3,6 +3,7 @@
 //
 // Build and run:  make -C tests
 
+#include <atomic>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
@@ -17,6 +18,7 @@
 #include "../src/host/bridge/settings/RaHttp.h"
 #include "../src/host/bridge/settings/RaProfile.h"
 #include "../src/host/bridge/settings/RaGameHash.h"
+#include "../src/host/bridge/RaLookupService.h"
 #include <zlib.h>
 
 namespace {
@@ -381,6 +383,61 @@ int main() {
         RaFiles::forgetAccount(paths);
         check(!RaFiles::loadAccount(paths, record), "signed out");
         std::system(("rm -rf '" + dir + "'").c_str());
+    }
+
+    // ---- the API service's own lookup while a game runs (RaLookupService): hash -> game -> set, without a network
+    {
+        system("rm -rf /tmp/ra-lookup-test && mkdir -p /tmp/ra-lookup-test");
+        RaFiles::Paths paths;
+        paths.config = "/tmp/ra-lookup-test/retroachievements.cfg";
+        paths.directory = "/tmp/ra-lookup-test";
+        paths.account = "/tmp/ra-lookup-test/account.txt";
+        paths.apiKey = "/tmp/ra-lookup-test/api-key.txt";
+        const std::string rom = "/tmp/ra-lookup-test/Game.sfc", content(32768, 'x');
+        std::ofstream(rom, std::ios::binary) << content;
+        RaFiles::AccountRecord account;
+        account.user = "blue182";
+        std::string error;
+        RaFiles::saveAccount(paths, account, error);
+        RaFiles::saveApiKey(paths, "abcdefgh12345678", error);
+        std::atomic<int> asked{0};
+        std::atomic<bool> online{false}, on{true};
+        const std::string list = "[{\"ID\":7,\"Hashes\":[\"" + RaGameHash::md5(content) + "\"]}]";
+        apigui::RaLookupService lookup(paths, [&] { return on.load(); }, [&](const std::string &url, size_t, int, const std::atomic<bool> &) {
+            ++asked;
+            RaHttpResult r;
+            if (!online) return r;
+            r.status = 200;
+            r.body = url.find("GetGameList") != std::string::npos ? list : R"({"ID":7,"Title":"Game","Achievements":{"1":{"Title":"First","Points":5}}})";
+            return r;
+        });
+        auto settled = [&](const std::string &file) {
+            std::string body;
+            for (int i = 0; i < 200; ++i) {
+                body = lookup.answer("_Console/SNES", file, false);
+                if (body.find("searching") == std::string::npos && body.find("refreshing") == std::string::npos) break;
+                usleep(10000);
+            }
+            return body;
+        };
+        on = false;
+        check(lookup.answer("_Console/SNES", rom, false).find("unsupported") != std::string::npos && asked == 0, "lookup: switched off, nothing is asked");
+        on = true;
+        check(lookup.answer("", rom, false).find("unsupported") != std::string::npos, "lookup: a system without a core has none");
+        check(lookup.answer("_Console/SNES", rom, false).find("searching") != std::string::npos, "lookup: nothing saved starts one");
+        check(settled(rom).find("could not be reached") != std::string::npos && asked == 1, "lookup: a failure is told and not repeated at once");
+        online = true;
+        lookup.answer("_Console/SNES", rom, true);
+        std::string body = settled(rom);
+        check(body.find("\"saved\":true") != std::string::npos && body.find("First") != std::string::npos && RaFiles::rememberedGame(paths, rom) == 7, "lookup: the set is fetched and saved");
+        const int after = asked;
+        lookup.answer("_Console/SNES", rom, true);
+        check(settled(rom).find("First") != std::string::npos && asked == after, "lookup: a set fetched just now is not asked again");
+        const std::string other = "/tmp/ra-lookup-test/Other.sfc";
+        std::ofstream(other, std::ios::binary) << std::string(32768, 'y');
+        lookup.answer("_Console/SNES", other, false);
+        check(settled(other).find("notFound") != std::string::npos, "lookup: an unknown ROM is notFound");
+        system("rm -rf /tmp/ra-lookup-test");
     }
 
     std::printf("%s\n", failures ? "FAILED" : "all ok");

@@ -18,6 +18,7 @@ void openScanIntro(LibraryService &svc, PageStack &pages);            // A on "B
 void openArtworkOffer(LibraryService &svc, PageStack &pages);         // A on "Prepare box art"   (App::openArtwork())
 void openGameInfo(LibraryService &svc, PageStack &pages);            // A on "Game info"
 void openCoreUpdater(LibraryService &svc, PageStack &pages);          // A on "Core and MRA updates" (openCoreUpdater())
+void openGameFolders(LibraryService &svc, PageStack &pages);         // A on "Game folders"
 void openPlaylists(Library &library, PageStack &pages);               // A on "Game playlists" (works on the Library, not on LibraryService)
 std::unique_ptr<SettingsPage> makeMissingCovers(LibraryService &svc);   // the page itself (the Done page of a box art run hands the flow over to it)
 void openMissingCovers(LibraryService &svc, PageStack &pages);        // A on "Missing box art"
@@ -40,6 +41,7 @@ void registerAccountStrings(ui::Catalog &c);
 void registerVideoStrings(ui::Catalog &c);
 void registerMissingStrings(ui::Catalog &c);
 void registerPlaylistsStrings(ui::Catalog &c);
+void registerGameFoldersStrings(ui::Catalog &c);
 
 }  // namespace library
 }  // namespace patsgui

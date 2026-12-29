@@ -1,5 +1,6 @@
 #pragma once
 
+#include "GameFolders.h"
 #include <string>
 #include <vector>
 
@@ -30,6 +31,10 @@ public:
 
     bool showArcadeInConsoles() const { return showArcadeInConsoles_; }
     void setShowArcadeInConsoles(bool show);
+    // Settings -> Library -> Game folders (GameFolders.h).
+    const gamefolders::Config &gameFolders() const { return gameFolders_; }
+    void setGameFolders(const gamefolders::Config &config);
+
     bool organizeGameVersions() const { return organizeGameVersions_; }
     void setOrganizeGameVersions(bool enabled);
 
@@ -177,6 +182,7 @@ private:
     bool showPlaylistsTab_ = true;
     bool showArcadeInConsoles_ = false;
     bool organizeGameVersions_ = true;
+    gamefolders::Config gameFolders_;
     TabDisplay tabDisplay_ = TabDisplay::Names;
     std::string startTab_ = "home";
     bool showBoxArt_ = true;

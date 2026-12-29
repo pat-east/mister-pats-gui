@@ -37,6 +37,10 @@ Nothing is copied unless you ask for a backup. Other disc systems are not suppor
 | Incompatible | The package does not fit. Update it with **Install/update Disc cores**. |
 | PlayStation RBF or Saturn RBF missing | The FPGA core is not on the card. Install it with Update All. |
 
+## Black screen or reboot when the tray closes
+
+This points to too little power. The drive draws the most when the tray closes and the disc spins up. Give the console its own power supply that meets [its requirements](https://retroremake.co/pages/firmware-setup) and do not share it with another device. If it still happens, unplug other USB devices from the dock. One user's SuperStation One was fixed this way: it had shared a 24 W non-PD supply with a video scaler, and worked with a USB-C PD charger of its own.
+
 ## Back a disc up (play it without the disc)
 
 On the Disc tab press **Select** (Backup disc). It copies the disc to a USB drive you choose as `cue` and `bin`, checks the data track, adds the game to your library and fetches its cover. It takes about 4 to 8 minutes for one disc. Nothing is deleted or overwritten, and a disc that is already backed up is refused. The SD card is never the target. Backed-up games load with the normal cores, which also support RetroAchievements; the cores that play from the drive do not.

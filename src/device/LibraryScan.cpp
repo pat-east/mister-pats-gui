@@ -1,4 +1,5 @@
 #include "LibraryScan.h"
+#include "GameFolders.h"
 
 #include "ArcadeGroups.h"
 
@@ -451,14 +452,23 @@ void LibraryScan::step() {
             return;
         }
 
+        // Game folders (Settings): cores and Arcade come from every connected drive, games only from the chosen ones and the added folders.
+        const gamefolders::Config folders = gamefolders::current();
+        for (const std::string &folder : folders.custom)
+            if (!gamefolders::contains(folders.off, folder) && !gamefolders::reachable(folder)) {
+                fail("The game folder " + folder + " is not reachable. Connect it, or switch it off under Game folders.");
+                return;
+            }
         rivals_.clear();
-        queue_ = SystemCatalog::discover(roots_, cores_, &rivals_);
+        queue_ = SystemCatalog::discover(gamefolders::gameRoots(roots_, folders), cores_, &rivals_);
         if (queue_.empty() && !hasArcade) {
             fail("No supported game folders were found. Check that your games are in the folders used by the installed systems.");
             return;
         }
 
         std::vector<std::string> writeRoots = roots_;
+        for (const std::string &folder : folders.custom)
+            if (!gamefolders::contains(writeRoots, folder)) writeRoots.push_back(folder);
         if (partial()) {
             // Only the chosen systems are read; the rest of the saved game list stays as it is and is copied across below.
             if (!database_.load() || database_.empty()) {
@@ -479,6 +489,8 @@ void LibraryScan::step() {
             carryArcadeGroups_ = std::find(onlyKeys_.begin(), onlyKeys_.end(), "arcade") == onlyKeys_.end();
             for (const std::string &root : detectRoots())   // the saved lists of the other systems may name any connected drive
                 if (std::find(writeRoots.begin(), writeRoots.end(), root) == writeRoots.end()) writeRoots.push_back(root);
+            for (const std::string &root : database_.roots())
+                if (!root.empty() && !gamefolders::contains(writeRoots, root)) writeRoots.push_back(root);
         }
 
         if (!database_.beginWrite(writeRoots)) {
@@ -570,9 +582,18 @@ void LibraryScan::step() {
         std::vector<std::string> games = scanOne(system);
         // A system found in two folders: the one with more games is the library, whatever else the
         // other one holds. Reading the second one costs little, since it is nearly always a stub.
+        const bool merge = gamefolders::current().merge;
         for (const CatalogEntry &rival : rivals_) {
             if (CoreIndex::normalise(rival.key) != CoreIndex::normalise(system.key)) continue;
             std::vector<std::string> other = scanOne(rival);
+            if (merge) {
+                for (std::string &game : other)
+                    if (!gamefolders::contains(games, game)) games.push_back(std::move(game));
+                std::stable_sort(games.begin(), games.end(), [](const std::string &a, const std::string &b) {
+                    return strcasecmp(a.c_str() + a.find_last_of('/') + 1, b.c_str() + b.find_last_of('/') + 1) < 0;
+                });
+                continue;
+            }
             if (other.size() <= games.size()) continue;
             DebugLog::info("scan: " + system.name + ": " + rival.dir + " holds more games than " + system.dir + ", reading that one");
             games = std::move(other);

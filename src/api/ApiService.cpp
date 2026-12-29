@@ -67,10 +67,11 @@ int runService(const ServiceOptions &o) {
     settings.version = o.version;
     settings.openApi = o.openApi;
     settings.help = o.help;
-    settings.savedAchievements = o.savedAchievements;
+    settings.achievements = o.achievements;
     settings.onDataChanged = [dir = o.stateDir] { touchRefresh(dir); };
     settings.hostNames = o.hostNames;
     settings.uploadDir = o.uploadDir;
+    settings.discCacheDir = o.discCacheDir;
     settings.biosCatalog = o.biosCatalog;
     settings.biosBackupDir = o.biosBackupDir;
     settings.backupRoot = o.backupRoot;

@@ -48,6 +48,20 @@ struct DriveSpace {
     uint64_t totalBytes = 0, freeBytes = 0;
 };
 
+// Library -> Game folders: where the games are. A drive or a folder the user added.
+struct GameFolderEntry {
+    std::string path;
+    bool added = false;       // added by the user (it can be removed)
+    bool on = true;           // its games are read
+    bool reachable = true;    // false: not connected, not mounted
+    int systems = 0;          // system folders found in it
+};
+struct GameFolderSettings {
+    bool merge = false;       // a system found in several folders: read all of them
+    std::vector<GameFolderEntry> entries;
+};
+enum class GameFolderAdd { Ok, NotAbsolute, NotFound, AlreadyThere, Covered };
+
 // The box-art job (Classic: MediaScraper, driven by ScanScreen's artwork pages).
 struct ArtworkProgress {
     enum class State { Idle, Preparing, Working, Done, Failed };
@@ -226,6 +240,12 @@ public:
     // The other names LaunchBox knows the games by are on the card (Game info with LaunchBox ran after they were added); the box art search uses them.
     // True by default: a service without them has no hint to give.
     virtual bool launchBoxNamesPresent() const { return true; }
+
+    // Game folders. The page edits a copy; nothing changes before saveGameFolders().
+    virtual GameFolderSettings gameFolders() = 0;
+    // Checks a typed folder against the edited list and returns its entry. Nothing is stored.
+    virtual GameFolderAdd checkGameFolder(const GameFolderSettings &edited, const std::string &typed, GameFolderEntry &entry) = 0;
+    virtual void saveGameFolders(const GameFolderSettings &settings) = 0;
     bool gameInfoPresent() const { return gameInfoSourcePresent(kGameInfoLibretro) || gameInfoSourcePresent(kGameInfoLaunchBox); }
 
     // ---- First-run Jump Start (Classic: ScanScreen::handle() page JumpStart, update() after the scan; src/app/FirstRun.cpp)

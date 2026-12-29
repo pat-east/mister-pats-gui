@@ -238,14 +238,21 @@ Full contract: [openapi.yaml](openapi.yaml). The conventions:
 | Play | `POST /games/{system}/{game}/launch`, `POST /mister/menu` | yes |
 | Controller | `GET /controller` (connected controllers and the keyboard), `GET /controller/{id}`, `POST /controller/{id}/press` (keyboard and gamepads) | press: yes |
 | Playlists | `GET/POST /playlists` (a new list can take games at once), `GET/PATCH/DELETE /playlists/{id}`, `POST /playlists/{id}/games` (many), `PUT/DELETE /playlists/{id}/games/{system}/{game}` (`favorites` and `recent` are lists too) | writes: yes |
-| Disc | `GET /disc`, `POST /disc/start`, `GET/POST/DELETE /disc/backup` | writes: yes |
+| Disc | `GET /disc`, `GET /disc/artworks/boxart`, `GET /disc/artworks/screenshots/{n}`, `POST /disc/start`, `GET/POST/DELETE /disc/backup` | writes: yes |
 | Icons | `GET /icons` (the names a playlist can have, `set=all` for every icon), `GET /icons/{name}` (the SVG, `color`, `size`) | no |
 | Install | `GET /storage`, `GET/POST /uploads`, `GET/HEAD/PATCH/DELETE /uploads/{id}` (games and BIOS files) | writes: yes |
 | BIOS | `GET /bios`, `GET /bios/{id}`, `GET/POST /bios/check` | check: yes |
 | Library jobs | `GET /library` (sizes, coverage, running job), `GET/POST/DELETE` on `/library/scan`, `/library/artwork`, `/library/gameinfo` | writes: yes |
-| MiSTer | `GET /mister` (system info), `POST /mister/reboot`, `GET/PUT /mister/ini` (the file as text), `GET/PATCH /mister/settings` (the settings of the GUI's MiSTer pages) | reboot, writes: yes |
+| Game folders | `GET/PUT /library/folders` (drives and added folders, merging; a scan applies a change) | writes: yes |
+| MiSTer | `GET /mister` (system info, with `mainVersion`: the build stamp of the installed MiSTer Main), `POST /mister/reboot`, `GET/PUT /mister/ini` (the file as text), `GET/PATCH /mister/settings` (the settings of the GUI's MiSTer pages) | reboot, writes: yes |
 | GUI | `GET /gui` (version, library size, what is set up), `GET/PATCH /gui/settings`, `GET/POST /gui/backup`, `POST /gui/restore`, `GET /gui/credentials`, `PUT/DELETE /gui/credentials/{provider}`, `GET/POST …/check`, `GET/DELETE /gui/update`, `POST /gui/update/check`, `POST /gui/update/install` | reads of credentials and all writes: yes |
 | MCP | `POST /mcp` | per tool |
+
+**The inserted disc's pictures and data** (`GET /disc`) are what the Disc tab has stored on the card (`disc-cache/`). No call looks anything up online.
+The Disc tab does that when it is opened with a disc, so a client reads `artworkState`: `notLookedUp` (ask the user to open the Disc tab),
+`searching` (ask again in a few seconds), `ready` or `missing`. The tab need not be open to read what is stored; the menu GUI has to be on screen
+(`409 gui_not_showing` while a game runs), because only it reads the drive. The picture addresses are the same for every disc, so they carry an
+`ETag`; the links in `artworks` also change with the disc.
 
 ### Updating the library
 
@@ -289,9 +296,17 @@ The GUI picks up a finished job through the files' modification time, like every
 
 Not in v1, on purpose: `MiSTer.ini`, Wi-Fi, the Kiosk PIN, core and MRA updates, reading file content of any kind.
 
-**Achievements while a game runs.** The GUI remembers which RetroAchievements game each file is (`retroachievements/game-ids.tsv`) and keeps the
-last fetched set on the card. While a game runs the service answers `…/achievements` from these two files (`saved: true`): no network, the ROM is not
-read. A game the GUI has never looked up still answers `409 gui_not_showing`.
+**Achievements while a game runs.** The menu GUI is not on screen then, so the service answers `…/games/{system}/{game}/achievements` itself,
+for a game started from the GUI as for one started by the API. `/status` names the running game.
+
+- `GET`: the set saved on the card (`saved: true`, `fetchedAt`), at once and without the network. When none is saved, the service starts a lookup
+  (hash of the ROM, game, set) and answers `phase: searching`; ask again every few seconds until it is `ready`, `notFound`, `failed` (with
+  `message`) or `unsupported` (RetroAchievements off or not set up, or a system it has no sets for).
+- `POST`: asks RetroAchievements again, for what was unlocked since (`202`). While it runs, `GET` shows the old list with `refreshing: true`.
+  A set fetched less than 30 seconds ago is not asked again. With the GUI on screen the GUI does the refresh.
+
+The lookup runs on one low-priority thread, one game at a time (at most four waiting). The ROM is read once per game and is in memory for that
+moment; which game it is stays in `retroachievements/game-ids.tsv`, the set in the GUI's own cache. A game's start is not delayed.
 
 ## Installing, renaming and deleting games; managing BIOS files
 
@@ -502,6 +517,7 @@ compact JSON text plus the structured result, so a model can use them without re
 | `get_disc_status` | `GET /disc` | read-only |
 | `random_game` | `GET /games/random` | read-only |
 | `get_achievements` | `GET …/achievements` | read-only |
+| `refresh_achievements` | `POST …/achievements` | asks RetroAchievements again; changes nothing on the MiSTer |
 | `get_profile` | `GET /profile` | read-only |
 | `get_mister_info` / `get_gui_info` | `GET /mister`, `GET /gui` | read-only |
 | `get_mister_ini` / `set_mister_ini` | `GET/PUT /mister/ini` (the whole file) | set: not read-only; backup, 30-second keep-or-undo after the restart |

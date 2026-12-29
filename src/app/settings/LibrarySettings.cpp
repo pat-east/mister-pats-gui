@@ -19,6 +19,9 @@ const MenuCategory &table() {
             action("library.build", "Build game list",
                    "Search connected drives for games and save a list the menus can load quickly. Run this after adding or removing games.",
                    "Classic: starts the game-list scan (onBuildDatabase)"),
+            action("library.folders", "Game folders",
+                   "Choose where your games are read from: the SD card, USB drives and folders you add, such as a network share.",
+                   "New: the game folders (Library -> Game folders)"),
             action("library.boxart", "Prepare box art",
                    "Download missing covers and make copies sized for each view. Covers already on your drives are kept.",
                    "Classic: starts the artwork job (onFetchArtwork)"),
@@ -53,6 +56,7 @@ void strings(ui::Catalog &c) {
     registerTable(c, table());   // the Game data category (GameDataSettings.cpp) registers its own table
     library::registerPageStrings(c);
     library::registerPlaylistsStrings(c);
+    library::registerGameFoldersStrings(c);
     extragames::registerStrings(c);
     // Notices (Classic: Context::notify in SettingsScreen.cpp, with its seconds)
     c.set("settings.library.reload.working", "Reloading the saved game list\xE2\x80\xA6");
@@ -125,6 +129,7 @@ bool LibrarySettings::activate(const std::string &rowId, PageStack &pages) {
     LibraryService *s = service();
     if (!s) return false;   // no service: the plain first level
     if (rowId == "library.build") { library::openScanIntro(*s, pages); return true; }
+    if (rowId == "library.folders") { library::openGameFolders(*s, pages); return true; }
     if (rowId == "library.boxart") { library::openArtworkOffer(*s, pages); return true; }
     if (rowId == "library.info") { library::openGameInfo(*s, pages); return true; }
     if (rowId == "library.reload") {   // SettingsScreen.cpp:292-300; the whole thing blocks, as in Classic
