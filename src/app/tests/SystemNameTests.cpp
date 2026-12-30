@@ -16,8 +16,34 @@ struct Crt {
     ~Crt() { compactDisplay() = before; }
 };
 
+struct Region {
+    std::string before;
+    explicit Region(const char *region) : before(systemRegion()) { systemRegion() = region; }
+    ~Region() { systemRegion() = before; }
+};
+
+TEST(a_system_is_called_as_in_the_first_region) {
+    {
+        Region pal("eu");
+        CHECK_EQ(getSystemName("TurboGrafx-16"), std::string("PC Engine"));
+        CHECK_EQ(getSystemName("Genesis 32X"), std::string("Mega Drive 32X"));
+        CHECK_EQ(getSystemName("Mega Drive"), std::string("Mega Drive"));
+    }
+    {
+        Region usa("us");
+        CHECK_EQ(getSystemName("Mega Drive"), std::string("Genesis"));
+        CHECK_EQ(getSystemName("Mega CD"), std::string("Sega CD"));
+    }
+    Region japan("jp");
+    CHECK_EQ(getSystemName("SNES"), std::string("Super Famicom"));
+    CHECK_EQ(getSystemName("PlayStation"), std::string("PlayStation"));
+    Crt crt;
+    CHECK_EQ(getSystemName("SNES", true), std::string("SFC"));
+}
+
 TEST(the_four_names_of_the_owner_are_short_on_the_crt) {
     Crt crt;
+    Region usa("us");
     CHECK_EQ(getSystemName("Commodore 64", true), std::string("C64"));
     CHECK_EQ(getSystemName("Game Boy Advance", true), std::string("GBA"));
     CHECK_EQ(getSystemName("TurboGrafx-16", true), std::string("TGFX-16"));

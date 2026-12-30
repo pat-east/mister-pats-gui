@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "app/settings/StandardPages.h"
+#include "app/settings/help/SupportQr.h"
 #include "ui-framework/kit/Data.h"
 #include "ui-framework/kit/List.h"
 #include "ui-framework/kit/PageHeader.h"
@@ -15,10 +16,18 @@ using namespace menu;
 
 const MenuCategory &table() {
     static const MenuCategory category = [] {
-        MenuCategory help{"help", "Help", Cond::Always, {}};
+        MenuCategory help{"help", "Help & Support", Cond::Always, {}};
         help.rows = {
+            heading("help.heading.help", "Help"),
             action("help.keyboard", "Keyboard",
                    "The keys of a physical keyboard and the controller button each one stands for. A keyboard is enough to use the whole GUI.",
+                   "New in the new GUI"),
+            heading("help.heading.support", "Support"),
+            action("help.support", "Support this project",
+                   "Open source, and it stays that way. Support me by recommending the project. I post about updates and MiSTer on Patreon.",
+                   "New in the new GUI"),
+            action("help.report", "Found a bug or a feature is missing?",
+                   "I am happy about every report, whatever it is about. Just open an issue on GitHub.",
                    "New in the new GUI"),
         };
         return help;
@@ -94,8 +103,101 @@ private:
     int cursor_ = 0, first_ = 0, fit_ = kLineCount;
 };
 
+// "Support this project" and "Found a bug": a title, a sentence if there is one, the QR code of an address with the logo in the middle and the
+// address itself, everything at once on every display.
+class LinkPage : public SettingsPage {
+public:
+    LinkPage(const char *titleKey, const char *textKey, const support::Code &code) : titleKey_(titleKey), textKey_(textKey), code_(code) {}
+
+    PagePresentation presentation() const override { return PagePresentation::Modal; }
+
+    void draw(ui::Painter &p, const ui::Theme &t, const ui::Rect &canvas) override {
+        p.fillRect(canvas, ui::Color{0, 0, 0, uint8_t(ui::Alpha::scrimDialog)});
+        const bool compact = t.compact();
+        const int margin = compact ? 4 : t.px(ui::Space::margin), pad = compact ? 8 : t.px(ui::Space::pad), gap = compact ? 4 : t.px(ui::Space::titleGap);
+        const int titleH = p.lineHeight(ui::FontRole::Bold, t.size(ui::TextRole::Heading));
+        const int linkH = p.lineHeight(ui::FontRole::Regular, t.size(ui::TextRole::Body));
+        const int width = std::min(canvas.w - 2 * margin, t.px(1120));
+        const std::string text = textKey_ ? ui::Text::key(textKey_).str() : std::string();
+        const std::vector<std::string> lines = text.empty() ? std::vector<std::string>() : ui::wrapText(p, t, text, ui::TextRole::Body, false, width - 2 * pad);
+        const int textH = int(lines.size()) * linkH;
+        const int fixed = 2 * pad + titleH + textH + linkH + 2 * gap;
+
+        // Whole, even pixels for a module: sharp edges, and the 240 line squeeze keeps every module the same height.
+        const int modules = code_.size + 2 * kQuiet;
+        const int room = std::min(canvas.h - 2 * margin - fixed, compact ? canvas.w - 2 * (margin + pad) : t.px(620));
+        const int module = std::max(2, room / modules / 2 * 2);
+        const int side = module * modules;
+
+        const int w = std::max(width, side + 2 * pad);
+        const int h = fixed + side;
+        const ui::Rect panel{canvas.x + (canvas.w - w) / 2, canvas.y + (canvas.h - h) / 2 / 2 * 2, w, h};
+        p.fillRoundedRect(panel, t.px(ui::Radius::panel), t.palette.surfaceHi);
+
+        int y = panel.y + pad;
+        ui::drawLabel(p, t, {panel.x, y, panel.w, titleH}, ui::Text::key(titleKey_).str(), ui::TextRole::Heading,
+                      ui::TextTier::Primary, ui::Align::Center, true);
+        y += titleH;
+        for (const std::string &line : lines) {
+            ui::drawLabel(p, t, {panel.x, y, panel.w, linkH}, line, ui::TextRole::Body, ui::TextTier::Primary, ui::Align::Center, false);
+            y += linkH;
+        }
+        y = (y + gap + 1) / 2 * 2;
+        drawCode(p, {panel.x + (panel.w - side) / 2, y, side, side}, module, code_);
+        // The address without its scheme where the whole of it does not fit the line (CRT 240p); the code always carries all of it.
+        std::string url = code_.url;
+        if (p.measure(ui::FontRole::Regular, t.size(ui::TextRole::Body), url) > panel.w - 2 * pad && url.compare(0, 8, "https://") == 0)
+            url.erase(0, 8);
+        ui::drawLabel(p, t, {panel.x, y + side + gap, panel.w, linkH}, url, ui::TextRole::Body, ui::TextTier::Primary, ui::Align::Center, false);
+    }
+
+    bool handle(Event event, PageStack &stack) override {
+        if (event == Event::Back || event == Event::Confirm || event == Event::Start) stack.pop();
+        return true;   // a dialog takes every event
+    }
+
+    std::vector<ui::Hint> hints() const override { return {ui::hint(ui::HintKey::AB, "settings.help.link.close", true)}; }
+
+private:
+    const char *titleKey_, *textKey_;
+    const support::Code &code_;
+    static constexpr int kQuiet = 2;                       // the white border a scanner needs, in modules
+    static constexpr int kLogoCols = 9, kLogoRows = 11;    // modules the logo covers; error correction H makes up for them
+
+    // Black on white whatever the color theme: a scanner needs the contrast.
+    static void drawCode(ui::Painter &p, const ui::Rect &area, int module, const support::Code &code) {
+        const ui::Color white{255, 255, 255, 255}, black{0, 0, 0, 255};
+        p.fillRect(area, white);
+        const int x0 = area.x + kQuiet * module, y0 = area.y + kQuiet * module;
+        for (int row = 0; row < code.size; ++row)
+            for (int col = 0; col < code.size; ++col)
+                if (code.rows[row][col] == '#') p.fillRect({x0 + col * module, y0 + row * module, module, module}, black);
+
+        const ui::Rect box{x0 + (code.size - kLogoCols) / 2 * module, y0 + (code.size - kLogoRows) / 2 * module,
+                           kLogoCols * module, kLogoRows * module};
+        p.fillRect(box, white);
+        // The logo at the height of the box, each pixel the average of the logo pixels it stands for.
+        const int h = box.h - module, w = h * support::kLogoWidth / support::kLogoHeight;
+        const int left = box.x + (box.w - w) / 2, top = box.y + (box.h - h) / 2;
+        for (int y = 0; y < h; ++y)
+            for (int x = 0; x < w; ++x) {
+                const int sx = x * support::kLogoWidth / w, ex = std::max(sx + 1, (x + 1) * support::kLogoWidth / w);
+                const int sy = y * support::kLogoHeight / h, ey = std::max(sy + 1, (y + 1) * support::kLogoHeight / h);
+                int ink = 0;
+                for (int j = sy; j < ey; ++j)
+                    for (int i = sx; i < ex; ++i) ink += support::kLogo[j][i] == '#';
+                const uint8_t v = uint8_t(255 - 255 * ink / ((ex - sx) * (ey - sy)));
+                if (v < 255) p.fillRect({left + x, top + y, 1, 1}, ui::Color{v, v, v, 255});
+            }
+    }
+};
+
 void strings(ui::Catalog &c) {
     registerTable(c, table());
+    c.set("settings.help.support.title", "Support this project");
+    c.set("settings.help.report.title", "Found a bug or a feature is missing?");
+    c.set("settings.help.report.text", "Every report is welcome. Open an issue:");
+    c.set("settings.help.link.close", "Close");
     c.set("settings.help.keyboard.title", "Keyboard");
     c.set("settings.help.keyboard.close", "Close");
     c.set("settings.help.keyboard.col.keys", "Keys");
@@ -120,6 +222,14 @@ void strings(ui::Catalog &c) {
 std::vector<VisibleRow> HelpSettings::rows(const MenuState &state) const { return visibleRows(table(), state); }
 
 bool HelpSettings::activate(const std::string &rowId, PageStack &pages) {
+    if (rowId == "help.support") {
+        pages.push(std::unique_ptr<SettingsPage>(new LinkPage("settings.help.support.title", nullptr, support::kPatreon)));
+        return true;
+    }
+    if (rowId == "help.report") {
+        pages.push(std::unique_ptr<SettingsPage>(new LinkPage("settings.help.report.title", "settings.help.report.text", support::kGithub)));
+        return true;
+    }
     if (rowId == "help.keyboard") {
         pages.push(std::unique_ptr<SettingsPage>(new KeyboardPage()));
         return true;
@@ -128,6 +238,8 @@ bool HelpSettings::activate(const std::string &rowId, PageStack &pages) {
 }
 
 bool HelpSettings::openPage(const std::string &pageId, PageStack &pages) {
+    if (pageId == "support") return activate("help.support", pages);
+    if (pageId == "report") return activate("help.report", pages);
     if (pageId != "keyboard") return false;
     pages.push(std::unique_ptr<SettingsPage>(new KeyboardPage()));
     return true;

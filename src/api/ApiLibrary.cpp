@@ -603,7 +603,7 @@ constexpr int kMaxScreenshots = 4;
 // Everything about one game: facts, its system, the pictures that exist on the card (as links), every ROM or disc.
 Response gameDetail(LibrarySource &source, const LibSystem &system, const std::string &gameId) {
     for (const LibGame &game : source.gamesOf(system.name, true)) {
-        if (gameIdOf(game.path) != gameId) continue;
+        if (!isGameId(game.path, gameId)) continue;
         const std::vector<std::string> fav = source.favoritePaths();
         const std::set<std::string> favorites(fav.begin(), fav.end());
         bool favorite = favorites.count(game.path) > 0;
@@ -656,7 +656,7 @@ Response gameDetail(LibrarySource &source, const LibSystem &system, const std::s
 // A picture of a game as the answer. kind: "cover" or "screenshot".
 Response picture(LibrarySource &source, const LibSystem &system, const std::string &gameId, const std::string &kind, const std::string &size, int index) {
     for (const LibGame &game : source.gamesOf(system.name, false)) {
-        if (gameIdOf(game.path) != gameId) continue;
+        if (!isGameId(game.path, gameId)) continue;
         std::string bytes, mime;
         Response out;
         if (!source.art(system.name, game, kind, size, index, bytes, mime))
@@ -683,9 +683,22 @@ std::string systemIdOf(const std::string &name) {
     return id.empty() ? std::string("system") : id;
 }
 
-std::string gameIdOf(const std::string &path) { return hashId('g', path); }
+namespace {
+std::function<FileIds(const std::string &)> idSource;
+}
+
+void setIdSource(std::function<FileIds(const std::string &path)> source) { idSource = std::move(source); }
+std::string gameIdOf(const std::string &path) {
+    const std::string known = idSource ? idSource(path).game : std::string();
+    return known.empty() ? hashId('g', path) : "g" + known;
+}
 std::string gameUidOf(const std::string &systemName, const std::string &path) { return systemIdOf(systemName) + "." + gameIdOf(path); }
-std::string versionIdOf(const std::string &path) { return hashId('v', path); }
+std::string versionIdOf(const std::string &path) {
+    const std::string known = idSource ? idSource(path).rom : std::string();
+    return known.empty() ? hashId('v', path) : "v" + known;
+}
+bool isGameId(const std::string &path, const std::string &id) { return gameIdOf(path) == id || hashId('g', path) == id; }
+bool isVersionId(const std::string &path, const std::string &id) { return versionIdOf(path) == id || hashId('v', path) == id; }
 
 void writeGameJson(JsonWriter &j, const LibSystem &system, const LibGame &game, const std::set<std::string> &favorites) { writeGame(j, system, game, favorites); }
 

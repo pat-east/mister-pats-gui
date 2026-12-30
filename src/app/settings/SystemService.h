@@ -155,6 +155,12 @@ public:
     virtual bool startBackup() = 0;                           // false: already running (Classic is silent then)
     virtual BackupInfo backup() const = 0;
     virtual void acknowledgeBackup() = 0;                     // the result was shown: App must not report it again
+    // The database's daily backup is also copied to each USB drive (the default).
+    virtual bool databaseBackupToUsb() const { return true; }
+    virtual void setDatabaseBackupToUsb(bool on) { (void)on; }
+    virtual bool databaseInUse() const { return false; }
+    // Forgets everything the GUI can have again (docs/DATABASE.md, "The cache database"). False: it could not.
+    virtual bool clearCache() { return false; }
 
     // ---- Icons (Classic: App::startAssetDownload() / assetDownloadStatus())
     virtual IconDownloadInfo icons() const = 0;

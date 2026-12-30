@@ -143,6 +143,8 @@ FileResult deleteGameFiles(const std::string &path, std::vector<std::string> &re
     return FileResult::Ok;
 }
 
+bool insideArchive(const std::string &path) { return lower(path).find(".zip/") != std::string::npos && !exists(path); }
+
 std::vector<std::string> gameFileList(const std::string &path) {
     std::vector<std::string> out;
     std::string file = path;

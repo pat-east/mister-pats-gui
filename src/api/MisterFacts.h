@@ -1,7 +1,7 @@
 #pragma once
 
-// Facts about the device and about the GUI's set-up, and the reboot (GET /mister, POST /mister/reboot, GET /gui). Behind an interface so the
-// tests never read a real /proc and never reboot anything. The real one is DeviceFacts (DeviceFacts.cpp).
+// Facts about the device and about the GUI's set-up (GET /mister, GET /gui). Behind an interface so the tests never read a real /proc.
+// The real one is DeviceFacts (DeviceFacts.cpp).
 
 #include <memory>
 #include <string>
@@ -34,8 +34,6 @@ public:
     virtual ~MisterFactsSource() = default;
     virtual MisterFacts mister() = 0;
     virtual GuiFeatures features() = 0;
-    // Syncs the card and restarts the hardware shortly after returning, so the answer can still go out.
-    virtual bool reboot(std::string &error) = 0;
 };
 
 std::shared_ptr<MisterFactsSource> makeMisterFacts();

@@ -651,13 +651,29 @@ void typeText(Rig &r, const std::string &text) { for (char c : text) r.press(tex
 
 TEST(tgdb_boxart_source_is_off_by_default_and_switches_with_a) {
     Rig r;
-    r.tab.focusCategoryForTest("gamedata");         // the cursor is on the first row; the switch is the fifth
-    r.keys("down,down,down,down");
+    r.tab.focusCategoryForTest("gamedata");         // the cursor is on the first row; the switch is the eighth
+    r.keys("down,down,down,down,down,down,down");
     CHECK(!r.lib().tgdbBoxart);                     // off by default: the box art run does not spend the allowance
     r.keys("a");
     CHECK(r.lib().tgdbBoxart);
     r.keys("a");
     CHECK(!r.lib().tgdbBoxart);
+}
+
+TEST(region_order_and_what_goes_with_it_are_chosen_under_game_data) {
+    Rig r;
+    r.tab.focusCategoryForTest("gamedata");   // Region order is the third row, then Pictures follow and Description language
+    CHECK_EQ(r.lib().regionOrder(), std::string("us,eu,jp"));
+    r.keys("down,down,a");                    // the list of orders opens, nothing changes yet
+    CHECK_EQ(r.stack().size(), size_t(1));
+    CHECK_EQ(r.lib().regionOrder(), std::string("us,eu,jp"));
+    r.keys("down,a");
+    CHECK_EQ(r.lib().regionOrder(), std::string("us,jp,eu"));
+    CHECK_EQ(r.stack().size(), size_t(0));
+    r.keys("down,a");
+    CHECK(r.lib().artRegionFromFile());
+    r.keys("down,a");
+    CHECK_EQ(r.lib().language(), std::string("de"));
 }
 
 TEST(tgdb_key_is_entered_saved_and_tested_at_once) {

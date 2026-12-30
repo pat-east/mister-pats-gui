@@ -110,7 +110,7 @@ bool Api::playRoute(const Request &request, Response &out) {
     if (!system) { out = problem(404, "not_found", "There is no such system"); return true; }
     LibGame game;
     bool found = false;
-    for (LibGame &g : library_->gamesOf(system->name)) if (gameIdOf(g.path) == p[4]) { game = std::move(g); found = true; break; }
+    for (LibGame &g : library_->gamesOf(system->name)) if (isGameId(g.path, p[4])) { game = std::move(g); found = true; break; }
     if (!found) { out = problem(404, "not_found", "There is no such game"); return true; }
 
     // The version: the one named, else the MSU-1 one, else the one played last; with several and none of these the caller must choose.
@@ -123,7 +123,7 @@ bool Api::playRoute(const Request &request, Response &out) {
         if (!parseJson(request.body, body, error) || !body.isObject()) { out = problem(400, "invalid_request", "The request is not valid", "The body must be a JSON object."); return true; }
         const std::string wanted = body["versionId"].asString();
         if (!wanted.empty()) {
-            for (const LibVersion &v : versions) if (versionIdOf(v.path) == wanted) versionPath = v.path;
+            for (const LibVersion &v : versions) if (isVersionId(v.path, wanted)) versionPath = v.path;
             if (versionPath.empty()) { out = problem(400, "invalid_request", "The request is not valid", "versionId is not one of the game's versions."); return true; }
         }
     }

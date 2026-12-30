@@ -1,4 +1,4 @@
-// The keyboard as a primary input: the number keys and F keys go to the n-th tab that is shown, and Settings -> Help -> Keyboard lists the keys.
+// The keyboard as a primary input: the number keys and F keys go to the n-th tab that is shown, and Settings -> Help & Support -> Keyboard lists the keys.
 // (Which key is which pad button is src/host/KeyboardMap.h, checked in tests/keyboard_map_test.cpp.)
 
 #include <algorithm>
@@ -59,6 +59,22 @@ TEST(a_number_beyond_the_last_tab_does_nothing) {
     const Tab before = r.state.tab;
     r.press(tabNumberEvent(9));
     if (visibleTabs(r.state).size() < 9) CHECK(r.state.tab == before);
+}
+
+TEST(help_support_opens_a_window_that_a_closes) {
+    Rig r;
+    r.open("help", "help.support");
+    CHECK_EQ(r.stack().size(), size_t(1));
+    r.keys("a");
+    CHECK_EQ(r.stack().size(), size_t(0));
+}
+
+TEST(help_report_opens_a_window_that_b_closes) {
+    Rig r;
+    r.open("help", "help.report");
+    CHECK_EQ(r.stack().size(), size_t(1));
+    r.keys("b");
+    CHECK_EQ(r.stack().size(), size_t(0));
 }
 
 TEST(help_keyboard_opens_a_window_that_b_closes) {

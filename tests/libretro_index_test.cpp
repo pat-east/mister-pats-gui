@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "../src/device/LibretroIndex.h"
+#include "../src/device/RegionOrder.h"
 
 namespace {
 
@@ -24,6 +25,7 @@ void check(bool condition, const char *what) {
 } // namespace
 
 int main() {
+    regions::setOrder("us,eu,jp");   // the matching below is told with USA first
     // The server's real listing for these, percent-encoded, in its real (alphabetical) order.
     const std::string listing = "/tmp/mister-gui-libretro-test.html";
     {
@@ -103,6 +105,7 @@ int main() {
 
     check(index.match("Contra III - The Alien Wars (USA) (MSU1)") == "Contra III - The Alien Wars (USA)",
           "a store edition (Virtual Console, a collection) does not beat the plain cover");
+    check(index.preferred("Super Star Wars (USA)") == "Super Star Wars (USA)", "with USA first the USA cover stays");
     check(index.match("Civilization (USA)") == "Sid Meier's Civilization (USA)", "a title without the licence holder's name finds it");
     check(index.match("Spawn (USA)") == "Todd McFarlane's Spawn - The Video Game (USA)", "the licence holder and the subtitle can both be missing");
     check(index.match("Civilization (Japan)") == "Civilization - Sekai Shichi Daibunmei (Japan)",

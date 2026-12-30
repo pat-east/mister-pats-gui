@@ -1,4 +1,5 @@
 #include "bridge/RaAnswer.h"
+#include "RegionOrder.h"
 #include "MainBinary.h"
 #include "bridge/PatsGuiScreen.h"
 #include "bridge/LineSqueeze.h"
@@ -633,6 +634,11 @@ PatsGuiScreen::Presentation PatsGuiScreen::renderFull(int width, int height, boo
 PatsGuiScreen::Presentation PatsGuiScreen::renderLogical(int width, int height, bool fullRedraw,
                                                          std::vector<ui::Rect> &regions) {
     regions.clear();
+    if (patsgui::systemRegion() != regions::primary()) {   // the systems are called by the first region of the settings
+        patsgui::systemRegion() = regions::primary();
+        dirty_ = true;
+        fullRedraw = true;
+    }
     {   // Compact display (CRT.md prototype): chosen by the framebuffer, the way Auto will: a screen of 600 lines or less.
         // Before ensureResources(): the tab icons are made at a size that depends on it.
         const bool compact = height <= 600;

@@ -267,6 +267,9 @@ Everything the GUI does, including where to find each setting.
   [game-folders.md](docs/help/game-folders.md).
 - **Keep regional and language versions together:** choose a ROM version when needed; the last
   successfully started version is remembered.
+- **Your region first:** Settings → Game data → Region order sets whether Europe, USA or Japan comes first. It decides what
+  the systems are called (Mega Drive or Genesis), which box art is taken and which version is offered first.
+- **Zip sets:** a zip with several games, such as a whole ColecoVision set, lists every game on its own.
 - **Review a game before starting it:** open a detail panel with large box art, sorted ROM
   versions and up to four screenshots fetched from TheGamesDB when an API key is configured (enter it in Settings → Game data → TheGamesDB → API key).
   Without a key or a match, it shows existing local artwork or fetches one Libretro screenshot.
@@ -347,7 +350,7 @@ In the MiSTer menu, F12 or the menu/guide button of your pad opens its on-screen
 MiSTer itself does that, not the GUI. On an Xbox 360 pad it is normally the Guide button.
 
 **Do I need a keyboard?**
-No. Everything the GUI offers works with a controller. A keyboard works as well, as the only input: see the key list under Controls, or Settings → Help → Keyboard.
+No. Everything the GUI offers works with a controller. A keyboard works as well, as the only input: see the key list under Controls, or Settings → Help & Support → Keyboard.
 
 ## Requirements
 
@@ -476,7 +479,8 @@ src/ui-framework/ the UI framework of the new GUI (components, theme, renderer, 
 src/app/          the new GUI on the framework (tabs, settings, library interface, host runner)
 src/README.md     how the four source trees relate and which may include which
 tests/            host-side checks (damage tracking, letter jump, game database)
-tools/            deploy, screenshot and run helpers
+tools/            scripts for users: install, update, backup and restore, upload over the API
+tools/dev/        build, check, deploy, release and screenshot scripts
 docs/             installation, design and performance documentation
 assets/           console icons, example configuration
 patches/          the patch that makes the MiSTer main binary start this GUI
@@ -529,8 +533,6 @@ dated. Finished work is recorded in [CHANGELOG.md](CHANGELOG.md), not here.
       SSH recovery without sourcing or managing ROM or BIOS files.
 - [ ] **Set up network shares in the GUI.** Connect an SMB or NFS share from the settings. A share
       that is already mounted can be added as a game folder today.
-- [ ] **Games inside zip packs.** List the games of a zip that holds many of them, as the MiSTer file
-      browser does. Today a zip counts as one game.
 - [ ] **ScreenScraper for the computer systems.** Game information and video previews come from ScreenScraper
       only for systems the GUI knows a ScreenScraper ID for. The computer systems (Amiga, C64, ZX81 and the
       like, whose "games" are often disks) have none yet, and a game with several disks needs a rule for

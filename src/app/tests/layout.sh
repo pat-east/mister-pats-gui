@@ -4,7 +4,7 @@
 #   tests/layout.sh            exit 1 on a finding that is not in tests/layout-known.txt
 #   tests/layout.sh --update   accept the current findings as known
 #   tests/layout.sh --only T   only cases whose name contains T
-# With build/fonts/SpaceGrotesk-*.ttf (tools/device.sh font) the pages are measured in the device's font.
+# With build/fonts/SpaceGrotesk-*.ttf (tools/dev/device.sh font) the pages are measured in the device's font.
 set -u
 here="$(cd "$(dirname "$0")" && pwd)"
 bin="$here/../build/app-render"
@@ -23,7 +23,7 @@ fonts="$here/../../../build/fonts"
 if [ -f "$fonts/SpaceGrotesk-Regular.ttf" ]; then
     export UI_FONT_REGULAR="$fonts/SpaceGrotesk-Regular.ttf" UI_FONT_BOLD="$fonts/SpaceGrotesk-Bold.ttf"
 else
-    echo "note: device font missing (tools/device.sh font), measuring with a desktop font"
+    echo "note: device font missing (tools/dev/device.sh font), measuring with a desktop font"
 fi
 work="$(mktemp -d "${TMPDIR:-/tmp}/layout.XXXXXX")"; trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/r"

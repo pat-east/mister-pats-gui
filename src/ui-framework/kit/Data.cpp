@@ -194,6 +194,11 @@ void drawProgressPanel(Painter &p, const Theme &t, const Rect &area, const Progr
     drawLabel(p, t, {x, y, width, bodyH}, spec.status.str(), TextRole::Body, TextTier::Muted);
     if (!spec.detail.empty())
         drawLabel(p, t, {x, y + bodyH + t.px(8), width, smallH}, spec.detail.str(), TextRole::Small, TextTier::Faint);
+    const std::string aside = processNote();   // below the panel's lines, where the area has room
+    if (!aside.empty()) {
+        const int top = y + bodyH + t.px(8) + smallH + t.px(16);
+        drawProcessNote(p, t, {x, top, width, area.bottom() - top}, aside, Align::Left);
+    }
 }
 
 }  // namespace ui

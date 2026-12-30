@@ -2,10 +2,12 @@
 // no network (matching an entry to a title, picking the front cover). Build and run: make -C tests
 
 #include <cstdio>
+#include <cstdlib>
 #include <string>
 #include <unistd.h>
 
 #include "BoxartMisses.h"
+#include "db/Cache.h"
 #include "MiniJson.h"
 #include "TheGamesDbBoxart.h"
 
@@ -26,11 +28,12 @@ JsonValue parse(const std::string &text) {
 int main() {
     // ---- BoxartMisses
     {
-        const std::string file = "/tmp/boxart-misses-test.tsv";
-        unlink(file.c_str());
-        BoxartMisses m(file);
+        const std::string file = "/tmp/boxart-misses-test.db";
+        std::system(("rm -f " + file + "*").c_str());
+        db::cache::setFile(file);
+        BoxartMisses m;
         m.load();
-        check(m.entries().empty(), "a missing file is an empty list");
+        check(m.entries().empty(), "a new cache is an empty list");
         const long long now = 1800000000;
         m.noteMiss("PSX", "Einhander (USA)", "/media/usb0/games/PSX/Einhander (USA).cue", "libretro", now);
         m.noteMiss("PSX", "Einhander (USA)", "/media/usb0/games/PSX/Einhander (USA).cue", "thegamesdb", now + 5);
@@ -43,7 +46,7 @@ int main() {
         check(!m.askedRecently("/x", "libretro", now), "an unknown game was not asked");
         m.noteMiss("Arcade", "Tab\tTitle", "/media/fat/_Arcade/x.mra", "libretro", now);
         check(m.saveIfChanged(), "the list is saved");
-        BoxartMisses again(file);
+        BoxartMisses again;
         again.load();
         check(again.entries().size() == 2, "it reads back");
         check(again.find("/media/usb0/games/PSX/Einhander (USA).cue") && again.find("/media/usb0/games/PSX/Einhander (USA).cue")->tried.at("libretro") == now, "...with the times per source");
@@ -51,8 +54,9 @@ int main() {
         again.remove("/media/fat/_Arcade/x.mra");
         check(again.entries().size() == 1 && again.pendingChanges() == 1, "a game that got its cover is forgotten");
         BoxartMisses::Entry e;
-        check(!BoxartMisses::parseLine("# comment", e) && !BoxartMisses::parseLine("only\ttwo", e), "comments and short lines are dropped");
-        unlink(file.c_str());
+        check(!BoxartMisses::parseLine("", e) && !BoxartMisses::parseLine("only\ttwo", e), "empty and short entries are dropped");
+        db::cache::setFile("");
+        std::system(("rm -f " + file + "*").c_str());
     }
 
     // ---- TheGamesDB: which entry is the game

@@ -9,7 +9,7 @@
 #include <vector>
 
 // An in-memory list of the file names in every box-art directory, read once. A completed
-// library reload also stores this list under MISTER_PAT_ROOT for the next launch.
+// library reload also keeps this list in the cache database for the next launch.
 //
 // exFAT finds a file by scanning its directory entry by entry. A system's media folder can
 // hold tens of thousands of files (Game Boy Advance: about 17,000), so every lookup, and above
@@ -33,8 +33,8 @@ public:
     // Same, on a background thread (used on reload so the screen stays responsive). The old
     // contents are dropped first; until the new ones arrive every answer is "Unknown".
     void buildAsync(std::vector<std::string> directories);
-    // Load the saved index if it is valid for the current library. Returns false on a missing,
-    // unsupported, malformed, or incompatible file so the caller can use build() as fallback.
+    // Load the saved index if it is valid for the current library. Returns false when there is none
+    // or it is of other folders, so the caller can use build() as fallback.
     bool loadPersistent(const std::vector<std::string> &directories);
     void clear();
 
@@ -44,7 +44,7 @@ public:
     // Store the list for the next launch now. noteFile() only changes the memory; the saved index is otherwise written
     // when a library reload ends, so a cover set by hand (box art picker, API) would be "absent" after a restart.
     // Does nothing while a scan runs: it would store a half-read list, and the scan stores its own result when it ends.
-    bool persistNow() const { return !scanning_ && savePersistent(); }
+    bool persistNow() const;
 
 private:
     void stopWorker();

@@ -156,7 +156,7 @@ the last redraw without guessing at wall-clock offsets.
 Do not restart the MiSTer first.
 
 1. Read the framebuffer: `ssh root@<device> 'cat /dev/fb0' > fb.raw` (convert with
-   `tools/fbshot.py fb.raw fb.png 1920 1080`). Check that the content area is all zero.
+   `tools/dev/fbshot.py fb.raw fb.png 1920 1080`). Check that the content area is all zero.
 2. `ssh root@<device> 'dmesg | grep MiSTer_fb; cat /sys/module/MiSTer_fb/parameters/res_count; cat /proc/uptime'`
 3. The tail of `/media/fat/mister-pat/logs/debug.log` (the `res_count` lines and the redraw
    lines with their uptimes).

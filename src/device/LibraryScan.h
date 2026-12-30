@@ -7,6 +7,7 @@
 #include "ArcadeScan.h"
 #include "CoreIndex.h"
 #include "GameDatabase.h"
+#include "RomId.h"
 #include "SystemCatalog.h"
 
 // Builds the game database by walking the drives.
@@ -91,6 +92,10 @@ private:
     std::vector<std::string> scanOne(const CatalogEntry &system) const;
     void startWithLimits(const std::vector<std::string> &roots, size_t maxTitlesPerSystem,
                          size_t maxArcadeTitles, const std::vector<std::string> &systemKeys = {}, unsigned depth = 1);
+    void finishSystem(size_t titles);
+    std::unique_ptr<romid::Cache> ids_;   // what each ROM is (RomId.h), read as the scan goes
+    std::vector<std::string> identify_;   // the files of the current system
+    size_t identified_ = 0;
     bool carryOverStep();   // one saved list copied into the new database (a partial scan); false once nothing is left
     bool partial() const { return !onlyKeys_.empty(); }
     void fail(std::string message);

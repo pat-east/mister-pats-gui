@@ -5,7 +5,8 @@
 #include "api/LibrarySource.h"
 #include "api/MisterFacts.h"
 
-// GET /mister (facts about the device), POST /mister/reboot, GET /gui (the GUI's version and what is set up). /mister/menu belongs to ApiPlay.cpp.
+// GET /mister (facts about the device), GET /gui (the GUI's version and what is set up). /mister/menu belongs to ApiPlay.cpp. There is no
+// reboot over the API: the restart left the MiSTer hanging (owner, 2026-12-30).
 
 namespace api {
 namespace {
@@ -22,12 +23,11 @@ Response jsonOk(const JsonWriter &j, int status = 200) {
 }  // namespace
 
 bool Api::misterRoute(const Request &request, Response &out) {
-    const bool mister = request.path == "/api/v1/mister", reboot = request.path == "/api/v1/mister/reboot", gui = request.path == "/api/v1/gui";
-    if (!mister && !reboot && !gui) return false;
-    const char *allowed = reboot ? "POST" : "GET";
-    if (request.method != allowed) {
-        out = problem(405, "invalid_request", std::string("This address only answers ") + allowed);
-        out.headers.push_back({"Allow", allowed});
+    const bool mister = request.path == "/api/v1/mister", gui = request.path == "/api/v1/gui";
+    if (!mister && !gui) return false;
+    if (request.method != "GET") {
+        out = problem(405, "invalid_request", "This address only answers GET");
+        out.headers.push_back({"Allow", "GET"});
         return true;
     }
     if (!facts_) { out = problem(404, "not_found", "There is nothing here"); return true; }
@@ -46,21 +46,6 @@ bool Api::misterRoute(const Request &request, Response &out) {
         for (const auto &fact : f.facts) j.beginObject().key("label").value(fact.first).key("value").value(fact.second).endObject();
         j.endArray().endObject();
         out = jsonOk(j);
-        return true;
-    }
-
-    if (reboot) {
-        StatusSnapshot status;
-        if (!mayWrite(out, true, status)) return true;
-        JsonValue body;
-        std::string error;
-        if (!parseJson(request.body, body, error) || !body.isObject() || !(body["confirm"].type == JsonValue::Type::Bool && body["confirm"].boolean)) {
-            out = problem(400, "invalid_request", "The request is not valid", "Send {\"confirm\": true} to reboot.");
-            return true;
-        }
-        std::string why;
-        if (!facts_->reboot(why)) { out = problem(500, "internal", "The MiSTer could not be restarted", why); return true; }
-        out.status = 202;
         return true;
     }
 

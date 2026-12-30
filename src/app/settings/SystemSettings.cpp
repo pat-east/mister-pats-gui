@@ -122,9 +122,15 @@ const MenuCategory &table() {
             action("system.backup", "Back up GUI settings",
                    "Save your personal GUI settings as a backup on a connected USB drive. Restore a backup from the console.",
                    "Classic: starts the backup (onBackupSettings)"),
+            toggle("system.dbbackup", "Database backups on USB",
+                   "A copy of your library database is saved once a day. With this on, it is also put on every connected USB drive, so a broken SD card does not take your backups with it.",
+                   true),
             status("system.icons", "Download missing icons",
                    "Download missing console and navigation icons. Existing icons are left alone.",
                    "Classic: starts the icon download; value is the icon status"),
+            action("system.clearcache", "Clear cache",
+                   "Forget what the GUI saved to be faster: cover lists, what it read of your game files and earlier check results. Nothing of yours is lost, but the next game list build and cover download take longer.",
+                   "New: empties the cache database"),
         };
         return system;
     }();
@@ -267,6 +273,8 @@ void strings(ui::Catalog &c) {
     c.set("settings.value.noDrive", "No drive");
     c.set("settings.value.noAdapter", "No adapter");
     c.set("settings.value.systemDefault", "System default");
+    c.set("settings.system.cache.cleared", "Cache cleared. It fills again as you use the GUI.");
+    c.set("settings.system.cache.clearfailed", "The cache could not be cleared.");
     // Reboot MiSTer (Classic: "Reboot MiSTer?", "The system will restart now.", "A Restart MiSTer   B Cancel")
     // Disc drive panel (renderDiscDriveSettings)
     c.set("settings.system.disc.title", "Disc drive");
@@ -359,7 +367,9 @@ std::vector<VisibleRow> SystemSettings::rows(const MenuState &state) const {
     std::vector<VisibleRow> out;
     const bool waiting = misterBound_ && mister_.hasChanges();
     for (const VisibleRow &r : visibleRows(table(), state))
-        if (waiting || std::string(r.row->id) != "system.mister.review") out.push_back(r);   // the review row only while changes wait
+        if ((waiting || std::string(r.row->id) != "system.mister.review") &&             // the review row only while changes wait
+            ((service() && service()->databaseInUse()) || std::string(r.row->id) != "system.dbbackup"))
+            out.push_back(r);
     return out;
 }
 
@@ -374,6 +384,7 @@ int SystemSettings::current(const std::string &rowId) const {
     if (rowId == "system.api.control") return s->api().allowControl ? 1 : 0;
     if (rowId == "system.api.manage") return s->api().allowManageGames ? 1 : 0;
     if (rowId == "system.api.mcp") return s->api().mcp ? 1 : 0;
+    if (rowId == "system.dbbackup") return s->databaseBackupToUsb() ? 1 : 0;
     return kNoValue;
 }
 
@@ -413,6 +424,7 @@ void SystemSettings::changed(const std::string &rowId, int value) {
     else if (rowId == "system.api.control") s->setApiAllowControl(value != 0);
     else if (rowId == "system.api.manage") s->setApiAllowManageGames(value != 0);
     else if (rowId == "system.api.mcp") s->setApiMcp(value != 0);
+    else if (rowId == "system.dbbackup") s->setDatabaseBackupToUsb(value != 0);
 }
 
 MisterSettings &SystemSettings::mister() const {
@@ -470,6 +482,10 @@ bool SystemSettings::activate(const std::string &rowId, PageStack &pages) {
     if (rowId == "system.kiosk") { openKioskFlow(*s, pages); return true; }
     if (rowId == "system.backup") { openBackupFlow(*s, pages, backupReporting_); return true; }
     if (rowId == "system.icons") { openIconsFlow(*s, pages); return true; }   // App::startAssetDownload()
+    if (rowId == "system.clearcache") {
+        pages.toast(ui::Text::key(s->clearCache() ? "settings.system.cache.cleared" : "settings.system.cache.clearfailed"), 6.0f);
+        return true;
+    }
     if (rowId == "system.wifi") { openWifiFlow(*s, pages); return true; }
     if (rowId == "system.mistermenu") { s->returnToMisterMenu(); return true; }
     if (rowId == "system.reboot") { openRebootFlow(*s, pages); return true; }

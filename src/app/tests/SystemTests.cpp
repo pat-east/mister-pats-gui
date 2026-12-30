@@ -166,6 +166,13 @@ TEST(backup_gui_closes_while_running) {
     CHECK_EQ(r.calls("backup.start"), 1);
 }
 
+TEST(clear_cache_asks_the_service_once) {
+    Rig r;
+    r.open("system", "system.clearcache");
+    CHECK(!r.active());
+    CHECK_EQ(r.calls("cache.clear"), 1);
+}
+
 // ================================================================================================ Icons
 enum { kIconsWork = 0, kIconsDone = 1, kIconsFailed = 2 };
 

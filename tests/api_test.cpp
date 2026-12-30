@@ -36,6 +36,7 @@
 #include "api/JsonWriter.h"
 #include "api/ApiLibrary.h"
 #include "api/LibrarySource.h"
+#include "api/CurationStore.h"
 #include "api/LaunchInbox.h"
 #include "api/PlayControl.h"
 #include "api/GuiCall.h"
@@ -931,8 +932,6 @@ void playlistChecks() {
 }
 
 struct FakeFacts : api::MisterFactsSource {
-    int reboots = 0;
-    bool ok = true;
     api::MisterFacts mister() override {
         api::MisterFacts f;
         f.hostname = "mister-test";
@@ -950,11 +949,6 @@ struct FakeFacts : api::MisterFactsSource {
         g.theGamesDb = true;
         g.pinnedVersion = "0.10.2";
         return g;
-    }
-    bool reboot(std::string &error) override {
-        if (!ok) { error = "no permission"; return false; }
-        ++reboots;
-        return true;
     }
 };
 
@@ -980,21 +974,10 @@ void misterChecks() {
     check(r.status == 200 && has(r.body, "\"hostname\":\"mister-test\"") && has(r.body, "\"freeBytes\":400") && has(r.body, "\"name\":\"SD card\"") && has(r.body, "\"label\":\"Processor\"") && has(r.body, "\"mainVersion\":\"261227\""), "GET /mister: facts as data");
     r = call("GET", "/api/v1/gui");
     check(r.status == 200 && has(r.body, "\"version\":\"0.10.3\"") && has(r.body, "\"apiVersion\":\"1\"") && has(r.body, "\"pinnedVersion\":\"0.10.2\"") && has(r.body, "\"theGamesDb\":true") && has(r.body, "\"gameInfoAvailable\""), "GET /gui: version, library, features");
-    check(call("POST", "/api/v1/mister").status == 405 && call("GET", "/api/v1/mister/reboot").status == 405, "wrong methods: 405");
-    r = call("POST", "/api/v1/mister/reboot", "{\"confirm\":true}");
-    check(r.status == 403 && facts->reboots == 0, "reboot with Allow control off: 403, nothing happens");
+    check(call("POST", "/api/v1/mister").status == 405, "wrong methods: 405");
     config.allowControl = true;
     a.setConfig(config);
-    check(call("POST", "/api/v1/mister/reboot", "{}").status == 400 && call("POST", "/api/v1/mister/reboot", "{\"confirm\":false}").status == 400 && call("POST", "/api/v1/mister/reboot", "x").status == 400 && facts->reboots == 0, "reboot without confirm=true: 400");
-    status->snapshot.kiosk = true;
-    r = call("POST", "/api/v1/mister/reboot", "{\"confirm\":true}");
-    check(r.status == 403 && has(r.body, "kiosk_locked") && facts->reboots == 0, "Kiosk mode refuses a reboot");
-    status->snapshot.kiosk = false;
-    r = call("POST", "/api/v1/mister/reboot", "{\"confirm\":true}");
-    check(r.status == 202 && facts->reboots == 1, "confirmed reboot: 202");
-    facts->ok = false;
-    r = call("POST", "/api/v1/mister/reboot", "{\"confirm\":true}");
-    check(r.status == 500 && has(r.body, "no permission"), "a failed reboot: 500 with the reason");
+    check(call("POST", "/api/v1/mister/reboot", "{\"confirm\":true}").status == 404, "there is no reboot over the API");
     api::Request q = get("/api/v1/mister", "WRONG123");
     check(a.handle(q).status == 401, "no token: 401");
 }
@@ -1852,6 +1835,18 @@ void installChecks() {
     r = call("DELETE", "/api/v1/games/nes/" + api::gameIdOf(sd + "/games/NES/Better Game.nes"), "", {{"confirm", "true"}});
     check(r.status == 204 && access((sd + "/games/NES/Better Game.nes").c_str(), F_OK) != 0 && store->favorites.empty(), "delete: the file goes and so does the favorite");
     check(call("DELETE", "/api/v1/games/nes/gnope", "", {{"confirm", "true"}}).status == 404, "delete: an unknown game: 404");
+    // a ROM inside a zip: no file of its own
+    writeAll(sd + "/games/NES/Set.zip", "zip");
+    lib->nes = {{sd + "/games/NES/Set.zip/Inner.nes", "Inner", {}, {}}};
+    const std::string innerId = api::gameIdOf(sd + "/games/NES/Set.zip/Inner.nes");
+    const size_t told = install->removed.size();
+    r = call("DELETE", "/api/v1/games/nes/" + innerId, "", {{"confirm", "true"}});
+    check(r.status == 409 && has(r.body, "in_archive") && install->removed.size() == told, "delete: a ROM inside a zip is refused and stays listed");
+    r = call("PATCH", "/api/v1/games/nes/" + innerId, "{\"name\":\"Other\"}");
+    check(r.status == 409 && has(r.body, "in_archive") && access((sd + "/games/NES/Set.zip").c_str(), F_OK) == 0, "rename: the same, and the zip is as it was");
+    r = call("GET", "/api/v1/games/nes/" + innerId + "/files");
+    check(r.status == 200 && has(r.body, "\"name\":\"Set.zip\""), "files: the zip it is in");
+
     // a disc game: cue, its track, an unrelated file stays, the folder stays because it is not empty
     mkdir((sd + "/games/PSX/Disc Two").c_str(), 0755);
     writeAll(sd + "/games/PSX/Disc Two/d.cue", "FILE \"d.bin\" BINARY\n  TRACK 01 MODE2/2352\n");
@@ -2210,7 +2205,89 @@ void controllerChecks() {
     check(pad("{\"buttons\":[\"a\"]}").status == 403, "a pad press needs Allow control");
 }
 
+struct FakeCuration : api::CurationStore {
+    bool on = true;
+    int located = 0;
+    bool state(api::CurationState &out) override {
+        out.fingerprints = 3;
+        out.files = 4;
+        api::CurationItem item;
+        item.entryId = "0123456789abcdef";
+        item.fileId = 7;
+        item.system = "SNES";
+        item.title = "Alpha";
+        item.path = "/games/SNES/Alpha.sfc";
+        item.state = "proposal";
+        item.userData = true;
+        item.candidates = {{"/games/SNES/b/Alpha.sfc", "looks alike"}};
+        out.items = {item};
+        return on;
+    }
+    bool targets(const std::string &entryId, const std::string &, long, std::vector<api::CurationTarget> &out) override {
+        out = {{"/games/SNES/b/Alpha.sfc", "Alpha", false}};
+        return entryId == "0123456789abcdef";
+    }
+    api::LocateResult locate(const std::string &, long long fileId, const std::string &, bool dryRun) override {
+        if (fileId != 7) return api::LocateResult::NoSuchFile;
+        if (!dryRun) ++located;
+        return api::LocateResult::Done;
+    }
+};
+
+void curationChecks() {
+    api::ApiSettings settings;
+    int changed = 0;
+    settings.onDataChanged = [&] { ++changed; };
+    auto curation = std::make_shared<FakeCuration>();
+    api::Api a(settings, std::make_shared<FakeStatus>(), std::make_shared<FakeLibrary>(), nullptr, nullptr);
+    a.setCuration(curation);
+    api::ApiConfig config;
+    config.token = "K7M29QXA";
+    config.mcp = true;
+    a.setConfig(config);
+    api::Response r = a.handle(get("/api/v1/library/curation", "K7M29QXA"));
+    check(r.status == 200 && r.body.find("\"state\":\"proposal\"") != std::string::npos && r.body.find("\"taken\":3") != std::string::npos, "curation: the lost games and the fingerprints");
+    r = a.handle(getq("/api/v1/library/curation", {{"state", "missing"}}));
+    check(r.status == 200 && r.body.find("\"total\":0") != std::string::npos, "curation: filtered by state");
+    check(a.handle(getq("/api/v1/library/curation", {{"state", "gone"}})).status == 400, "curation: an unknown state is refused");
+    check(a.handle(get("/api/v1/library/curation/0123456789abcdef/targets", "K7M29QXA")).status == 200, "curation: targets");
+    check(a.handle(get("/api/v1/library/curation/nothing/targets", "K7M29QXA")).status == 404, "curation: targets of an unknown entry");
+    api::Request post = get("/api/v1/library/curation/0123456789abcdef/locate", "K7M29QXA");
+    post.method = "POST";
+    post.body = "{\"fileId\":7,\"path\":\"/games/SNES/b/Alpha.sfc\"}";
+    check(a.handle(post).status == 403 && curation->located == 0, "curation: locate needs Allow control");
+    config.allowControl = true;
+    a.setConfig(config);
+    check(a.handle(post).status == 200 && curation->located == 1 && changed == 1, "curation: locate, and the GUI is told");
+    post.body = "{\"fileId\":7,\"path\":\"x\",\"dryRun\":true}";
+    check(a.handle(post).status == 200 && curation->located == 1 && changed == 1, "curation: a dry run changes nothing");
+    post.body = "{\"fileId\":8,\"path\":\"x\"}";
+    check(a.handle(post).status == 404, "curation: an unknown file");
+    post.body = "{}";
+    check(a.handle(post).status == 400, "curation: a body without file and path");
+    api::Request m = get("/mcp", "K7M29QXA");
+    m.method = "POST";
+    m.body = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"locate_game\",\"arguments\":{\"entryId\":\"0123456789abcdef\",\"fileId\":7,\"path\":\"/games/SNES/b/Alpha.sfc\",\"dryRun\":true}}}";
+    r = a.handle(m);
+    check(r.status == 200 && r.body.find("dryRun") != std::string::npos && r.body.find("\"isError\":false") != std::string::npos, "curation: over MCP");
+    curation->on = false;
+    check(a.handle(get("/api/v1/library/curation", "K7M29QXA")).status == 409, "curation: without the database");
+}
+
+// Ids from what the database says a ROM is, and the older ids of the path still accepted.
+void idChecks() {
+    const std::string path = "/media/fat/games/NES/Game.nes";
+    const std::string byPath = api::gameIdOf(path), versionByPath = api::versionIdOf(path);
+    api::setIdSource([&](const std::string &asked) { return asked == path ? api::FileIds{"0123456789abcdef", "40976-1a2b3c4d"} : api::FileIds(); });
+    check(api::gameIdOf(path) == "g0123456789abcdef" && api::versionIdOf(path) == "v40976-1a2b3c4d", "ids: the game and the ROM, not the path");
+    check(api::isGameId(path, "g0123456789abcdef") && api::isGameId(path, byPath) && api::isVersionId(path, versionByPath) &&
+          !api::isGameId(path, "g0000"), "ids: a call with an older id still finds the file");
+    check(api::gameIdOf(path + ".other") != "g0123456789abcdef", "ids: a file the database does not know keeps the id of its path");
+    api::setIdSource(nullptr);
+}
+
 int main() {
+    idChecks();
     tokenChecks();
     configChecks();
     jsonChecks();
@@ -2223,6 +2300,7 @@ int main() {
     playChecks();
     controllerChecks();
     playlistChecks();
+    curationChecks();
     misterChecks();
     guiCallChecks();
     discChecks();

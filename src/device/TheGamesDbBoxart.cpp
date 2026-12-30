@@ -1,4 +1,5 @@
 #include "TheGamesDbBoxart.h"
+#include "RegionOrder.h"
 
 #include <algorithm>
 #include <fstream>
@@ -35,6 +36,17 @@ bool answerOk(const JsonValue &json) {
 // The regions of TheGamesDB (docs/THEGAMEDB.md): 1 NTSC, 2 NTSC-U, 3 NTSC-C, 4 NTSC-J, 5 NTSC-K, 6/7/8 PAL, 9 Other.
 // The order to prefer for a title that names its region; empty = no preference.
 std::vector<int> regionOrderFor(const std::string &title) {
+    if (!regions::artFromFile()) {   // the order chosen in the settings
+        std::vector<int> ids;
+        const std::string order = regions::order();
+        for (size_t at = 0; at < order.size(); at += 3) {
+            const std::string code = order.substr(at, 2);
+            for (int id : code == "eu" ? std::vector<int>{6, 7, 8} : code == "us" ? std::vector<int>{2, 1, 3} : std::vector<int>{4}) ids.push_back(id);
+        }
+        ids.push_back(5);
+        ids.push_back(9);
+        return ids;
+    }
     auto has = [&](const char *tag) { return title.find(tag) != std::string::npos; };
     if (has("(Europe") || has("(Australia") || has("(Germany") || has("(France") || has("(Spain") || has("(Italy")) return {6, 7, 8, 2, 1, 4, 5, 3, 9};
     if (has("(USA") || has("(Canada") || has("(Brazil")) return {2, 1, 3, 6, 7, 8, 4, 5, 9};

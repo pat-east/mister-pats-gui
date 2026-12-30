@@ -189,7 +189,24 @@ std::vector<std::string> Launcher::discImages(const std::string &folder) {
     return discs;
 }
 
+namespace {
+
+// True when the archive is there and holds the file (the drive may need a moment, as in resolveDisc).
+bool inArchive(const std::string &archive, const std::string &member) {
+    struct stat info {};
+    for (int attempt = 0; stat(archive.c_str(), &info) != 0;) {
+        if (++attempt >= kResolveAttempts) return false;
+        usleep(kResolveDelayUs);
+    }
+    const std::vector<std::string> names = Archive::entries(archive);
+    return std::find(names.begin(), names.end(), member) != names.end();
+}
+
+}  // namespace
+
 std::string Launcher::resolveDisc(const std::string &path) {
+    std::string archive, member;
+    if (Archive::splitMember(path, archive, member)) return inArchive(archive, member) ? path : std::string();
     struct stat info {};
     int attempt = 0;
     while (stat(path.c_str(), &info) != 0) {
@@ -272,8 +289,12 @@ bool Launcher::prepare(const GameSystem &system, const Game &game, Prepared &out
     }
     if (!system.launchable() || system.discBased) { error_ = "not prepared: " + system.name; return false; }
 
+    std::string archive, member;
     struct stat info {};
-    if (stat(game.path.c_str(), &info) != 0) { error_ = game.path + " is gone"; return false; }
+    if (Archive::splitMember(game.path, archive, member) ? !inArchive(archive, member) : stat(game.path.c_str(), &info) != 0) {
+        error_ = game.path + " is gone";
+        return false;
+    }
     std::string romPath = game.path;
     if (game.isArchive()) {
         const std::string inner = Archive::findRom(game.path, system.romExts);

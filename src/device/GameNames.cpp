@@ -1,3 +1,5 @@
+#include <set>
+#include <cstdlib>
 #include "GameNames.h"
 
 #include <algorithm>
@@ -91,13 +93,14 @@ std::string versionTitle(const std::string &name, std::vector<std::string> *labe
     while (!title.empty()) {
         if (title.back() == ')') {
             const size_t open = title.find_last_of('(');
+            // TOSEC glues its groups together: "[cr PDY](Disk 1 of 3)".
             if (open == std::string::npos || open == 0 ||
-                (title[open - 1] != ' ' && title[open - 1] != ')'))
+                (title[open - 1] != ' ' && title[open - 1] != ')' && title[open - 1] != ']'))
                 break;
             std::string label = trim(title.substr(open + 1, title.size() - open - 2));
             if (label.empty()) break;
             labels->insert(labels->begin(), label);
-            title.erase(title[open - 1] == ')' ? open : open - 1);
+            title.erase(title[open - 1] == ' ' ? open - 1 : open);
             continue;
         }
         if (title.back() == ']') {
@@ -154,6 +157,27 @@ std::string arcadeAlternativeTitle(const std::string &path) {
     return trim(title);
 }
 
+bool isMsuName(const std::string &name) {
+    std::string lower;
+    for (char c : name) lower += char(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c);
+    for (size_t at = lower.find("msu"); at != std::string::npos; at = lower.find("msu", at + 1)) {
+        size_t next = at + 3;
+        if (next < lower.size() && (lower[next] == '-' || lower[next] == ' ' || lower[next] == '_')) ++next;
+        if (next < lower.size() && lower[next] == '1') return true;
+    }
+    return false;
+}
+
+bool isDiskImage(const std::string &path) {
+    static const std::set<std::string> kinds = {"d64", "g64", "d81", "d71", "t64", "tap", "adf", "adz", "dms", "ipf", "st", "msa", "dim", "dsk", "do",
+                                                "po", "nib", "woz", "d88", "ssd", "dsd", "atr", "xfd", "p", "cas", "cdt", "tzx"};
+    const size_t dot = path.find_last_of('.');
+    if (dot == std::string::npos) return false;
+    std::string ext = path.substr(dot + 1);
+    for (char &c : ext) c = char(std::tolower(static_cast<unsigned char>(c)));
+    return kinds.count(ext) > 0;
+}
+
 std::string nameFor(const std::string &path, bool discBased, const std::vector<std::string> &systemDirs) {
     const std::string filename = lastComponent(path);
 
@@ -204,6 +228,51 @@ std::string regionsOf(const std::vector<std::string> &labels) {
     std::string out;
     for (const std::string &code : found) out += (out.empty() ? "" : ",") + code;
     return out;
+}
+
+namespace {
+// The parts of the tags, lower case: "(USA, Rev A)" gives "usa" and "rev a".
+std::vector<std::string> tagParts(const std::vector<std::string> &labels) {
+    std::vector<std::string> out;
+    for (const std::string &label : labels)
+        for (size_t at = 0, end; at <= label.size(); at = end + 1) {
+            end = label.find(',', at);
+            if (end == std::string::npos) end = label.size();
+            std::string part = trim(label.substr(at, end - at));
+            for (char &c : part) c = char(std::tolower(static_cast<unsigned char>(c)));
+            if (!part.empty()) out.push_back(part);
+        }
+    return out;
+}
+// `word` alone or with a number behind it: "beta", "beta 2".
+bool isTag(const std::string &part, const char *word) {
+    const size_t n = std::strlen(word);
+    if (part.compare(0, n, word) != 0) return false;
+    return part.size() == n || (part[n] == ' ' && part.size() > n + 1 && std::isdigit(static_cast<unsigned char>(part[n + 1])));
+}
+}  // namespace
+
+std::string releaseOf(const std::vector<std::string> &labels) {
+    static const char *const kKinds[][2] = {{"proto", "proto"}, {"prototype", "proto"}, {"beta", "beta"}, {"alpha", "beta"}, {"demo", "demo"}, {"sample", "sample"}};
+    for (const std::string &part : tagParts(labels))
+        for (const auto &kind : kKinds)
+            if (isTag(part, kind[0])) return kind[1];
+    return std::string();
+}
+
+int revisionOf(const std::vector<std::string> &labels) {
+    for (const std::string &part : tagParts(labels)) {
+        if (part.compare(0, 4, "rev ") == 0 && part.size() > 4) {
+            if (std::isdigit(static_cast<unsigned char>(part[4]))) return std::min(std::atoi(part.c_str() + 4), 999);
+            if (part.size() == 5 && part[4] >= 'a' && part[4] <= 'z') return part[4] - 'a' + 1;
+        }
+        if (part.size() > 1 && part[0] == 'v' && std::isdigit(static_cast<unsigned char>(part[1]))) {
+            const size_t dot = part.find('.');
+            const int major = std::min(std::atoi(part.c_str() + 1), 999);
+            return major * 1000 + (dot == std::string::npos ? 0 : std::min(std::atoi(part.c_str() + dot + 1), 999));
+        }
+    }
+    return 0;
 }
 
 }  // namespace gamenames

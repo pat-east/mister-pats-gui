@@ -13,6 +13,7 @@
 #include "api/IniSource.h"
 #include "api/InstallSource.h"
 #include <cstdio>
+#include "api/CurationStore.h"
 #include "api/LibrarySource.h"
 #include "api/KeyInput.h"
 #include "api/MemoryPlaylists.h"
@@ -71,9 +72,35 @@ public:
         return f;
     }
     GuiFeatures features() override { return GuiFeatures(); }
-    bool reboot(std::string &) override { return true; }   // the development build never reboots
 };
 }  // namespace
+
+// One lost game, so the curation calls can be tried too.
+class SampleCuration : public CurationStore {
+public:
+    bool state(CurationState &out) override {
+        CurationItem item;
+        item.entryId = "0123456789abcdef";
+        item.fileId = 1;
+        item.system = "SNES";
+        item.title = "Sample";
+        item.path = "/media/fat/games/SNES/Sample.sfc";
+        item.state = "proposal";
+        item.userData = true;
+        item.candidates = {{"/media/fat/games/SNES/RPG/Sample.sfc", "looks alike"}};
+        out.fingerprints = out.files = 1;
+        out.items = {item};
+        return true;
+    }
+    bool targets(const std::string &entryId, const std::string &, long, std::vector<CurationTarget> &out) override {
+        out = {{"/media/fat/games/SNES/RPG/Sample.sfc", "Sample", false}};
+        return entryId == "0123456789abcdef";
+    }
+    LocateResult locate(const std::string &entryId, long long fileId, const std::string &, bool) override {
+        return entryId == "0123456789abcdef" && fileId == 1 ? LocateResult::Done : LocateResult::NoSuchFile;
+    }
+};
+std::shared_ptr<CurationStore> makeCurationStore() { return std::make_shared<SampleCuration>(); }
 
 std::shared_ptr<MisterFactsSource> makeMisterFacts() { return std::make_shared<SampleFacts>(); }
 

@@ -3,15 +3,15 @@
 ## Layout rules (`tests/layout.sh`)
 
 ```sh
-tools/check.sh layout                 # from the repository root
+tools/dev/check.sh layout                 # from the repository root
 tests/layout.sh --only wifi           # only the cases whose name contains "wifi"
 tests/layout.sh --update              # accept the current findings as known
 ```
 
 Every page is laid out in Full HD (also pseudo-language and text 130 %), CRT 480p and CRT 240p, with the device's font when
-`tools/device.sh font` has fetched it. Findings: `overlap`, `cut`, `elided` (text shortened with "..."). No pictures are stored or
+`tools/dev/device.sh font` has fetched it. Findings: `overlap`, `cut`, `elided` (text shortened with "..."). No pictures are stored or
 compared; a finding that is not in `tests/layout-known.txt` fails the run. The known list is not reviewed: it also holds real defects.
-How a page looks is checked on the device (`tools/device.sh shot`).
+How a page looks is checked on the device (`tools/dev/device.sh shot`).
 
 ## Flow tests (`make -C src/app test`)
 

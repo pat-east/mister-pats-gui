@@ -2,6 +2,8 @@
 #include "GameFolders.h"
 
 #include "ArcadeGroups.h"
+#include "Archive.h"
+#include "GameNames.h"
 
 #include <cerrno>
 #include <algorithm>
@@ -17,6 +19,7 @@
 #include <sys/stat.h>
 
 #include "DebugLog.h"
+#include "db/Cache.h"
 #include "DiscFolders.h"
 #include "Paths.h"
 
@@ -65,6 +68,9 @@ void LibraryScan::startWithLimits(const std::vector<std::string> &roots,
     maxTitlesPerSystem_ = maxTitlesPerSystem;
     maxArcadeTitles_ = maxArcadeTitles;
     queue_.clear();
+    identify_.clear();
+    identified_ = 0;
+    ids_.reset(new romid::Cache);
     progressItems_.clear();
     position_ = written_ = games_ = 0;
     current_.clear();
@@ -169,6 +175,36 @@ std::vector<std::string> dosLaunchers(const std::vector<std::string> &roots) {
         closedir(d);
     }
     return found;
+}
+
+// The name of a game inside an archive without its folder, extension, tags and a trailing disk number.
+std::string diskTitle(const std::string &entry) {
+    std::string name = entry.substr(entry.find_last_of('/') + 1);
+    name = name.substr(0, name.find_last_of('.'));
+    std::vector<std::string> labels;
+    std::string title = gamenames::versionKey(gamenames::versionTitle(name, &labels));
+    while (!title.empty() && (std::isdigit(static_cast<unsigned char>(title.back())) || title.back() == ' ')) title.pop_back();
+    return title;
+}
+
+// A zip that holds several ROMs is not a game: each ROM in it is, listed as "<zip>/<name in the zip>". One with a single ROM stays the
+// zip, and so does one that holds the disks of one game.
+std::vector<std::string> unpacked(const CatalogEntry &system, std::vector<std::string> games) {
+    if (system.extensions.empty()) return games;   // nothing says what in the zip is a ROM
+    std::vector<std::string> out;
+    out.reserve(games.size());
+    for (std::string &game : games) {
+        if (game.size() < 4 || strcasecmp(game.c_str() + game.size() - 4, ".zip") != 0) { out.push_back(std::move(game)); continue; }
+        std::vector<std::string> roms;
+        for (const ArchiveEntry &entry : Archive::roms(game, system.extensions))
+            if (entry.name.find_first_of("\t\r\n") == std::string::npos && !SystemCatalog::isSystemFile(system.key, entry.name)) roms.push_back(entry.name);
+        const bool disks = roms.size() > 1 && std::all_of(roms.begin(), roms.end(), [&](const std::string &name) {
+            return gamenames::isDiskImage(name) && diskTitle(name) == diskTitle(roms.front());
+        });
+        if (roms.size() < 2 || disks) { out.push_back(std::move(game)); continue; }
+        for (const std::string &name : roms) out.push_back(game + "/" + name);
+    }
+    return out;
 }
 
 }  // namespace
@@ -302,9 +338,7 @@ void buildGroups(const char *prefix, const Buckets &by, std::vector<DatabaseGrou
 
 } // namespace
 
-bool LibraryScan::clearArcadeCache() {
-    return std::remove(MISTER_PAT_ROOT "/arcade-check.tsv") == 0 || errno == ENOENT;
-}
+bool LibraryScan::clearArcadeCache() { return ArcadeCheckCache::clear(); }
 
 bool LibraryScan::prepareArcade() {
     arcadePrepared_ = true;
@@ -428,6 +462,20 @@ void LibraryScan::fail(std::string message) {
     state_ = State::Failed;
 }
 
+// The current system is listed and read: on to the next.
+void LibraryScan::finishSystem(size_t titles) {
+    if (position_ < progressItems_.size()) {
+        ProgressItem &item = progressItems_[position_];
+        item.active = false;
+        item.done = true;
+        item.status = titles ? std::to_string(titles) + " titles ready" : "No titles found";
+    }
+    identify_.clear();
+    identified_ = 0;
+    if (ids_) ids_->save();
+    ++position_;
+}
+
 void LibraryScan::step() {
     switch (state_) {
     case State::Discovering: {
@@ -530,8 +578,7 @@ void LibraryScan::step() {
                 arcadeStarted_ = true;
                 if (hasArcade_) {
                     phaseStartedMs_ = nowMs();
-                    struct stat patRoot {};
-                    arcade_.setCachePath(stat(MISTER_PAT_ROOT, &patRoot) == 0 && S_ISDIR(patRoot.st_mode) ? MISTER_PAT_ROOT "/arcade-check.tsv" : "");
+                    arcade_.setCaching(true);
                     arcadeSkipped_ = skipArcadeVerification && skipArcadeVerification();
                     arcade_.setSkipVerification(arcadeSkipped_);
                     arcade_.start(roots_, romSearchOrder_, maxArcadeTitles_);
@@ -571,6 +618,19 @@ void LibraryScan::step() {
             return;
         }
 
+        // The system just listed: read what each of its ROMs is, a little per step, so the screen stays alive.
+        if (identified_ < identify_.size()) {
+            const long long until = nowMs() + 80;
+            const std::vector<std::string> &extensions = queue_[position_].extensions;
+            do ids_->of(identify_[identified_++], extensions);
+            while (identified_ < identify_.size() && nowMs() < until);
+            if (position_ < progressItems_.size())
+                progressItems_[position_].status = "Identifying " + std::to_string(identified_) + " of " + std::to_string(identify_.size());
+            if (identified_ < identify_.size()) return;
+            finishSystem(identify_.size());
+            return;
+        }
+
         CatalogEntry system = queue_[position_];
         current_ = system.name;
         if (position_ < progressItems_.size()) {
@@ -607,13 +667,7 @@ void LibraryScan::step() {
             std::snprintf(line, sizeof(line), "scan: %s: %zu games in %lld ms", system.name.c_str(), games.size(), nowMs() - systemStarted);
             DebugLog::info(line);
         }
-        if (position_ < progressItems_.size()) {
-            ProgressItem &item = progressItems_[position_];
-            item.active = false;
-            item.done = true;
-            item.status = games.empty() ? "No titles found"
-                                        : std::to_string(games.size()) + " titles ready";
-        }
+        games = unpacked(system, std::move(games));
         if (!games.empty()) {
             DatabaseSystem record;
             record.key = system.key;
@@ -632,7 +686,9 @@ void LibraryScan::step() {
             games_ += games.size();
         }
 
-        ++position_;
+        identify_ = database_.needsRomIds() ? games : std::vector<std::string>();   // only the database asks what a file is
+        identified_ = 0;
+        if (identify_.empty()) finishSystem(games.size());
         return;
     }
 
@@ -660,6 +716,8 @@ void LibraryScan::step() {
             std::snprintf(line, sizeof(line), "scan: saved the game lists in %lld ms; the scan took %lld ms in all", nowMs() - phaseStartedMs_, nowMs() - scanStartedMs_);
             DebugLog::info(line);
         }
+        if (ids_) ids_->report();
+        db::cache::persist();   // what the scan read of the files is worth minutes
         state_ = State::Done;
         return;
     }

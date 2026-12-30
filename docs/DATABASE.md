@@ -31,6 +31,7 @@ API service, and every new feature adds another one. A database that is added to
 SQLite is public domain, one C file (the amalgamation, `sqlite3.c` and `sqlite3.h`), so it compiles into the same binary on the ARM build and the host build. No shared library is shipped.
 
 - **Pinned like the Main binary.** `third_party/sqlite/` holds the amalgamation of one tested version, `sqlite.pin` its version and SHA-256. A release never fetches a newer one. Moving to a newer SQLite is its own step: change the pin, run the tests and the fixtures of section 7, test on the device (the rule of `third_party/main/`).
+- **Waiting for another writer:** a connection waits up to 5 minutes for the write lock. The GUI writes a scanned list in one transaction, about 40 s for 17500 games, and nothing another process writes meanwhile may be lost. **Reading takes no write lock:** reading a kept file writes only when it was edited by hand. (Until 2026-12-30 it did, and the wait was 5 s: the API service logged `database is locked` during a scan.)
 - **Compile options:** `SQLITE_THREADSAFE=1`, `SQLITE_OMIT_LOAD_EXTENSION`, `SQLITE_OMIT_DEPRECATED`, `SQLITE_DEFAULT_MEMSTATUS=0`, `SQLITE_DQS=0`, `SQLITE_USE_URI`, `SQLITE_DEFAULT_WAL_SYNCHRONOUS=1`. JSON functions are part of the core. FTS5 stays out until the fuzzy search needs it as a candidate filter (adding it changes no stored data).
 - **Fuzzy search runs inside SQLite, as functions of our own.** RapidFuzz (header-only C++11, MIT, pinned in `third_party/rapidfuzz/` with `rapidfuzz.pin`) is registered by the ORM on every connection as scalar SQL functions (`fuzzy_ratio`, `fuzzy_partial`, `fuzzy_token_set`, `fuzzy_wratio`, with `sqlite3_create_function` and the query kept as auxdata). That is compiled code, not a loadable extension (`SQLITE_OMIT_LOAD_EXTENSION` stays), and it adds no table. Only the ORM's named queries use them; the application never writes SQL (rule 12). `spellfix1` and sqlean's `fuzzy` are not used. If measuring on the device (spike S1) shows that scoring every key is too slow, an **FTS5 trigram table** is added as a candidate filter: compile with `SQLITE_ENABLE_FTS5`, a migration with a deferred index build (section 7). See CURATION.md, section 3.2.
 - **Cost:** about 0.8 to 1 MB more binary. To be measured against the size and memory budgets (the API service has 15 MB resident while idle, `docs/API.md`).
@@ -39,7 +40,7 @@ SQLite is public domain, one C file (the amalgamation, `sqlite3.c` and `sqlite3.
 
 - **One file:** `/media/fat/mister-pat/db/pats.db`. Always on the SD card, never on a USB drive (drives come and go). Backups next to it (section 9).
 - **Two processes use it:** the GUI and the API service (`--api-service`, the same binary). Both open the file themselves, through the ORM.
-- **Mode:** `journal_mode=WAL`, `synchronous=NORMAL`, and `FULL` for the commits of user changes (section 8), so a MiSTer that is switched off right after does not lose them. **Not built yet:** today every commit is `NORMAL`. A commit appends to the write-ahead log (sequential, no second copy of the page), and the log is merged into the file at a checkpoint we choose, not after every commit. That is the least wear for a card and never leaves a half-written database after a power cut
+- **Mode:** `journal_mode=WAL`, `synchronous=NORMAL`, and `FULL` for the commits of user changes (section 8), so a MiSTer that is switched off right after does not lose them. A commit appends to the write-ahead log (sequential, no second copy of the page), and the log is merged into the file at a checkpoint we choose, not after every commit. That is the least wear for a card and never leaves a half-written database after a power cut
   (the last commits can be lost, the file is not corrupt).
 - **Measurements before decisions** (owner, 2026-12-27): nothing in this page is final until the numbers of [DB-MEASUREMENTS.md](DB-MEASUREMENTS.md) are in. M1 is the spike S0 below, M5 is the fuzzy-search spike S1.
 - **Spike S0 before anything else is built:** WAL needs working file locks and a shared-memory file on the card's file system (exFAT or FAT32), and the card may be mounted with `sync`. The spike runs two processes against one file on the real device, with a power-cut test (pull the plug during a write loop, repeat, `PRAGMA integrity_check`). If WAL
@@ -57,6 +58,34 @@ The GUI ends when a game starts and starts again afterwards, so each run reads t
 3. **A process that holds the database**, like the API service, with the GUI reading through a local socket. This is the last resort. It costs a socket round trip per query, breaks the direct ORM access of the GUI, would exceed the API service's memory budget (15 MB idle), runs only when the service is enabled, and makes the GUI depend on a second process.
 
 The decision is open question 14.
+
+### The cache database (owner, 2026-12-30; built)
+
+A second SQLite file, `mister-pat/db/cache.db` (`src/device/db/Cache.{h,cpp}`), holds what the GUI can have again. It is used on every device, with or without the database switch.
+
+- **Nothing in it is needed.** The GUI works with it empty, or without the file at all. So it has **no migrations and no backup**: a file of another layout (`PRAGMA user_version`) is emptied, a damaged one is deleted, and both fill again.
+- **It lives in RAM** (owner, 2026-12-30: spare the card, few reads and writes). The database that is read and written is `/tmp/mister-pat-cache.db`, shared by both processes; `db/cache.db` on the card is its copy. The card's file is read once after a start of the machine (`/tmp` survives the GUI being ended for a game).
+- **The card is written rarely and in one piece** (`db::cache::persist()`: `VACUUM INTO` a snapshot in RAM, then 1 MB writes and a rename), and only when something changed: after a game list build or the wizard's import, after a cover run, after a cover set by hand, after the first start of a release, and when the GUI ends. A normal session writes nothing. What is lost when the power goes is built again.
+- Downloaded cover lists never touch the card: their names are stored, the listing stays in RAM.
+- **Measured on the device** (2026-12-30, 17525 games): the first start wrote the file once (6 MB). The next start wrote nothing to it, the version groups were there in 1.8 s and the cover index in 0.7 s (before, from the text files: 1.7 s and 1.8 to 2.1 s).
+- **One table**, `tbl_cache (cch_name, cch_key, cch_stamp, cch_value)`, all text. The stamp is what the owner of an entry checks it with (size and time, the fingerprint of a list, a rule number).
+
+| Name | Key | Value | Was |
+|---|---|---|---|
+| `rom-id` | path of a ROM | id, and what sampling would give | `romids.tsv` |
+| `version-groups` | system | the grouped game list | `version-groups/` |
+| `cover-list` | libretro platform and folder | the names it lists | `scrape-index/`, `disc-cache/index/` |
+| `artwork-index` | box art folder | the file names, separated by `/` | `boxart-index.tsv` |
+| `boxart-miss` | game path | system, title, path, sources asked | `boxart-misses.tsv` |
+| `arcade-check` | `.mra` path | what the check found | `arcade-check.tsv` |
+| `core-check` | installed file (and one entry for the time) | size, time, MD5 | `cache/core-check.tsv` |
+
+- **Settings -> System -> Clear cache** (all display modes) empties the database in RAM, in place, since the API service may have it open, and deletes the card's file.
+- **The old text files** are removed at the first start without a `cache.db` on the card. Nothing is taken over from them: after the update the ids, the cover lists and the check results are built once more, and "Missing box art" is empty until the next cover run.
+- **Both processes open it**; a writer is waited for (30 s, its writes are short).
+- **Not in it:** anything that takes online quota or hours to get back (ScreenScraper results, downloaded game facts such as `game-info-launchbox/`), so that "Clear cache" never costs that.
+- `scrape-misses.txt`, the list of the last cover run that nothing reads back, is a log now: `logs/scrape-misses.txt`.
+
 
 ## 4. Schema conventions
 
@@ -84,17 +113,17 @@ The decision is open question 14.
 | `tbl_game_field` | `gfd` | `tbl_game_ref` | `grf` | `tbl_game_media` | `gmd` |
 | `tbl_game_edit` | `ged` | `tbl_list` | `lst` | `tbl_list_entry` | `lse` |
 | `tbl_source_part` | `spt` | `tbl_source_field` | `sfl` | | |
-| `tbl_group` | `grp` | `tbl_group_file` | `gpf` | | |
+| `tbl_group` | `grp` | `tbl_group_file` | `gpf` | `tbl_source_priority` | `spr` |
 
 - Types: only `INTEGER`, `TEXT`, `REAL`. Booleans are `INTEGER` 0 or 1 or `NULL`. Times are Unix seconds in UTC (the MiSTer may have a wrong clock until the network sets it, so a time is data to show and to order by, never something a decision rests on). JSON is stored as `TEXT`.
-- Ids: a random 16-digit hex `TEXT` for things the user's data hangs on; `INTEGER PRIMARY KEY` for plain rows (their order is the order of insertion).
+- Ids: a 16-digit hex `TEXT` for things the user's data hangs on, derived from what they are (a game: system and ROM id, CURATION.md, 3.2), never random; `INTEGER PRIMARY KEY` for plain rows (their order is the order of insertion).
 - The ORM always names its columns (`INSERT INTO t (a, b)`, `SELECT a, b`), never `SELECT *`, so an old binary that does not know a new column keeps working on a newer file.
 - Indexes are an optimization and no data. They may be added, and replaced by one under a new name (the old one may then be dropped). Tables and columns are never dropped.
 - Unused fields stay and are listed in the register at the end of section 5.
 
 ### The data model
 
-Revision 6. `──<` reads "one to many". Columns and comments: CURATION.md, 3.4; the statements: `src/device/db/Migrations.cpp`. Tables marked `*` exist but nothing writes them yet.
+Revision 11. `──<` reads "one to many". Columns and comments, and the model as an ER diagram: CURATION.md, 3.4; the statements: `src/device/db/Migrations.cpp`. Tables marked `*` exist but nothing writes them yet; `+` marks what is planned ("From Issue #12" below).
 
 ```
   tbl_system                 tbl_work
@@ -116,12 +145,13 @@ Revision 6. `──<` reads "one to many". Columns and comments: CURATION.md, 3.
                         +--< tbl_game_file >-------------------- tbl_root
                         |      gfl_rot_id, gfl_path              rot_id (PK)
                         |      gfl_region          <- region     rot_probe
-                        |      gfl_sort, gfl_state
+                        |      gfl_sort, gfl_state, gfl_release, gfl_revision
                         |      gfl_size_bytes
                         |         |
-                        |         +--< tbl_file_hash *           fhs_algo, fhs_value
-                        |         +--< tbl_file_path_history *   fph_rot_id, fph_path, fph_until_at
-                        |         +--< tbl_game_candidate *      gcd_rot_id, gcd_path, gcd_reason
+                        |         +--< tbl_file_hash             fhs_algo, fhs_value   (rom: size-crc32)
+                        |         +--< tbl_file_path_history     fph_rot_id, fph_path, fph_until_at
+                        |         +--< tbl_game_candidate        gcd_rot_id, gcd_path, gcd_reason
+                        |         +--< tbl_prop (file) +         role, label, disc, side, region
                         |
                         +--< tbl_source_part *     spt_source, spt_status, spt_fetched_at, spt_ref
                         +--< tbl_source_field *    sfl_field, sfl_seq, sfl_source, sfl_region, sfl_value
@@ -134,6 +164,9 @@ Revision 6. `──<` reads "one to many". Columns and comments: CURATION.md, 3.
                         +--< tbl_list_entry >------------------- tbl_list
                                lse_gam_id, lse_sys_key           lst_id (PK)
                                lse_rot_id, lse_path, lse_name    lst_kind, lst_name
+
+
+  tbl_source_priority *     spr_kind, spr_source, spr_priority, spr_enabled      (the user's order of the sources, per kind of data)
 
 
   Arcade groups (plain file lists)          Generic tables (no fixed relations: a row names its owner as text)
@@ -155,6 +188,30 @@ What `tbl_prop` holds for the tables above:
 | `list` (`lst_id`) | `icon` |
 | `game` (`gam_id`) | `preferred_file`, `preferred_system`, `preferred_title` (the version choice) |
 | `version` (system name) | a version choice whose file no game list knows |
+| `file` (`gfl_id`), planned | `role`, `label`, `disc`, `side` |
+| `part` (`<gam_id>/<source>`), planned | `match`, `platform` |
+
+### From Issue #12, second round (2026-12-29)
+
+All use cases with their proposals and calls are in CURATION.md, part 12. What the new ones mean for the data:
+
+- **One new table**, `tbl_source_priority` (the owner's wish, 2026-12-30): the order of the sources per kind of data, with a priority as a column. The kind is part of the key, because box art and facts have different orders today and a key cannot be changed later. No rows means the default order. A step that only adds: existing databases are upgraded in place.
+
+```sql
+CREATE TABLE IF NOT EXISTS tbl_source_priority (
+    spr_kind     TEXT,      -- 'info', 'name', 'boxart', 'screenshot', 'video'
+    spr_source   TEXT,      -- 'screenscraper', 'launchbox', 'thegamesdb', 'libretro', 'catalog'
+    spr_priority INTEGER,   -- 1 is asked first
+    spr_enabled  INTEGER,   -- 0: not asked for this kind
+    PRIMARY KEY (spr_kind, spr_source)
+) WITHOUT ROWID;
+```
+
+- **No change of a key.** One reference per game and source is enough (the requester's answer), so the keys of `tbl_game_ref` and `tbl_source_part` stay.
+- **New options** in `tbl_gui_option`: `region_order`, `language`, `art.region_from`. The names of the systems follow the region order and are not stored.
+- **New properties** in `tbl_prop`: scope `file` (`role`, `label`, `disc`, `side`), scope `part` (`platform`).
+- **Rule:** the properties of a file are removed with its row. `gfl_id` is a plain row number that can be given out again, and a new file must not take over the old one's values.
+- **Grouping.** Games with the same title are kept apart by a split by hand (owner, 2026-12-30), and the scan joins a new file only when exactly one entry has its title. Separately open: the scan joins files by system and title alone and so differs from the GUI's game list (CURATION.md, 12.7).
 
 ### Keys and indexes
 
@@ -271,7 +328,7 @@ extra queries), no schema generation from classes, no migration generation, no d
 | Column | Holds | Used for |
 |---|---|---|
 | `text_value` | one plain string | scalars: `ui.start_tab` = `home`, `tgdb.enabled` = `1`, `screensaver.seconds` = `600` |
-| `json_value` | **a JSON object, never another JSON type** | structured values: `source_order.facts` = `{"order":["screenscraper","thegamesdb","launchbox"],"disabled":[]}` |
+| `json_value` | **a JSON object, never another JSON type** | structured values: for example an order with switched-off entries, `{"order":["a","b"],"disabled":[]}` |
 
 - Either-or: a write that sets one clears the other, so a name never holds both. A read takes `text_value` when it is not `NULL`, otherwise `json_value`. A row with both set (damaged by hand) reads as `text_value` and is logged once; a row with neither reads as "no value": the default.
 - Typed access in code: `getString(name, default)`, `getBool`, `getInt`, `getReal`, `getJson(name)` (returns a parsed object, using the project's `JsonValue`), `setString`, `setBool`, `setInt`, `setJson`. `setJson` refuses anything that is not a JSON object (and text that does not parse) and returns an error.
@@ -303,7 +360,7 @@ tests). A column that is in the file but not in a descriptor is allowed (it belo
 - **Running them:** at start, before anything else opens the file, those with a number above the file's schema version (below), in order, each in its own transaction, each recorded in `tbl_migration` and counted into the schema version in the same transaction. Before the first pending one the runner takes a backup copy (`pats.pre-<id>.db`, the last three are kept). A failing migration is rolled back and leaves the file as it was; the GUI then says so
   in its status and runs without the features that need the new tables (no retry loop). A migration that needs more than a moment (rare) shows a splash with a bar.
 - **Older binary, newer file:** it opens the file, uses the tables and columns it knows, ignores the rest, logs once that the file is newer, and never writes `tbl_migration` or the schema version.
-- **Additive is not always compatible.** A migration that changes what existing rows mean, or adds a relation a writer has to keep up, raises `meta schema.min_writer`. A binary below it does not write the database: it uses its fallback and says so. **Has to be built before the database becomes the default**, because only releases that know the value can obey it.
+- **Additive is not always compatible.** A migration that changes what existing rows mean, or adds a relation a writer has to keep up, raises `meta schema.min_writer`. A binary below it does not write the database: it uses its fallback and says so. Built: every release with the database obeys it.
 - **Newer binary, older file:** the migrations above the file's version run. Nothing else is needed, no table is refilled.
 - **Enforced by tests, not by care:** a lint test reads the SQL of every migration and fails on the forbidden words; a fixture test keeps a database file of each released schema in `tests/fixtures/db/`, migrates it to the current one and compares every row of every old table with the original. Adding a migration means adding the
   fixture of the schema before it.
@@ -378,13 +435,13 @@ The SD card is the thing to protect (the premises in `AGENTS.md`).
 - The GUI makes the daily copy when it has had no input for 10 s and no job runs. No copy while the clock reads before 2026.
 - A migration runs even when its copy could not be made (the steps only add).
 - The check at start runs once per boot, and only with the database switched on. What happened is in the debug log, not yet on a screen.
-- Not built: the copy on the USB drive, the snapshot in the GUI backup, the state in `GET /gui`, the copies before a wizard task or a bulk curation run.
+- Not built: the snapshot in the GUI backup, the state in `GET /gui`, the copies before a wizard task or a bulk curation run.
 
-- **What:** a consistent snapshot made with `VACUUM INTO 'file.tmp'` (a complete, compact copy, safe while the database is in use), then `PRAGMA integrity_check` on the copy, then renamed to its final name. A copy that fails the check is deleted and reported. (The statement lives in the ORM, like every other.)
+- **What:** a consistent snapshot made with `VACUUM INTO` a file in RAM (a complete, compact copy, safe while the database is in use), then `PRAGMA integrity_check` there, then copied to the card in 1 MB writes under a `.tmp` name and renamed. The card waits for every write: SQLite writing the copy there itself took 10.8 s and 6500 write requests for 9 MB, this takes about 2 s and 100 to 220 (measured 2026-12-30). The file on the card is not checked again. A copy that fails the check is deleted and reported. (The statement lives in the ORM, like every other.)
 - **When:** at most once a day, at the first quiet moment after a start or after midnight, and only if the database changed since the last backup (`meta.backup.last_change_seq`). Also before every migration (`pats.pre-<id>.db`), before a wizard task changes anything, and before a bulk curation run (the API call that starts it). Never while a game is being started or a
   disc backup runs.
 - **Where:** `mister-pat/db/backups/pats-YYYYMMDD.db`. Kept: the last 7 daily, the last 4 weekly (the newest of each week), the last 3 pre-migration copies; older ones are deleted by the same job.
-- **A copy on the USB drive**, switchable (Settings), is made at the same time to `<drive>/mister-pat-backups/` when a drive is present. A backup on the same card protects against mistakes and bad migrations, a second place against a dead card.
+- **A copy on each USB drive** (built 2026-12-30, on by default, Settings, System, Database backups on USB): the same job puts the newest daily and the newest pre-migration copy into `<drive>/mister-pat-backups/database/` where they are missing, and keeps the same number there. A file that is there is never written over, so the copies of an earlier card stay until they age out. A backup on the same card protects against mistakes and bad migrations, a second place against a dead card. There is no restore in the GUI yet: the file is copied back by hand.
 - **Included in the GUI backup** (`/gui/backup`, Settings, System, Back up GUI settings) as one snapshot, taken the same way, with `tbl_gui_secret` emptied unless keys are asked for. **Restore** replaces the file while the GUI has it closed (the restore call asks the GUI to restart); the migrations then bring an older file up to date.
 - **Automatic repair:** at start, `PRAGMA quick_check`. On failure the file is renamed `pats.corrupt-<date>.db` (kept, never deleted by the program), the newest backup that passes the check is restored, and the status says what happened and how much time lies between the backup and now.
 - **Visible in the API:** `GET /gui` reports the date of the last backup, its size, the number of backups, the schema version and the state of the database (`ok`, `repaired`, `migration_pending`, `migration_failed`, `unavailable`).
@@ -405,8 +462,7 @@ The inventory of what `mister-pat/` holds today, and where it goes. Items marked
 | **User data** | `favorites.txt`, `history.txt`, `playlists/*`, `version-choice.txt`, `controller-history.tsv` (check) | `tbl_list`, `tbl_list_entry`, `tbl_prop` (CURATION.md, section 3) | looked up by game, shared by two processes |
 | **Source data** | `game-info/<key>.txt`, the ScreenScraper answers in `screenscraper/` | `tbl_source_part` and `tbl_source_field` | one store for all sources, read per game |
 | **The library inventory** | `gamesdb/` (roots, catalog, the lists of systems and Arcade groups) | `tbl_root`, `tbl_system`, `tbl_game`, `tbl_game_file`, `tbl_source_field` (source `scan`) | the registry gives every game an identity (CURATION.md); built by the first library read, not converted |
-| **Lists of misses** | `boxart-misses.tsv`, `scrape-misses.txt` | `tbl_prop` rows with a time (scope `miss`) | small, looked up by key |
-| **Rebuildable caches** | `scrape-index/`, `boxart-index.tsv`, `arcade-check.tsv`, `cache/core-check.tsv`, `version-groups/` (check), the imported LaunchBox set `game-info-launchbox/` | stay files for now | rebuilt on demand, read whole, large; moving them is a measured decision (open decision 3) |
+| **Caches** | `romids.tsv`, `scrape-index/`, `boxart-index.tsv`, `boxart-misses.tsv`, `arcade-check.tsv`, `cache/core-check.tsv`, `version-groups/` | the cache database (section 3) | had again from the card or a cheap download |
 | **Pictures and media** | covers and backgrounds in the systems' `media` folders, `game-screenshots/`, videos, `icons/`, `tab-icons/`, `fonts/` | stay files (rule 11) | binary content; the database stores paths |
 | **Downloads and programs** | `cacert.pem`, `cache/core-manifest.zip`, `retroachievements/cores/`, `uploads/`, `*.part`, `MiSTer_gui`, `mister-gui`, `mister-pats-gui.so` | stay files | binary or downloaded content |
 | **Logs** | `logs/` | stay files | append-only text |
@@ -439,6 +495,8 @@ The inventory of what `mister-pat/` holds today, and where it goes. Items marked
 - **The four files a user may edit by hand** (`api.txt`, `api-port.txt`, `kiosk.txt`, `systems.conf`; `KeptFile.h`): their owners read and write the same text, which `Storage.cpp` keeps as rows. A file that is created, edited, `touch`ed or removed by hand is taken over at the next read. Switching the API or Kiosk mode off also removes the file.
 - **Forgotten PIN** with the database in use: `rm kiosk.txt` when there is one, else `touch kiosk.txt` (an empty file is off); the same for `api.txt`. `docs/KIOSK.md` and the help page must say so before the database becomes the default.
 - Not moved: the saved achievements per game, `developer-mode`, `use-sqlite`.
+- **A newer revision** sets the older file aside (`pats.db.rev<N>`). Before that, what the user has in it is written out to the flat files (game list, lists, settings, keys, the hand-edited files), and the files as they were are kept once in `db/flat-before-upgrade/`. The wizard then takes the library over again.
+- The ROM ids already read are in the cache database (section 3); without them the files are read again.
 
 ## 11. The wizard
 
@@ -507,8 +565,8 @@ Each store keeps its public interface (`Favorites`, `History`, `Playlists`, `Pre
 Recommendation first.
 
 1. **WAL on the card (spike S0).** WAL is used: two processes and one power cut passed on the device (DB-MEASUREMENTS.md); fallbacks (a) and (b) in section 3 remain if damage shows up.
-2. **Backup on the USB drive on by default?** Off by default, offered in Settings (a drive is not always there, and a write to it should be a choice).
-3. **Rebuildable caches (`scrape-index/`, `arcade-check.tsv`, ...) in the database too?** Not before the migration release. They are read whole and rebuilt on demand. Afterwards, measure start-up time and memory with a database variant and decide on numbers.
+2. **Backup on the USB drive on by default?** Decided (owner, 2026-12-30): on by default, a switch in Settings -> System.
+3. **Rebuildable caches.** Decided (owner, 2026-12-30): a second database for caches (section 3, "The cache database"), not the library's.
 4. **Keep writing `thegamesdb-settings.ini`?** Only if another tool reads it (check). Otherwise the key lives in `tbl_gui_secret` and the file is only read by the wizard.
 5. **The old files after the wizard:** moved to `db/legacy/` and kept until the user deletes them. The alternative, deleting them after some releases, is a later decision.
 6. **Backup retention:** 7 daily, 4 weekly, 3 pre-migration as above; smaller if the file turns out large.

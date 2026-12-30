@@ -628,7 +628,7 @@ void strings(ui::Catalog &c) {
     c.set("disc.nodisc.why", "Insert a PlayStation or Sega Saturn disc.");
     c.set("disc.nodisc.next", "The game shows up here as soon as the disc is read.");
     c.set("disc.checking.title", "Reading the disc");
-    c.set("disc.checking.why", "This takes a few seconds.");
+    c.set("disc.checking.why", "This takes some time, hang on! Nothing is stuck or broken.");
     c.set("disc.unsupported.title", "No game found on this disc");
     c.set("disc.unsupported.why", "Only PlayStation and Sega Saturn games can be started from here.");
     c.set("disc.unsupported.next", "Insert another disc.");

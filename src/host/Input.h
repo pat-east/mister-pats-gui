@@ -93,6 +93,9 @@ public:
     float removeHoldProgress() const;
     void cancelRemoveHold();
 
+    // Drops everything that waits to be read and forgets what is held, without acting on any of it.
+    void discardPending();
+
     // Hands the devices back, so a launched core receives input instead of us.
     void releaseAll();
 

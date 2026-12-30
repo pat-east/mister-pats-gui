@@ -38,7 +38,7 @@ The owner's words: *not an arbitrary implementation, a 1:1 port; only the underl
    `src/host/bridge/settings/SettingsAdapters.*`, `src/host/bridge/settings/AdapterEnv.h`, `src/host/Screen.h`, `src/host/App.cpp`, `src/host/bridge/PatsGuiScreen.*`, both Makefiles,
    `src/app/README.md`, `src/app/PARITY-settings.md`, `_vnext/vnext-0.9.0.md`. A missing helper page, a missing field in `MenuState`, a missing
    `SettingsHost` member: add it, tell the coordinator in your report, do not work around it.
-3. **No deploy, no ssh/scp, no `tools/shot.sh`, no git (commit, add, stash, checkout), no AI/Claude attribution anywhere.** The owner tests on the
+3. **No deploy, no ssh/scp, no `tools/dev/shot.sh`, no git (commit, add, stash, checkout), no AI/Claude attribution anywhere.** The owner tests on the
    device. You build and test on the host and with the ARM build.
 4. **Layers:** `src/app/` includes only `src/ui-framework/` and `src/app/` headers and the standard library. `src/ui-framework/` stays application-agnostic (no games, systems,
    discs, settings). `src/host/bridge/settings/` is the only place that includes both worlds.

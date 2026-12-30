@@ -230,10 +230,9 @@ scroll bar show the position. **A** installs, **B** goes back to the selection.
 ### Saved result (15 minutes, survives a restart)
 
 A completed check is saved so that reopening the updater is fast, also after the MiSTer was
-restarted. Two small files in the GUI's own `cache/` directory (`core-manifest.zip`, the official
-list as downloaded, and `core-check.tsv`, the time of the check plus size, modification time and
-MD5 of each installed file that was hashed) are written once per completed check, never while it
-runs and not at all when nothing changed.
+restarted. The official list as downloaded (`cache/core-manifest.zip`), and in the cache database
+the time of the check plus size, modification time and MD5 of each installed file that was hashed,
+are written once per completed check, never while it runs and not at all when nothing changed.
 
 - For 15 minutes after a check, the next check uses the saved list and does not download it.
 - Even then, every installed file is compared by size and modification time with the saved record

@@ -5,6 +5,7 @@
 #include <algorithm>
 
 #include "app/PlaylistEditor.h"
+#include "app/SystemNames.h"
 #include "app/PlaylistIcons.h"
 #include "app/settings/StandardPages.h"
 #include "app/settings/library/LibraryPages.h"
@@ -171,7 +172,7 @@ public:
         const int shown = std::min<int>(kPreviewTitles, int(preview_.size()));
         for (int i = 0; i < shown && y + lineH <= r.bottom() - pad; ++i, y += lineH) {
             drawLabel(p, t, {x, y, w * 68 / 100, lineH}, preview_[size_t(i)].title, ui::TextRole::Body, ui::TextTier::Primary);
-            drawLabel(p, t, {x + w * 70 / 100, y, w * 30 / 100, lineH}, preview_[size_t(i)].systemName, ui::TextRole::Small, ui::TextTier::Muted, ui::Align::Right);
+            drawLabel(p, t, {x + w * 70 / 100, y, w * 30 / 100, lineH}, getSystemName(preview_[size_t(i)].systemName, true), ui::TextRole::Small, ui::TextTier::Muted, ui::Align::Right);
         }
         if (int(preview_.size()) > shown)
             drawLabel(p, t, {x, y, w, lineH}, ui::format("settings.library.playlists.detail.more", {std::to_string(int(preview_.size()) - shown)}),

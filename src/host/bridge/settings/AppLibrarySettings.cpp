@@ -314,7 +314,27 @@ void AppLibrarySettings::setScreenScraperEnabled(bool on) {
 int AppLibrarySettings::screenScraperVolume() const { return env_.context.preferences.screenScraperVolume(); }
 void AppLibrarySettings::setScreenScraperVolume(int percent) { env_.context.preferences.setScreenScraperVolume(percent); }
 std::string AppLibrarySettings::screenScraperRegion() const { return env_.context.preferences.screenScraperRegion(); }
-void AppLibrarySettings::setScreenScraperRegion(const std::string &region) { env_.context.preferences.setScreenScraperRegion(region); }
+void AppLibrarySettings::setScreenScraperRegion(const std::string &region) {
+    env_.context.preferences.setScreenScraperRegion(region);
+    regionsChanged();
+}
+std::string AppLibrarySettings::regionOrder() const { return env_.context.preferences.regionOrder(); }
+void AppLibrarySettings::setRegionOrder(const std::string &order) {
+    env_.context.preferences.setRegionOrder(order);
+    regionsChanged();
+}
+std::string AppLibrarySettings::language() const { return env_.context.preferences.language(); }
+void AppLibrarySettings::setLanguage(const std::string &language) { env_.context.preferences.setLanguage(language); }
+bool AppLibrarySettings::artRegionFromFile() const { return env_.context.preferences.artRegionFromFile(); }
+void AppLibrarySettings::setArtRegionFromFile(bool on) {
+    env_.context.preferences.setArtRegionFromFile(on);
+    regionsChanged();
+}
+// System names, their order and the covers shown depend on the order: the lists are read anew.
+void AppLibrarySettings::regionsChanged() {
+    if (env_.context.onGameVersionSettingChanged) env_.context.onGameVersionSettingChanged();
+    ++env_.context.libraryRevision;
+}
 int AppLibrarySettings::screenScraperDelay() const { return env_.context.preferences.screenScraperDelay(); }
 void AppLibrarySettings::setScreenScraperDelay(int seconds) { env_.context.preferences.setScreenScraperDelay(seconds); }
 int AppLibrarySettings::screenScraperStorageLimitMb() const { return env_.context.preferences.screenScraperStorageLimitMb(); }

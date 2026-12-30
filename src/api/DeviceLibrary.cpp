@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <atomic>
 #include <dirent.h>
 #include <map>
 #include <set>
@@ -12,7 +13,10 @@
 
 #include <sys/stat.h>
 
+#include "api/ApiLibrary.h"
 #include "api/LibrarySource.h"
+#include "Storage.h"
+#include "db/Database.h"
 #include "Favorites.h"
 #include "GameFacts.h"
 #include "GameInfoStore.h"
@@ -27,6 +31,7 @@
 #include "GameLibrary.h"
 #include "Archive.h"
 #include "CoreAssociations.h"
+#include "RomId.h"
 #include "Paths.h"
 
 namespace api {
@@ -34,8 +39,36 @@ namespace {
 
 // Reads the device's own library classes. One Library stays between the calls of a search (loading it reads the game lists and the core folders)
 // and is dropped after a few systems or a few seconds, so what a search loaded does not stay in the service's memory.
+// What the database says the files are, read again with the list the ids go with (and when older than it may be): ids are asked for one
+// path at a time.
+std::atomic<bool> idsStale{true};
+
+FileIds fileIds(const std::string &path) {
+    static std::mutex mutex;
+    static std::map<std::string, FileIds> known;
+    static time_t at = 0;
+    std::lock_guard<std::mutex> lock(mutex);
+    if (idsStale.exchange(false) || time(nullptr) - at > 20) {
+        known.clear();
+        if (storage::useSqlite())
+            if (db::Database *d = storage::database()) {
+                const std::vector<db::Identity> files = db::identities(*d);
+                std::map<std::string, int> uses;
+                for (const db::Identity &file : files) ++uses[file.romId];
+                // Two files sharing a sampled id (or two MSU-1 packs with one ROM) may differ: they keep the id of their path, so that each can
+                // still be named.
+                for (const db::Identity &file : files)
+                    known[file.path] = {file.game, uses[file.romId] == 1 || romid::interchangeable(file.romId, file.path) ? file.romId : std::string()};
+            }
+        at = time(nullptr);
+    }
+    const auto found = known.find(path);
+    return found == known.end() ? FileIds() : found->second;
+}
+
 class DeviceLibrary : public LibrarySource {
 public:
+    DeviceLibrary() { setIdSource(&fileIds); }
     std::vector<LibSystem> systems() override {
         std::lock_guard<std::mutex> lock(mutex_);
         const GameLibrary &library = fresh();
@@ -302,6 +335,7 @@ private:
             associations_.load();   // the user's choice of a core per system, so "hasCore" says what the GUI would do
             library_->setCoreAssociations(&associations_);
             library_->load();
+            idsStale = true;
             loadedSystems_ = 0;
             loadedAt_ = now;
         }

@@ -25,6 +25,7 @@
 #include "Paths.h"
 #include "SafeFileWrite.h"
 #include "UpdateFiles.h"
+#include "db/Cache.h"
 
 extern char **environ;
 
@@ -483,10 +484,9 @@ bool parseManifest(const std::string &text, std::vector<CoreMraEntry> &entries, 
 }
 
 // Saved result of the last check, so reopening the updater (also after a restart) does not
-// download the list and hash every installed file again. Two small files in the GUI's own
-// directory, written once at the end of a completed check:
-//   core-manifest.zip  the official list exactly as downloaded
-//   core-check.tsv     "v1<TAB>epoch", then "path<TAB>size<TAB>mtime<TAB>md5" per installed file
+// download the list and hash every installed file again. Written once at the end of a completed check:
+//   cache/core-manifest.zip  the official list exactly as downloaded
+//   the cache database       the time of the check, and size, mtime and md5 per installed file
 // A result is reused for 15 minutes. Every installed file is still checked with stat() against
 // the saved size and modification time, and re-hashed if either differs, so a file changed in the
 // meantime is never reported with an old answer. A clock that went backwards (the MiSTer has no
@@ -494,7 +494,6 @@ bool parseManifest(const std::string &text, std::vector<CoreMraEntry> &entries, 
 const char *kCacheManifestPath = MISTER_PAT_ROOT "/cache/core-manifest.zip";
 const char *kCacheAlternativesPath = MISTER_PAT_ROOT "/cache/core-alternatives.zip";
 const char *kCacheJtPath = MISTER_PAT_ROOT "/cache/core-jtcores.zip";
-const char *kCacheIndexPath = MISTER_PAT_ROOT "/cache/core-check.tsv";
 const int64_t kCacheSeconds = 15 * 60;
 
 struct HashRecord {
@@ -508,26 +507,26 @@ struct CheckCache {
     std::map<std::string, HashRecord> hashes;
 };
 
+// In the cache database: an entry per installed file, and one without a key that holds the time of the check.
+constexpr const char *kCheckCache = "core-check";
+
 bool loadCacheIndex(CheckCache &cache) {
-    std::string text;
-    if (!UpdateFiles::readLimited(kCacheIndexPath, 16u * 1024u * 1024u, text)) return false;
-    std::istringstream in(text);
-    std::string line;
-    if (!std::getline(in, line)) return false;
-    long long at = 0;
-    if (std::sscanf(line.c_str(), "v1\t%lld", &at) != 1 || at <= 0) return false;
     CheckCache loaded;
-    loaded.at = at;
-    while (std::getline(in, line)) {
-        const size_t a = line.find('\t'), b = line.find('\t', a + 1), c = line.find('\t', b + 1);
-        if (a == std::string::npos || b == std::string::npos || c == std::string::npos) continue;
+    for (const db::cache::Item &item : db::cache::all(kCheckCache)) {
+        if (item.key.empty()) {
+            loaded.at = std::strtoll(item.value.c_str(), nullptr, 10);
+            continue;
+        }
+        const size_t a = item.value.find('\t'), b = item.value.find('\t', a + 1);
+        if (a == std::string::npos || b == std::string::npos) continue;
         HashRecord record;
-        record.size = std::strtoull(line.c_str() + a + 1, nullptr, 10);
-        record.mtime = std::strtoll(line.c_str() + b + 1, nullptr, 10);
-        record.md5 = line.substr(c + 1);
+        record.size = std::strtoull(item.value.c_str(), nullptr, 10);
+        record.mtime = std::strtoll(item.value.c_str() + a + 1, nullptr, 10);
+        record.md5 = item.value.substr(b + 1);
         if (!hexHash(record.md5)) continue;
-        loaded.hashes[line.substr(0, a)] = record;
+        loaded.hashes[item.key] = record;
     }
+    if (loaded.at <= 0) return false;
     cache = std::move(loaded);
     return true;
 }
@@ -537,11 +536,10 @@ bool cacheIsFresh(const CheckCache &cache, int64_t now) {
 }
 
 void saveCacheIndex(const CheckCache &cache) {
-    std::string text = "v1\t" + std::to_string(cache.at) + "\n";
+    std::vector<db::cache::Item> items = {{std::string(), std::string(), std::to_string(cache.at)}};
     for (const auto &item : cache.hashes)
-        text += item.first + "\t" + std::to_string(item.second.size) + "\t" +
-                std::to_string(item.second.mtime) + "\t" + item.second.md5 + "\n";
-    SafeFileWrite::atomicWrite(kCacheIndexPath, text);
+        items.push_back({item.first, std::string(), std::to_string(item.second.size) + "\t" + std::to_string(item.second.mtime) + "\t" + item.second.md5});
+    db::cache::replace(kCheckCache, items);
 }
 
 

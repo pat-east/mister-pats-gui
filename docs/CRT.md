@@ -65,6 +65,6 @@ A fourth display for a handheld is planned for the day the Retro Remake handheld
 ## Looking at it
 
 - Host renderer: `make -C src/app run`, or `src/app/build/app-render --display compact --tab games` (640×480 by default).
-- On the device: `tools/screenshot.sh crt480` and `tools/screenshot.sh crt240` write the pictures of the README (`screenshots/crt-*.png` at 640×480,
+- On the device: `tools/dev/screenshot.sh crt480` and `tools/dev/screenshot.sh crt240` write the pictures of the README (`screenshots/crt-*.png` at 640×480,
   `crt240-*.png` at 240 lines with every line written twice, the proportions the television shows). Each sets the video mode in `MiSTer.ini`, restarts the
   MiSTer, takes the pictures and puts the original file back. `set-crt` takes the pictures of a MiSTer that already runs such a mode.

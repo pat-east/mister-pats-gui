@@ -15,6 +15,7 @@
 #include "../src/device/ArcadeScan.h"
 #include "../src/device/GameDatabase.h"
 #include "../src/device/LibraryScan.h"
+#include "../src/device/db/Cache.h"
 
 namespace {
 
@@ -308,7 +309,7 @@ int main() {
 
     {   // The saved check: a second run reads nothing again; a changed or new file is read again.
         const std::string own = base + "-cachecard";
-        const std::string cacheFile = own + "-cache/arcade-check.tsv";
+        const std::string cacheFile = own + "-cache/cache.db";
         const auto wipe = [&] { std::system(("rm -rf '" + own + "' '" + own + "-cache'").c_str()); };
         wipe();
         touch(own + "/_Arcade/cores/Arcade-Core.rbf");
@@ -316,8 +317,9 @@ int main() {
         write(own + "/_Arcade/One.mra", mra("Core", "good.zip"));
         write(own + "/_Arcade/Two.mra", mra("Core", "good.zip"));
         write(own + "/_Arcade/Three.mra", mra("Core", "later.zip"));
+        db::cache::setFile(cacheFile);
         const auto run = [&](ArcadeScan &scan) {
-            scan.setCachePath(cacheFile);
+            scan.setCaching(true);
             scan.start({own}, {own});
             for (int guard = 0; scan.running() && guard < 100000; ++guard) scan.step();
         };
@@ -340,10 +342,21 @@ int main() {
         ArcadeScan fourth;
         run(fourth);
         check(fourth.cacheMisses() == 2 && working(fourth) == 1, "cache: a changed ROM zip is checked again, its games are broken");
-        write(cacheFile, "garbage\n\t\t");
+        db::cache::setFile("");   // closes it, so it can be spoiled and opened again
+        std::system(("rm -f '" + cacheFile + "'.ram*").c_str());   // as after a restart: only the card's file is left
+        write(cacheFile, std::string(8192, 'x'));
+        db::cache::setFile(cacheFile);
         ArcadeScan fifth;
         run(fifth);
         check(fifth.cacheHits() == 0 && working(fifth) == 1, "cache: a damaged file means checking everything");
+        ArcadeScan sixth;
+        run(sixth);
+        check(sixth.cacheHits() == 3, "cache: ... and is made anew");
+        check(LibraryScan::clearArcadeCache(), "cache: it can be cleared");
+        ArcadeScan seventh;
+        run(seventh);
+        check(seventh.cacheHits() == 0 && seventh.cacheMisses() == 3, "cache: cleared, every game is checked again");
+        db::cache::setFile("");
         wipe();
     }
 

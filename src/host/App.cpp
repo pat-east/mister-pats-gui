@@ -1,10 +1,12 @@
 #include "api/ApiControl.h"
 #include "App.h"
+#include "DiscBackup.h"
 #include "AttractStarter.h"
 #include "ArtworkIndex.h"
 #include "ButtonLabels.h"
 #include "DebugLog.h"
 #include "Storage.h"
+#include "db/Cache.h"
 #include "SpaceGroteskDownload.h"
 #include "bridge/HostScreens.h"
 #include "bridge/ImageConvert.h"
@@ -98,7 +100,7 @@ bool App::initialize(const Options &options) {
     icons_.load();
     tabIcons_.refresh();
     storage::repairDatabase();
-    storage::latch();   // a change of "Use SQLite database" counts from the next start
+    storage::latch();   // whether the database is used is decided here, for this run
     preferences_.load();
     coreAssociations_.load();
     library_.setCoreAssociations(&coreAssociations_);
@@ -126,6 +128,7 @@ bool App::initialize(const Options &options) {
                          progress(1.0f);
                          DebugLog::info("boot: splash task: library " + std::to_string(t1 - t0) + " ms, version groups " + std::to_string(t2 - t1) +
                                         " ms, cover index " + std::to_string(t3 - t2) + " ms");
+                         db::cache::persist();   // after the first start of a release, or a changed library; else nothing to write
                      });
         if (preferences_.startSoundEnabled()) UiSounds::play();
     } else {
@@ -161,7 +164,6 @@ bool App::initialize(const Options &options) {
         sources.screenScraper = &screenScraper_;
         sources.screenScraperEnabled = [this] { return preferences_.screenScraperEnabled(); };
         sources.screenScraperRegion = [this] { return preferences_.screenScraperRegion(); };
-        sources.indexCacheDir = MediaScraper::kIndexCache;
         boxartChooser_.reset(new BoxartChooser(sources));
         context_->boxartChooser = boxartChooser_.get();
     }
@@ -291,9 +293,9 @@ bool App::startAttract() {
     return true;
 }
 
-// The saved version groups of a system (GameLibrary::gamesOf, `version-groups/<system>.cache`) are NOT deleted here any more: each carries a fingerprint of its
+// The saved version groups of a system (GameLibrary::gamesOf, in the cache database) are NOT deleted here any more: each carries a fingerprint of its
 // system's list of paths and is used again only when that is unchanged, so a reload after adding a few games rebuilds the groups of the systems that changed
-// and reads the others from their files. (Deleting all of them made every reload group all 23 systems anew.) "Reload saved game list" in Settings still clears
+// and takes the others as saved. (Deleting all of them made every reload group all 23 systems anew.) "Reload saved game list" in Settings still clears
 // them, as the explicit "start over".
 void App::reloadLibrary() {
     using Clock = std::chrono::steady_clock;
@@ -593,6 +595,7 @@ int App::run() {
     int64_t previous = nowMs();
     int64_t rescanAt = previous + 1000;
     int frame = 0;
+    int passes = 0;
 
     while (running_) {
         if (signalStopRequested_) { running_ = false; break; }
@@ -612,6 +615,9 @@ int App::run() {
         // and re-opens a replacement device), only dispatching what it returns is skipped.
         const bool suppressActions = context_->settingsHost.rawInputWanted;
         input_.setTextMode(!suppressActions && activeScreen()->wantsText());   // a physical keyboard types while a keyboard is open
+        // What was pressed while the GUI was still starting is dropped: there was nothing on the screen to press it for. Twice: before the
+        // first frame is drawn, and again for what arrived while it was.
+        if (passes < 2) { ++passes; input_.discardPending(); }
         std::vector<Action> actions = input_.poll(kTargetFrameMs);
         if (!actions.empty()) {
             idleSeconds_ = 0.0f;
@@ -695,7 +701,7 @@ int App::run() {
         // A core was started: hand the devices and the console straight back.
         if (context_->standDown && !options_.shotsDir.empty()) {
             // A screenshot session (--shots) takes many pictures in one run: a game that a key press "started" (dry run, nothing was sent) must not
-            // end it. The picture goes on; the history entry the launch wrote is put back by tools/screenshot.sh.
+            // end it. The picture goes on; the history entry the launch wrote is put back by tools/dev/screenshot.sh.
             context_->standDown = false;
             std::printf("app: a launch in a screenshot session, ignored\n");
         }
@@ -803,9 +809,17 @@ int App::run() {
         // The day's copy of the database, at a quiet moment (docs/DATABASE.md, section 9).
         if (databaseBackupWait_ > 0.0f) databaseBackupWait_ -= dt;
         else if (idleSeconds_ >= 10.0f && !capturing() && storage::useSqlite() && !attractBlocked()) {
-            databaseBackup_.start(storage::kDatabaseFile);
+            std::function<std::vector<std::string>()> toUsb;
+            if (preferences_.backupToUsb()) toUsb = [] {
+                std::vector<std::string> folders;
+                for (const discbackup::Volume &volume : discbackup::usbVolumes()) folders.push_back(volume.path + "/mister-pat-backups/database");
+                return folders;
+            };
+            databaseBackup_.start(storage::kDatabaseFile, toUsb);
             databaseBackupWait_ = 60.0f;
         }
+        // Fingerprints of the library's files, while nobody touches a button (docs/CURATION.md, 3.8).
+        hashJob_.update(idleSeconds_ >= 10.0f && !capturing() && storage::useSqlite() && !attractBlocked(), dt, storage::kDatabaseFile);
         if (attractNextTry_ > 0.0f) attractNextTry_ -= dt;
         if (!screensaverActive_ && preferences_.screensaverDelay() > 0 &&
             idleSeconds_ >= preferences_.screensaverDelay() && preferences_.screensaverStyle() == "attract") {

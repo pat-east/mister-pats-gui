@@ -7,6 +7,7 @@
 #include <memory>
 
 #include "app/settings/StandardPages.h"
+#include "app/SystemNames.h"
 #include "app/settings/cores/SystemCoresPage.h"
 #include "ui-framework/kit/Data.h"
 #include "ui-framework/kit/EmptyPage.h"
@@ -115,7 +116,7 @@ private:
 
         Library *library = &library_;
         const std::string key = system.id;
-        const std::string name = system.name;
+        const std::string name = getSystemName(system.name);
         std::shared_ptr<int> changes = changes_;
         // Makes the choice, closes `pagesToClose` pages and tells the page below when the file could not be written.
         auto choose = [library, key, changes](const std::string &id, int pagesToClose, PageStack &pages) {

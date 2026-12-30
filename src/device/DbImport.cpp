@@ -1,14 +1,22 @@
 #include "DbImport.h"
+#include "db/Cache.h"
 
 #include <algorithm>
 #include <cstdlib>
 #include <dirent.h>
 #include <fstream>
+#include <set>
+#include <map>
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include "BaseGameLibrary.h"
+#include "GameFolders.h"
+#include "RomId.h"
+#include "SystemCatalog.h"
 #include "DebugLog.h"
 #include "Favorites.h"
+#include "Fingerprint.h"
 #include "GameDatabase.h"
 #include "GameNames.h"
 #include "History.h"
@@ -50,34 +58,119 @@ std::vector<std::vector<std::string>> rowsOf(const std::string &file, size_t fie
 
 const char *const kCatalogues[] = {GameDatabase::kArcadeManufacturers, GameDatabase::kArcadeCategories};
 
-// What a system's file says about its game: the title and the key that make one game, and its region. `system` null: a group's list.
-void identify(db::FileRow &file, const db::System &system, const std::vector<db::Root> &roots) {
-    const std::string root = file.rootId >= 0 && size_t(file.rootId) < roots.size() ? roots[file.rootId].path : std::string();
-    const std::vector<std::string> directories = {root + "/" + system.dir};
-    const std::string name = gamenames::nameFor(root + "/" + file.path, system.discBased, directories);
-    std::vector<std::string> labels;
-    std::string title = gamenames::versionTitle(name, &labels);
-    const std::string alternative = system.key == "Arcade" ? gamenames::arcadeAlternativeTitle(file.path) : std::string();
-    if (!alternative.empty()) title = alternative;
-    file.title = title.empty() ? name : title;
-    file.titleKey = gamenames::versionKey(file.title);
-    file.region = gamenames::regionsOf(labels);
-    file.mediaKey = gameScreenshotKey(system.key, file.title);
+// The system's folders as the game list sees them: its own, the same system's in the other drives when folders are merged, and every
+// root its files are in.
+GameSystem shownSystem(const db::System &system, const std::vector<db::Root> &roots, const std::vector<db::FileRow> &rows) {
+    GameSystem shown;
+    shown.name = system.name;
+    shown.dbKey = system.key;
+    shown.discBased = system.discBased;
+    shown.isArcade = system.key == "Arcade";
+    std::set<std::string> seen;
+    auto add = [&](const std::string &dir) { if (seen.insert(dir).second) shown.romDirs.push_back(dir); };
+    if (system.rootId >= 0 && size_t(system.rootId) < roots.size() && !system.dir.empty()) {
+        const std::string primary = roots[system.rootId].path + "/" + system.dir;
+        add(primary);
+        for (const std::string &dir : gamefolders::otherSystemDirs(primary, GameDatabase::mountPoints(), &SystemCatalog::keyFor)) add(dir);
+    }
+    for (const db::FileRow &row : rows)
+        if (row.rootId >= 0 && size_t(row.rootId) < roots.size() && !system.dir.empty()) add(roots[row.rootId].path + "/" + system.dir);
+    return shown;
 }
 
-bool readList(const std::string &directory, const std::string &key, db::GameList &list, const db::System *system = nullptr) {
+// What makes the files of a system games: the game list's own rule (GameGrouping.cpp), so the database and the screen say the same.
+// Each file gets its game's name and group, and what its own name says (region, release, revision).
+void identify(std::vector<db::FileRow> &rows, const db::System &system, const std::vector<db::Root> &roots) {
+    const GameSystem shown = shownSystem(system, roots, rows);
+    std::vector<Game> games;
+    std::map<std::string, std::vector<size_t>> at;   // full path -> its rows
+    std::map<std::string, std::string> first;        // ROM id -> the first file that has it
+    std::vector<std::pair<size_t, std::string>> copies;   // a later row with the same ROM, and that file
+    for (size_t i = 0; i < rows.size(); ++i) {
+        db::FileRow &file = rows[i];
+        const std::string root = file.rootId >= 0 && size_t(file.rootId) < roots.size() ? roots[file.rootId].path : std::string();
+        const std::string full = root + "/" + file.path;
+        const std::string name = gamenames::nameFor(full, system.discBased, shown.romDirs);
+        std::vector<std::string> labels;
+        std::string title = gamenames::versionTitle(name, &labels);
+        if (title.empty()) title = name;
+        file.title = title;
+        file.titleKey = gamenames::versionKey(title);
+        file.group = full;
+        file.region = gamenames::regionsOf(labels);
+        file.release = gamenames::releaseOf(labels);
+        file.revision = gamenames::revisionOf(labels);
+        file.mediaKey = gameScreenshotKey(system.key, title);
+        at[full].push_back(i);
+        if (SystemCatalog::isSystemFile(system.key, full)) continue;   // not in the game list
+        if (romid::interchangeable(file.romId, full)) {
+            const auto same = first.emplace(file.romId, full);
+            if (!same.second) { copies.push_back({i, same.first->second}); continue; }
+        }
+        Game game;
+        game.path = full;
+        game.name = name;
+        games.push_back(std::move(game));
+    }
+    for (const Game &game : BaseGameLibrary::organizeGames(shown, std::move(games))) {
+        std::vector<std::string> members;
+        for (const Game::Variant &version : game.versions) members.push_back(version.path);
+        if (members.empty()) members.push_back(game.path);
+        for (const std::string &member : members)
+            for (size_t i : at[member]) {
+                db::FileRow &file = rows[i];
+                file.group = members.front();
+                file.title = game.name;
+                file.titleKey = gamenames::versionKey(game.name);
+                file.mediaKey = gameScreenshotKey(system.key, game.name);
+            }
+    }
+    for (const auto &copy : copies) {
+        const db::FileRow &original = rows[at[copy.second].front()];
+        db::FileRow &file = rows[copy.first];
+        file.group = original.group;
+        file.title = original.title;
+        file.titleKey = original.titleKey;
+        file.mediaKey = original.mediaKey;
+    }
+}
+
+// `ids`: reads what each file is (RomId.h); `read` is told of every file.
+bool readList(const std::string &directory, const std::string &key, db::GameList &list, const db::System *system = nullptr,
+              romid::Cache *ids = nullptr, const std::function<void()> &read = std::function<void()>()) {
     std::vector<db::FileRow> &rows = list.lists[key];
     for (const auto &row : rowsOf(directory + "/" + key + ".tsv", 2)) {
         db::FileRow file;
         file.rootId = std::atoi(row[0].c_str());
         file.path = row[1];
-        if (system) identify(file, *system, list.roots);
         rows.push_back(file);
     }
+    if (system && ids) {
+        const std::vector<std::string> extensions = SystemCatalog::extensionsFor(system->key);
+        for (db::FileRow &file : rows) {
+            if (file.rootId >= 0 && size_t(file.rootId) < list.roots.size())
+                file.romId = ids->of(list.roots[file.rootId].path + "/" + file.path, extensions);
+            if (read) read();
+        }
+    }
+    if (system) identify(rows, *system, list.roots);
     return true;
 }
 
 constexpr const char *kSettingsDone = "import.settings";
+
+// A drive under /media/usb or /media/fat/cifs is there when something is mounted on it; any other root when the folder is.
+bool isMounted(const std::string &root) {
+    struct stat st;
+    if (stat(root.c_str(), &st) != 0 || !S_ISDIR(st.st_mode)) return false;
+    if (root.compare(0, 10, "/media/usb") != 0) return true;
+    std::ifstream mounts("/proc/mounts");
+    std::string device, point, rest;
+    while (mounts >> device >> point && std::getline(mounts, rest))
+        if (root == point || (root.size() > point.size() && root.compare(0, point.size(), point) == 0 && root[point.size()] == '/' && point.compare(0, 10, "/media/usb") == 0))
+            return true;
+    return false;
+}
 
 std::vector<std::string> linesOf(const std::string &file, bool &exists) {
     std::vector<std::string> out;
@@ -132,6 +225,13 @@ bool exportSettings(db::Database &database, const std::string &directory) {
         return bool(out);
     };
     bool ok = write("preferences.txt", settingstext::preferenceText(preferences)) && write("hidden-systems.txt", settingstext::hiddenText(hidden));
+    std::map<std::string, std::string> cores;
+    ok = ok && db::values(database, db::Store::Options, settingstext::kCores, cores);
+    if (ok && (!cores.empty() || access((directory + "/core-associations.txt").c_str(), F_OK) == 0)) {
+        std::string text = "mister-pat core-associations 1\n";
+        for (const auto &entry : cores) text += entry.first.substr(std::string(settingstext::kCores).size()) + "\t" + entry.second + "\n";
+        ok = write("core-associations.txt", text);
+    }
     std::map<std::string, std::string> slots, seenSlots;
     ok = ok && db::values(database, db::Store::Options, settingstext::kSlots, slots) && db::values(database, db::Store::Secrets, "seen.file.systems.conf", seenSlots);
     if (ok && (!slots.empty() || !seenSlots.empty())) {
@@ -159,11 +259,20 @@ bool importGameList(db::Database &database, const std::string &directory, const 
     if (!catalog || !std::getline(catalog, header) || header != kGamesDbHeader) return true;   // no game list here (or an older layout): nothing to take over
 
     db::GameList list;
+    list.fingerprint = fingerprint::of;
+    list.mounted = isMounted;
     for (const auto &row : rowsOf(directory + "/roots.tsv", 2)) {
         const size_t id = size_t(std::atoi(row[0].c_str()));
         if (list.roots.size() <= id) list.roots.resize(id + 1);
         list.roots[id] = {row[1], row.size() >= 3 ? row[2] : std::string()};
     }
+    // Reading what the ROMs are is the long part the first time (a scan has read them already).
+    romid::Cache ids;
+    long total = 0, done = 0;
+    for (const auto &row : rowsOf(directory + "/catalog.tsv", 8)) total += std::atol(row[5].c_str());
+    const std::function<void()> read = [&] {
+        if (progress && ++done % 25 == 0) progress(0.85f * std::min(1.0f, float(done) / float(std::max(1L, total))));
+    };
     for (const auto &row : rowsOf(directory + "/catalog.tsv", 8)) {
         db::System system;
         system.key = row[0];
@@ -175,9 +284,11 @@ bool importGameList(db::Database &database, const std::string &directory, const 
         system.rootId = std::atoi(row[6].c_str());
         system.dir = row[7];
         list.systems.push_back(system);
-        readList(directory, system.key, list, &system);
-        if (progress) progress(std::min(0.1f, 0.002f * float(list.systems.size())));
+        readList(directory, system.key, list, &system, &ids, read);
     }
+    ids.save();
+    db::cache::persist();   // what was read of the files is worth minutes
+    ids.report();
     for (const char *catalogue : kCatalogues)
         for (const auto &row : rowsOf(directory + "/" + catalogue, 3)) {
             db::Group group;
@@ -187,7 +298,7 @@ bool importGameList(db::Database &database, const std::string &directory, const 
             list.groups[catalogue].push_back(group);
             readList(directory, group.key, list);
         }
-    return db::replaceGameList(database, list, progress ? db::Progress([&](float done) { progress(0.1f + 0.85f * done); }) : db::Progress());
+    return db::replaceGameList(database, list, progress ? db::Progress([&](float part) { progress(0.85f + 0.1f * part); }) : db::Progress());
 }
 
 bool exportGameList(db::Database &database, const std::string &directory) {
@@ -275,7 +386,37 @@ bool flatFiles(db::Database &database, const db::Progress &progress) {
     return ok;
 }
 
+namespace {
+bool exportPlaylists(db::Database &database, const std::string &directory) {
+    const std::string folder = directory + "/playlists";
+    mkdir(folder.c_str(), 0700);
+    if (DIR *d = opendir(folder.c_str())) {
+        while (dirent *entry = readdir(d)) unlink((folder + "/" + entry->d_name).c_str());   // "." and ".." stay
+        closedir(d);
+    }
+    for (const db::List &list : db::lists(database, "playlist")) {
+        std::ofstream title(folder + "/" + list.id + ".title.txt", std::ios::trunc), games(folder + "/" + list.id + ".games.txt", std::ios::trunc);
+        title << list.name << '\n' << list.icon << '\n';
+        for (const db::Entry &e : list.entries) games << e.system << '\t' << e.path << '\t' << e.name << '\n';
+        title.flush();
+        games.flush();
+        if (!title || !games) return false;
+    }
+    return true;
+}
+}  // namespace
+
 bool exportLists(db::Database &database, const std::string &directory) {
+    if (!exportPlaylists(database, directory)) return false;
+    const std::string versions = directory + "/version-choice.txt";
+    unlink(versions.c_str());
+    const std::vector<db::VersionRow> chosen = db::versionChoices(database);
+    if (!chosen.empty()) {
+        std::ofstream out(versions, std::ios::trunc);
+        for (const db::VersionRow &row : chosen) out << row.system << '\t' << row.title << '\t' << row.path << '\n';
+        out.flush();
+        if (!out) return false;
+    }
     const struct { const char *list, *file; } lists[] = {{"favorites", "favorites.txt"}, {"recent", "history.txt"}};
     for (const auto &one : lists) {
         std::ofstream out(directory + "/" + one.file, std::ios::trunc);
@@ -298,6 +439,21 @@ bool restored(db::Database &database, const std::string &marker, const std::stri
         } else if (name == "history.txt") {
             History history;
             if (history.load(directory + "/" + name) && !history.storeIn(database)) return false;
+        } else if (name == "version-choice.txt") {
+            VersionChoice choices;
+            if (choices.load(directory + "/" + name) && !choices.storeIn(database)) return false;
+        } else if (name.compare(0, 10, "playlists/") == 0) {
+            // Only the playlists of the archive: the folder may still hold older ones from before the database.
+            if (name.size() > 18 && name.compare(18, std::string::npos, ".title.txt") == 0) {
+                Playlists playlists(directory + "/playlists");
+                playlists.load();
+                const Playlists::List *list = playlists.find(name.substr(10, 8));
+                if (list) {
+                    db::List out{list->id, "playlist", list->name, list->icon, {}};
+                    for (const FavoriteEntry &e : list->entries) out.entries.push_back({e.system, e.path, e.name});
+                    if (!db::writeList(database, out)) return false;
+                }
+            }
         } else if (name == "thegamesdb-settings.ini") {
             // Forget what the file said before: its owner then takes it over as it is (storage::changedByHand).
             if (!db::setValue(database, db::Store::Secrets, "seen.tgdb", "-")) return false;

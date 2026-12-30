@@ -5,6 +5,37 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.10.20] - 2026-12-30
+
+### Added
+
+- **Zip files with several games.** Every ROM in such a zip is listed and started on its own, for example a whole ColecoVision set in one file. A zip with a single game, a pack with MSU-1 tracks or the disks of one game stay one entry.
+- **Settings -> System -> Clear cache.** Forgets what the GUI saved to be faster: cover lists, what it read of your game files and earlier check results. These are now kept in one small database instead of many text files. The GUI works with it in memory and writes it to the SD card only now and then. Because of the move they are built once more after the update, so the first game list build and cover download take longer, and Missing box art is empty until the next cover download.
+- **Region order.** Settings -> Game data -> Region order: which of Europe, USA and JP comes first, picked from a list. Systems are then called as they were sold there (Mega Drive or Genesis, PC Engine or TurboGrafx-16, SNES or Super Famicom), box art is taken for that region and versions are offered in that order. Two more settings decide whether pictures follow this order or the game file, and the language of ScreenScraper descriptions.
+- **Settings -> Help & Support.** Two new pages with a QR code: **Support this project** and **Found a bug or a feature is missing?**
+
+### Changed
+
+- **The default region order is USA, Europe, JP** (a game file marked World counts right after your first region). With it, Mega Drive is listed as Genesis and Mega CD as Sega CD. A ScreenScraper region chosen before is now the first region of the order.
+- **Games with the same name are one entry** with versions, also without tags such as `(USA)` in the name, for example a game you have as a disc folder and as a CHD.
+- **Back up GUI settings** now includes your playlists and version choices.
+- **Waiting screens** now say "This takes some time, hang on! Nothing is stuck or broken."
+- **Updates: more of the release notes on a screen**, above all on the CRT displays.
+
+### Removed
+
+- **Restarting the MiSTer over the API and MCP** (`POST /mister/reboot`, `reboot_mister`). The restart could leave the MiSTer hanging, so that only switching it off helped. Restart it at the device.
+
+### Fixed
+
+- **A button pressed while the GUI is still starting** is ignored. It used to act on the first screen as soon as that appeared.
+- **Home shows the title** of a recently played game or favorite whose file is gone or lies outside the game folders, instead of its file name.
+- **Files over 2 GB,** such as large MSU-1 zips, are now read like any other.
+- **Disks with TOSEC names** such as `[cr PDY](Disk 1 of 3)` are now recognized as the disks of one game.
+- **A system folder written with other capitals** (such as `Neogeo`) now counts as that system, with its name, box art and game data.
+- **Zip files made on a Mac** no longer offer the Mac's hidden helper files as the game.
+- **Save memory files are no longer listed as games** (`.nvr`, `.eep`, such as `MacLC.nvr`). A system that holds nothing else, as several Macs did, no longer appears until you add games for it. Build the game list once more to see the change.
+
 ## [0.10.18] - 2026-12-29
 
 ### Added

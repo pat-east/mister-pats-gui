@@ -285,14 +285,14 @@ bool Api::gameDownloadRoute(const std::vector<std::string> &p, const Request &re
     if (!system) { out = problem(404, "not_found", "There is no such system"); return true; }
     LibGame game;
     bool found = false;
-    for (LibGame &g : library_->gamesOf(system->name)) if (gameIdOf(g.path) == p[4]) { game = std::move(g); found = true; break; }
+    for (LibGame &g : library_->gamesOf(system->name)) if (isGameId(g.path, p[4])) { game = std::move(g); found = true; break; }
     if (!found) { out = problem(404, "not_found", "There is no such game"); return true; }
 
     std::vector<LibVersion> versions = game.versions;
     if (versions.empty()) versions.push_back({game.path, "Standard"});
     if (const std::string *wanted = param(request, "versionId")) {
         std::vector<LibVersion> one;
-        for (const LibVersion &v : versions) if (versionIdOf(v.path) == *wanted) one.push_back(v);
+        for (const LibVersion &v : versions) if (isVersionId(v.path, *wanted)) one.push_back(v);
         if (one.empty()) { out = bad("versionId is not one of the game's versions."); return true; }
         versions = one;
     }
@@ -319,6 +319,8 @@ bool Api::gameDownloadRoute(const std::vector<std::string> &p, const Request &re
             if (baseName(file) != *name) continue;
             struct stat st {};
             if (stat(file.c_str(), &st) != 0) break;
+            // The web server counts a download's ranges in 32 bit: a larger file is refused rather than sent wrong.
+            if ((long long)st.st_size > 0x7fffffffLL) { out = problem(413, "too_large", "This file cannot be downloaded", "Files of 2 GB or more are not offered for download."); return true; }
             if (downloading_->exchange(true)) { out = problem(429, "too_many", "A download is running already", "Fetch one file at a time."); return true; }
             out = Response();
             out.contentType = "application/octet-stream";
@@ -345,7 +347,7 @@ bool Api::gameFilesRoute(const std::vector<std::string> &p, const Request &reque
     if (!system) { out = problem(404, "not_found", "There is no such system"); return true; }
     LibGame game;
     bool found = false;
-    for (LibGame &g : library_->gamesOf(system->name)) if (gameIdOf(g.path) == p[4]) { game = std::move(g); found = true; break; }
+    for (LibGame &g : library_->gamesOf(system->name)) if (isGameId(g.path, p[4])) { game = std::move(g); found = true; break; }
     if (!found) { out = problem(404, "not_found", "There is no such game"); return true; }
     if (system->arcade) { out = bad("Arcade games are sets of files that belong together; rename or delete them on the card."); return true; }
 
@@ -373,7 +375,7 @@ bool Api::gameFilesRoute(const std::vector<std::string> &p, const Request &reque
     }
     std::vector<LibVersion> chosen;
     if (!versionId.empty()) {
-        for (const LibVersion &v : versions) if (versionIdOf(v.path) == versionId) chosen.push_back(v);
+        for (const LibVersion &v : versions) if (isVersionId(v.path, versionId)) chosen.push_back(v);
         if (chosen.empty()) { out = bad("versionId is not one of the game's versions."); return true; }
     } else if (request.method == "PATCH") {
         if (versions.size() != 1) {
@@ -390,6 +392,13 @@ bool Api::gameFilesRoute(const std::vector<std::string> &p, const Request &reque
     } else {
         chosen = versions;
     }
+
+    // A ROM inside an archive cannot be renamed or deleted: the archive, with its other games, would have to be rewritten.
+    for (const LibVersion &v : chosen)
+        if (insideArchive(v.path)) {
+            out = problem(409, "in_archive", "The game is inside an archive", "Its ROM is one of several in a zip file. Change the zip on the card and scan the library.");
+            return true;
+        }
 
     if (request.method == "PATCH") {
         const std::string oldPath = chosen[0].path;

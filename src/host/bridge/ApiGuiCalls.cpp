@@ -900,6 +900,7 @@ int backupRestore(Context &context, const std::string &args, std::string &body, 
     for (const std::string &n : names) {
         if (n == "favorites.txt") context.favorites.load();
         else if (n == "history.txt") context.history.load();
+        else if (n.compare(0, 10, "playlists/") == 0) context.playlists.load();
         else if (n == "hidden-systems.txt") context.hiddenSystems.load();
         else if (n == "preferences.txt") { context.preferences.load(); restart = true; }
         else if (n == "systems.conf") restart = true;

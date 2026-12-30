@@ -83,6 +83,19 @@ void Input::forget(size_t slot) {
     heldDirection_ = Action::None;
 }
 
+void Input::discardPending() {
+    for (Device &d : devices_) {
+        input_event ev{};
+        while (d.fd >= 0 && read(d.fd, &ev, sizeof(ev)) == sizeof(ev)) {}
+        d.hatX = d.hatY = d.axisX = d.axisY = 0;
+        d.lock.reset();
+    }
+    heldDirection_ = Action::None;
+    startHold_.dev = selectHold_.dev = -1;
+    shiftHeld_ = ctrlHeld_ = false;
+    favoriteDeviceIndex_ = removeDeviceIndex_ = -1;
+}
+
 void Input::releaseAll() {
     for (Device &d : devices_) {
         if (d.fd < 0) continue;

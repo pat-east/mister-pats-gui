@@ -1,13 +1,10 @@
-#include <chrono>
 #include <fstream>
 #include <sstream>
-#include <thread>
 
 #include <ifaddrs.h>
 #include <net/if.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
-#include <sys/reboot.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -78,16 +75,6 @@ public:
         g.retroAchievements = exists("/media/fat/retroachievements.cfg");
         g.discDrive = exists("/dev/sr0");
         return g;
-    }
-
-    bool reboot(std::string &error) override {
-        std::thread([] {
-            std::this_thread::sleep_for(std::chrono::seconds(1));   // the answer goes out first
-            ::sync();
-            ::reboot(RB_AUTOBOOT);
-        }).detach();
-        (void)error;
-        return true;
     }
 };
 

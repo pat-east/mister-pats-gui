@@ -271,7 +271,7 @@ bool Api::guiRoute(const Request &request, Response &out) {
         if (!system) { out = problem(404, "not_found", "There is no such game"); return true; }
         const LibGame *found = nullptr;
         const std::vector<LibGame> games = library_->gamesOf(system->name);
-        for (const LibGame &game : games) if (gameIdOf(game.path) == p[3].substr(dot + 1)) { found = &game; break; }
+        for (const LibGame &game : games) if (isGameId(game.path, p[3].substr(dot + 1))) { found = &game; break; }
         if (!found) { out = problem(404, "not_found", "There is no such game"); return true; }
         const auto uploadId = request.query.find("fileId");
         std::string staged = settings_.stageDir + "/boxart-upload.img";
@@ -328,13 +328,13 @@ bool Api::guiRoute(const Request &request, Response &out) {
         for (const LibSystem &s : systems) if (systemIdOf(s.name) == p[3]) { system = &s; break; }
         if (!system) { out = problem(404, "not_found", "There is no such system"); return true; }
         for (const LibGame &game : library_->gamesOf(system->name)) {
-            if (gameIdOf(game.path) != p[4]) continue;
+            if (!isGameId(game.path, p[4])) continue;
             std::string path = game.path;
             const auto wanted = request.query.find("versionId");
             if (wanted != request.query.end() && !wanted->second.empty()) {
                 path.clear();
-                if (versionIdOf(game.path) == wanted->second) path = game.path;
-                for (const LibVersion &v : game.versions) if (versionIdOf(v.path) == wanted->second) path = v.path;
+                if (isVersionId(game.path, wanted->second)) path = game.path;
+                for (const LibVersion &v : game.versions) if (isVersionId(v.path, wanted->second)) path = v.path;
                 if (path.empty()) { out = problem(404, "not_found", "The game has no such version"); return true; }
             }
             // While a game runs the GUI cannot look anything up: the service does it itself.

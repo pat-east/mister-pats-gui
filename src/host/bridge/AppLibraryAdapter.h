@@ -175,7 +175,7 @@ private:
     std::vector<patsgui::GameInfo> resolveStored(const std::vector<FavoriteEntry> &entries);
     std::vector<std::string> pathsOfGame(const patsgui::GameRef &ref);
     const std::vector<patsgui::GameInfo> &userListGames(const Playlists::List &list);
-    patsgui::GameInfo homeInfo(const GameSystem &system, const std::string &path, const Game *group);
+    patsgui::GameInfo homeInfo(const GameSystem &system, const std::string &path, const Game *group, const std::string &stored);
 
     // Pictures: a converted copy per request, bounded; Classic's ImageCache does the decoding.
     patsgui::Art artFor(const std::string &key, const std::vector<std::string> &candidates, int w, int h,

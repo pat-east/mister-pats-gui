@@ -17,6 +17,9 @@ constexpr const char *kSqliteSwitchFile = MISTER_PAT_ROOT "/use-sqlite";
 constexpr const char *kDatabaseFile = MISTER_PAT_ROOT "/db/pats.db";
 
 bool switchSet(const std::string &developerModeFile = kDeveloperModeFile, const std::string &switchFile = kSqliteSwitchFile);
+// Called when the switch goes on in a run that works with the flat files: they are the newer side then. A database of an older revision
+// that is still there from an earlier time must not be written over them when it is set aside.
+void markFilesNewer();
 // Existing users: the switch is on, there are flat files and the database has not taken them over yet. Until migrate() has run (the GUI's
 // library update), everything stays on the flat-file side.
 bool migrationPending();

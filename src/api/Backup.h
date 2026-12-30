@@ -1,6 +1,6 @@
 #pragma once
 
-// The GUI's settings archive for the API: the same seven files as Settings -> System -> Back up GUI settings and tools/restore-mister-pat.sh, a tar.gz.
+// The GUI's settings archive for the API: the same files as Settings -> System -> Back up GUI settings and tools/restore-mister-pat.sh, a tar.gz.
 // Download builds it in memory (the files are small); the two ScreenScraper/TheGamesDB key files only go in when asked.
 
 #include <string>

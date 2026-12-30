@@ -8,6 +8,7 @@
 #include "CoreAssociations.h"
 #include "CoreIndex.h"
 #include "SystemCatalog.h"
+#include "db/Cache.h"
 
 #include <algorithm>
 #include <cctype>
@@ -36,7 +37,7 @@ using gamenames::versionKey;
 using gamenames::versionTitle;
 
 constexpr const char *kArcadeKey = "Arcade";
-constexpr const char *kVersionCacheDir = MISTER_PAT_ROOT "/version-groups";
+constexpr const char *kVersionCache = "version-groups";   // in the cache database
 constexpr unsigned kVersionCacheFormat = 3;   // 2: an MSU-1 title is grouped with the game it is a short name of; 3: a folder of disks is one game, TOSEC names
 
 uint64_t hashText(uint64_t hash, const std::string &text) {
@@ -48,22 +49,17 @@ uint64_t hashText(uint64_t hash, const std::string &text) {
     return hash * 1099511628211ULL;
 }
 
-std::string cacheFileKey(const GameSystem &system) {
-    uint64_t hash = hashText(1469598103934665603ULL, system.name);
-    hash = hashText(hash, system.dbKey);
-    char value[17];
-    std::snprintf(value, sizeof(value), "%016llx", static_cast<unsigned long long>(hash));
-    return std::string(kVersionCacheDir) + "/" + value + ".cache";
-}
+std::string versionCacheKey(const GameSystem &system) { return system.name + '\x1f' + system.dbKey; }
 
-bool readVersionCache(const std::string &file, uint64_t fingerprint,
-                      std::vector<Game> &games) {
-    std::ifstream in(file);
-    unsigned format = 0;
-    uint64_t storedFingerprint = 0;
+// What the entry was made from: the rules and the files listed.
+std::string versionCacheStamp(uint64_t fingerprint) { return std::to_string(kVersionCacheFormat) + ":" + std::to_string(fingerprint); }
+
+bool readVersionCache(const std::string &key, uint64_t fingerprint, std::vector<Game> &games) {
+    db::cache::Item item;
+    if (!db::cache::get(kVersionCache, key, item) || item.stamp != versionCacheStamp(fingerprint)) return false;
+    std::istringstream in(item.value);
     size_t count = 0;
-    if (!(in >> format >> storedFingerprint >> count) || format != kVersionCacheFormat ||
-        storedFingerprint != fingerprint || count > 1000000) return false;
+    if (!(in >> count) || count > 1000000) return false;
     std::vector<Game> loaded;
     loaded.reserve(count);
     for (size_t i = 0; i < count; ++i) {
@@ -83,22 +79,16 @@ bool readVersionCache(const std::string &file, uint64_t fingerprint,
     return true;
 }
 
-void writeVersionCache(const std::string &file, uint64_t fingerprint,
-                       const std::vector<Game> &games) {
-    mkdir(kVersionCacheDir, 0755);
-    const std::string temporary = file + ".tmp";
-    std::ofstream out(temporary.c_str(), std::ios::trunc);
-    if (!out) return;
-    out << kVersionCacheFormat << ' ' << fingerprint << ' ' << games.size() << '\n';
+void writeVersionCache(const std::string &key, uint64_t fingerprint, const std::vector<Game> &games) {
+    std::ostringstream out;
+    out << games.size() << '\n';
     for (const Game &game : games) {
         out << std::quoted(game.path) << ' ' << std::quoted(game.name) << ' '
             << game.versions.size() << '\n';
         for (const Game::Variant &version : game.versions)
             out << std::quoted(version.path) << ' ' << std::quoted(version.label) << '\n';
     }
-    out.close();
-    if (out) rename(temporary.c_str(), file.c_str());
-    else unlink(temporary.c_str());
+    db::cache::put(kVersionCache, {key, versionCacheStamp(fingerprint), out.str()});
 }
 
 const char *kCoreDirs[] = {
@@ -164,18 +154,6 @@ std::vector<std::string> backgroundCandidates(const std::string &base, bool pref
     paths.push_back(base + ".jpg");
     paths.push_back(base + ".png");
     return paths;
-}
-
-// "MSU1", "MSU-1", "MSU 1" or "MSU_1" in a name (the same rule as isMsuVersion in app/Library.h, which the device side must not include).
-bool isMsuName(const std::string &name) {
-    std::string lower;
-    for (char c : name) lower += char(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c);
-    for (size_t at = lower.find("msu"); at != std::string::npos; at = lower.find("msu", at + 1)) {
-        size_t next = at + 3;
-        if (next < lower.size() && (lower[next] == '-' || lower[next] == ' ' || lower[next] == '_')) ++next;
-        if (next < lower.size() && lower[next] == '1') return true;
-    }
-    return false;
 }
 
 // Uppercase letters and digits only, so "ATARI 2600", "Atari2600" and "atari-2600" match.
@@ -596,7 +574,7 @@ bool LegacyGameLibrary::hasGames(const GameSystem &system) const {
         const auto known = dbHasGames_.find(system.dbKey);
         if (known != dbHasGames_.end()) return known->second;
         bool any = false;
-        for (const std::string &path : database_->pathsFor(system.dbKey))
+        for (const std::string &path : database_->shownPathsFor(system.dbKey))
             if (!isSystemFile(system, path)) { any = true; break; }
         dbHasGames_[system.dbKey] = any;
         return any;
@@ -650,7 +628,7 @@ const GameSystem *LegacyGameLibrary::systemForPath(const std::string &path) cons
 
 std::vector<std::string> LegacyGameLibrary::pathsOf(const GameSystem &system) const {
     if (!system.dbKey.empty()) {
-        std::vector<std::string> paths = database_->pathsFor(system.dbKey);
+        std::vector<std::string> paths = database_->shownPathsFor(system.dbKey);
         paths.erase(std::remove_if(paths.begin(), paths.end(), [&](const std::string &path) {
                         return isSystemFile(system, path);
                     }), paths.end());
@@ -691,7 +669,7 @@ const std::vector<Game> &LegacyGameLibrary::gamesOf(const GameSystem &system,
     uint64_t fingerprint = hashText(1469598103934665603ULL, system.name);
     fingerprint = hashText(fingerprint, system.dbKey);
     for (const std::string &path : paths) fingerprint = hashText(fingerprint, path);
-    if (organizeVersions && readVersionCache(cacheFileKey(system), fingerprint, games))
+    if (organizeVersions && readVersionCache(versionCacheKey(system), fingerprint, games))
         return gamesCache_.emplace(cacheKey, std::move(games)).first->second;
 
     games.reserve(paths.size());
@@ -704,7 +682,7 @@ const std::vector<Game> &LegacyGameLibrary::gamesOf(const GameSystem &system,
     });
 
     auto inserted = gamesCache_.emplace(cacheKey, std::move(games));
-    if (organizeVersions) writeVersionCache(cacheFileKey(system), fingerprint, inserted.first->second);
+    if (organizeVersions) writeVersionCache(versionCacheKey(system), fingerprint, inserted.first->second);
     return inserted.first->second;
 }
 
@@ -716,204 +694,7 @@ void LegacyGameLibrary::prepareGameCache(bool organizeVersions, const std::funct
     }
 }
 
-void LegacyGameLibrary::clearPersistentGameCache() const {
-    DIR *dir = opendir(kVersionCacheDir);
-    if (!dir) return;
-    while (dirent *entry = readdir(dir)) {
-        const std::string name = entry->d_name;
-        if (name.size() > 6 && name.compare(name.size() - 6, 6, ".cache") == 0)
-            unlink((std::string(kVersionCacheDir) + "/" + name).c_str());
-    }
-    closedir(dir);
-}
-
-std::vector<Game> BaseGameLibrary::organizeGames(const GameSystem &system, std::vector<Game> games) {
-    if (system.isArcade) {
-        std::vector<Game> arcadeGroups;
-        std::vector<Game> ordinary;
-        std::map<std::string, size_t> groupByTitle;
-        std::vector<Game> ungroupedAlternatives;
-        for (Game &game : games) {
-            const std::string title = arcadeAlternativeTitle(game.path);
-            if (title.empty()) { ordinary.push_back(std::move(game)); continue; }
-            std::vector<std::string> labels;
-            const std::string cleanFilename = versionTitle(game.name, &labels);
-            const std::string key = versionKey(title);
-            std::string label;
-            for (const std::string &part : labels) {
-                if (!label.empty()) label += ", ";
-                label += part;
-            }
-            if (label.empty() && cleanFilename.size() > title.size() &&
-                versionKey(cleanFilename.substr(0, title.size())) == key)
-                label = trim(cleanFilename.substr(title.size()));
-            if (label.empty()) label = "Standard";
-            game.name = title;
-            auto found = groupByTitle.find(key);
-            if (found == groupByTitle.end()) {
-                groupByTitle[key] = arcadeGroups.size();
-                game.versions.push_back({game.path, label});
-                arcadeGroups.push_back(std::move(game));
-            } else {
-                arcadeGroups[found->second].versions.push_back({game.path, label});
-            }
-        }
-        for (Game &game : ordinary) {
-            std::vector<std::string> labels;
-            const std::string clean = versionTitle(game.name, &labels);
-            auto found = groupByTitle.find(versionKey(clean));
-            if (found == groupByTitle.end()) {
-                ungroupedAlternatives.push_back(std::move(game));
-                continue;
-            }
-            std::string label;
-            for (const std::string &part : labels) {
-                if (!label.empty()) label += ", ";
-                label += part;
-            }
-            if (label.empty()) label = "Standard";
-            arcadeGroups[found->second].versions.push_back({game.path, label});
-        }
-        for (Game &group : arcadeGroups) {
-            if (group.versions.size() <= 1) group.versions.clear();
-        }
-        games = std::move(arcadeGroups);
-        games.insert(games.end(), std::make_move_iterator(ungroupedAlternatives.begin()),
-                     std::make_move_iterator(ungroupedAlternatives.end()));
-    }
-
-    // A folder below the system's folder that holds the disks (or tapes, or files) of one game is that game, named like the folder: the folder says which files
-    // belong together, whatever they are called. It counts when it holds several files and all of them are one title once the tags and the disk are
-    // left out. A folder with several titles only sorts: each file stays a game.
-    if (!system.isArcade && !system.discBased) {
-        static const std::set<std::string> kinds = {"d64", "g64", "d81", "d71", "t64", "tap", "adf", "adz", "dms", "ipf", "st", "msa", "dim", "dsk", "do",
-                                                    "po", "nib", "woz", "d88", "ssd", "dsd", "atr", "xfd", "p", "cas", "cdt", "tzx"};
-        const auto isDiskFile = [](const std::string &path) {
-            const size_t dot = path.find_last_of('.');
-            if (dot == std::string::npos) return false;
-            std::string ext = path.substr(dot + 1);
-            for (char &c : ext) c = char(std::tolower(static_cast<unsigned char>(c)));
-            return kinds.count(ext) > 0;
-        };
-        std::set<std::string> top;   // the system's folder, also the same folder on another drive (games/C64 on the SD card and on USB)
-        for (std::string dir : system.romDirs) { dir = stripTrailingSlash(dir); top.insert(dir); top.insert(lastComponent(dir)); }
-        std::map<std::string, std::vector<size_t>> folders;   // folder -> its files in `games`
-        for (size_t i = 0; i < games.size(); ++i) {
-            if (!games[i].versions.empty() || !isDiskFile(games[i].path)) continue;
-            const size_t slash = games[i].path.find_last_of('/');
-            if (slash == std::string::npos) continue;
-            const std::string folder = games[i].path.substr(0, slash);
-            if (!top.count(folder) && !top.count(lastComponent(folder))) folders[folder].push_back(i);
-        }
-        std::set<size_t> merged;
-        std::map<size_t, Game> replacement;   // the place of the folder's first file -> the game
-        for (const auto &entry : folders) {
-            if (entry.second.size() < 2) continue;
-            std::set<std::string> titles;
-            for (size_t i : entry.second) {
-                std::vector<std::string> ignored;
-                titles.insert(versionKey(versionTitle(games[i].name, &ignored)));
-            }
-            if (titles.size() != 1) continue;
-            Game folderGame;
-            folderGame.name = lastComponent(entry.first);
-            std::vector<size_t> order = entry.second;
-            std::sort(order.begin(), order.end(), [&](size_t a, size_t b) { return games[a].path < games[b].path; });
-            for (size_t i : order) {
-                std::vector<std::string> labels;
-                versionTitle(games[i].name, &labels);
-                std::string label;
-                for (const std::string &part : labels) label += (label.empty() ? "" : ", ") + part;
-                folderGame.versions.push_back({games[i].path, label.empty() ? "Standard" : label});
-            }
-            folderGame.path = folderGame.versions.front().path;
-            for (size_t i : entry.second) merged.insert(i);
-            replacement[order.front()] = std::move(folderGame);
-        }
-        if (!merged.empty()) {
-            std::vector<Game> rebuilt;
-            for (size_t i = 0; i < games.size(); ++i) {
-                const auto found = replacement.find(i);
-                if (found != replacement.end()) { rebuilt.push_back(std::move(found->second)); continue; }
-                if (!merged.count(i)) rebuilt.push_back(std::move(games[i]));
-            }
-            games = std::move(rebuilt);
-        }
-    }
-
-    // An MSU-1 patch often carries a shorter name than the game ("R-Type III (USA) (MSU1)" for "R-Type III - The Third Lightning (USA)"). When every file
-    // of a title is an MSU-1 version and exactly one other title is that name followed by " - ...", the MSU-1 files are versions of that game.
-    std::map<std::string, std::string> aliasTitle;   // key of the short title -> the longer game's title
-    {
-        struct Seen { std::string clean; bool onlyMsu = true; };
-        std::map<std::string, Seen> titles;
-        for (const Game &game : games) {
-            if (!game.versions.empty()) continue;
-            std::vector<std::string> labels;
-            const std::string clean = versionTitle(game.name, &labels);
-            Seen &seen = titles[versionKey(clean)];
-            seen.clean = clean;
-            if (!isMsuName(game.name)) seen.onlyMsu = false;
-        }
-        for (const auto &entry : titles) {
-            if (!entry.second.onlyMsu) continue;
-            const std::string prefix = entry.first + " - ";
-            const std::string *target = nullptr;
-            int candidates = 0;
-            for (auto it = titles.lower_bound(prefix); it != titles.end() && it->first.compare(0, prefix.size(), prefix) == 0; ++it) {
-                if (it->second.onlyMsu) continue;
-                target = &it->second.clean;
-                ++candidates;
-            }
-            if (candidates == 1) aliasTitle[entry.first] = *target;
-        }
-    }
-    const auto canonical = [&](const std::string &clean) {
-        const auto found = aliasTitle.find(versionKey(clean));
-        return found == aliasTitle.end() ? clean : found->second;
-    };
-
-    std::map<std::string, bool> markedTitles;
-    for (const Game &game : games) {
-        std::vector<std::string> labels;
-        const std::string clean = canonical(versionTitle(game.name, &labels));
-        if (!labels.empty()) markedTitles[versionKey(clean)] = true;
-    }
-    std::map<std::string, size_t> grouped;
-    std::vector<Game> organized;
-    organized.reserve(games.size());
-    for (Game &game : games) {
-        if (!game.versions.empty()) {
-            organized.push_back(std::move(game));
-            continue;
-        }
-        std::vector<std::string> labels;
-        const std::string clean = canonical(versionTitle(game.name, &labels));
-        const std::string key = versionKey(clean);
-        if (labels.empty() && markedTitles.find(key) == markedTitles.end()) {
-            if (game.name != clean) {
-                game.name = clean;
-            }
-            organized.push_back(std::move(game));
-            continue;
-        }
-        game.name = clean;
-        std::string label = labels.empty() ? "Standard" : labels.front();
-        for (size_t i = 1; i < labels.size(); ++i) label += ", " + labels[i];
-        auto found = grouped.find(key);
-        if (found == grouped.end()) {
-            game.versions.push_back({game.path, label});
-            grouped.emplace(key, organized.size());
-            organized.push_back(std::move(game));
-        } else {
-            organized[found->second].versions.push_back({game.path, label});
-        }
-    }
-    for (Game &game : organized) {
-        if (game.versions.size() <= 1) game.versions.clear();
-    }
-    return organized;
-}
+void LegacyGameLibrary::clearPersistentGameCache() const { db::cache::clear(kVersionCache); }
 
 bool LegacyGameLibrary::usingDatabase() const { return usingDatabase_; }
 const GameDatabase &LegacyGameLibrary::database() const { return *database_; }

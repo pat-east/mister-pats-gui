@@ -2,12 +2,13 @@
 
 #include <algorithm>
 #include <cstdlib>
-#include <fstream>
 #include <sstream>
 
-#include "SafeFileWrite.h"
+#include "db/Cache.h"
 
 namespace {
+
+constexpr const char *kCacheName = "boxart-miss";
 
 // Tabs and line breaks would break the format; a title never needs them.
 std::string clean(std::string text) {
@@ -28,7 +29,7 @@ std::vector<std::string> split(const std::string &text, char separator) {
 }  // namespace
 
 bool BoxartMisses::parseLine(const std::string &line, Entry &out) {
-    if (line.empty() || line[0] == '#') return false;
+    if (line.empty()) return false;
     const std::vector<std::string> f = split(line, '\t');
     if (f.size() < 3 || f[0].empty() || f[2].empty()) return false;
     out = Entry();
@@ -45,17 +46,13 @@ bool BoxartMisses::parseLine(const std::string &line, Entry &out) {
     return true;
 }
 
-std::string BoxartMisses::serialize(const std::vector<Entry> &entries) {
-    std::string out = "# titles without box art: system, title, path, sources asked (name=epoch)\n";
-    for (const Entry &e : entries) {
-        out += clean(e.system) + "\t" + clean(e.title) + "\t" + clean(e.path) + "\t";
-        bool first = true;
-        for (const auto &t : e.tried) {
-            if (!first) out += ";";
-            first = false;
-            out += clean(t.first) + "=" + std::to_string(t.second);
-        }
-        out += "\n";
+std::string BoxartMisses::serialize(const Entry &e) {
+    std::string out = clean(e.system) + "\t" + clean(e.title) + "\t" + clean(e.path) + "\t";
+    bool first = true;
+    for (const auto &t : e.tried) {
+        if (!first) out += ";";
+        first = false;
+        out += clean(t.first) + "=" + std::to_string(t.second);
     }
     return out;
 }
@@ -63,17 +60,17 @@ std::string BoxartMisses::serialize(const std::vector<Entry> &entries) {
 void BoxartMisses::load() {
     entries_.clear();
     changes_ = 0;
-    std::ifstream in(file_);
-    std::string line;
-    while (std::getline(in, line)) {
+    for (const db::cache::Item &item : db::cache::all(kCacheName)) {
         Entry e;
-        if (parseLine(line, e)) entries_.push_back(std::move(e));
+        if (parseLine(item.value, e)) entries_.push_back(std::move(e));
     }
 }
 
 bool BoxartMisses::saveIfChanged() {
     if (changes_ == 0) return true;
-    if (!SafeFileWrite::atomicWrite(file_, serialize(entries_))) return false;
+    std::vector<db::cache::Item> items;
+    for (const Entry &e : entries_) items.push_back({e.path, std::string(), serialize(e)});
+    if (!db::cache::replace(kCacheName, items)) return false;
     changes_ = 0;
     return true;
 }

@@ -37,6 +37,8 @@ tags:
     description: Start a game or leave to the menu.
   - name: Controller
     description: The controllers the MiSTer sees, and key presses.
+  - name: Curation
+    description: Keeping the library right. Needs the database.
   - name: Playlists
     description: Favorites, recently played and the user's lists.
   - name: Disc
@@ -50,7 +52,7 @@ tags:
   - name: Taste
     description: Compact summaries of the library for recommendations and conversations.
   - name: MiSTer
-    description: "The device itself: facts, menu, reboot, MiSTer.ini and the MiSTer settings."
+    description: "The device itself: facts, menu, MiSTer.ini and the MiSTer settings."
   - name: GUI
     description: "This GUI: its version, settings, API keys, updates and the settings backup."
   - name: Help
@@ -441,7 +443,7 @@ paths:
       description: |
         Needs Allow managing games and is refused while Kiosk mode is on. Renames one version's file (for a disc game the folder). The same name
         rules as an upload apply and the extension is kept. **The game's id changes**: the answer carries the new reference, and favorites and playlist
-        entries are moved to it (the entry in Recently played is dropped). `409 exists` when the name is taken, `409 in_use` while this game runs or a job uses the device.
+        entries are moved to it (the entry in Recently played is dropped). `409 exists` when the name is taken, `409 in_use` while this game runs or a job uses the device. `409 in_archive` for a ROM that is one of several in a zip file.
       parameters:
         - $ref: "#/components/parameters/SystemId"
         - $ref: "#/components/parameters/GameId"
@@ -470,7 +472,7 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
         "409":
-          description: "`exists` or `in_use`."
+          description: "`exists`, `in_use` or `in_archive`."
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
@@ -482,7 +484,7 @@ paths:
         Needs Allow managing games and is refused while Kiosk mode is on. **Final: there is no trash folder.** Deletes the files of the chosen version, or of
         every version without `versionId`. For a disc game that is the cue sheet and the tracks it names (or the image), then the folder only if it is empty;
         nothing is deleted recursively and no file that was not listed is touched. Saves and save states are not touched. The game leaves the library and its
-        favorites, playlists and history. `confirm=true` is required. `409 in_use` while the game runs or an upload, backup or scan uses the same device.
+        favorites, playlists and history. `confirm=true` is required. `409 in_use` while the game runs or an upload, backup or scan uses the same device. `409 in_archive` for a ROM that is one of several in a zip file.
       parameters:
         - $ref: "#/components/parameters/SystemId"
         - $ref: "#/components/parameters/GameId"
@@ -505,7 +507,7 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
         "409":
-          description: "`in_use`."
+          description: "`in_use` or `in_archive`."
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
@@ -734,6 +736,103 @@ paths:
         "403":
           $ref: "#/components/responses/ReadOnly"
 
+  /api/v1/library/curation:
+    get:
+      tags: [Curation]
+      summary: Games whose file is gone or in doubt
+      description: >
+        After a library scan, a game whose file is not where it was keeps its favorites, playlist entries and chosen version.
+        `missing`: no trace of the file. `offline`: its drive is not plugged in. `ambiguous`: several new files could be it.
+        `proposal`: one looks like it, but not surely enough to take it. 409 `database_off` while the GUI works from its text files.
+      parameters:
+        - { name: state, in: query, schema: { type: string, enum: [missing, offline, ambiguous, proposal] } }
+        - { name: system, in: query, description: A system's name., schema: { type: string } }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+      responses:
+        "200":
+          description: The entries of this page and how far the fingerprint job is.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  fingerprints:
+                    type: object
+                    description: Moved files are only recognized when their fingerprint was taken before they moved.
+                    properties: { taken: { type: integer }, files: { type: integer } }
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        entryId: { type: string, description: "The database's id of the game. Not the gameId of the library calls." }
+                        fileId: { type: integer }
+                        system: { type: string }
+                        title: { type: string }
+                        path: { type: string }
+                        state: { type: string, enum: [missing, offline, ambiguous, proposal] }
+                        userData: { type: boolean, description: The game is in a list or has a chosen version. }
+                        candidates:
+                          type: array
+                          items: { type: object, properties: { path: { type: string }, reason: { type: string } } }
+                  total: { type: integer }
+                  offset: { type: integer }
+                  limit: { type: integer }
+        "409": { description: database_off }
+  /api/v1/library/curation/{entryId}/targets:
+    get:
+      tags: [Curation]
+      summary: The files a lost game could be
+      description: The listed files of the game's system, those of the newest games first.
+      parameters:
+        - { name: entryId, in: path, required: true, schema: { type: string } }
+        - { name: q, in: query, description: Part of the path., schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+      responses:
+        "200":
+          description: The files.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items: { type: object, properties: { path: { type: string }, title: { type: string }, userData: { type: boolean } } }
+        "404": { description: There is no such entry, or no database. }
+  /api/v1/library/curation/{entryId}/locate:
+    post:
+      tags: [Curation]
+      summary: Say which file a lost game is now
+      description: >
+        The game takes the place of the listed file: its favorites, playlist entries and chosen version follow. The entry the last
+        scan had made for that file is dropped. Needs Allow control; refused in Kiosk mode.
+      parameters:
+        - { name: entryId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [fileId, path]
+              properties:
+                fileId: { type: integer }
+                path: { type: string }
+                dryRun: { type: boolean, default: false, description: Only say whether it would work. }
+      responses:
+        "200":
+          description: Done, or for a dry run that it would work.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: { located: { type: boolean }, dryRun: { type: boolean }, entryId: { type: string }, path: { type: string } }
+        "400": { description: invalid_request }
+        "403": { description: forbidden_read_only or kiosk_locked }
+        "404": { description: not_found (entry) or no_such_file (path) }
+        "409": { description: "not_lost, other_system, target_in_use or database_off" }
   /api/v1/playlists:
     get:
       tags: [Playlists]
@@ -1201,6 +1300,7 @@ paths:
         '206': { description: The part asked for with Range. }
         '403': { description: Allow managing games is off, or Kiosk mode is on. }
         '404': { description: The game has no file of that name. }
+        '413': { description: A file of 2 GB or more is not offered for download. }
         '429': { description: A download is running already. }
   /api/v1/uploads:
     get:
@@ -2000,33 +2100,6 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
 
-  /api/v1/mister/reboot:
-    post:
-      tags: [MiSTer]
-      operationId: rebootDevice
-      summary: Reboot the MiSTer
-      description: |
-        Needs Allow control and is refused while Kiosk mode is on. Syncs the card, then restarts the hardware. The API is
-        unreachable for about a minute afterwards. The body must say `confirm: true`.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [confirm]
-              properties:
-                confirm: { type: boolean, const: true }
-      responses:
-        "202":
-          description: The MiSTer is rebooting.
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          $ref: "#/components/responses/ReadOnly"
-
   /api/v1/mister/ini:
     get:
       tags: [MiSTer]
@@ -2051,7 +2124,7 @@ paths:
         Writes the whole file. Needs Allow control; refused in Kiosk mode. The text must be at most about 60 KB, must have a `[MiSTer]` section and must keep `main`
         and `gui` as they are (they start this GUI). A backup of the old file goes to `mister-pat/mister-ini-backups/` first, the file is read back and compared, and the
         old file is kept: after the **next restart** the user has 30 seconds on the MiSTer screen to keep the change (A), or the old file comes back (B or no answer).
-        Nothing restarts the MiSTer here; use the reboot call. A text equal to the file changes nothing (`changed: false`, no backup).
+        Nothing restarts the MiSTer here; the user does, at the device. A text equal to the file changes nothing (`changed: false`, no backup).
         With `expectedSha256` a change made since you read the file is refused (`409 conflict`).
       requestBody:
         required: true
@@ -2631,7 +2704,7 @@ paths:
       summary: Download, verify and install the newer release
       description: |
         Needs Allow control and is refused while Kiosk mode is on. The same verified update as Settings → Updates. It installs the files
-        and stops at `ready`; the new version runs after `POST /mister/reboot`. Refused with `409 busy` while a game is running or a
+        and stops at `ready`; the new version runs after the user restarts the MiSTer. Refused with `409 busy` while a game is running or a
         disc backup is under way. The menu GUI runs the update, so a running game gives `409 gui_not_showing`.
       responses:
         "202":
@@ -2843,6 +2916,7 @@ components:
             - gui_busy
             - exists
             - in_use
+            - in_archive
             - no_space
             - offset_mismatch
             - checksum_mismatch

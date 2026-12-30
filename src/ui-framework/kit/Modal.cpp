@@ -173,9 +173,11 @@ Rect Modal::panelRect(Painter &p, const Theme &t, const Rect &canvas) const {
         const int pad = t.px(Space::pad);
         const int inner = w - 2 * pad;
         h = 2 * pad + p.lineHeight(FontRole::Bold, t.size(TextRole::Heading)) + t.px(Space::titleGap);
-        if (kind_ == ModalKind::Progress)
+        if (kind_ == ModalKind::Progress) {
             h += t.px(12) + t.px(18) + p.lineHeight(FontRole::Regular, t.size(TextRole::Body));
-        else
+            if (hasProcessNote())
+                h += t.px(14) + kProcessNoteLines * (p.lineHeight(FontRole::Regular, t.size(TextRole::Small)) + t.px(Space::lineExtra));
+        } else
             h += paragraphsHeight(p, t, inner);
         if (kind_ == ModalKind::Result) h += p.lineHeight(FontRole::Bold, t.size(TextRole::Body)) + t.px(12);
         if (!details_.empty()) h += t.px(14) + p.lineHeight(FontRole::Regular, t.size(TextRole::Small));
@@ -251,6 +253,11 @@ void Modal::draw(Painter &p, const Theme &t, const Rect &canvas) const {
         y += t.px(12) + t.px(18);
         drawLabel(p, t, {inner.x, y, inner.w, p.lineHeight(FontRole::Regular, t.size(TextRole::Body))}, status_.str(),
                   TextRole::Body, TextTier::Muted);
+        const std::string aside = processNote();
+        if (!aside.empty()) {
+            const int top = y + p.lineHeight(FontRole::Regular, t.size(TextRole::Body)) + t.px(14);
+            drawProcessNote(p, t, {inner.x, top, inner.w, inner.bottom() - top}, aside, Align::Left);
+        }
     }
     if (kind_ == ModalKind::Choose) {
         const int frame = listItemFrameHeight(t, true), pitch = listItemPitch(t, true);

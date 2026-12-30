@@ -1,9 +1,13 @@
 #include "GameFacts.h"
+#include "GameNames.h"
+#include "RegionOrder.h"
+#include "app/SystemNames.h"
 #include "GameInfoStore.h"
 #include "bridge/AppLibraryAdapter.h"
 #include "bridge/settings/BiosReportAdapter.h"
 
 #include <algorithm>
+#include <tuple>
 #include <cctype>
 #include <cstdlib>
 #include <cstring>
@@ -71,6 +75,12 @@ int floppyStartRank(const std::string &label) {
     else if (has("side a")) rank = 20;
     if (has("side b")) ++rank;
     return rank;
+}
+
+// The order versions are offered in (RegionOrder.h): by region, then a release before a beta or prototype, then the higher revision.
+std::tuple<int, bool, int> versionRank(const std::string &label) {
+    const std::vector<std::string> tags = {label};
+    return std::make_tuple(regions::rankOfName("(" + label + ")"), !gamenames::releaseOf(tags).empty(), -gamenames::revisionOf(tags));
 }
 
 // The floppies of one game, not only its regions: every version is a disk image and a label names a disk, a side or a save disk.
@@ -576,13 +586,19 @@ std::vector<SystemInfo> AppLibraryAdapter::systems() {
         s.gameCount = count == counts_.end() ? -1 : count->second;
         s.hidden = context_.hiddenSystems.contains(sys.name);
         s.isArcade = sys.isArcade;
-        s.order = int(&sys - context_.library.systems().data());   // Systems tab: catalog order
         s.noCore = !sys.launchable();
         out.push_back(std::move(s));
     }
-    std::sort(out.begin(), out.end(), [](const SystemInfo &a, const SystemInfo &b) {
-        return strcasecmp(a.name.c_str(), b.name.c_str()) < 0;
+    // Sorted by what is shown: with another first region a system has another name, and another place.
+    const auto byShownName = [](const SystemInfo &a, const SystemInfo &b) {
+        return strcasecmp(patsgui::regionalSystemName(a.name).c_str(), patsgui::regionalSystemName(b.name).c_str()) < 0;
+    };
+    std::sort(out.begin(), out.end(), [&](const SystemInfo &a, const SystemInfo &b) {
+        if (a.group != b.group) return a.group < b.group;
+        return byShownName(a, b);
     });
+    for (size_t i = 0; i < out.size(); ++i) out[i].order = int(i);   // Systems tab: by group, then name
+    std::sort(out.begin(), out.end(), byShownName);
     return out;
 }
 
@@ -748,13 +764,24 @@ Art AppLibraryAdapter::coverArt(const GameRef &ref, ArtSize size, bool priority)
 }
 
 std::vector<std::string> AppLibraryAdapter::coverCandidates(const GameSystem &sys, const std::string &path, ArtworkVariant variant) {
-    std::vector<std::string> out = ::GameLibrary::makeGame(sys, path, variant).boxartCandidates;
+    std::vector<std::string> files = {path};
     if (const Game *group = groupFor(sys, path)) {
-        for (const Game::Variant &version : group->versions) {
-            if (version.path == path) continue;
-            const Game other = ::GameLibrary::makeGame(sys, version.path, variant);
-            out.insert(out.end(), other.boxartCandidates.begin(), other.boxartCandidates.end());
+        std::vector<Game::Variant> versions = group->versions;
+        if (!regions::artFromFile()) {   // the cover of the region that comes first, of whichever file has one
+            std::string own;
+            for (const Game::Variant &v : versions) if (v.path == path) own = v.label;
+            versions.erase(std::remove_if(versions.begin(), versions.end(), [&](const Game::Variant &v) { return v.path == path; }), versions.end());
+            versions.insert(versions.begin(), {path, own});
+            std::stable_sort(versions.begin(), versions.end(), [](const Game::Variant &a, const Game::Variant &b) { return versionRank(a.label) < versionRank(b.label); });
+            files.clear();
         }
+        for (const Game::Variant &version : versions)
+            if (files.empty() || version.path != path) files.push_back(version.path);
+    }
+    std::vector<std::string> out;
+    for (const std::string &file : files) {
+        const Game game = ::GameLibrary::makeGame(sys, file, variant);
+        out.insert(out.end(), game.boxartCandidates.begin(), game.boxartCandidates.end());
     }
     return out;
 }
@@ -826,13 +853,13 @@ const Game *AppLibraryAdapter::groupFor(const GameSystem &sys, const std::string
     return found != have->second.end() && found->second < games.size() ? &games[found->second] : nullptr;
 }
 
-// One tile of Home's lists (Classic: homeGame() + the group's path): the group's name and path when there is a group, else
-// the file's own name and path.
-GameInfo AppLibraryAdapter::homeInfo(const GameSystem &sys, const std::string &path, const Game *group) {
+// One tile of Home's lists (Classic: homeGame() + the group's path): the group's name and path when there is a group. Else the title the
+// list stored with the entry (a file that is gone or lies outside the game folders is not in the library), and the file's name only without one.
+GameInfo AppLibraryAdapter::homeInfo(const GameSystem &sys, const std::string &path, const Game *group, const std::string &stored) {
     if (group) return info(sys, *group);   // title, favorite (own path or any version) and versionCount of the group
     GameInfo g;
     g.ref = {sys.name, path};
-    g.title = ::GameLibrary::nameFor(sys, path);
+    g.title = stored.empty() ? ::GameLibrary::nameFor(sys, path) : stored;
     g.systemName = sys.name;
     g.favorite = context_.favorites.contains(path);
     fillArcade(g, path);
@@ -857,7 +884,7 @@ std::vector<GameInfo> AppLibraryAdapter::resolveStored(const std::vector<Favorit
             for (const Game *group : found) out.push_back(info(*sys, *group));
         } else {
             for (const std::string &path : bucket.second)
-                if (!::GameLibrary::isSystemFile(*sys, path)) out.push_back(homeInfo(*sys, path, nullptr));
+                if (!::GameLibrary::isSystemFile(*sys, path)) out.push_back(homeInfo(*sys, path, nullptr, std::string()));
         }
     }
     std::stable_sort(out.begin(), out.end(), [](const GameInfo &a, const GameInfo &b) {
@@ -876,7 +903,7 @@ std::vector<GameInfo> AppLibraryAdapter::homeFavorites() {
         if (!sys || ::GameLibrary::isSystemFile(*sys, entry.path)) continue;
         const Game *group = groupFor(*sys, entry.path);
         if (group && !seen.insert(sys->name + "\t" + group->name).second) continue;
-        out.push_back(homeInfo(*sys, entry.path, group));
+        out.push_back(homeInfo(*sys, entry.path, group, entry.name));
     }
     std::stable_sort(out.begin(), out.end(), [](const GameInfo &a, const GameInfo &b) {
         return strcasecmp(a.title.c_str(), b.title.c_str()) < 0;
@@ -893,7 +920,7 @@ std::vector<GameInfo> AppLibraryAdapter::recents() {
         if (!sys || ::GameLibrary::isSystemFile(*sys, entry.path)) continue;
         const Game *group = groupFor(*sys, entry.path);
         if (group && !seen.insert(sys->name + "\t" + group->name).second) continue;   // one tile per game, the newest entry
-        out.push_back(homeInfo(*sys, entry.path, group));
+        out.push_back(homeInfo(*sys, entry.path, group, entry.name));
     }
     return out;
 }
@@ -1391,7 +1418,8 @@ SearchState AppLibraryAdapter::searchState(int owner) {
 
 // The Classic rule (GameSearch::matches), for a list the tab holds itself.
 bool AppLibraryAdapter::matchesSearch(const std::string &title, const std::string &systemName, const std::string &query) {
-    return GameSearch::matches(title, systemName, query, true);
+    // Found by either name of the system: the catalog's and the one shown (SystemNames.h).
+    return GameSearch::matches(title, systemName + " " + patsgui::regionalSystemName(systemName), query, true);
 }
 
 // One caller's search, a few milliseconds per frame at most (the clock is read every 64 games and after each system), so
@@ -1425,7 +1453,7 @@ void AppLibraryAdapter::stepSearchSlot(SearchSlot &slot) {
         const std::vector<Game> &all = context_.library.gamesOf(*sys, organize());
         for (; slot.index < all.size(); ++slot.index) {
             const Game &game = all[slot.index];
-            if (GameSearch::matches(game.name, sys->name, search.query, slot.includeSystem)) {
+            if (GameSearch::matches(game.name, sys->name + " " + patsgui::regionalSystemName(sys->name), search.query, slot.includeSystem)) {
                 ++slot.matched;
                 // Equal titles keep the order the games were met in (stable), so a tie never pushes an earlier game out.
                 if (slot.kept.size() < kMax || strcasecmp(game.name.c_str(), slot.kept.back().title.c_str()) < 0) {
@@ -1510,7 +1538,9 @@ GameDetail AppLibraryAdapter::detail(const GameRef &ref) {
         d.discBased = true;
         std::vector<std::pair<std::string, std::string>> folders;   // folder, region label
         if (game->versions.empty()) folders.push_back({game->path, std::string()});
-        for (const Game::Variant &v : game->versions) folders.push_back({v.path, v.label});
+        std::vector<Game::Variant> regionFirst = game->versions;
+        std::stable_sort(regionFirst.begin(), regionFirst.end(), [](const Game::Variant &a, const Game::Variant &b) { return versionRank(a.label) < versionRank(b.label); });
+        for (const Game::Variant &v : regionFirst) folders.push_back({v.path, v.label});
         for (const auto &folder : folders) {
             std::vector<std::string> discs = Launcher::discImages(folder.first);
             if (discs.empty()) discs.push_back(folder.first);   // a game that is a file itself, or a folder that could not be read: as it is
@@ -1538,7 +1568,14 @@ GameDetail AppLibraryAdapter::detail(const GameRef &ref) {
         }
         return d;
     }
-    for (const Game::Variant &version : game->versions) {
+    std::vector<Game::Variant> versions = game->versions;
+    {   // Offered by the region order, then releases before betas, then the newest revision. The floppies of one game keep their order.
+        std::vector<std::pair<std::string, std::string>> files;
+        for (const Game::Variant &v : versions) files.push_back({v.path, v.label});
+        if (!sys->isArcade && !isFloppySet(files))
+            std::stable_sort(versions.begin(), versions.end(), [](const Game::Variant &a, const Game::Variant &b) { return versionRank(a.label) < versionRank(b.label); });
+    }
+    for (const Game::Variant &version : versions) {
         std::string label = version.label, date;
         // An arcade game's versions can differ in their core only (the same game in _Arcade and in _Extra): name the core's date
         if (sys->isArcade) {

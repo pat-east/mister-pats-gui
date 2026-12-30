@@ -10,7 +10,7 @@ every measurement, what it decides, the pass criterion, what happens if it fails
 - **Device measurements need the owner's yes, one by one.** Each is announced with what it does, where it writes, how long it takes and how it is stopped. They follow the standing rules: **read-only** on the user's data; a scratch folder
   (`/tmp`, or `/media/fat/mister-pat/bench/` for the ones that must be on the card, removed afterwards) is the only place that is written; no copy of the GUI is started; no reboot unless a test cannot be done without it and the owner agreed to it; a
   hard time limit on every run, and no run next to a game that is being played.
-- **One tool, not the GUI.** The measurements use a small benchmark program (`tools/bench/`, built with the same pinned SQLite, the same RapidFuzz and the same ARM toolchain), so a measurement does not change the GUI and the GUI does not have to run.
+- **One tool, not the GUI.** The measurements use a small benchmark program (`tools/dev/bench/`, built with the same pinned SQLite, the same RapidFuzz and the same ARM toolchain), so a measurement does not change the GUI and the GUI does not have to run.
 - **Real data, read only.** The owner's `gamesdb/*.tsv` and `game-info-launchbox/` are copied to the computer (a read from the device), and a generator makes a synthetic library of 5,000, 20,000 and 50,000 games for the sizes the owner's library does not reach.
 - **Numbers go into this page** (date, device, build, result) and into the decision they belong to. A result that fails the criterion is written down as well, with the fallback that applies.
 
@@ -18,7 +18,7 @@ every measurement, what it decides, the pass criterion, what happens if it fails
 
 | # | Question | How | Pass | If it fails | Decides | Where |
 |---|---|---|---|---|---|---|
-| **M0** | Does the harness build and run: pinned SQLite (WAL, the compile options of DATABASE.md section 2), RapidFuzz, the ORM's first skeleton, a synthetic library generator? | `tools/bench/` for host and ARM | builds, runs, prints a table | fix the harness | everything below | host, then device (build only) |
+| **M0** | Does the harness build and run: pinned SQLite (WAL, the compile options of DATABASE.md section 2), RapidFuzz, the ORM's first skeleton, a synthetic library generator? | `tools/dev/bench/` for host and ARM | builds, runs, prints a table | fix the harness | everything below | host, then device (build only) |
 | **M1** | **WAL on the card (S0).** Do two processes share one WAL file on the card's file system, and is it safe against a power cut? | Two processes (a writer in a loop, a reader that follows `data_version`) on `/media/fat/mister-pat/bench/`; `PRAGMA integrity_check` after each of at least 20 power cuts (the plug pulled by the owner during the write loop) | no corruption in 20 cuts; the reader sees every commit | fall back in the order of DATABASE.md section 3: exclusive mode with one process, or the working copy in RAM with snapshots | the journal mode, the process model, rule 6 | device, **needs the owner at the device**, power cuts |
 | **M2** | What does a commit cost, and how much does a batch write? | Batches of 1, 100, 500 statements and a first load of 60,000 rows; WAL against the rollback journal; `page_size` 4,096 against 8,192; with the card's real mount options (`sync`?). Counts the bytes written | a 500-statement batch commits in under 200 ms; the first load of 60,000 rows in a few minutes | smaller batches, larger flush windows, the RAM variant | `page_size` (fixed forever), the batch limits (500, 30 s, 1 MB), the `bulk` kind | host baseline, device |
 | **M3** | How long does `CREATE INDEX` take on a filled table, and does the interface keep running? | Index on 100,000 and 300,000 rows in the worker thread while the main thread runs a render-like loop at 60 Hz and records every late frame | the longest stall of the loop under 50 ms; the time per row gives the constant of the estimate | the index build gets a lower priority and slices; the pages say "about" and warn | the constant for the progress estimate, the `deferred` class, the wizard's wording | device |
@@ -62,11 +62,11 @@ The owner's device (exFAT card mounted `sync`, 43 systems, 14,713 games), SQLite
 
 | Measurement | Numbers | Verdict |
 |---|---|---|
-| M1 without the power cut (`tools/bench/dbbench.c`) | two processes, 200 commits, all seen by the reader, integrity check clean | WAL works |
-| M1 power cut (`tools/powercut-test.sh`, 2026-12-27) | 1 of the 20 planned cuts: integrity check clean, only whole commits, no commit lost, GUI database unharmed; exFAT only marked the volumes as not unmounted | passed, weak evidence: one cut. The repair from backup (DATABASE.md, section 9) covers damage |
+| M1 without the power cut (`tools/dev/bench/dbbench.c`) | two processes, 200 commits, all seen by the reader, integrity check clean | WAL works |
+| M1 power cut (`tools/dev/powercut-test.sh`, 2026-12-27) | 1 of the 20 planned cuts: integrity check clean, only whole commits, no commit lost, GUI database unharmed; exFAT only marked the volumes as not unmounted | passed, weak evidence: one cut. The repair from backup (DATABASE.md, section 9) covers damage |
 | M2 | commit of 1 row 6 ms; 500 rows 69 ms; 40,000 rows in one commit 4.2 s | within the criterion |
-| M4 (`tools/bench/dbcompare.cpp`) | load 83 ms flat, 86 ms database; all lists 215 ms flat, 252 ms database; in the GUI 162 ms | met |
+| M4 (`tools/dev/bench/dbcompare.cpp`) | load 83 ms flat, 86 ms database; all lists 215 ms flat, 252 ms database; in the GUI 162 ms | met |
 | Take-over | game list 3.0 s, unchanged 0.3 s; first start of the GUI 4.2 s for the library | once |
 | Writing favorites (204 entries) | one added or removed 31 ms (only the difference is written; rewriting the whole list was 100 ms) | met |
-| Build game list into the database (`tools/bench/dbscan.cpp`) | full scan 57 s with the Arcade check cache, one system 2 s; same systems, games and Arcade groups as the game list | met |
+| Build game list into the database (`tools/dev/bench/dbscan.cpp`) | full scan 57 s with the Arcade check cache, one system 2 s; same systems, games and Arcade groups as the game list | met |
 | Same library on both sides | systems, games, media folders, Arcade groups, lists: no difference | |

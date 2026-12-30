@@ -1,4 +1,5 @@
 #include "GameInfoStore.h"
+#include "RegionOrder.h"
 
 #include <cstdlib>
 #include <fstream>
@@ -68,16 +69,13 @@ std::string byLanguage(const JsonValue &list, const char *preferred) {
         const std::string text = entry["text"].asString();
         if (text.empty()) continue;
         if (entry["langue"].asString() == preferred) return text;
-        if (first.empty()) first = text;
+        if (first.empty() || entry["langue"].asString() == "en") first = text;   // else English, else whatever there is
     }
     return first;
 }
 
 int regionRank(const std::string &region, const std::string &preferred) {
-    if (region == preferred) return 0;
-    if (region == "wor") return 1;
-    if (region == "us" || region == "eu" || region == "jp") return 2;
-    return 3;
+    return region == preferred ? 0 : 1 + regions::rank(region);
 }
 
 }  // namespace
@@ -195,14 +193,14 @@ Info merged(const Info &screenScraper, const Info &theGamesDb) {
 
 Info fromScreenScraper(const JsonValue &game, const std::string &region) {
     Info info;
-    info.overview = clipOverview(plainText(byLanguage(game["synopsis"], "en")));
+    info.overview = clipOverview(plainText(byLanguage(game["synopsis"], regions::language().c_str())));
     info.developer = keep(game["developpeur"]["text"].asString(), 120);
     info.publisher = keep(game["editeur"]["text"].asString(), 120);
     info.players = keep(game["joueurs"]["text"].asString(), 20);
 
     std::vector<std::string> genres;
     for (const JsonValue &genre : game["genres"].items) {
-        const std::string name = byLanguage(genre["noms"], "en");
+        const std::string name = byLanguage(genre["noms"], regions::language().c_str());
         if (name.empty()) continue;
         bool seen = false;
         for (const std::string &g : genres) seen = seen || g == name;

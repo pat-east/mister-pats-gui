@@ -31,6 +31,8 @@ FileResult deleteGameFiles(const std::string &path, std::vector<std::string> &re
 // The files that make up the game at `path`, as full paths: a folder's files (not its subfolders), a cue sheet and the tracks it names, otherwise the file
 // itself (or, for a game listed inside a zip, the zip). Empty when nothing is there.
 std::vector<std::string> gameFileList(const std::string &path);
+// True for a ROM inside an archive ("<zip>.zip/<name>"): it is no file of its own.
+bool insideArchive(const std::string &path);
 
 // Copies a file (a BIOS to its backup) in blocks; the target is made new and must not exist.
 bool copyFile(const std::string &from, const std::string &to);

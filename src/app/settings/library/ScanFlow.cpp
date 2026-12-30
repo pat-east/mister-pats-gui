@@ -16,6 +16,7 @@
 #include <memory>
 
 #include "app/settings/library/FlowShared.h"
+#include "app/SystemNames.h"
 #include "app/settings/library/LibraryPages.h"
 #include "ui-framework/kit/Text.h"
 
@@ -155,7 +156,7 @@ void addSystemsPage(WizardFlowPage &flow, LibraryService *svc, std::shared_ptr<s
         items.push_back(all);
         for (const ArtworkSystem &s : data->systems) {
             ui::ChooseItem it;
-            it.title = ui::Text::data(s.name);
+            it.title = ui::Text::data(getSystemName(s.name));
             it.detail = ui::Text::data(ui::format(s.games == 1 ? "settings.library.scan.systems.game" : "settings.library.scan.systems.games", {std::to_string(s.games)}));
             items.push_back(it);
         }

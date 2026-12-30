@@ -1,4 +1,5 @@
 #include "ScreenScraperService.h"
+#include "RegionOrder.h"
 #include "GameInfoStore.h"
 
 #include <algorithm>
@@ -68,10 +69,7 @@ LoginProblem loginProblem(const std::string &body) {
 
 // A region's order of preference for the name shown: the chosen one, world, then the others.
 int regionRank(const std::string &region, const std::string &preferred) {
-    if (region == preferred) return 0;
-    if (region == "wor") return 1;
-    if (region == "us" || region == "eu" || region == "jp") return 2;
-    return 3;
+    return region == preferred ? 0 : 1 + regions::rank(region);
 }
 
 std::string pickName(const JsonValue &game, const std::string &preferred) {

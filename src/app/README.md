@@ -331,7 +331,7 @@ framework demo.
 `SampleLibrary` has test hooks (`setDisc`, `setFavorite`); add more there as tabs need states
 (empty library, a failing launch).
 
-Layout rules: `tools/check.sh layout` lays out every page in Full HD, CRT 480p and CRT 240p and reports overlapping, cut and shortened text. Details in `tests/README.md`.
+Layout rules: `tools/dev/check.sh layout` lays out every page in Full HD, CRT 480p and CRT 240p and reports overlapping, cut and shortened text. Details in `tests/README.md`.
 
 Flow tests (behaviour, no pixels): `make -C src/app test` drives every converted Settings flow with scripted key sequences against the
 sample services and asserts what happens (which page, which hints, which service call, how often), plus generic rules over every

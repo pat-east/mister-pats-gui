@@ -25,8 +25,8 @@ public:
                const std::vector<std::string> &romSearchOrder = {},
                size_t maxWorkingEntries = 0);
 
-    // A file to keep the results in between scans (ArcadeCheckCache): a game whose files are unchanged is not checked again. Empty (the default) = no cache.
-    void setCachePath(const std::string &path) { cachePath_ = path; }
+    // Whether results are kept between scans (ArcadeCheckCache): a game whose files are unchanged is then not checked again. Off by default.
+    void setCaching(bool on) { caching_ = on; }
     // Settings -> Cores -> Skip verification: the .mra files are only read, no core or ROM zip is looked for (and nothing is cached).
     void setSkipVerification(bool skip) { skipVerification_ = skip; }
     size_t cacheHits() const { return cacheHits_; }
@@ -62,7 +62,7 @@ private:
     size_t workingFound_ = 0;
     std::vector<ArcadeEntry> entries_;
     ArcadeCheckCache cache_;
-    std::string cachePath_;
+    bool caching_ = false;
     bool skipVerification_ = false;
     size_t cacheHits_ = 0;
     size_t cacheMisses_ = 0;

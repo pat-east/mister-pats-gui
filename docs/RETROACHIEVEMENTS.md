@@ -79,7 +79,7 @@ fork of Main_MiSTer**, brought up to date with upstream and carrying our patches
 
 **The shipped program is pinned.** The exact binary that was tested is in the repository (`third_party/main/MiSTer_gui`), with
 `third_party/main/main.pin` recording its checksum, the fork and upstream commits it was built from and the checksum of our patch.
-Releases and `tools/deploy.sh` use only that file. A new upstream Main_MiSTer is never picked up by itself, so a new upstream release
+Releases and `tools/dev/deploy.sh` use only that file. A new upstream Main_MiSTer is never picked up by itself, so a new upstream release
 cannot break a release that was tested here. See `third_party/main/README.md` for how a new one is adopted.
 
 Updates bring the Main with them: the in-GUI updater, `tools/install-update.sh` and Settings → System → **MiSTer Main** install the

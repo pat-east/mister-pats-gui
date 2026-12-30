@@ -56,7 +56,6 @@ public:
         ScreenScraperService *screenScraper = nullptr;
         std::function<bool()> screenScraperEnabled;
         std::function<std::string()> screenScraperRegion;
-        std::string indexCacheDir;   // where libretro's cover lists are kept (MediaScraper::kIndexCache)
     };
 
     explicit BoxartChooser(Sources sources);

@@ -155,6 +155,14 @@ public:
     virtual void setScreenScraperVolume(int percent) = 0;
     virtual std::string screenScraperRegion() const = 0;                   // "eu" "us" "jp"
     virtual void setScreenScraperRegion(const std::string &region) = 0;
+    // The order of the regions ("us,eu,jp" and the other five), the language of descriptions ("en" "de" "fr" "es" "it" "pt") and whether
+    // pictures follow the game file instead of the order.
+    virtual std::string regionOrder() const { return "us,eu,jp"; }
+    virtual void setRegionOrder(const std::string &order) { (void)order; }
+    virtual std::string language() const { return "en"; }
+    virtual void setLanguage(const std::string &language) { (void)language; }
+    virtual bool artRegionFromFile() const { return false; }
+    virtual void setArtRegionFromFile(bool on) { (void)on; }
     virtual int screenScraperDelay() const = 0;                            // seconds
     virtual void setScreenScraperDelay(int seconds) = 0;
     virtual int screenScraperStorageLimitMb() const = 0;                   // 0 = Unlimited

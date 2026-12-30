@@ -6,6 +6,7 @@
 #include "app/ArcadeTab.h"
 #include "app/DetailView.h"
 #include "app/EmptyPages.h"
+#include "app/GamingFacts.h"
 #include "app/GameOptionsView.h"
 #include "app/GamesTab.h"
 #include "app/ModalInput.h"
@@ -14,6 +15,7 @@
 #include "app/Strings.h"
 #include "app/SystemsTab.h"
 #include "app/settings/SettingsServices.h"
+#include "app/settings/DeveloperService.h"
 #include "app/settings/RetroAchievementsService.h"
 #include "ui-framework/kit/Primitives.h"
 #include "ui-framework/kit/Text.h"
@@ -135,6 +137,7 @@ bool firstRunActive(const State &state) { return state.firstRun.active(); }
 bool update(State &state, float deltaSeconds) {
     playLaunchSound(state);   // a disc start finishes in the library's update, not in an event
     bool redraw = refreshTabRow(state);
+    if (gamingfacts::changed()) redraw = true;
     for (auto &view : state.views)
         if (view && view->update(deltaSeconds)) redraw = true;
     const bool firstRun = state.firstRun.active();
@@ -561,6 +564,8 @@ ui::ShellSpec shellFor(const State &state, const SystemValues &values, const Ass
 }
 
 void drawTab(ui::Painter &p, const ui::Theme &t, State &state, const ui::Rect &content) {
+    const DeveloperService *developer = state.services && state.services->settings ? state.services->settings->developerService : nullptr;
+    gamingfacts::beginFrame(developer && developer->developerMode());   // drawOverlays() ends the frame
     if (TabView *view = activeView(state)) view->draw(p, t, content);
     else ui::drawEmptyPage(p, t, content, emptyPage("shell.noTab.title", "shell.noTab.why"));   // a tab nobody registered
     state.firstRun.draw(p, t, content);   // the first start, over the tab (it dims the whole screen itself)
@@ -576,6 +581,7 @@ bool redrawPreview(State &state, ui::Painter &p, const ui::Theme &t, ui::Rect &d
 }
 
 void drawOverlays(ui::Painter &p, const ui::Theme &t, State &state, const ui::ShellSpec &spec) {
+    gamingfacts::endFrame();   // the tab, with its dialogs, is drawn
     const TabView *view = activeView(state);
     if (state.leaveMenu.empty() && !state.firstRun.active()) ui::drawShellOverlayNote(p, t, spec);
     if (!toastSuppressed(state)) state.notice.get().draw(p, t, p.bounds());   // over the page, never over a dialog

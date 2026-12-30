@@ -5,7 +5,6 @@
 #include <cstring>
 #include <dirent.h>
 #include <fcntl.h>
-#include <fstream>
 #include <set>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -126,19 +125,24 @@ void rotate(const std::string &directory, const std::string &stem) {
     }
 }
 
+// In large pieces: the card is mounted to wait for every write, so a copy in small ones takes many times as long.
 bool copyFile(const std::string &from, const std::string &to) {
-    {
-        std::ifstream in(from, std::ios::binary);
-        std::ofstream out(to, std::ios::binary | std::ios::trunc);
-        if (!in || !out) return false;
-        out << in.rdbuf();
-        out.flush();
-        if (!out) return false;
+    const int in = ::open(from.c_str(), O_RDONLY | O_CLOEXEC);
+    if (in < 0) return false;
+    const int out = ::open(to.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+    bool ok = out >= 0;
+    std::vector<char> buffer(1024 * 1024);
+    while (ok) {
+        const ssize_t got = ::read(in, buffer.data(), buffer.size());
+        if (got <= 0) { ok = got == 0; break; }
+        for (ssize_t done = 0, put = 0; ok && done < got; done += put) {
+            put = ::write(out, buffer.data() + done, size_t(got - done));
+            ok = put > 0;
+        }
     }
-    const int fd = ::open(to.c_str(), O_RDONLY);
-    if (fd < 0) return false;
-    const bool ok = ::fsync(fd) == 0;
-    ::close(fd);
+    if (ok) ok = ::fsync(out) == 0;
+    ::close(in);
+    if (out >= 0 && ::close(out) != 0) ok = false;
     return ok;
 }
 
@@ -150,10 +154,14 @@ Health check(const std::string &file) { return verdict(file, "PRAGMA quick_check
 
 std::string backupDirectory(const std::string &file) { return directoryOf(file) + "/backups"; }
 
+// The copy is built and checked in RAM and then put on the card in one piece: SQLite writing it there page by page took ten
+// seconds and 6500 writes for 9 MB.
 bool snapshot(const std::string &file, const std::string &target, const std::atomic<bool> *stop) {
     mkdir(directoryOf(target).c_str(), 0755);
     const std::string temporary = target + ".tmp";
+    const std::string work = "/tmp/mister-pat-backup-" + std::to_string(::getpid()) + "-" + target.substr(target.find_last_of('/') + 1);
     ::unlink(temporary.c_str());
+    ::unlink(work.c_str());
     bool ok = false;
     {
         Connection c(file);
@@ -161,14 +169,16 @@ bool snapshot(const std::string &file, const std::string &target, const std::ato
             if (stop) sqlite3_progress_handler(c.handle, 1000, stopRequested, const_cast<std::atomic<bool> *>(stop));
             sqlite3_stmt *s = nullptr;
             if (sqlite3_prepare_v2(c.handle, "VACUUM INTO ?", -1, &s, nullptr) == SQLITE_OK) {
-                sqlite3_bind_text(s, 1, temporary.c_str(), -1, SQLITE_TRANSIENT);
+                sqlite3_bind_text(s, 1, work.c_str(), -1, SQLITE_TRANSIENT);
                 ok = sqlite3_step(s) == SQLITE_DONE;
             }
             if (!ok && !(stop && stop->load())) DebugLog::error(std::string("database: backup failed: ") + sqlite3_errmsg(c.handle));
             sqlite3_finalize(s);
         }
     }
-    ok = ok && verdict(temporary, "PRAGMA integrity_check(1)") == Health::Ok && ::rename(temporary.c_str(), target.c_str()) == 0;
+    ok = ok && verdict(work, "PRAGMA integrity_check(1)") == Health::Ok && copyFile(work, temporary) &&
+         ::rename(temporary.c_str(), target.c_str()) == 0;
+    ::unlink(work.c_str());
     if (!ok) ::unlink(temporary.c_str());
     return ok;
 }
@@ -198,6 +208,36 @@ bool preMigrationBackup(const std::string &file, const std::string &migrationId)
     const std::vector<std::string> made = copies(directory, prefix);
     for (size_t i = kPreMigration; i < made.size(); ++i) ::unlink((directory + "/" + made[i]).c_str());
     return true;
+}
+
+bool mirrorBackups(const std::string &file, const std::vector<std::string> &folders, const std::atomic<bool> *stop) {
+    const std::string directory = backupDirectory(file), stem = stemOf(file);
+    bool all = true;
+    for (const std::string &folder : folders) {
+        bool made = false;
+        for (const std::string &prefix : {stem + "-", stem + ".pre-"}) {
+            const std::vector<std::string> own = copies(directory, prefix);
+            if (own.empty() || (stop && stop->load())) continue;
+            const std::string target = folder + "/" + own.front();
+            if (access(target.c_str(), F_OK) == 0) continue;
+            for (size_t slash = folder.find('/', 1); slash != std::string::npos; slash = folder.find('/', slash + 1))
+                mkdir(folder.substr(0, slash).c_str(), 0755);
+            mkdir(folder.c_str(), 0755);
+            const std::string temporary = target + ".tmp";
+            if (!copyFile(directory + "/" + own.front(), temporary) || ::rename(temporary.c_str(), target.c_str()) != 0) {
+                ::unlink(temporary.c_str());
+                all = false;
+                continue;
+            }
+            made = true;
+            DebugLog::info("database: backup copied to " + target);
+        }
+        if (!made) continue;
+        rotate(folder, stem);
+        const std::vector<std::string> before = copies(folder, stem + ".pre-");
+        for (size_t i = kPreMigration; i < before.size(); ++i) ::unlink((folder + "/" + before[i]).c_str());
+    }
+    return all;
 }
 
 Repair repair(const std::string &file, std::time_t now) {

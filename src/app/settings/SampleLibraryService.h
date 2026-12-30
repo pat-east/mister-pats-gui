@@ -206,6 +206,14 @@ public:
     void setScreenScraperVolume(int v) override {
         if (v == 0 || v == 100 || v == 75 || v == 50 || v == 25 || v == 10) ssVolume = v;
     }
+    std::string order = "us,eu,jp", lang = "en";
+    bool artFromFile = false;
+    std::string regionOrder() const override { return order; }
+    void setRegionOrder(const std::string &o) override { order = o; }
+    std::string language() const override { return lang; }
+    void setLanguage(const std::string &l) override { lang = l; }
+    bool artRegionFromFile() const override { return artFromFile; }
+    void setArtRegionFromFile(bool on) override { artFromFile = on; }
     std::string screenScraperRegion() const override { return ssRegion; }
     void setScreenScraperRegion(const std::string &r) override {
         if (r == "eu" || r == "us" || r == "jp") ssRegion = r;
@@ -365,7 +373,7 @@ public:
         for (const std::string &k : keys) lastArtworkKey += (lastArtworkKey.empty() ? "" : ",") + k;
         artState = ArtworkProgress();
         artState.totalGames = libraryGameCount();
-        artState.missesFile = "/media/fat/mister-pat/scrape-misses.txt";
+        artState.missesFile = "/media/fat/mister-pat/logs/scrape-misses.txt";
         if (artEnds == "nomatch") {
             artState.state = ArtworkProgress::State::Failed;
             artState.error = "No matching covers were found in the online artwork library.";
@@ -476,7 +484,7 @@ public:
             artState.progress = v == "done" ? 1.0f : 0.3f;
             artState.etaSeconds = v == "working" ? 95 : v == "done" ? 0 : -1;
             artState.totalGames = libraryGameCount();
-            artState.missesFile = "/media/fat/mister-pat/scrape-misses.txt";
+            artState.missesFile = "/media/fat/mister-pat/logs/scrape-misses.txt";
             if (v == "failed") artState.error = "Cover search stopped. Covers already saved were kept.";
             return true;
         }

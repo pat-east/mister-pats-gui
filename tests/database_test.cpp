@@ -1,5 +1,8 @@
+#include <thread>
+#include <chrono>
 #include <map>
 #include <iterator>
+#include <set>
 // The database's backups and repair (docs/DATABASE.md, section 9), over scratch files.  make -C tests
 
 #include <cstdio>
@@ -13,7 +16,10 @@
 #include <vector>
 
 #include "DbImport.h"
+#include "Version.h"
 #include "GameNames.h"
+#include "Fingerprint.h"
+#include "HashJob.h"
 #include "sqlite3.h"
 #include "KeptFile.h"
 #include "KioskLock.h"
@@ -25,6 +31,7 @@
 #include "DatabaseBackupJob.h"
 #include "db/Backup.h"
 #include "db/Database.h"
+#include "db/Cache.h"
 
 namespace {
 
@@ -63,6 +70,355 @@ const std::time_t kStart = 1798372800;   // 2026-12-27 12:00 UTC
 
 }  // namespace
 
+// ---- moved files (docs/CURATION.md, 3.9): the reconcile and `locate`, with made-up drives and fingerprints
+namespace moves {
+
+std::map<std::string, std::string> prints;   // "algorithm path" -> value
+std::set<std::string> unplugged;
+std::string first;   // the first drive: a real folder, so that sizes can be read
+
+db::GameList listOf(const std::vector<std::string> &paths) {
+    db::GameList list;
+    list.roots = {{first, "games/SNES"}, {"/r1", "games/SNES"}};
+    db::System s;
+    s.key = s.name = "SNES";
+    s.rootId = 0;
+    s.dir = "games/SNES";
+    s.count = long(paths.size());
+    list.systems = {s};
+    std::vector<db::FileRow> &rows = list.lists["SNES"];
+    for (const std::string &path : paths) {
+        db::FileRow row;
+        row.rootId = path[0] == '1' ? 1 : 0;
+        row.path = path.substr(2);
+        const std::string name = row.path.substr(row.path.find_last_of('/') + 1);
+        row.title = name.substr(0, name.find_last_of('.'));
+        row.titleKey = row.title;
+        rows.push_back(row);
+    }
+    list.fingerprint = [](const std::string &algorithm, const std::string &path) {
+        const auto it = prints.find(algorithm + " " + path);
+        return it == prints.end() ? std::string() : it->second;
+    };
+    list.mounted = [](const std::string &root) { return !unplugged.count(root); };
+    return list;
+}
+
+void hashAll(db::Database &d) {
+    for (int round = 0; round < 3; ++round) {
+        std::vector<std::pair<db::HashTask, std::string>> values;
+        for (const db::HashTask &task : db::hashTasks(d, 100)) {
+            const auto it = prints.find(task.algorithm + " " + task.path);
+            values.push_back({task, it == prints.end() ? std::string() : it->second});
+        }
+        db::storeHashes(d, values);
+    }
+}
+
+db::LostFile lost(db::Database &d, const std::string &path) {
+    for (const db::LostFile &file : db::lostFiles(d))
+        if (file.path == path) return file;
+    return db::LostFile();
+}
+
+void tests(const std::string &dir) {
+    db::Database *d = db::open(dir + "/moves.db");
+    first = dir + "/r0";
+    ::mkdir(first.c_str(), 0755);
+    const std::string a = first + "/games/SNES/Alpha.sfc", b = first + "/games/SNES/Beta.sfc", c = "/r1/games/SNES/Gamma.sfc";
+    prints = {{"fp1 " + a, "100-a"}, {"crc32 " + a, "aaaa"}, {"fp1 " + b, "200-b"}, {"fp1 " + c, "300-c"}};
+    check(db::replaceGameList(*d, listOf({"0 games/SNES/Alpha.sfc", "0 games/SNES/Beta.sfc", "1 games/SNES/Gamma.sfc"})), "moves: the first list is stored");
+    db::writeList(*d, {"favorites", "favorites", "", "", {{"SNES", a, "Alpha"}, {"SNES", c, "Gamma"}}});
+    db::writeList(*d, {"p1", "playlist", "Mine", "", {{"SNES", a, "Alpha"}}});
+    db::setVersionChoice(*d, {"SNES", "Alpha", a});
+    hashAll(*d);
+    long hashed = 0, files = 0;
+    db::hashProgress(*d, hashed, files);
+    check(hashed == 3 && files == 3, "moves: every file has its fingerprint");
+    check(db::hashTasks(*d, 100).empty(), "moves: and none is asked for twice");
+
+    // Renamed, size and content the same.
+    const std::string real = dir + "/r0/New.sfc";
+    std::ofstream(real) << std::string(100, 'x');
+    prints["fp1 " + real] = "100-a";
+    prints["crc32 " + real] = "aaaa";
+    db::GameList renamed = listOf({"0 games/SNES/Beta.sfc", "1 games/SNES/Gamma.sfc"});
+    db::FileRow row;
+    row.rootId = 0;
+    row.path = "New.sfc";
+    row.title = row.titleKey = "New";
+    renamed.lists["SNES"].push_back(row);
+    check(db::replaceGameList(*d, renamed), "moves: a renamed file is taken up");
+    const std::vector<db::Entry> favorites = db::entries(*d, "favorites"), playlist = db::entries(*d, "p1");
+    check(favorites.size() == 2 && favorites[0].path == real && favorites[0].name == "New", "moves: the favorite follows, under the new name");
+    check(playlist.size() == 1 && playlist[0].path == real, "moves: the playlist entry follows");
+    const std::vector<db::VersionRow> chosen = db::versionChoices(*d);
+    check(chosen.size() == 1 && chosen[0].path == real && chosen[0].title == "New", "moves: the chosen version follows");
+    check(db::lostFiles(*d).empty(), "moves: nothing is missing");
+
+    // A drive that is not plugged in.
+    unplugged = {"/r1"};
+    db::GameList without = renamed;
+    without.lists["SNES"].erase(without.lists["SNES"].begin() + 1);
+    db::replaceGameList(*d, without);
+    check(lost(*d, c).state == "offline" && lost(*d, c).userData, "moves: without its drive a file is offline");
+    check(db::entries(*d, "favorites").size() == 2, "moves: and its favorite stays");
+    unplugged.clear();
+    db::replaceGameList(*d, renamed);
+    check(db::lostFiles(*d).empty(), "moves: with the drive it is back");
+
+    // Gone, then there again under another name, with nothing known that could tie them: locate.
+    db::GameList gone = renamed;
+    gone.lists["SNES"].erase(gone.lists["SNES"].begin());   // Beta
+    db::replaceGameList(*d, gone);
+    check(lost(*d, b).state == "missing", "moves: a file that is gone is missing");
+    db::writeList(*d, {"p2", "playlist", "Other", "", {{"SNES", b, "Beta"}}});
+    db::GameList other = gone;
+    row.path = "Delta.sfc";
+    row.title = row.titleKey = "Delta";
+    other.lists["SNES"].push_back(row);
+    db::replaceGameList(*d, other);
+    const db::LostFile beta = lost(*d, b);
+    const std::string delta = dir + "/r0/Delta.sfc";
+    check(beta.state == "missing", "moves: another file is not taken for it");
+    const long before = db::durableCommits(*d);
+    check(db::locate(*d, beta.game, beta.file, delta, true) == db::Locate::Done && lost(*d, b).state == "missing", "moves: a dry run of locate changes nothing");
+    check(db::locate(*d, beta.game, beta.file, "/nowhere", false) == db::Locate::NoSuchTarget, "moves: locate refuses a path the library does not list");
+    check(db::locate(*d, beta.game, beta.file, real, false) == db::Locate::TargetHasUserData, "moves: and a game that has user data of its own");
+    check(db::locate(*d, beta.game, beta.file, delta, false) == db::Locate::Done, "moves: locate assigns the file");
+    check(db::lostFiles(*d).empty() && db::entries(*d, "p2")[0].path == delta, "moves: the playlist follows the located file");
+    check(db::durableCommits(*d) > before, "moves: a user's change is committed durably");
+    check(db::files(*d, "SNES").size() == 3, "moves: the list holds each file once");
+
+    // Two alike: nobody gets it.
+    const std::string one = dir + "/r0/One.sfc", two = dir + "/r0/Two.sfc";
+    std::ofstream(one) << std::string(100, 'x');
+    std::ofstream(two) << std::string(100, 'x');
+    hashAll(*d);
+    prints["fp1 " + one] = prints["fp1 " + two] = "100-a";
+    prints["crc32 " + one] = prints["crc32 " + two] = "aaaa";
+    db::GameList twice = other;
+    for (auto it = twice.lists["SNES"].begin(); it != twice.lists["SNES"].end(); ++it)
+        if (it->path == "New.sfc") { twice.lists["SNES"].erase(it); break; }
+    for (const char *path : {"One.sfc", "Two.sfc"}) {
+        row.path = path;
+        row.title = row.titleKey = path;
+        twice.lists["SNES"].push_back(row);
+    }
+    db::replaceGameList(*d, twice);
+    check(lost(*d, real).state == "ambiguous" && lost(*d, real).candidates.size() == 2, "moves: two copies make it ambiguous");
+    db::replaceGameList(*d, twice);
+    check(lost(*d, real).state == "ambiguous", "moves: and it stays so at the next scan");
+    check(db::entries(*d, "favorites")[0].path == real, "moves: the favorite is not moved on a guess");
+
+    // The job that takes the fingerprints.
+    std::ofstream(first + "/Job.sfc") << std::string(1000, 'j');
+    db::GameList job = twice;
+    row.path = "Job.sfc";
+    row.title = row.titleKey = "Job";
+    job.lists["SNES"].push_back(row);
+    db::replaceGameList(*d, job);
+    {
+        HashJob hashes;
+        hashes.update(true, 0.0f, dir + "/moves.db");
+        hashes.wait();
+    }
+    bool left = false;
+    for (const db::HashTask &task : db::hashTasks(*d, 100)) left = left || task.path == first + "/Job.sfc";
+    check(!left, "the hash job takes the fingerprints of the files that are there");
+    check(fingerprint::of("fp1", first + "/Job.sfc").compare(0, 5, "1000-") == 0, "a fingerprint names the size");
+
+    // A file too large for "crc32" is not waited for as if it had been read.
+    std::ofstream(first + "/Job.sfc").seekp(70 * 1024 * 1024).put('x');
+    db::writeList(*d, {"p3", "playlist", "Big", "", {{"SNES", first + "/Job.sfc", "Job"}}});
+    const std::time_t before2 = std::time(nullptr);
+    {
+        HashJob hashes;
+        hashes.update(true, 0.0f, dir + "/moves.db");
+        hashes.wait();
+    }
+    check(std::time(nullptr) - before2 < 5, "the hash job does not wait for a file it does not read");
+
+    // The settings backup: playlists and version choices of the database, and back into an empty one.
+    const std::string out = dir + "/backup";
+    ::mkdir(out.c_str(), 0755);
+    db::setVersionChoice(*d, {"SNES", "Delta", delta});
+    check(dbimport::exportLists(*d, out) && exists(out + "/playlists/p2.games.txt") && exists(out + "/version-choice.txt"),
+          "the backup holds the playlists and the version choices");
+    db::List saved{"0123abcd", "playlist", "Couch", "images", {{"SNES", delta, "Delta"}}};
+    db::writeList(*d, saved);
+    dbimport::exportLists(*d, out);
+    db::Database *empty = db::open(dir + "/restored.db");
+    std::ofstream(dir + "/marker") << "playlists/0123abcd.title.txt\nplaylists/0123abcd.games.txt\nversion-choice.txt\n";
+    check(dbimport::restored(*empty, dir + "/marker", out) && db::entries(*empty, "0123abcd").size() == 1 &&
+          db::versionChoices(*empty).size() == 2 && db::lists(*empty, "playlist").size() == 1,
+          "a restore brings them into a new database");
+
+    // A newer release that needs its own writers.
+    db::setMeta(*d, "schema.min_writer", "99");
+    const std::string newer = dir + "/newer.db";
+    db::Database *n = db::open(newer);
+    db::setMeta(*n, "schema.min_writer", "99");
+    ::rename(newer.c_str(), (dir + "/newer2.db").c_str());
+    ::rename((newer + "-wal").c_str(), (dir + "/newer2.db-wal").c_str());
+    check(db::open(dir + "/newer2.db") == nullptr, "a file that asks for a newer writer is not opened");
+}
+
+}  // namespace moves
+
+// ---- the database groups like the game list, and an older revision keeps what the user had (docs/CURATION.md, 12)
+
+namespace rules {
+
+std::string query(const std::string &file, const std::string &sql) {
+    std::string out;
+    sqlite3 *h = nullptr;
+    sqlite3_open(file.c_str(), &h);
+    sqlite3_exec(h, sql.c_str(), [](void *to, int n, char **values, char **) {
+        std::string &s = *static_cast<std::string *>(to);
+        for (int i = 0; i < n; ++i) s += (s.empty() ? "" : "|") + std::string(values[i] ? values[i] : "");
+        return 0;
+    }, &out, nullptr);
+    sqlite3_close(h);
+    return out;
+}
+
+void write(const std::string &file, const std::string &text) { std::ofstream(file, std::ios::trunc) << text; }
+std::string read(const std::string &file) {
+    std::ifstream in(file);
+    return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+}
+
+// A game list on the card: one system, the files of its folder.
+void gameList(const std::string &card, const std::string &system, const std::vector<std::string> &files) {
+    write(card + "/gamesdb/roots.tsv", "0\t" + card + "\tgames/" + system + "\n");
+    write(card + "/gamesdb/catalog.tsv", std::string(kGamesDbHeader) + "\n" + system + "\t" + system + "\tComputers\t_Computer/" + system + "\t0\t" + std::to_string(files.size()) +
+                                              "\t0\tgames/" + system + "\n");
+    std::string list;
+    for (const std::string &file : files) list += "0\tgames/" + system + "/" + file + "\n";
+    write(card + "/gamesdb/" + system + ".tsv", list);
+}
+
+void tests(const std::string &dir) {
+    const std::string card = dir + "-rules", file = card + "/pats.db";
+    std::system(("rm -rf '" + card + "' && mkdir -p '" + card + "/gamesdb' '" + card + "/games/C64'").c_str());
+
+    db::Database *d = db::open(file);
+    const auto games = [&] { return query(file, "SELECT count(*) FROM tbl_game"); };
+    const auto gameOf = [&](const std::string &path) { return query(file, "SELECT gfl_gam_id FROM tbl_game_file WHERE gfl_path = 'games/C64/" + path + "'"); };
+    std::vector<std::string> files = {"Turrican/Turrican (Disk 1).d64", "Turrican/Turrican (Disk 2).d64", "a/Tetris.d64", "b/Tetris.d64",
+                                      "Elite (USA) (Rev 1).d64", "Elite (Europe) (Beta).d64", "R-Type III (MSU1).d64", "R-Type III - The Third Lightning (USA).d64"};
+    gameList(card, "C64", files);
+    check(d && dbimport::importGameList(*d, card + "/gamesdb") && games() == "4", "rules: versions, a folder of disks and MSU-1 are one game each");
+    check(gameOf("a/Tetris.d64") == gameOf("b/Tetris.d64"), "rules: the same title in two folders is one game, as the list shows it");
+    check(query(file, "SELECT gfl_release, gfl_revision FROM tbl_game_file WHERE gfl_path LIKE '%Elite%' ORDER BY gfl_path") == "beta|||1",
+          "rules: beta and revision are read from the name");
+
+    const std::string elite = gameOf("Elite (USA) (Rev 1).d64");
+    files.push_back("Elite (Japan).d64");
+    files.push_back("Tetris (USA).d64");
+    gameList(card, "C64", files);
+    check(dbimport::importGameList(*d, card + "/gamesdb") && gameOf("Elite (Japan).d64") == elite, "rules: a new version joins its game");
+    check(games() == "4" && gameOf("Tetris (USA).d64") == gameOf("a/Tetris.d64"), "rules: a new file joins the game of its title");
+
+    // Every file of a game gone, another one with the title appears: the game, and what the user had on it, stays.
+    files = {"other/Elite (PAL).d64"};
+    gameList(card, "C64", files);
+    check(dbimport::importGameList(*d, card + "/gamesdb") && gameOf("other/Elite (PAL).d64") == elite, "rules: a title brings a gone game back");
+
+    // ---- an older revision: what the user had is written to the files, when the database was in use
+    write(card + "/favorites.txt", "C64\t/old/favorite\told\n");
+    write(card + "/api.txt", "token=0123456789abcdef0123456789abcdef\nport=8182\n");
+    db::List favorites{"favorites", "favorites", "", "", {{"C64", card + "/games/C64/other/Elite (PAL).d64", "Elite"}}};
+    check(db::writeList(*d, favorites) && db::setMeta(*d, "import.flatfiles", "done") && db::setMeta(*d, "import.settings", "done") &&
+              db::setValue(*d, db::Store::Secrets, "kiosk.pin", "1234") && db::setValue(*d, db::Store::Options, "core.C64", "build1"),
+          "rules: a database in use");
+    const auto older = [&](const std::string &copy) {   // the same content as a file of revision 6
+        query(file, "PRAGMA wal_checkpoint(FULL)");
+        std::system(("cp '" + file + "' '" + copy + "'").c_str());
+        query(copy, "PRAGMA user_version = 6");
+    };
+    const std::string off = card + "/off.db", again = card + "/again.db", on = card + "/on.db";
+    older(off);
+    older(again);
+    older(on);
+    storage::useDatabaseForTest(off, card);
+    check(db::open(off) && read(card + "/favorites.txt") == "C64\t/old/favorite\told\n", "rules: a database that is switched off writes nothing");
+    write(card + "/developer-mode", "1\n");
+    write(card + "/use-sqlite", "1\n");
+    storage::useDatabaseForTest(again, card);
+    storage::markFilesNewer();
+    check(db::open(again) && read(card + "/favorites.txt") == "C64\t/old/favorite\told\n", "rules: nor one that was just switched on again");
+    std::remove((card + "/files-newer-than-database").c_str());
+    storage::useDatabaseForTest(on, card);
+    check(db::open(on) && access((on + ".rev6").c_str(), F_OK) == 0, "rules: the older revision is set aside");
+    check(read(card + "/favorites.txt").find("other/Elite (PAL).d64") != std::string::npos, "rules: its favorites are in the file");
+    check(read(card + "/kiosk.txt") == "pin=1234\n", "rules: and the PIN only the database had");
+    check(read(card + "/core-associations.txt").find("C64\tbuild1") != std::string::npos, "rules: and the core choices");
+    check(read(card + "/db/flat-before-upgrade/favorites.txt") == "C64\t/old/favorite\told\n", "rules: the files as they were are kept");
+    storage::useDatabaseForTest("", "");
+    std::system(("rm -rf '" + card + "'").c_str());
+}
+
+}  // namespace rules
+
+namespace caches {
+
+ino_t inodeOf(const std::string &file) {
+    struct stat st;
+    return stat(file.c_str(), &st) == 0 ? st.st_ino : 0;
+}
+
+// As after a restart of the machine: the copy in RAM is gone, the card's file is left.
+void restart(const std::string &file) {
+    db::cache::setFile("");
+    for (const char *suffix : {".ram", ".ram-wal", ".ram-shm", ".ram.changed"}) ::unlink((file + suffix).c_str());
+    db::cache::setFile(file);
+}
+
+void tests(const std::string &dir) {
+    const std::string file = dir + "/cache/cache.db";
+    mkdir((dir + "/cache").c_str(), 0755);
+    db::cache::setFile(file);
+    db::cache::Item item;
+    check(!db::cache::get("a", "1", item) && db::cache::all("a").empty(), "cache: a new one is empty");
+    check(db::cache::put("a", {"1", "s", "eins"}) && db::cache::put("a", {"1", "t", "uno"}) && db::cache::get("a", "1", item) && item.stamp == "t" && item.value == "uno",
+          "cache: an entry is replaced");
+    check(db::cache::putAll("a", {{"2", "", "zwei"}}) && db::cache::put("b", {"1", "", "other"}) && db::cache::all("a").size() == 2, "cache: kept by name and key");
+    check(db::cache::replace("a", {{"3", "", "drei"}}) && db::cache::all("a").size() == 1 && db::cache::all("b").size() == 1, "cache: replacing one name leaves the others");
+    check(db::cache::clear("a") && db::cache::all("a").empty() && db::cache::all("b").size() == 1, "cache: so does clearing it");
+
+    check(!exists(file), "cache: changes stay in RAM");
+    check(db::cache::persist() && exists(file), "cache: persist writes the card");
+    const ino_t written = inodeOf(file);
+    check(db::cache::put("b", {"1", "", "other"}) && db::cache::replace("b", {{"1", "", "other"}}) && db::cache::persist() && inodeOf(file) == written,
+          "cache: nothing changed, the card is left alone");
+    restart(file);
+    check(db::cache::get("b", "1", item) && item.value == "other", "cache: after a restart it comes from the card");
+
+    check(db::cache::clearAll() && !exists(file) && db::cache::all("b").empty() && db::cache::put("b", {"1", "", "again"}) && db::cache::persist(),
+          "cache: all of it can be cleared and used again");
+
+    db::cache::setFile("");
+    sqlite3 *other = nullptr;
+    check(sqlite3_open(file.c_str(), &other) == SQLITE_OK && sqlite3_exec(other, "PRAGMA user_version = 99", nullptr, nullptr, nullptr) == SQLITE_OK,
+          "cache: (a file of another layout)");
+    sqlite3_close(other);
+    restart(file);
+    check(db::cache::all("b").empty() && db::cache::put("b", {"1", "", "one"}), "cache: another layout is emptied, not migrated");
+
+    db::cache::setFile("");
+    std::ofstream(file, std::ios::trunc) << std::string(8192, 'x');
+    restart(file);
+    check(db::cache::all("b").empty() && db::cache::put("b", {"1", "", "one"}) && db::cache::get("b", "1", item), "cache: a damaged file is made anew");
+
+    db::cache::setFile(dir + "/nowhere/at/all/cache.db");
+    check(!db::cache::put("a", {"1", "", ""}) && db::cache::all("a").empty() && !db::cache::clearAll(), "cache: without a card folder nothing is kept and nothing breaks");
+    db::cache::setFile("");
+}
+
+}  // namespace caches
+
 int main() {
     char pattern[] = "/tmp/mister-database-XXXXXX";
     const std::string dir = mkdtemp(pattern);
@@ -84,6 +440,10 @@ int main() {
     const size_t kept = names(backups, "pats-").size();
     check(kept >= 9 && kept <= 11, "the last 7 days and 4 weeks are kept");
     check(names(backups, ".tmp").empty(), "no temporary files");
+    const std::string usb = dir + "/usb0/mister-pat-backups/database";
+    check(db::mirrorBackups(file, {usb}, nullptr) && names(usb, ".db").size() == 1, "the newest backup goes to a drive");
+    check(db::mirrorBackups(file, {usb}, nullptr) && names(usb, ".db").size() == 1 && names(usb, ".tmp").empty(), "once");
+    check(!db::mirrorBackups(file, {file + "/not-a-folder"}, nullptr), "a drive that takes nothing is reported");
 
     damage(file);
     check(db::check(file) == db::Health::Damaged, "damage is noticed");
@@ -100,10 +460,11 @@ int main() {
     favorite(other, "job");
     {
         DatabaseBackupJob job;
-        job.start(other);
+        job.start(other, [&] { return std::vector<std::string>{dir + "/usb1/database"}; });
         job.wait();
     }
     check(names(backups, "job-").size() == (std::time(nullptr) >= 1767225600 ? 1u : 0u), "the job makes today's backup");
+    check(names(dir + "/usb1/database", "job-").size() == names(backups, "job-").size(), "and puts it on the drive");
 
     check(db::preMigrationBackup(other, "0001_a") && db::preMigrationBackup(other, "0002_b") && db::preMigrationBackup(other, "0003_c") &&
               db::preMigrationBackup(other, "0004_d"),
@@ -190,6 +551,29 @@ int main() {
     check(!touched.enabled(), "an empty file made by hand switches it off");
     hand("api.txt", "token=AAAA2222\nport=8200\n");
     check(api::loadConfig(api, config) == api::LoadResult::Ok && config.port == 8200, "an edit by hand wins");
+    {
+        // The other process holds the database (a scan writing its list): a kept file is still read at once, and a change waits.
+        sqlite3 *other = nullptr;
+        sqlite3_open((dir + "/kept.db").c_str(), &other);
+        const auto hold = [other](int seconds) {
+            sqlite3_exec(other, "BEGIN IMMEDIATE", nullptr, nullptr, nullptr);
+            return std::thread([other, seconds] {
+                std::this_thread::sleep_for(std::chrono::seconds(seconds));
+                sqlite3_exec(other, "COMMIT", nullptr, nullptr, nullptr);
+            });
+        };
+        std::thread release = hold(3);
+        const auto started = std::chrono::steady_clock::now();
+        check(api::loadConfig(api, config) == api::LoadResult::Ok && config.port == 8200 &&
+              std::chrono::steady_clock::now() - started < std::chrono::seconds(1), "reading a kept file takes no write lock");
+        release.join();
+        release = hold(7);
+        config.port = 8300;
+        check(api::saveConfig(api, config) && api::loadConfig(api, config) == api::LoadResult::Ok && config.port == 8300,
+              "a change waits for a long write instead of failing");
+        release.join();
+        sqlite3_close(other);
+    }
     unlink(api.c_str());
     check(api::loadConfig(api, config) == api::LoadResult::Missing, "no file any more: the API is off");
     std::string text;
@@ -255,6 +639,44 @@ int main() {
               "a file that is gone is marked, ids stay, a drive keeps its number");
         check(db::entries(*g, "favorites")[0].path == usa, "the favorite still names the same file");
 
+        {   // A file that could not be read at first gives its game the id of its content once it can be read.
+            const std::string late = dir + "/late.db", fresh = dir + "/fresh.db";
+            db::Database *l = db::open(late);
+            db::GameList unread = list;
+            unread.lists["SNES"] = {list.lists["SNES"].front()};
+            db::replaceGameList(*l, unread);
+            auto of = [&](const std::string &file, const std::string &sql) {
+                sqlite3 *h = nullptr;
+                std::string out;
+                sqlite3_open(file.c_str(), &h);
+                sqlite3_stmt *st = nullptr;
+                sqlite3_prepare_v2(h, sql.c_str(), -1, &st, nullptr);
+                while (sqlite3_step(st) == SQLITE_ROW) out += std::string(out.empty() ? "" : "|") + reinterpret_cast<const char *>(sqlite3_column_text(st, 0));
+                sqlite3_finalize(st);
+                sqlite3_close(h);
+                return out;
+            };
+            const std::string byTitle = of(late, "SELECT gam_id FROM tbl_game");
+            const std::string path = list.roots[0].path + "/games/SNES/" + unread.lists["SNES"][0].path.substr(unread.lists["SNES"][0].path.find_last_of('/') + 1);
+            db::writeList(*l, {"favorites", "favorites", "", "", {{"SNES", path, "Zelda"}}});
+            db::setVersionChoice(*l, {"SNES", unread.lists["SNES"][0].title, path});
+            db::GameList read = unread;
+            read.lists["SNES"][0].romId = "8192-1234abcd";
+            check(db::replaceGameList(*l, read), "a file read for the first time is taken up");
+            db::Database *f = db::open(fresh);
+            db::replaceGameList(*f, read);
+            const std::string byContent = of(late, "SELECT gam_id FROM tbl_game");
+            check(byContent != byTitle && byContent == of(fresh, "SELECT gam_id FROM tbl_game"), "the game gets the id a new database gives it");
+            check(of(late, "SELECT gfl_gam_id FROM tbl_game_file") == byContent && of(late, "SELECT gtt_gam_id FROM tbl_game_title") == byContent &&
+                      of(late, "SELECT wrk_id FROM tbl_work") == byContent && of(late, "SELECT gam_wrk_id FROM tbl_game") == byContent,
+                  "its file, title and work follow");
+            check(of(late, "SELECT lse_gam_id FROM tbl_list_entry") == byContent && of(late, "SELECT prp_owner FROM tbl_prop WHERE prp_name = 'preferred_file'") == byContent,
+                  "the favorite and the chosen version follow");
+            read.lists["SNES"][0].romId = "9000-ffffffff";
+            db::replaceGameList(*l, read);
+            check(of(late, "SELECT gam_id FROM tbl_game") == byContent, "an id made of content stays when the file changes");
+        }
+
         const std::string old = dir + "/old.db";
         sqlite3 *h = nullptr;
         sqlite3_open(old.c_str(), &h);
@@ -266,5 +688,8 @@ int main() {
 
     std::system(("rm -rf '" + dir + "'").c_str());
     std::printf("\n%s\n", failures ? "database: FAILED" : "database: all passed");
+    moves::tests(dir);
+    rules::tests(dir);
+    caches::tests(dir);
     return failures ? 1 : 0;
 }

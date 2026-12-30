@@ -20,6 +20,7 @@
 #include "api/KeyInput.h"
 #include "api/InstallSource.h"
 #include "Paths.h"
+#include "api/CurationStore.h"
 #include "api/LibrarySource.h"
 #include "api/DeviceStatus.h"
 #include "api/HelpData.h"
@@ -91,6 +92,7 @@ int apiServiceMain(int argc, char **argv) noexcept {
         options.library = makeLibrarySource();
         options.play = std::make_shared<DevicePlay>(kStateDir);
         options.playlists = makePlaylistStore();
+        options.curation = makeCurationStore();
         options.facts = makeMisterFacts();
         options.gui = makeGuiLink(kStateDir);
         options.icons = makeIconSource();

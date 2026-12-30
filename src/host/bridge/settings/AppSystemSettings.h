@@ -10,6 +10,7 @@
 #include <chrono>
 #include <memory>
 
+#include "Storage.h"
 #include "KioskLock.h"
 #include "Preferences.h"
 #include "SystemInfo.h"
@@ -18,6 +19,7 @@
 #include "app/settings/SystemService.h"
 #include "bridge/settings/AdapterEnv.h"
 #include "bridge/settings/BiosReportAdapter.h"
+#include "db/Cache.h"
 
 class AppSystemSettings : public patsgui::SystemService {
 public:
@@ -32,6 +34,10 @@ public:
     std::vector<patsgui::SystemFact> facts() const override;
     bool use24HourClock() const override;
     void setUse24HourClock(bool on) override;
+    bool databaseBackupToUsb() const override { return env_.context.preferences.backupToUsb(); }
+    void setDatabaseBackupToUsb(bool on) override { env_.context.preferences.setBackupToUsb(on); }
+    bool databaseInUse() const override { return storage::useSqlite(); }
+    bool clearCache() override { return db::cache::clearAll(); }
     std::string timeZone() const override;
     bool setTimeZone(const std::string &zone) override;
     std::vector<std::string> timeZoneRegions() const override;

@@ -184,12 +184,12 @@ void BoxartChooser::work(unsigned generation, Request request) {
         std::vector<std::string> names;
         std::string folder = "Named_Boxarts";
         std::string platform = LibretroIndex::platformFor(request.systemKey);
-        bool opened = index.open(platform, downloader, sources_.indexCacheDir, folder, &cancel_, false, true);
+        bool opened = index.open(platform, downloader, folder, &cancel_, false, true);
         if (opened) names = index.matchAll(request.title, kMaxFromLibretro);
         if (names.empty() && !stale(generation)) {   // the sibling system's set: the same game often exists only there
             const std::string sibling = LibretroIndex::fallbackPlatformFor(request.systemKey);
             LibretroIndex other;
-            if (!sibling.empty() && other.open(sibling, downloader, sources_.indexCacheDir, folder, &cancel_, false, true)) {
+            if (!sibling.empty() && other.open(sibling, downloader, folder, &cancel_, false, true)) {
                 names = other.matchAll(request.title, kMaxFromLibretro);
                 if (!names.empty()) { index = other; opened = true; }
             }

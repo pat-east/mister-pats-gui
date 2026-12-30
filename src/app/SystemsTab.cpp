@@ -205,7 +205,7 @@ void SystemsTab::drawVisibility(Painter &p, const Theme &t, const Rect &area) {
     for (int i = first; i < last; ++i) {
         ListItemSpec spec;
         spec.kind = ListItemKind::Switch;
-        spec.title = Text::data(all_[size_t(i)].name);
+        spec.title = Text::data(getSystemName(all_[size_t(i)].name));
         spec.checked = !all_[size_t(i)].hidden;
         ListItemState state;
         state.cursor = i == manageCursor_;

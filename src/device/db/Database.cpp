@@ -1,12 +1,16 @@
 #include "Database.h"
+#include "../CoreIndex.h"
+#include "../RomId.h"
+#include "../SystemCatalog.h"
 
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <ctime>
+#include <functional>
+#include <sys/stat.h>
 #include <memory>
 #include <mutex>
-#include <random>
 #include <set>
 #include <fcntl.h>
 #include <sys/file.h>
@@ -26,6 +30,7 @@ public:
     std::recursive_mutex mutex;   // one connection per process, shared by its threads
     int depth = 0;                // open Transaction scopes
     int changesBefore = 0;        // sqlite3_total_changes when the outer scope began
+    long durable = 0;             // durable commits
     std::string file;
     ino_t inode = 0;              // another file under the same name (restored from a backup) is opened anew
     ~Database() { if (handle) sqlite3_close(handle); }
@@ -106,6 +111,8 @@ struct FileLock {
     FileLock(const FileLock &) = delete;
 };
 
+BeforeSetAside beforeSetAside = nullptr;
+
 // A file of a revision this program does not migrate is renamed (kept), so that a new one is built in its place.
 bool setAsideOld(const std::string &file) {
     if (access(file.c_str(), F_OK) != 0) return true;
@@ -115,6 +122,10 @@ bool setAsideOld(const std::string &file) {
         if (sqlite3_open(file.c_str(), &old.handle) != SQLITE_OK) return true;   // open() reports it
         sqlite3_busy_timeout(old.handle, 5000);
         version = schemaVersion(old);
+        if (version > 0 && version < kOldestSchemaVersion && beforeSetAside) {
+            old.file = file;
+            beforeSetAside(old, file);
+        }
     }   // closing merges the write-ahead log into the file
     if (version <= 0 || version >= kOldestSchemaVersion) return true;
     const std::string aside = file + ".rev" + std::to_string(version);
@@ -128,7 +139,21 @@ bool setAsideOld(const std::string &file) {
     return true;
 }
 
+constexpr const char *kMinWriter = "schema.min_writer";
+
+bool tooNew(Database &d) {
+    {
+        Statement s(d, "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'tbl_meta'");
+        if (!s.row()) return false;
+    }
+    Statement s(d, "SELECT met_value FROM tbl_meta WHERE met_name = ?");
+    s.text(kMinWriter);
+    return s.row() && std::atoi(s.textAt(0).c_str()) > supportedSchemaVersion();
+}
+
 }  // namespace
+
+void onSetAside(BeforeSetAside hook) { beforeSetAside = hook; }
 
 Database *open(const std::string &file) {
     static std::mutex mutex;
@@ -154,9 +179,17 @@ Database *open(const std::string &file) {
         if (failed.insert(file).second) DebugLog::error("database: cannot open " + file);
         return nullptr;
     }
-    sqlite3_busy_timeout(d->handle, 5000);
+    // Another writer is waited for, however long: writing a scanned list takes tens of seconds with a large library, and no change may be lost to it.
+    sqlite3_busy_timeout(d->handle, 5 * 60 * 1000);
+    // A file a newer release needs its own writers for is left alone (docs/DATABASE.md, 7): the caller uses its fallback.
+    if (tooNew(*d)) {
+        if (failed.insert(file).second) DebugLog::error("database: written for a newer release, not used");
+        return nullptr;
+    }
     // WAL: two processes (GUI and API service) on one file, measured on the card.
     if (!exec(*d, "PRAGMA journal_mode=WAL") || !exec(*d, "PRAGMA synchronous=NORMAL") || !migrate(*d)) return nullptr;
+    // The oldest program that may write this file. A step that changes what existing rows mean raises it.
+    if (meta(*d, kMinWriter).empty() && !setMeta(*d, kMinWriter, std::to_string(kOldestSchemaVersion))) return nullptr;
     struct stat st;
     if (stat(file.c_str(), &st) == 0) d->inode = st.st_ino;
     Database *out = d.get();
@@ -187,8 +220,10 @@ bool setMeta(Database &d, const std::string &name, const std::string &value) {
 }
 
 // The lock is held for the life of the scope; a nested scope is part of the outer one.
-Transaction::Transaction(Database &d) : database_(d) {
+Transaction::Transaction(Database &d, bool durable) : database_(d) {
     database_.mutex.lock();
+    // Cannot be changed once a transaction has begun.
+    durable_ = durable && database_.depth == 0 && exec(database_, "PRAGMA synchronous=FULL");
     open_ = database_.depth > 0 || exec(database_, "BEGIN IMMEDIATE");
     if (open_ && database_.depth == 0) database_.changesBefore = sqlite3_total_changes(database_.handle);
     if (open_) ++database_.depth;
@@ -196,6 +231,7 @@ Transaction::Transaction(Database &d) : database_(d) {
 
 Transaction::~Transaction() {
     if (open_ && --database_.depth == 0) exec(database_, "ROLLBACK");
+    if (durable_) exec(database_, "PRAGMA synchronous=NORMAL");
     database_.mutex.unlock();
 }
 
@@ -209,11 +245,14 @@ bool Transaction::commit() {
                              "CAST(strftime('%s', 'now') AS INTEGER))"))
             return false;
         if (!exec(database_, "COMMIT")) return false;   // the destructor rolls back
+        if (durable_) ++database_.durable;
     }
     --database_.depth;
     open_ = false;
     return true;
 }
+
+long durableCommits(Database &d) { return d.durable; }
 
 // ---- game list
 
@@ -230,12 +269,42 @@ std::map<std::string, std::map<std::string, std::string>> propsOf(Database &d, c
 
 int numberOf(const std::string &text) { return text.empty() ? 0 : std::atoi(text.c_str()); }
 
-// 16 hex digits, random: the id the user's data hangs on.
-std::string newId() {
-    static std::mt19937_64 random{std::random_device{}() ^ uint64_t(std::time(nullptr)) << 32 ^ uint64_t(getpid())};
+// 16 hex digits out of what a game is made of (FNV-1a, 64 bit), so the same ROMs give the same id on every device and after the database
+// was built anew. Never drawn at random, never from a path.
+std::string hashId(const std::string &text) {
+    uint64_t h = 1469598103934665603ULL;
+    for (unsigned char c : text) { h ^= c; h *= 1099511628211ULL; }
     char id[17];
-    std::snprintf(id, sizeof id, "%016llx", static_cast<unsigned long long>(random()));
+    std::snprintf(id, sizeof id, "%016llx", static_cast<unsigned long long>(h));
     return id;
+}
+
+// The id of a new game of `system`: from `of` (its smallest ROM id, or its title where no file is read). Taken already (two games the
+// user told apart can hold the same ROM): the next one in line.
+std::string gameIdFor(Database &d, const std::string &system, const std::string &of) {
+    for (int n = 0;; ++n) {
+        // The system without how this user's folder is written.
+        const std::string id = hashId(CoreIndex::normalise(SystemCatalog::keyFor(system)) + "\n" + of + (n ? "\n" + std::to_string(n) : std::string()));
+        Statement s(d, "SELECT 1 FROM tbl_game WHERE gam_id = ?");
+        s.text(id);
+        if (!s.row()) return id;
+    }
+}
+
+// The game `from` gets the id `to`: everything that hangs on it moves along.
+bool renameGame(Database &d, const std::string &from, const std::string &to) {
+    bool ok = Statement(d, "INSERT OR IGNORE INTO tbl_work (wrk_id, wrk_created_at) SELECT ?1, wrk_created_at FROM tbl_work WHERE wrk_id = ?2")
+                  .text(to).text(from).run();
+    ok = Statement(d, "UPDATE tbl_game SET gam_wrk_id = ?1 WHERE gam_wrk_id = ?2").text(to).text(from).run() && ok;
+    ok = Statement(d, "DELETE FROM tbl_work WHERE wrk_id = ?").text(from).run() && ok;
+    for (const char *sql : {"UPDATE tbl_game SET gam_id = ?1 WHERE gam_id = ?2", "UPDATE tbl_game_title SET gtt_gam_id = ?1 WHERE gtt_gam_id = ?2",
+                            "UPDATE tbl_game_file SET gfl_gam_id = ?1 WHERE gfl_gam_id = ?2", "UPDATE tbl_game_field SET gfd_gam_id = ?1 WHERE gfd_gam_id = ?2",
+                            "UPDATE tbl_game_ref SET grf_gam_id = ?1 WHERE grf_gam_id = ?2", "UPDATE tbl_game_media SET gmd_gam_id = ?1 WHERE gmd_gam_id = ?2",
+                            "UPDATE tbl_game_edit SET ged_gam_id = ?1 WHERE ged_gam_id = ?2", "UPDATE tbl_source_part SET spt_gam_id = ?1 WHERE spt_gam_id = ?2",
+                            "UPDATE tbl_source_field SET sfl_gam_id = ?1 WHERE sfl_gam_id = ?2", "UPDATE tbl_list_entry SET lse_gam_id = ?1 WHERE lse_gam_id = ?2",
+                            "UPDATE tbl_prop SET prp_owner = ?1 WHERE prp_scope = 'game' AND prp_owner = ?2"})
+        ok = Statement(d, sql).text(to).text(from).run() && ok;
+    return ok;
 }
 
 // A full path as (root, path below it); root empty and the path whole when it lies under none.
@@ -337,15 +406,25 @@ std::vector<FileRow> groupFiles(Database &d, const std::string &key) {
 }  // namespace
 
 // The files of a system's list (those that are there) or of a group's.
+std::vector<Identity> identities(Database &d) {
+    const std::vector<Root> under = roots(d);
+    std::vector<Identity> out;
+    Statement s(d, "SELECT f.gfl_rot_id, f.gfl_path, f.gfl_gam_id, h.fhs_value FROM tbl_game_file f "
+                   "LEFT JOIN tbl_file_hash h ON h.fhs_gfl_id = f.gfl_id AND h.fhs_algo = 'rom' WHERE f.gfl_state = 'ok'");
+    while (s.row()) out.push_back({join(under, s.textAt(0), s.textAt(1)), s.textAt(2), s.textAt(3)});
+    return out;
+}
+
 std::vector<FileRow> files(Database &d, const std::string &listKey) {
     std::vector<FileRow> out;
-    Statement s(d, "SELECT f.gfl_rot_id, f.gfl_path FROM tbl_game g JOIN tbl_game_file f ON f.gfl_gam_id = g.gam_id "
-                   "WHERE g.gam_sys_key = ? AND f.gfl_state = 'ok' ORDER BY f.gfl_sort");
+    Statement s(d, "SELECT f.gfl_rot_id, f.gfl_path, h.fhs_value FROM tbl_game g JOIN tbl_game_file f ON f.gfl_gam_id = g.gam_id "
+                   "LEFT JOIN tbl_file_hash h ON h.fhs_gfl_id = f.gfl_id AND h.fhs_algo = 'rom' WHERE g.gam_sys_key = ? AND f.gfl_state = 'ok' ORDER BY f.gfl_sort");
     s.text(listKey);
     while (s.row()) {
         FileRow row;
         row.rootId = numberOf(s.textAt(0));
         row.path = s.textAt(1);
+        row.romId = s.textAt(2);
         out.push_back(row);
     }
     return out.empty() ? groupFiles(d, listKey) : out;
@@ -355,19 +434,182 @@ namespace {
 
 // The files of one system against the new list. A file that is known keeps its game; a new one joins the game with its title key or
 // starts one; one that is gone is marked missing, never deleted (its game may carry what the user did).
-bool replaceSystemFiles(Database &d, const std::string &system, const std::vector<FileRow> &rows) {
-    struct Known { long long id; int sort; std::string state; bool wanted; };
+// What a reconcile needs besides the rows of the database.
+struct Context {
+    std::vector<Root> roots;   // as stored, by number
+    std::function<std::string(const std::string &, const std::string &)> fingerprint;
+    std::function<bool(const std::string &)> mounted;
+    long moved = 0, missing = 0, offline = 0, undecided = 0;   // what changed
+};
+
+std::string baseName(const std::string &path) { return path.substr(path.find_last_of('/') + 1); }
+std::string stemOf(const std::string &path) {
+    const std::string name = baseName(path);
+    return name.substr(0, name.find_last_of('.'));
+}
+
+std::string storedHash(Database &d, long long file, const char *algorithm) {
+    Statement s(d, "SELECT fhs_value FROM tbl_file_hash WHERE fhs_gfl_id = ? AND fhs_algo = ?");
+    s.number(file).text(algorithm);
+    const std::string value = s.row() ? s.textAt(0) : std::string();
+    return value == "-" ? std::string() : value;
+}
+
+// True when the user has done something with the game: it is in a list, has a chosen version, or carries curated values.
+bool hasUserData(Database &d, const std::string &game) {
+    Statement s(d, "SELECT 1 FROM tbl_list_entry WHERE lse_gam_id = ?1 UNION ALL SELECT 1 FROM tbl_prop WHERE prp_scope = 'game' AND prp_owner = ?1 "
+                   "AND prp_name = 'preferred_file' UNION ALL SELECT 1 FROM tbl_game_field WHERE gfd_gam_id = ?1 UNION ALL "
+                   "SELECT 1 FROM tbl_game_ref WHERE grf_gam_id = ?1 UNION ALL SELECT 1 FROM tbl_game_media WHERE gmd_gam_id = ?1 AND gmd_chosen = 1 LIMIT 1");
+    s.text(game);
+    return s.row();
+}
+
+bool setCandidates(Database &d, long long file, const std::vector<std::pair<std::string, std::string>> &places, const std::string &reason) {
+    bool ok = Statement(d, "DELETE FROM tbl_game_candidate WHERE gcd_gfl_id = ?").number(file).run();
+    Statement insert(d, "INSERT INTO tbl_game_candidate (gcd_gfl_id, gcd_rot_id, gcd_path, gcd_reason, gcd_found_at) VALUES (?, ?, ?, ?, ?)");
+    for (const auto &place : places) ok = insert.number(file).text(place.first).text(place.second).text(reason).number(std::time(nullptr)).run() && ok;
+    return ok;
+}
+
+// The file is now at (rootId, path): the row moves, the old place goes to the history, and what named the old path names the new one.
+bool moveFile(Database &d, const std::vector<Root> &under, long long file, const std::string &rootId, const std::string &path) {
+    std::string oldRoot, oldPath, game;
+    {
+        Statement s(d, "SELECT gfl_rot_id, gfl_path, gfl_gam_id FROM tbl_game_file WHERE gfl_id = ?");
+        s.number(file);
+        if (!s.row()) return false;
+        oldRoot = s.textAt(0);
+        oldPath = s.textAt(1);
+        game = s.textAt(2);
+    }
+    bool ok = Statement(d, "INSERT INTO tbl_file_path_history (fph_gfl_id, fph_rot_id, fph_path, fph_until_at) VALUES (?, ?, ?, ?)")
+                  .number(file).text(oldRoot).text(oldPath).number(std::time(nullptr)).run();
+    ok = Statement(d, "UPDATE tbl_game_file SET gfl_rot_id = ?, gfl_path = ?, gfl_state = 'ok' WHERE gfl_id = ?").text(rootId).text(path).number(file).run() && ok;
+    ok = Statement(d, "DELETE FROM tbl_game_candidate WHERE gcd_gfl_id = ?").number(file).run() && ok;
+    // A list entry's name follows the file only when it was the file's name.
+    ok = Statement(d, "UPDATE tbl_list_entry SET lse_name = CASE WHEN lse_name = ?1 THEN ?2 WHEN lse_name = ?3 THEN ?4 ELSE lse_name END, "
+                      "lse_rot_id = ?5, lse_path = ?6, lse_gam_id = ?7 WHERE lse_rot_id = ?8 AND lse_path = ?9")
+             .text(stemOf(oldPath)).text(stemOf(path)).text(baseName(oldPath)).text(baseName(path)).text(rootId).text(path).text(game).text(oldRoot).text(oldPath).run() && ok;
+    const std::string before = join(under, oldRoot, oldPath), after = join(under, rootId, path);
+    if (prop(d, "game", game, "preferred_file") == before) ok = setProp(d, "game", game, "preferred_file", after) && ok;
+    return ok;
+}
+
+struct Lost { long long id; std::string game, path, state; };
+struct Fresh { size_t row; std::string rootId, full; long long size = -1; std::map<std::string, std::string> hashes; bool taken = false; };
+
+// Where a file stands in its list and what its name says about it.
+bool storeFacts(Database &d, long long file, long long sort, const std::string &region, const std::string &release, long long revision) {
+    return Statement(d, "UPDATE tbl_game_file SET gfl_sort = ?, gfl_region = NULLIF(?, ''), gfl_release = NULLIF(?, ''), gfl_revision = NULLIF(?, 0) "
+                        "WHERE gfl_id = ?")
+        .number(sort).text(region).text(release).number(revision).number(file).run();
+}
+
+// Which of the files that are new in this list are files that are gone (docs/CURATION.md, 3.2 and 3.9). Exactly one certain
+// candidate moves the file; several leave it "ambiguous", a likely one "proposal", none "missing". Returns false on a write error.
+bool reconcile(Database &d, Context &context, const std::vector<Lost> &lost, std::vector<Fresh> &fresh, const std::vector<FileRow> &rows) {
+    auto hashOf = [&](Fresh &f, const char *algorithm) -> const std::string & {
+        auto it = f.hashes.find(algorithm);
+        if (it == f.hashes.end()) it = f.hashes.emplace(algorithm, context.fingerprint ? context.fingerprint(algorithm, f.full) : std::string()).first;
+        return it->second;
+    };
+    std::map<std::string, std::vector<size_t>> byName;
+    for (size_t i = 0; i < fresh.size(); ++i) byName[baseName(rows[fresh[i].row].path)].push_back(i);
+
+    struct Match { std::vector<size_t> sure, likely; };
+    std::vector<Match> matches(lost.size());
+    std::map<size_t, int> claims;   // how many gone files are sure of a new one
+    for (size_t i = 0; i < lost.size(); ++i) {
+        const Lost &gone = lost[i];
+        const std::string arc = storedHash(d, gone.id, "arc1"), fp = storedHash(d, gone.id, "fp1"), crc = storedHash(d, gone.id, "crc32");
+        const long long size = fp.empty() ? -1 : std::atoll(fp.c_str());
+        const bool user = !fp.empty() && hasUserData(d, gone.game);
+        Match &m = matches[i];
+        const std::string rom = storedHash(d, gone.id, "rom");
+        if (!rom.empty())
+            for (size_t j = 0; j < fresh.size(); ++j)
+                if (rows[fresh[j].row].romId == rom) m.sure.push_back(j);
+        if (m.sure.empty() && !arc.empty())
+            for (size_t j = 0; j < fresh.size(); ++j)
+                if (hashOf(fresh[j], "arc1") == arc) m.sure.push_back(j);
+        if (m.sure.empty() && !fp.empty())
+            for (size_t j = 0; j < fresh.size(); ++j) {
+                Fresh &f = fresh[j];
+                if (f.size == -1) { struct stat st; f.size = stat(f.full.c_str(), &st) == 0 ? static_cast<long long>(st.st_size) : -2; }
+                if (f.size != size || hashOf(f, "fp1") != fp) continue;
+                // Up to 256 KiB "fp1" has read the whole file (fingerprint::of).
+                if (!user || size <= 256 * 1024 || (!crc.empty() && hashOf(f, "crc32") == crc)) m.sure.push_back(j);
+                else m.likely.push_back(j);
+            }
+        const auto named = byName.find(baseName(gone.path));
+        // Several alike: the one that kept its name.
+        if (m.sure.size() > 1 && named != byName.end()) {
+            std::vector<size_t> same;
+            for (size_t j : m.sure)
+                if (std::find(named->second.begin(), named->second.end(), j) != named->second.end()) same.push_back(j);
+            if (same.size() == 1) m.sure = same;
+        }
+        if (m.sure.empty() && m.likely.empty() && fp.empty() && rom.empty() && named != byName.end()) m.likely = named->second;
+        // Copies of one ROM: there is nothing to ask, the game takes the first.
+        if (m.sure.size() > 1 && romid::exact(rom) &&
+            std::all_of(m.sure.begin(), m.sure.end(), [&](size_t j) { return rows[fresh[j].row].romId == rom; }))
+            m.sure.resize(1);
+        for (size_t j : m.sure) ++claims[j];
+    }
+
+    bool ok = true;
+    for (size_t i = 0; i < lost.size(); ++i) {
+        const Lost &gone = lost[i];
+        const Match &m = matches[i];
+        // Several gone files can be sure of one new one when they were copies of a ROM: the first takes it, the others are gone.
+        const std::string rom = storedHash(d, gone.id, "rom");
+        const bool sameRom = romid::exact(rom) && m.sure.size() == 1 && rows[fresh[m.sure[0]].row].romId == rom;
+        if (m.sure.size() == 1 && !fresh[m.sure[0]].taken && (claims[m.sure[0]] == 1 || sameRom)) {
+            Fresh &f = fresh[m.sure[0]];
+            const FileRow &row = rows[f.row];
+            f.taken = true;
+            ok = moveFile(d, context.roots, gone.id, f.rootId, row.path) && ok;
+            ++context.moved;
+            ok = storeFacts(d, gone.id, (long long)f.row, row.region, row.release, row.revision) && ok;
+            continue;
+        }
+        const std::vector<size_t> none;
+        const std::vector<size_t> &found = sameRom ? none : m.sure.empty() ? m.likely : m.sure;
+        std::string state = found.empty() ? "missing" : m.sure.empty() ? "proposal" : "ambiguous";
+        if (found.empty()) {
+            // Candidates of an earlier scan are no longer new; they stay while they are listed.
+            if (gone.state == "proposal" || gone.state == "ambiguous") {
+                Statement s(d, "SELECT 1 FROM tbl_game_candidate c JOIN tbl_game_file f ON f.gfl_rot_id = c.gcd_rot_id AND f.gfl_path = c.gcd_path "
+                               "WHERE c.gcd_gfl_id = ? LIMIT 1");
+                s.number(gone.id);
+                if (s.row()) state = gone.state;
+            }
+            if (state == "missing") ok = setCandidates(d, gone.id, {}, "") && ok;
+        } else {
+            std::vector<std::pair<std::string, std::string>> places;
+            for (size_t j : found) places.push_back({fresh[j].rootId, rows[fresh[j].row].path});
+            ok = setCandidates(d, gone.id, places, m.sure.empty() ? "looks alike" : "several alike") && ok;
+        }
+        if (state != gone.state) ++(state == "missing" ? context.missing : context.undecided);
+        if (state != gone.state) ok = Statement(d, "UPDATE tbl_game_file SET gfl_state = ? WHERE gfl_id = ?").text(state).number(gone.id).run() && ok;
+    }
+    return ok;
+}
+
+bool replaceSystemFiles(Database &d, Context &context, const std::string &system, const std::vector<FileRow> &rows) {
+    struct Known { long long id; int sort; std::string state; bool wanted; std::string game; };
     std::map<std::pair<std::string, std::string>, Known> known;
     {
-        Statement s(d, "SELECT f.gfl_id, f.gfl_rot_id, f.gfl_path, f.gfl_sort, f.gfl_state FROM tbl_game g JOIN tbl_game_file f "
+        Statement s(d, "SELECT f.gfl_id, f.gfl_rot_id, f.gfl_path, f.gfl_sort, f.gfl_state, g.gam_id FROM tbl_game g JOIN tbl_game_file f "
                        "ON f.gfl_gam_id = g.gam_id WHERE g.gam_sys_key = ?");
         s.text(system);
-        while (s.row()) known[{s.textAt(1), s.textAt(2)}] = {s.numberAt(0), int(s.numberAt(3)), s.textAt(4), false};
+        while (s.row()) known[{s.textAt(1), s.textAt(2)}] = {s.numberAt(0), int(s.numberAt(3)), s.textAt(4), false, s.textAt(5)};
     }
-    std::map<std::string, std::string> games;   // title key -> game
-    // The names from the files a game already has: one per region its files name (a game is called differently from region to region).
+    // Which game a new file joins is decided by the group the game list puts it in (FileRow::group), not by its title alone.
+    // The names a game already has from its files: one per region (a game is called differently from region to region).
     struct Names { std::set<std::string> regions; int next = 0; };
-    std::map<std::string, Names> names;         // by game
+    std::map<std::string, Names> names;                       // by game
+    std::vector<std::pair<std::string, std::string>> titled;  // title key of a scanned name, game
     {
         Statement s(d, "SELECT t.gtt_title_key, g.gam_id, t.gtt_source, ifnull(t.gtt_region, ''), t.gtt_seq FROM tbl_game g "
                        "JOIN tbl_game_title t ON t.gtt_gam_id = g.gam_id WHERE g.gam_sys_key = ?");
@@ -377,42 +619,176 @@ bool replaceSystemFiles(Database &d, const std::string &system, const std::vecto
             n.next = std::max(n.next, int(s.numberAt(4)) + 1);
             if (s.textAt(2) != "scan") continue;
             n.regions.insert(s.textAt(3));
-            games.emplace(s.textAt(0), s.textAt(1));
+            titled.push_back({s.textAt(0), s.textAt(1)});
         }
     }
+    // Games none of whose files was ever read: their id is made of the title, until a scan can read one.
+    std::vector<std::string> unread;
+    {
+        Statement s(d, "SELECT g.gam_id FROM tbl_game g WHERE g.gam_sys_key = ? AND NOT EXISTS (SELECT 1 FROM tbl_game_file f "
+                       "JOIN tbl_file_hash h ON h.fhs_gfl_id = f.gfl_id AND h.fhs_algo = 'rom' WHERE f.gfl_gam_id = g.gam_id)");
+        s.text(system);
+        while (s.row()) unread.push_back(s.textAt(0));
+    }
+    const auto groupOf = [](const FileRow &row) -> const std::string & {
+        return !row.group.empty() ? row.group : !row.titleKey.empty() ? row.titleKey : row.path;
+    };
+    std::map<std::string, std::set<std::string>> groupGames;   // group -> the games its known files belong to
+    std::set<std::string> listed;                              // games with a file in this list
     const long long now = std::time(nullptr);
     Statement update(d, "UPDATE tbl_game_file SET gfl_sort = ?, gfl_state = ? WHERE gfl_id = ?");
-    Statement work(d, "INSERT INTO tbl_work (wrk_id, wrk_created_at) VALUES (?, ?)");
+    Statement work(d, "INSERT OR IGNORE INTO tbl_work (wrk_id, wrk_created_at) VALUES (?, ?)");
     Statement game(d, "INSERT INTO tbl_game (gam_id, gam_sys_key, gam_wrk_id, gam_media_key, gam_created_at) VALUES (?, ?, ?, ?, ?)");
     Statement title(d, "INSERT INTO tbl_game_title (gtt_gam_id, gtt_seq, gtt_source, gtt_region, gtt_title, gtt_title_key) "
                        "VALUES (?, ?, 'scan', NULLIF(?, ''), ?, ?)");
-    Statement file(d, "INSERT INTO tbl_game_file (gfl_gam_id, gfl_rot_id, gfl_path, gfl_region, gfl_sort, gfl_state) VALUES (?, ?, ?, NULLIF(?, ''), ?, 'ok')");
+    Statement file(d, "INSERT INTO tbl_game_file (gfl_gam_id, gfl_rot_id, gfl_path, gfl_region, gfl_release, gfl_revision, gfl_sort, gfl_state) "
+                      "VALUES (?, ?, ?, NULLIF(?, ''), NULLIF(?, ''), NULLIF(?, 0), ?, 'ok')");
     bool ok = true;
+    std::vector<Fresh> fresh;
+    std::map<std::pair<std::string, std::string>, size_t> present;   // a known file -> its row
     for (size_t i = 0; i < rows.size(); ++i) {
         const FileRow &row = rows[i];
         const std::string rootId = std::to_string(row.rootId);
         const auto it = known.find({rootId, row.path});
-        if (it != known.end()) {
-            it->second.wanted = true;
-            if (it->second.sort != int(i) || it->second.state != "ok") ok = update.number((long long)i).text("ok").number(it->second.id).run() && ok;
+        if (it == known.end()) {
+            Fresh f;
+            f.row = i;
+            f.rootId = rootId;
+            f.full = join(context.roots, rootId, row.path);
+            fresh.push_back(std::move(f));
+            continue;
+        }
+        it->second.wanted = true;
+        present[{rootId, row.path}] = i;
+        groupGames[groupOf(row)].insert(it->second.game);
+        listed.insert(it->second.game);
+        if (it->second.state != "ok") ok = Statement(d, "DELETE FROM tbl_game_candidate WHERE gcd_gfl_id = ?").number(it->second.id).run() && ok;
+        if (it->second.sort != int(i) || it->second.state != "ok") ok = update.number((long long)i).text("ok").number(it->second.id).run() && ok;
+    }
+    std::vector<Lost> lost;
+    for (const auto &entry : known) {
+        if (entry.second.wanted) continue;
+        const size_t root = size_t(numberOf(entry.first.first));
+        if (context.mounted && root < context.roots.size() && !context.mounted(context.roots[root].path)) {
+            if (entry.second.state != "offline") ++context.offline;
+            if (entry.second.state != "offline") ok = update.number(entry.second.sort).text("offline").number(entry.second.id).run() && ok;
+            continue;
+        }
+        lost.push_back({entry.second.id, entry.second.game, entry.first.second, entry.second.state});
+    }
+    ok = reconcile(d, context, lost, fresh, rows) && ok;
+    // What each file of the list is, kept with the file: a later move is recognized by it, and the same ROM elsewhere is this game.
+    Statement rom(d, "INSERT OR REPLACE INTO tbl_file_hash (fhs_gfl_id, fhs_algo, fhs_value) VALUES (?, 'rom', ?)");
+    std::map<std::string, std::string> romGames;   // ROM id -> the game that holds it
+    for (const auto &entry : known) {
+        if (!entry.second.wanted) continue;
+        const auto at = present.find(entry.first);
+        if (at == present.end() || rows[at->second].romId.empty()) continue;
+        const std::string &value = rows[at->second].romId;
+        if (storedHash(d, entry.second.id, "rom") != value) ok = rom.number(entry.second.id).text(value).run() && ok;
+        if (romid::interchangeable(value, entry.first.second)) romGames.emplace(value, entry.second.game);
+    }
+    // A moved file keeps its game, and counts for its group like any other.
+    std::map<size_t, std::string> movedTo;   // row -> game
+    for (const Fresh &f : fresh) {
+        if (!f.taken) continue;
+        Statement owner(d, "SELECT gfl_gam_id FROM tbl_game_file WHERE gfl_rot_id = ? AND gfl_path = ?");
+        owner.text(f.rootId).text(rows[f.row].path);
+        if (!owner.row()) continue;
+        const std::string game = owner.textAt(0);
+        movedTo[f.row] = game;
+        if (romid::interchangeable(rows[f.row].romId, rows[f.row].path)) romGames.emplace(rows[f.row].romId, game);
+        groupGames[groupOf(rows[f.row])].insert(game);
+        listed.insert(game);
+    }
+    // By its title a new file joins only a game that has no file in this list (gone, or on a drive that is not there), and only when
+    // exactly one game has the title.
+    std::map<std::string, std::set<std::string>> unlisted;   // title key -> games
+    for (const auto &entry : titled)
+        if (!listed.count(entry.second)) unlisted[entry.first].insert(entry.second);
+    std::map<std::string, std::string> started;              // group -> the game its new files go to
+    std::map<std::string, std::string> smallestRom;          // group -> the smallest ROM id of its new files: what a new game is made of
+    for (const Fresh &f : fresh) {
+        if (f.taken || rows[f.row].romId.empty()) continue;
+        std::string &smallest = smallestRom[groupOf(rows[f.row])];
+        if (smallest.empty() || rows[f.row].romId < smallest) smallest = rows[f.row].romId;
+    }
+    for (const Fresh &f : fresh) {
+        const size_t i = f.row;
+        const FileRow &row = rows[i];
+        const std::string &rootId = f.rootId;
+        if (f.taken) {
+            // The game goes by the file's new name too (a region it did not name yet, or its only file).
+            const auto owner = movedTo.find(i);
+            if (owner == movedTo.end()) continue;
+            const std::string &game = owner->second;
+            if (!row.romId.empty()) {
+                Statement moved(d, "SELECT gfl_id FROM tbl_game_file WHERE gfl_rot_id = ? AND gfl_path = ?");
+                moved.text(rootId).text(row.path);
+                if (moved.row()) ok = rom.number(moved.numberAt(0)).text(row.romId).run() && ok;
+            }
+            const std::string title = row.title.empty() ? row.path : row.title, key = row.titleKey.empty() ? row.path : row.titleKey;
+            Names &named = names[game];
+            if (named.regions.insert(row.region).second) {
+                ok = Statement(d, "INSERT INTO tbl_game_title (gtt_gam_id, gtt_seq, gtt_source, gtt_region, gtt_title, gtt_title_key) VALUES (?, ?, 'scan', NULLIF(?, ''), ?, ?)")
+                         .text(game).number(named.next++).text(row.region).text(title).text(key).run() && ok;
+            } else {
+                ok = Statement(d, "UPDATE tbl_game_title SET gtt_title = ?1, gtt_title_key = ?2 WHERE gtt_gam_id = ?3 AND gtt_source = 'scan' AND "
+                                  "ifnull(gtt_region, '') = ?4 AND gtt_title_key IS NOT ?2 AND (SELECT COUNT(*) FROM tbl_game_file WHERE gfl_gam_id = ?3) = 1")
+                         .text(title).text(key).text(game).text(row.region).run() && ok;
+            }
+            if (!prop(d, "game", game, "preferred_title").empty()) ok = setProp(d, "game", game, "preferred_title", title) && ok;
             continue;
         }
         const std::string key = row.titleKey.empty() ? row.path : row.titleKey;
-        std::string &id = games[key];
+        const std::string &group = groupOf(row);
+        std::string &id = started[group];
         if (id.empty()) {
-            id = newId();
-            const std::string workId = newId();
+            const auto members = groupGames.find(group);
+            if (members != groupGames.end()) {
+                // Two games in one group: the user told them apart. A new file then joins neither.
+                if (members->second.size() == 1) id = *members->second.begin();
+            } else {
+                const auto gone = unlisted.find(key);
+                if (gone != unlisted.end() && gone->second.size() == 1) {
+                    id = *gone->second.begin();
+                    unlisted.erase(gone);
+                }
+            }
+        }
+        if (id.empty()) {   // the same ROM in another place is the same game
+            const auto same = romid::interchangeable(row.romId, row.path) ? romGames.find(row.romId) : romGames.end();
+            if (same != romGames.end()) id = same->second;
+        }
+        if (id.empty()) {
+            const auto smallest = smallestRom.find(group);
+            id = gameIdFor(d, system, smallest != smallestRom.end() ? smallest->second : "title:" + key);
+            const std::string workId = id;
             ok = work.text(workId).number(now).run() && ok;
             ok = game.text(id).text(system).text(workId).text(row.mediaKey).number(now).run() && ok;
         }
         Names &named = names[id];
         if (named.regions.insert(row.region).second)
             ok = title.text(id).number(named.next++).text(row.region).text(row.title.empty() ? row.path : row.title).text(key).run() && ok;
-        ok = file.text(id).text(rootId).text(row.path).text(row.region).number((long long)i).run() && ok;
+        ok = file.text(id).text(rootId).text(row.path).text(row.region).text(row.release).number(row.revision).number((long long)i).run() && ok;
+        if (!row.romId.empty()) {
+            if (romid::interchangeable(row.romId, row.path)) romGames.emplace(row.romId, id);
+            Statement added(d, "SELECT gfl_id FROM tbl_game_file WHERE gfl_rot_id = ? AND gfl_path = ?");
+            added.text(rootId).text(row.path);
+            if (added.row()) ok = rom.number(added.numberAt(0)).text(row.romId).run() && ok;
+        }
     }
-    for (const auto &entry : known)
-        if (!entry.second.wanted && entry.second.state != "missing")
-            ok = update.number(entry.second.sort).text("missing").number(entry.second.id).run() && ok;
+    // Read for the first time: the game gets the id its content gives, the one a database built anew would give it.
+    for (const std::string &old : unread) {
+        std::string smallest;
+        {
+            Statement s(d, "SELECT ifnull(MIN(h.fhs_value), '') FROM tbl_game_file f JOIN tbl_file_hash h ON h.fhs_gfl_id = f.gfl_id AND h.fhs_algo = 'rom' "
+                           "WHERE f.gfl_gam_id = ?");
+            s.text(old);
+            if (s.row()) smallest = s.textAt(0);
+        }
+        if (!smallest.empty()) ok = renameGame(d, old, gameIdFor(d, system, smallest)) && ok;
+    }
     return ok;
 }
 
@@ -455,6 +831,20 @@ bool replaceGameList(Database &d, const GameList &input, const Progress &progres
         ok = setProp(d, "root", id, "path", input.roots[i].path) && ok;
     }
 
+    Context context;
+    context.roots = roots(d);
+    context.fingerprint = input.fingerprint;
+    context.mounted = input.mounted;
+
+    // A drive mounted at another place: a chosen version is kept as a full path, and follows.
+    for (const auto &game : propsOf(d, "game")) {
+        const auto chosen = game.second.find("preferred_file");
+        if (chosen == game.second.end()) continue;
+        const std::pair<std::string, std::string> at = split(oldRoots, chosen->second);
+        const std::string moved = at.first.empty() ? chosen->second : join(context.roots, at.first, at.second);
+        if (moved != chosen->second) ok = setProp(d, "game", game.first, "preferred_file", moved) && ok;
+    }
+
     const auto oldProps = propsOf(d, "system");
     std::set<std::string> listed;
     Statement system(d, "INSERT INTO tbl_system (sys_key, sys_name, sys_group) VALUES (?, ?, ?) ON CONFLICT (sys_key) DO UPDATE SET "
@@ -474,7 +864,7 @@ bool replaceGameList(Database &d, const GameList &input, const Progress &progres
     for (const auto &old : oldProps)
         if (!listed.count(old.first)) {
             ok = setProp(d, "system", old.first, "sort", "") && ok;
-            ok = replaceSystemFiles(d, old.first, {}) && ok;
+            ok = replaceSystemFiles(d, context, old.first, {}) && ok;
         }
 
     std::map<std::string, std::vector<Group>> oldGroups;
@@ -526,7 +916,7 @@ bool replaceGameList(Database &d, const GameList &input, const Progress &progres
         std::vector<FileRow> rows = entry.second;
         for (FileRow &row : rows) row.rootId = stable(row.rootId);
         if (listed.count(entry.first)) {
-            ok = replaceSystemFiles(d, entry.first, rows) && ok;
+            ok = replaceSystemFiles(d, context, entry.first, rows) && ok;
         } else if (groupKeys.count(entry.first)) {
             if (groupFiles(d, entry.first) == rows) continue;
             ok = remove.text(entry.first).run() && ok;
@@ -547,7 +937,162 @@ bool replaceGameList(Database &d, const GameList &input, const Progress &progres
     }
     Statement link(d, "UPDATE tbl_list_entry SET lse_gam_id = ? WHERE lse_id = ?");
     for (const auto &entry : found) ok = link.text(entry.second).number(entry.first).run() && ok;
+    ok = ok && transaction.commit();
+    if (ok && context.moved + context.missing + context.offline + context.undecided)
+        DebugLog::info("database: " + std::to_string(context.moved) + " files moved, " + std::to_string(context.missing) + " missing, " +
+                       std::to_string(context.offline) + " offline, " + std::to_string(context.undecided) + " to be decided");
+    return ok;
+}
+
+// ---- fingerprints
+
+std::vector<HashTask> hashTasks(Database &d, size_t limit) {
+    std::vector<HashTask> out;
+    const std::vector<Root> under = roots(d);
+    // A file with a ROM id has been read for it already and is found again by it: it is not read a second time.
+    auto add = [&](const char *sql, const char *algorithm) {
+        if (out.size() >= limit) return;
+        Statement s(d, sql);
+        s.text(algorithm).number((long long)(limit - out.size()));
+        while (s.row()) out.push_back({s.numberAt(0), join(under, s.textAt(1), s.textAt(2)), algorithm});
+    };
+    add("SELECT f.gfl_id, f.gfl_rot_id, f.gfl_path FROM tbl_game_file f WHERE f.gfl_state = 'ok' AND NOT EXISTS (SELECT 1 FROM tbl_file_hash r WHERE r.fhs_gfl_id = f.gfl_id AND r.fhs_algo = 'rom') AND NOT EXISTS "
+        "(SELECT 1 FROM tbl_file_hash h WHERE h.fhs_gfl_id = f.gfl_id AND h.fhs_algo = ?1) LIMIT ?2", "fp1");
+    add("SELECT f.gfl_id, f.gfl_rot_id, f.gfl_path FROM tbl_game_file f WHERE f.gfl_state = 'ok' AND NOT EXISTS (SELECT 1 FROM tbl_file_hash r WHERE r.fhs_gfl_id = f.gfl_id AND r.fhs_algo = 'rom') AND f.gfl_path LIKE '%.mra' AND NOT EXISTS "
+        "(SELECT 1 FROM tbl_file_hash h WHERE h.fhs_gfl_id = f.gfl_id AND h.fhs_algo = ?1) LIMIT ?2", "arc1");
+    add("SELECT f.gfl_id, f.gfl_rot_id, f.gfl_path FROM tbl_game_file f WHERE f.gfl_state = 'ok' AND NOT EXISTS (SELECT 1 FROM tbl_file_hash r WHERE r.fhs_gfl_id = f.gfl_id AND r.fhs_algo = 'rom') AND f.gfl_gam_id IN "
+        "(SELECT lse_gam_id FROM tbl_list_entry WHERE lse_gam_id IS NOT NULL UNION SELECT prp_owner FROM tbl_prop WHERE prp_scope = 'game' "
+        "AND prp_name = 'preferred_file') AND NOT EXISTS (SELECT 1 FROM tbl_file_hash h WHERE h.fhs_gfl_id = f.gfl_id AND h.fhs_algo = ?1) LIMIT ?2", "crc32");
+    return out;
+}
+
+bool storeHashes(Database &d, const std::vector<std::pair<HashTask, std::string>> &values) {
+    Transaction transaction(d);
+    if (!transaction.ok()) return false;
+    Statement insert(d, "INSERT OR REPLACE INTO tbl_file_hash (fhs_gfl_id, fhs_algo, fhs_value) VALUES (?, ?, ?)");
+    Statement size(d, "UPDATE tbl_game_file SET gfl_size_bytes = ? WHERE gfl_id = ?");
+    bool ok = true;
+    for (const auto &value : values) {
+        ok = insert.number(value.first.file).text(value.first.algorithm).text(value.second.empty() ? "-" : value.second).run() && ok;
+        if (value.first.algorithm == "fp1" && !value.second.empty()) ok = size.number(std::atoll(value.second.c_str())).number(value.first.file).run() && ok;
+    }
     return ok && transaction.commit();
+}
+
+void hashProgress(Database &d, long &hashed, long &files) {
+    Statement s(d, "SELECT COUNT(*), SUM(EXISTS (SELECT 1 FROM tbl_file_hash h WHERE h.fhs_gfl_id = f.gfl_id AND h.fhs_algo IN ('rom', 'fp1'))) "
+                   "FROM tbl_game_file f WHERE f.gfl_state = 'ok'");
+    const bool row = s.row();
+    files = row ? long(s.numberAt(0)) : 0;
+    hashed = row ? long(s.numberAt(1)) : 0;
+}
+
+// ---- lost files
+
+std::vector<LostFile> lostFiles(Database &d) {
+    std::vector<LostFile> out;
+    const std::vector<Root> under = roots(d);
+    {
+        Statement s(d, "SELECT f.gfl_id, g.gam_id, g.gam_sys_key, f.gfl_rot_id, f.gfl_path, f.gfl_state, "
+                       "(SELECT gtt_title FROM tbl_game_title t WHERE t.gtt_gam_id = g.gam_id ORDER BY gtt_seq LIMIT 1) "
+                       "FROM tbl_game_file f JOIN tbl_game g ON g.gam_id = f.gfl_gam_id WHERE f.gfl_state <> 'ok' ORDER BY g.gam_sys_key, f.gfl_path");
+        while (s.row()) {
+            LostFile lost;
+            lost.file = s.numberAt(0);
+            lost.game = s.textAt(1);
+            lost.system = s.textAt(2);
+            lost.path = join(under, s.textAt(3), s.textAt(4));
+            lost.state = s.textAt(5);
+            lost.title = s.textAt(6);
+            out.push_back(std::move(lost));
+        }
+    }
+    for (LostFile &lost : out) {
+        lost.userData = hasUserData(d, lost.game);
+        Statement s(d, "SELECT gcd_rot_id, gcd_path, gcd_reason FROM tbl_game_candidate WHERE gcd_gfl_id = ? ORDER BY gcd_id");
+        s.number(lost.file);
+        while (s.row()) lost.candidates.push_back({join(under, s.textAt(0), s.textAt(1)), s.textAt(2)});
+    }
+    return out;
+}
+
+bool locateTargets(Database &d, const std::string &game, const std::string &query, size_t limit, std::vector<Target> &out) {
+    std::string system;
+    {
+        Statement s(d, "SELECT gam_sys_key FROM tbl_game WHERE gam_id = ?");
+        s.text(game);
+        if (!s.row()) return false;
+        system = s.textAt(0);
+    }
+    const std::vector<Root> under = roots(d);
+    std::vector<std::string> games;
+    {
+        Statement s(d, "SELECT f.gfl_rot_id, f.gfl_path, g.gam_id, (SELECT gtt_title FROM tbl_game_title t WHERE t.gtt_gam_id = g.gam_id ORDER BY gtt_seq LIMIT 1) "
+                       "FROM tbl_game g JOIN tbl_game_file f ON f.gfl_gam_id = g.gam_id WHERE g.gam_sys_key = ?1 AND g.gam_id <> ?2 AND f.gfl_state = 'ok' "
+                       "AND instr(lower(f.gfl_path), lower(?3)) > 0 ORDER BY g.gam_created_at DESC, f.gfl_path LIMIT ?4");
+        s.text(system).text(game).text(query).number((long long)limit);
+        while (s.row()) {
+            out.push_back({join(under, s.textAt(0), s.textAt(1)), s.textAt(3), false});
+            games.push_back(s.textAt(2));
+        }
+    }
+    for (size_t i = 0; i < out.size(); ++i) out[i].userData = hasUserData(d, games[i]);
+    return true;
+}
+
+Locate locate(Database &d, const std::string &game, long long file, const std::string &path, bool dryRun) {
+    Transaction transaction(d, true);
+    if (!transaction.ok()) return Locate::NoSuchFile;
+    const std::vector<Root> under = roots(d);
+    std::string system, state;
+    {
+        Statement s(d, "SELECT g.gam_sys_key, f.gfl_state FROM tbl_game_file f JOIN tbl_game g ON g.gam_id = f.gfl_gam_id WHERE f.gfl_id = ? AND g.gam_id = ?");
+        s.number(file).text(game);
+        if (!s.row()) return Locate::NoSuchFile;
+        system = s.textAt(0);
+        state = s.textAt(1);
+    }
+    if (state == "ok") return Locate::NotLost;
+    const std::pair<std::string, std::string> at = split(under, path);
+    long long target = 0;
+    std::string other, otherSystem, region, release;
+    long long sort = 0, revision = 0;
+    {
+        Statement s(d, "SELECT f.gfl_id, g.gam_id, g.gam_sys_key, f.gfl_sort, ifnull(f.gfl_region, ''), ifnull(f.gfl_release, ''), "
+                       "ifnull(f.gfl_revision, 0) FROM tbl_game_file f JOIN tbl_game g ON g.gam_id = f.gfl_gam_id "
+                       "WHERE f.gfl_rot_id = ? AND f.gfl_path = ? AND f.gfl_state = 'ok'");
+        s.text(at.first).text(at.second);
+        if (at.first.empty() || !s.row()) return Locate::NoSuchTarget;
+        target = s.numberAt(0);
+        other = s.textAt(1);
+        otherSystem = s.textAt(2);
+        sort = s.numberAt(3);
+        region = s.textAt(4);
+        release = s.textAt(5);
+        revision = s.numberAt(6);
+    }
+    if (otherSystem != system) return Locate::OtherSystem;
+    if (other != game && hasUserData(d, other)) return Locate::TargetHasUserData;
+    if (dryRun) return Locate::Done;
+    // The row the scan made for the target goes; its hashes are the file's, and the lost row takes them over.
+    bool ok = Statement(d, "DELETE FROM tbl_game_file WHERE gfl_id = ?").number(target).run();
+    ok = Statement(d, "DELETE FROM tbl_file_hash WHERE fhs_gfl_id = ?").number(file).run() && ok;
+    ok = Statement(d, "UPDATE tbl_file_hash SET fhs_gfl_id = ? WHERE fhs_gfl_id = ?").number(file).number(target).run() && ok;
+    ok = moveFile(d, under, file, at.first, at.second) && ok;
+    ok = storeFacts(d, file, sort, region, release, revision) && ok;
+    bool empty;
+    {
+        Statement s(d, "SELECT 1 FROM tbl_game_file WHERE gfl_gam_id = ? LIMIT 1");
+        s.text(other);
+        empty = !s.row();
+    }
+    if (other != game && empty) {
+        ok = Statement(d, "DELETE FROM tbl_game_title WHERE gtt_gam_id = ?").text(other).run() && ok;
+        ok = Statement(d, "DELETE FROM tbl_work WHERE wrk_id = (SELECT gam_wrk_id FROM tbl_game WHERE gam_id = ?1) AND NOT EXISTS "
+                          "(SELECT 1 FROM tbl_game WHERE gam_wrk_id = wrk_id AND gam_id <> ?1)").text(other).run() && ok;
+        ok = Statement(d, "DELETE FROM tbl_game WHERE gam_id = ?").text(other).run() && ok;
+    }
+    return ok && transaction.commit() ? Locate::Done : Locate::NoSuchFile;
 }
 
 // ---- the user's lists
@@ -582,7 +1127,7 @@ std::vector<List> lists(Database &d, const std::string &kind) {
 // Writes only what differs: the stored entries that are still wanted, in their order, stay; the others go; what is new is added behind them.
 // A favorite added or removed is one row, not the whole list.
 bool writeList(Database &d, const List &list) {
-    Transaction transaction(d);
+    Transaction transaction(d, true);
     if (!transaction.ok()) return false;
     const std::vector<Root> under = roots(d);
     bool ok = Statement(d, "INSERT OR REPLACE INTO tbl_list (lst_id, lst_kind, lst_name) VALUES (?, ?, ?)")
@@ -614,7 +1159,7 @@ bool writeList(Database &d, const List &list) {
 }
 
 bool removeList(Database &d, const std::string &listId) {
-    Transaction transaction(d);
+    Transaction transaction(d, true);
     if (!transaction.ok()) return false;
     bool ok = Statement(d, "DELETE FROM tbl_list_entry WHERE lse_lst_id = ?").text(listId).run();
     ok = setProp(d, "list", listId, "icon", "") && ok;
@@ -635,7 +1180,7 @@ std::vector<VersionRow> versionChoices(Database &d) {
 }
 
 bool setVersionChoice(Database &d, const VersionRow &row) {
-    Transaction transaction(d);
+    Transaction transaction(d, true);
     if (!transaction.ok()) return false;
     const std::string id = gameOfPath(d, roots(d), row.path);
     bool ok = true;
@@ -689,7 +1234,7 @@ bool removeValue(Database &d, Store store, const std::string &name) {
 }  // namespace
 
 bool replaceValues(Database &d, Store store, const std::string &prefix, const std::map<std::string, std::string> &entries) {
-    Transaction transaction(d);
+    Transaction transaction(d, true);
     std::map<std::string, std::string> before;
     if (!transaction.ok() || !values(d, store, prefix, before)) return false;
     for (const auto &old : before)
@@ -703,7 +1248,7 @@ bool replaceValues(Database &d, Store store, const std::string &prefix, const st
 }
 
 bool setValue(Database &d, Store store, const std::string &name, const std::string &value) {
-    Transaction transaction(d);
+    Transaction transaction(d, true);
     std::map<std::string, std::string> before;
     if (!transaction.ok() || !values(d, store, name, before)) return false;
     const auto old = before.find(name);

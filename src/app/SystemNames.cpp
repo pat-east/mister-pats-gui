@@ -28,6 +28,20 @@ const Entry kShort[] = {
     {"Intellivision", "Intelliv."},
     {"Super Cassette Vision", "SCV"},
     {"Sega 32X", "32X"},
+    {"Mega Drive 32X", "32X"}, {"PC Engine CD", "PCE CD"}, {"Super Famicom", "SFC"}, {"Videopac G7000", "Videopac"},
+};
+
+// The catalog's name (SystemCatalog.cpp) and what the machine is called with PAL, NTSC/U and NTSC/J (docs/CURATION.md, 12.4).
+struct Regional { const char *name, *pal, *ntscU, *ntscJ; };
+const Regional kRegional[] = {
+    {"Mega Drive", "Mega Drive", "Genesis", "Mega Drive"},
+    {"Mega CD", "Mega-CD", "Sega CD", "Mega-CD"},
+    {"Genesis 32X", "Mega Drive 32X", "Genesis 32X", "Super 32X"},
+    {"TurboGrafx-16", "PC Engine", "TurboGrafx-16", "PC Engine"},
+    {"TurboGrafx-16 CD", "PC Engine CD", "TurboGrafx-CD", "PC Engine CD"},
+    {"NES", "NES", "NES", "Famicom"},
+    {"SNES", "SNES", "SNES", "Super Famicom"},
+    {"Magnavox Odyssey 2", "Videopac G7000", "Odyssey 2", "Odyssey 2"},
 };
 
 }  // namespace
@@ -38,10 +52,17 @@ std::string shortSystemName(const std::string &name) {
     return std::string();
 }
 
+std::string regionalSystemName(const std::string &name) {
+    for (const Regional &r : kRegional)
+        if (strcasecmp(name.c_str(), r.name) == 0) return systemRegion() == "us" ? r.ntscU : systemRegion() == "jp" ? r.ntscJ : r.pal;
+    return name;
+}
+
 std::string getSystemName(const std::string &name, bool asShortName) {
-    if (!asShortName || !compactDisplay()) return name;
-    const std::string shortName = shortSystemName(name);
-    return shortName.empty() ? name : shortName;
+    const std::string shown = regionalSystemName(name);
+    if (!asShortName || !compactDisplay()) return shown;
+    const std::string shortName = shortSystemName(shown);
+    return shortName.empty() ? shown : shortName;
 }
 
 }  // namespace patsgui

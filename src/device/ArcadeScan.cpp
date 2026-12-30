@@ -37,7 +37,7 @@ void ArcadeScan::start(const std::vector<std::string> &roots,
     cacheHits_ = cacheMisses_ = 0;
     cacheSaved_ = false;
     MraFile::keepZipLists(true);
-    if (!cachePath_.empty() && !skipVerification_) cache_.load(cachePath_);
+    if (caching_ && !skipVerification_) cache_.load();
 
     const std::vector<std::string> mounted = roots.empty() ? MraFile::mountedRoots() : roots;
     gameSearchRoots_ =
@@ -100,7 +100,7 @@ void ArcadeScan::step() {
             if (skipVerification_) {
                 MraFile::describeRom(entry);
             } else {
-                const std::string fingerprint = cachePath_.empty() ? std::string() : MraFile::fingerprint(entry, gameSearchRoots_);
+                const std::string fingerprint = caching_ ? MraFile::fingerprint(entry, gameSearchRoots_) : std::string();
                 if (!fingerprint.empty() && cache_.lookup(entry, fingerprint)) {
                     MraFile::describeRom(entry);
                     ++cacheHits_;
@@ -121,9 +121,9 @@ void ArcadeScan::step() {
 
     // Only a complete check is kept: one that stopped early knows nothing about the games it did not reach.
     if (state_ == State::Done) MraFile::keepZipLists(false);
-    if (state_ == State::Done && !cacheSaved_ && !cachePath_.empty() && !skipVerification_ && position_ >= files_.size()) {
+    if (state_ == State::Done && !cacheSaved_ && caching_ && !skipVerification_ && position_ >= files_.size()) {
         cacheSaved_ = true;
-        cache_.save(cachePath_);
+        cache_.save();
     }
 }
 

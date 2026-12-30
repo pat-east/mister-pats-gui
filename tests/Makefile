@@ -62,8 +62,8 @@ SQLITE_HOST := $(BUILDDIR)/sqlite3.o
 $(SQLITE_HOST): ../third_party/sqlite/sqlite3.c ../third_party/sqlite/sqlite3.h
 	@mkdir -p $(BUILDDIR)
 	cc -O1 -DSQLITE_THREADSAFE=1 -DSQLITE_OMIT_LOAD_EXTENSION -DSQLITE_DQS=0 -c $< -o $@
-STORAGE_SRCS := $(addprefix ../src/device/,db/Database.cpp db/Migrations.cpp db/Backup.cpp GameNames.cpp Storage.cpp DbImport.cpp DbGameDatabase.cpp GameDatabase.cpp SystemCatalog.cpp CoreIndex.cpp \
-                  Favorites.cpp History.cpp Playlists.cpp VersionChoice.cpp MraFile.cpp Archive.cpp SafeFileWrite.cpp DebugLog.cpp \
+STORAGE_SRCS := $(addprefix ../src/device/,db/Database.cpp db/Migrations.cpp db/Backup.cpp db/Cache.cpp Fingerprint.cpp GameNames.cpp Storage.cpp DbImport.cpp DbGameDatabase.cpp GameDatabase.cpp SystemCatalog.cpp CoreIndex.cpp \
+                  Favorites.cpp History.cpp Playlists.cpp VersionChoice.cpp MraFile.cpp Archive.cpp SafeFileWrite.cpp DebugLog.cpp GameGrouping.cpp RomId.cpp \
                   Preferences.cpp HiddenSystems.cpp CoreAssociations.cpp ScreenScraperSettings.cpp) ../tests/ScreenScraperDevLoginStub.cpp
 STORAGE_LIB := $(BUILDDIR)/libstorage.a
 $(STORAGE_LIB): $(STORAGE_SRCS) $(wildcard ../src/device/*.h ../src/device/db/*.h) $(SQLITE_HOST) $(CONFIG_HEADER)
@@ -99,15 +99,15 @@ $(GAMESDB): $(STORAGE_LIB) gamesdb_test.cpp ../src/device/GameDatabase.cpp ../sr
 	@mkdir -p $(BUILDDIR)
 	$(CXX) $(CXXFLAGS) gamesdb_test.cpp ../src/device/GameDatabase.cpp ../src/device/SystemCatalog.cpp \
 	    ../src/device/CoreIndex.cpp ../src/device/GameLibrary.cpp ../src/device/LegacyGameLibrary.cpp ../src/device/GameNames.cpp ../src/device/DbGameLibrary.cpp ../src/device/CoreAssociations.cpp ../src/device/DebugLog.cpp ../src/device/MraFile.cpp ../src/device/Archive.cpp \
-	    ../src/device/SafeFileWrite.cpp $(STORAGE_LIB) -o $@
+	    ../src/device/SafeFileWrite.cpp $(STORAGE_LIB) -lz -o $@
 
 $(GAMELIB): $(STORAGE_LIB) game_library_test.cpp $(wildcard ../src/device/*GameLibrary.*) | $(CONFIG_HEADER)
 	@mkdir -p $(BUILDDIR)
-	$(CXX) $(CXXFLAGS) game_library_test.cpp ../src/device/GameLibrary.cpp ../src/device/LegacyGameLibrary.cpp ../src/device/GameNames.cpp ../src/device/DbGameLibrary.cpp ../src/device/CoreAssociations.cpp ../src/device/DebugLog.cpp ../src/device/MraFile.cpp ../src/device/Archive.cpp ../src/device/SystemCatalog.cpp ../src/device/CoreIndex.cpp ../src/device/GameDatabase.cpp ../src/device/SafeFileWrite.cpp ../src/device/VersionChoice.cpp $(STORAGE_LIB) -o $@
+	$(CXX) $(CXXFLAGS) game_library_test.cpp ../src/device/GameLibrary.cpp ../src/device/LegacyGameLibrary.cpp ../src/device/GameNames.cpp ../src/device/DbGameLibrary.cpp ../src/device/CoreAssociations.cpp ../src/device/DebugLog.cpp ../src/device/MraFile.cpp ../src/device/Archive.cpp ../src/device/SystemCatalog.cpp ../src/device/CoreIndex.cpp ../src/device/GameDatabase.cpp ../src/device/SafeFileWrite.cpp ../src/device/VersionChoice.cpp $(STORAGE_LIB) -lz -o $@
 
 $(LIBVERSIONS): $(STORAGE_LIB) library_versions_test.cpp ../src/device/GameLibrary.cpp ../src/device/LegacyGameLibrary.cpp ../src/device/GameNames.cpp ../src/device/DbGameLibrary.cpp ../src/device/GameLibrary.h ../src/device/BaseGameLibrary.h ../src/device/VersionChoice.cpp ../src/device/VersionChoice.h
 	@mkdir -p $(BUILDDIR)
-	$(CXX) $(CXXFLAGS) library_versions_test.cpp ../src/device/GameLibrary.cpp ../src/device/LegacyGameLibrary.cpp ../src/device/GameNames.cpp ../src/device/DbGameLibrary.cpp ../src/device/CoreAssociations.cpp ../src/device/DebugLog.cpp ../src/device/MraFile.cpp ../src/device/Archive.cpp ../src/device/SystemCatalog.cpp ../src/device/CoreIndex.cpp ../src/device/GameDatabase.cpp ../src/device/SafeFileWrite.cpp ../src/device/VersionChoice.cpp $(STORAGE_LIB) -o $@
+	$(CXX) $(CXXFLAGS) library_versions_test.cpp ../src/device/GameLibrary.cpp ../src/device/LegacyGameLibrary.cpp ../src/device/GameNames.cpp ../src/device/DbGameLibrary.cpp ../src/device/CoreAssociations.cpp ../src/device/DebugLog.cpp ../src/device/MraFile.cpp ../src/device/Archive.cpp ../src/device/SystemCatalog.cpp ../src/device/CoreIndex.cpp ../src/device/GameDatabase.cpp ../src/device/SafeFileWrite.cpp ../src/device/VersionChoice.cpp $(STORAGE_LIB) -lz -o $@
 
 $(GAMEINFO): game_info_test.cpp ../src/device/GameInfoStore.cpp ../src/device/GameInfoStore.h ../src/device/MiniJson.cpp ../src/device/SafeFileWrite.cpp \
              ../src/device/ScreenScraperNames.cpp
@@ -152,11 +152,11 @@ $(ARCADESCAN): $(STORAGE_LIB) arcade_scan_test.cpp ../src/device/LibraryScan.cpp
 	@mkdir -p $(BUILDDIR)
 	$(CXX) $(CXXFLAGS) arcade_scan_test.cpp ../src/device/LibraryScan.cpp ../src/device/ArcadeScan.cpp ../src/device/ArcadeCheckCache.cpp \
 	    ../src/device/MraFile.cpp ../src/device/Archive.cpp ../src/device/GameDatabase.cpp ../src/device/SafeFileWrite.cpp \
-	    ../src/device/SystemCatalog.cpp ../src/device/CoreIndex.cpp ../src/device/DebugLog.cpp $(STORAGE_LIB) -o $@
+	    ../src/device/SystemCatalog.cpp ../src/device/CoreIndex.cpp ../src/device/DebugLog.cpp $(STORAGE_LIB) -lz -o $@
 
 $(CORECHOICE): $(STORAGE_LIB) core_choice_test.cpp ../src/device/CoreIndex.cpp ../src/device/CoreIndex.h ../src/device/CoreAssociations.cpp ../src/device/CoreAssociations.h ../src/device/SafeFileWrite.cpp
 	@mkdir -p $(dir $@)
-	$(CXX) $(CXXFLAGS) core_choice_test.cpp ../src/device/CoreIndex.cpp ../src/device/CoreAssociations.cpp ../src/device/SafeFileWrite.cpp $(STORAGE_LIB) -o $@
+	$(CXX) $(CXXFLAGS) core_choice_test.cpp ../src/device/CoreIndex.cpp ../src/device/CoreAssociations.cpp ../src/device/SafeFileWrite.cpp $(STORAGE_LIB) -lz -o $@
 
 $(LIBRARYSCAN): $(STORAGE_LIB) library_scan_test.cpp ../src/device/LibraryScan.cpp ../src/device/ArcadeScan.cpp ../src/device/ArcadeCheckCache.cpp ../src/device/MraFile.cpp \
                 ../src/device/Archive.cpp ../src/device/GameDatabase.cpp ../src/device/SafeFileWrite.cpp \
@@ -165,35 +165,35 @@ $(LIBRARYSCAN): $(STORAGE_LIB) library_scan_test.cpp ../src/device/LibraryScan.c
 	@mkdir -p $(BUILDDIR)
 	$(CXX) $(CXXFLAGS) library_scan_test.cpp ../src/device/LibraryScan.cpp ../src/device/ArcadeScan.cpp ../src/device/ArcadeCheckCache.cpp \
 	    ../src/device/MraFile.cpp ../src/device/Archive.cpp ../src/device/GameDatabase.cpp ../src/device/SafeFileWrite.cpp \
-	    ../src/device/SystemCatalog.cpp ../src/device/CoreIndex.cpp ../src/device/DebugLog.cpp ../src/device/GameLibrary.cpp ../src/device/LegacyGameLibrary.cpp ../src/device/GameNames.cpp ../src/device/DbGameLibrary.cpp ../src/device/CoreAssociations.cpp ../src/device/Launcher.cpp $(STORAGE_LIB) -o $@
+	    ../src/device/SystemCatalog.cpp ../src/device/CoreIndex.cpp ../src/device/DebugLog.cpp ../src/device/GameLibrary.cpp ../src/device/LegacyGameLibrary.cpp ../src/device/GameNames.cpp ../src/device/DbGameLibrary.cpp ../src/device/CoreAssociations.cpp ../src/device/Launcher.cpp $(STORAGE_LIB) -lz -o $@
 
-$(LIBRETRO): libretro_index_test.cpp ../src/device/LibretroIndex.cpp ../src/device/Downloader.cpp \
+$(LIBRETRO): $(STORAGE_LIB) libretro_index_test.cpp ../src/device/LibretroIndex.cpp ../src/device/Downloader.cpp \
              ../src/device/LibretroIndex.h ../src/device/Downloader.h
 	@mkdir -p $(BUILDDIR)
-	$(CXX) $(CXXFLAGS) libretro_index_test.cpp ../src/device/LibretroIndex.cpp ../src/device/Downloader.cpp ../src/device/DebugLog.cpp -o $@
+	$(CXX) $(CXXFLAGS) libretro_index_test.cpp ../src/device/LibretroIndex.cpp ../src/device/Downloader.cpp ../src/device/DebugLog.cpp $(STORAGE_LIB) -lz -o $@
 
 $(LBMETA): launchbox_metadata_test.cpp ../src/device/LaunchBoxMetadata.cpp ../src/device/LaunchBoxMetadata.h ../src/device/GameMeta.h \
            ../src/device/SafeFileWrite.cpp
 	@mkdir -p $(BUILDDIR)
 	$(CXX) $(CXXFLAGS) launchbox_metadata_test.cpp ../src/device/LaunchBoxMetadata.cpp ../src/device/SafeFileWrite.cpp -lz -o $@
 
-$(LRMETA): libretro_metadata_test.cpp ../src/device/LibretroMetadata.cpp ../src/device/LibretroMetadata.h ../src/device/LibretroIndex.cpp \
+$(LRMETA): $(STORAGE_LIB) libretro_metadata_test.cpp ../src/device/LibretroMetadata.cpp ../src/device/LibretroMetadata.h ../src/device/LibretroIndex.cpp \
            ../src/device/Downloader.cpp ../src/device/SafeFileWrite.cpp ../src/device/DebugLog.cpp
 	@mkdir -p $(BUILDDIR)
 	$(CXX) $(CXXFLAGS) libretro_metadata_test.cpp ../src/device/LibretroMetadata.cpp ../src/device/LibretroIndex.cpp \
-	    ../src/device/Downloader.cpp ../src/device/SafeFileWrite.cpp ../src/device/DebugLog.cpp -o $@
+	    ../src/device/Downloader.cpp ../src/device/SafeFileWrite.cpp ../src/device/DebugLog.cpp $(STORAGE_LIB) -lz -o $@
 
 $(RELEASEINFO): release_info_test.cpp ../src/device/ReleaseInfo.cpp ../src/device/ReleaseInfo.h
 	@mkdir -p $(BUILDDIR)
 	$(CXX) $(CXXFLAGS) release_info_test.cpp ../src/device/ReleaseInfo.cpp -o $@
 
-$(IMAGECACHE): image_cache_worker_test.cpp ../src/device/ImageCache.cpp ../src/device/Image.cpp \
+$(IMAGECACHE): $(STORAGE_LIB) image_cache_worker_test.cpp ../src/device/ImageCache.cpp ../src/device/Image.cpp \
                ../src/device/ArtworkIndex.cpp ../src/device/DebugLog.cpp ../src/device/SafeFileWrite.cpp \
                ../src/device/ImageCache.h ../src/device/Image.h
 	@mkdir -p $(BUILDDIR)
 	$(CXX) $(CXXFLAGS) $(IMAGE_CFLAGS) -I../src/device -I../src/host image_cache_worker_test.cpp \
 	    ../src/device/ImageCache.cpp ../src/device/Image.cpp ../src/device/ArtworkIndex.cpp \
-	    ../src/device/DebugLog.cpp ../src/device/SafeFileWrite.cpp $(IMAGE_LIBS) -o $@
+	    ../src/device/DebugLog.cpp ../src/device/SafeFileWrite.cpp $(STORAGE_LIB) -lz $(IMAGE_LIBS) -o $@
 
 $(SSNAMES): screenscraper_names_test.cpp ../src/device/ScreenScraperNames.cpp ../src/device/ScreenScraperNames.h \
             ../src/device/MiniJson.cpp ../src/device/MiniJson.h
@@ -205,21 +205,21 @@ $(SSSTORE): $(STORAGE_LIB) screenscraper_store_test.cpp ../src/device/ScreenScra
             ../src/device/SafeFileWrite.cpp ScreenScraperDevLoginStub.cpp
 	@mkdir -p $(BUILDDIR)
 	$(CXX) $(CXXFLAGS) screenscraper_store_test.cpp ../src/device/ScreenScraperCache.cpp ../src/device/ScreenScraperNames.cpp \
-		../src/device/ScreenScraperSettings.cpp ../src/device/SafeFileWrite.cpp ScreenScraperDevLoginStub.cpp $(STORAGE_LIB) -o $@
+		../src/device/ScreenScraperSettings.cpp ../src/device/SafeFileWrite.cpp ScreenScraperDevLoginStub.cpp $(STORAGE_LIB) -lz -o $@
 
-$(BOXARTFB): boxart_fallback_test.cpp ../src/device/BoxartMisses.cpp ../src/device/BoxartMisses.h ../src/device/TheGamesDbBoxart.cpp ../src/device/TheGamesDbBoxart.h \
+$(BOXARTFB): $(STORAGE_LIB) boxart_fallback_test.cpp ../src/device/BoxartMisses.cpp ../src/device/BoxartMisses.h ../src/device/TheGamesDbBoxart.cpp ../src/device/TheGamesDbBoxart.h \
              ../src/device/ScreenScraperNames.cpp ../src/device/MiniJson.cpp ../src/device/SafeFileWrite.cpp ../src/device/Downloader.cpp ../src/device/DebugLog.cpp \
              ../src/device/TheGamesDbPlatforms.cpp
 	@mkdir -p $(BUILDDIR)
 	$(CXX) $(CXXFLAGS) -I../src/device boxart_fallback_test.cpp ../src/device/BoxartMisses.cpp ../src/device/TheGamesDbBoxart.cpp ../src/device/ScreenScraperNames.cpp \
-	    ../src/device/MiniJson.cpp ../src/device/SafeFileWrite.cpp ../src/device/Downloader.cpp ../src/device/DebugLog.cpp ../src/device/TheGamesDbPlatforms.cpp -o $@
+	    ../src/device/MiniJson.cpp ../src/device/SafeFileWrite.cpp ../src/device/Downloader.cpp ../src/device/DebugLog.cpp ../src/device/TheGamesDbPlatforms.cpp $(STORAGE_LIB) -lz -o $@
 
 $(RAFILES): $(STORAGE_LIB) retroachievements_files_test.cpp ../src/host/bridge/settings/RaFiles.cpp ../src/host/bridge/settings/RaFiles.h \
             ../src/host/bridge/settings/RaHttp.cpp ../src/host/bridge/settings/RaHttp.h ../src/device/SafeFileWrite.cpp ../src/device/Downloader.cpp ../src/device/DebugLog.cpp
 	@mkdir -p $(BUILDDIR)
 	$(CXX) $(CXXFLAGS) -I../src -I../src/device -I../src/host -I../src/host/bridge retroachievements_files_test.cpp ../src/host/bridge/settings/RaFiles.cpp \
 	    ../src/host/bridge/settings/RaHttp.cpp ../src/host/bridge/settings/RaProfile.cpp ../src/host/bridge/settings/RaGameHash.cpp \
-	    ../src/host/bridge/settings/RaLookup.cpp ../src/host/bridge/RaLookupService.cpp ../src/host/bridge/RaAnswer.cpp ../src/api/JsonWriter.cpp ../src/device/MiniJson.cpp ../src/device/SafeFileWrite.cpp ../src/device/Downloader.cpp ../src/device/DebugLog.cpp $(STORAGE_LIB) -lz -o $@
+	    ../src/host/bridge/settings/RaLookup.cpp ../src/host/bridge/RaLookupService.cpp ../src/host/bridge/RaAnswer.cpp ../src/api/JsonWriter.cpp ../src/device/MiniJson.cpp ../src/device/SafeFileWrite.cpp ../src/device/Downloader.cpp ../src/device/DebugLog.cpp $(STORAGE_LIB) -lz -lz -o $@
 
 $(MAINBIN): main_binary_test.cpp ../src/device/MainBinary.cpp ../src/device/MainBinary.h ../src/device/UpdateFiles.cpp ../src/device/ReleaseInfo.cpp
 	@mkdir -p $(BUILDDIR)
@@ -268,7 +268,7 @@ $(KIOSKLOCK): kiosk_lock_test.cpp ../src/device/KioskLock.cpp ../src/device/Kios
 	@mkdir -p $(BUILDDIR)
 	$(CXX) $(CXXFLAGS) kiosk_lock_test.cpp ../src/device/KioskLock.cpp -o $@
 
-API_SOURCES := $(filter-out ../src/api/ApiServer.cpp ../src/api/ApiService.cpp ../src/api/ApiMain.cpp ../src/api/OpenApiData.cpp ../src/api/HelpData.cpp ../src/api/DeviceLibrary.cpp ../src/api/DevicePlaylists.cpp ../src/api/DeviceFacts.cpp ../src/api/DeviceIcons.cpp ../src/api/DeviceInstall.cpp ../src/api/DeviceIni.cpp ../src/api/DeviceKeys.cpp ../src/api/DeviceAchievements.cpp,$(wildcard ../src/api/*.cpp)) ../src/app/settings/mister/IniCatalog.cpp ../src/device/IniEdit.cpp ../src/device/MisterIni.cpp ../src/device/IniGuard.cpp ../src/device/SafeFileWrite.cpp ../src/device/KioskLock.cpp ../src/device/GameSearch.cpp ../src/device/MiniJson.cpp
+API_SOURCES := $(filter-out ../src/api/ApiServer.cpp ../src/api/ApiService.cpp ../src/api/ApiMain.cpp ../src/api/OpenApiData.cpp ../src/api/HelpData.cpp ../src/api/DeviceLibrary.cpp ../src/api/DeviceCuration.cpp ../src/api/DevicePlaylists.cpp ../src/api/DeviceFacts.cpp ../src/api/DeviceIcons.cpp ../src/api/DeviceInstall.cpp ../src/api/DeviceIni.cpp ../src/api/DeviceKeys.cpp ../src/api/DeviceAchievements.cpp,$(wildcard ../src/api/*.cpp)) ../src/app/settings/mister/IniCatalog.cpp ../src/device/IniEdit.cpp ../src/device/MisterIni.cpp ../src/device/IniGuard.cpp ../src/device/SafeFileWrite.cpp ../src/device/KioskLock.cpp ../src/device/GameSearch.cpp ../src/device/MiniJson.cpp
 
 $(APITEST): api_test.cpp $(API_SOURCES) $(wildcard ../src/api/*.h) | $(CONFIG_HEADER)
 	@mkdir -p $(BUILDDIR)
@@ -283,11 +283,11 @@ $(APICONTROL): api_control_test.cpp ../src/api/ApiControl.cpp ../src/api/ApiConf
 
 $(PLAYLISTS): $(STORAGE_LIB) playlists_test.cpp ../src/device/Playlists.cpp ../src/device/Playlists.h
 	@mkdir -p $(BUILDDIR)
-	$(CXX) $(CXXFLAGS) playlists_test.cpp ../src/device/Playlists.cpp $(STORAGE_LIB) -o $@
+	$(CXX) $(CXXFLAGS) playlists_test.cpp ../src/device/Playlists.cpp $(STORAGE_LIB) -lz -o $@
 
 $(DATABASE): $(STORAGE_LIB) database_test.cpp ../src/device/DatabaseBackupJob.cpp ../src/device/DatabaseBackupJob.h
 	@mkdir -p $(BUILDDIR)
-	$(CXX) $(CXXFLAGS) -pthread -I../src -I../third_party/sqlite database_test.cpp ../src/device/DatabaseBackupJob.cpp ../src/device/KioskLock.cpp ../src/api/ApiConfig.cpp ../src/api/ApiToken.cpp ../src/device/DebugLog.cpp $(STORAGE_LIB) -o $@
+	$(CXX) $(CXXFLAGS) -pthread -I../src -I../third_party/sqlite database_test.cpp ../src/device/DatabaseBackupJob.cpp ../src/device/HashJob.cpp ../src/device/KioskLock.cpp ../src/api/ApiConfig.cpp ../src/api/ApiToken.cpp ../src/device/DebugLog.cpp $(STORAGE_LIB) -lz -o $@
 
 $(DISCBACKUP): disc_backup_test.cpp ../src/device/DiscBackup.cpp ../src/device/DiscBackup.h
 	@mkdir -p $(BUILDDIR)

@@ -10,7 +10,7 @@
 
 // GET and PUT /mister/ini (the file as text), GET and PATCH /mister/settings (the settings the GUI's MiSTer pages offer, with their explanations).
 // The writes use the writer and the guard of Settings → System → MiSTer: a backup first, the file read back, the old file kept for the 30 seconds after the
-// next restart. Nothing here restarts the MiSTer; POST /mister/reboot does.
+// next restart. Nothing here restarts the MiSTer: the user does, at the device.
 
 namespace api {
 namespace {

@@ -1,4 +1,5 @@
 #include "GameDatabase.h"
+
 #include "GameFolders.h"
 #include <strings.h>
 

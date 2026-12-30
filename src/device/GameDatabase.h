@@ -88,6 +88,9 @@ public:
 
     virtual bool exists() const;
 
+    // Whether a scan has to read what each ROM is (RomId.h). The flat files go by the path alone.
+    virtual bool needsRomIds() const { return false; }
+
     // Reads roots and catalogue only — never a game list.
     virtual bool load();
 
@@ -106,6 +109,8 @@ public:
 
     // Reads one system's list, on demand. Absolute paths, sorted as written.
     virtual std::vector<std::string> pathsFor(const std::string &key) const;
+    // What the game list shows of it: a ROM that is there twice is listed once.
+    virtual std::vector<std::string> shownPathsFor(const std::string &key) const { return pathsFor(key); }
 
     // Writing. Everything goes to a staging directory and is only moved into place by
     // finishCommit(), so a cancelled or failed scan leaves the working database untouched.
@@ -169,6 +174,7 @@ public:
     static std::vector<std::string> mountPoints();
 
     static constexpr const char *kDirectory = MISTER_PAT_ROOT "/gamesdb";
+    const std::string &directory() const { return directory_; }
 
 protected:
     struct Root {

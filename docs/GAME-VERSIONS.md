@@ -6,6 +6,10 @@ version chooser; after a successful launch, the selected path is used for later 
 setting can be changed without rebuilding the game database. Arcade alternatives are grouped
 from MiSTer's `_alternatives` paths; other systems use trailing filename tags.
 
+Files of one system with the same title are one game, with or without tags in their names (the same name as a disc folder and as a
+CHD, or the same file in two folders). Where two versions would have the same label, the label says what tells them apart: the kind of
+file, else the folder, else the drive.
+
 ## Rules for future changes
 
 The current filename handling is deliberately simple. It removes trailing parenthetical tags

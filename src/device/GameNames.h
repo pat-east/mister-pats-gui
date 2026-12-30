@@ -24,5 +24,16 @@ std::string versionKey(const std::string &title);
 std::string arcadeAlternativeTitle(const std::string &path);
 // The region codes of the tags ("us", "eu", "jp", "wor", "fr", ...), several as "us,eu" in the order of the name; empty when unknown.
 std::string regionsOf(const std::vector<std::string> &labels);
+// What kind of release the tags say: "beta", "proto", "demo" or "sample"; empty for a release.
+std::string releaseOf(const std::vector<std::string> &labels);
+// The revision the tags name, comparable within one game: "Rev 2" and "Rev B" are 2, "v1.2" is 1002, 0 without one.
+int revisionOf(const std::vector<std::string> &labels);
+
+// "MSU1", "MSU-1", "MSU 1" or "MSU_1" in a name or path (the same rule as isMsuVersion in app/Library.h, which the device side must
+// not include).
+bool isMsuName(const std::string &name);
+
+// A disk or tape image by its extension: several of them can be the parts of one game.
+bool isDiskImage(const std::string &path);
 
 }  // namespace gamenames

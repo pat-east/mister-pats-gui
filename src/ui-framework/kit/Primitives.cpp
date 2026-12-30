@@ -215,6 +215,30 @@ void drawCheckbox(Painter &p, const Theme &t, const Rect &box, bool on) {
 
 // ------------------------------------------------------------------ ProgressBar
 
+// ------------------------------------------------------------------ Process note
+
+namespace {
+std::string (*processNoteSource)() = nullptr;
+}
+
+void setProcessNote(std::string (*note)()) { processNoteSource = note; }
+bool hasProcessNote() { return processNoteSource != nullptr; }
+std::string processNote() { return processNoteSource ? processNoteSource() : std::string(); }
+
+void drawProcessNote(Painter &p, const Theme &t, const Rect &area, const std::string &note, Align align) {
+    std::vector<std::string> lines;
+    for (size_t from = 0; from <= note.size();) {
+        size_t end = note.find('\n', from);
+        if (end == std::string::npos) end = note.size();
+        for (const std::string &line : wrapText(p, t, note.substr(from, end - from), TextRole::Small, false, area.w)) lines.push_back(line);
+        from = end + 1;
+    }
+    const int lineH = p.lineHeight(FontRole::Regular, t.size(TextRole::Small)), step = lineH + t.px(Space::lineExtra);
+    int y = area.y;
+    for (size_t i = 0; i < lines.size() && int(i) < kProcessNoteLines && y + lineH <= area.bottom(); ++i, y += step)
+        drawLabel(p, t, {area.x, y, area.w, lineH}, lines[i], TextRole::Small, TextTier::Muted, align);
+}
+
 void drawProgressBar(Painter &p, const Theme &t, const Rect &r, float fraction, bool onSurface) {
     const int radius = r.h / 2;
     p.fillRoundedRect(r, radius, onSurface ? t.palette.surfaceHi : t.palette.surface);

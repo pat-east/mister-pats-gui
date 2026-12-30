@@ -87,7 +87,7 @@ bool Api::playlistRoute(const Request &request, Response &out) {
         if (!library_) return false;
         for (const LibSystem &s : library_->systems()) {
             if (systemIdOf(s.name) != systemId) continue;
-            for (LibGame &g : library_->gamesOf(s.name)) if (gameIdOf(g.path) == gameId) { f.system = s; f.game = std::move(g); return true; }
+            for (LibGame &g : library_->gamesOf(s.name)) if (isGameId(g.path, gameId)) { f.system = s; f.game = std::move(g); return true; }
         }
         return false;
     };

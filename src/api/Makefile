@@ -9,7 +9,7 @@ include ../../release.mk
 GEN      := $(BUILD)/gen
 CXXFLAGS := -std=gnu++14 -O1 -g -Wall -Wextra -pthread -I.. -I../device -I../../third_party/httplib -I$(GEN)
 
-SOURCES  := $(filter-out DeviceLibrary.cpp DevicePlaylists.cpp DeviceFacts.cpp DeviceIcons.cpp DeviceInstall.cpp DeviceIni.cpp DeviceKeys.cpp DeviceAchievements.cpp,$(wildcard *.cpp)) ../app/settings/mister/IniCatalog.cpp ../device/IniEdit.cpp ../device/MisterIni.cpp ../device/IniGuard.cpp ../device/SafeFileWrite.cpp ../device/DebugLog.cpp ../device/KioskLock.cpp ../device/GameSearch.cpp ../device/MiniJson.cpp
+SOURCES  := $(filter-out DeviceCuration.cpp DeviceLibrary.cpp DevicePlaylists.cpp DeviceFacts.cpp DeviceIcons.cpp DeviceInstall.cpp DeviceIni.cpp DeviceKeys.cpp DeviceAchievements.cpp,$(wildcard *.cpp)) ../app/settings/mister/IniCatalog.cpp ../device/IniEdit.cpp ../device/MisterIni.cpp ../device/IniGuard.cpp ../device/SafeFileWrite.cpp ../device/DebugLog.cpp ../device/KioskLock.cpp ../device/GameSearch.cpp ../device/MiniJson.cpp
 OBJECTS  := $(patsubst %.cpp,$(BUILD)/%.o,$(notdir $(SOURCES))) $(BUILD)/OpenApiData.o $(BUILD)/HelpData.o $(BUILD)/BiosCatalogData.o $(BUILD)/host_Main.o
 VPATH    := . ../device ../app/settings/mister host
 
@@ -20,20 +20,20 @@ $(GEN)/ReleaseConfig.h: ../../release.mk
 	@mkdir -p $(GEN)
 	@printf '#pragma once\nconstexpr const char *kReleaseVersion = "$(VERSION)";\nconstexpr const char *kAppVersion = "$(VERSION)";\nconstexpr const char *kDisplayVersion = "$(VERSION)";\nconstexpr unsigned kGamesDbFormat = $(GAMESDB_FORMAT);\nconstexpr const char *kGamesDbHeader = "#mister-pat gamesdb $(GAMESDB_FORMAT)";\n' > $@
 
-$(GEN)/OpenApiData.cpp: ../../docs/openapi.yaml ../../tools/embed-openapi.py
+$(GEN)/OpenApiData.cpp: ../../docs/openapi.yaml ../../tools/dev/embed-openapi.py
 	@mkdir -p $(GEN)
-	python3 ../../tools/embed-openapi.py ../../docs/openapi.yaml $@
+	python3 ../../tools/dev/embed-openapi.py ../../docs/openapi.yaml $@
 
-$(GEN)/BiosCatalogData.cpp: ../../assets/bios-catalog.tsv ../../tools/embed-bios-catalog.py
+$(GEN)/BiosCatalogData.cpp: ../../assets/bios-catalog.tsv ../../tools/dev/embed-bios-catalog.py
 	@mkdir -p $(GEN)
-	python3 ../../tools/embed-bios-catalog.py ../../assets/bios-catalog.tsv $@
+	python3 ../../tools/dev/embed-bios-catalog.py ../../assets/bios-catalog.tsv $@
 
 $(BUILD)/BiosCatalogData.o: $(GEN)/BiosCatalogData.cpp
 	$(CXX) $(CXXFLAGS) -c $< -o $@
 
-$(GEN)/HelpData.cpp: $(wildcard ../../docs/help/*.md) ../../tools/embed-help.py
+$(GEN)/HelpData.cpp: $(wildcard ../../docs/help/*.md) ../../tools/dev/embed-help.py
 	@mkdir -p $(GEN)
-	python3 ../../tools/embed-help.py ../../docs/help $@
+	python3 ../../tools/dev/embed-help.py ../../docs/help $@
 
 $(BUILD)/HelpData.o: $(GEN)/HelpData.cpp
 	$(CXX) $(CXXFLAGS) -c $< -o $@

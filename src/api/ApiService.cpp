@@ -81,6 +81,7 @@ int runService(const ServiceOptions &o) {
     Api api(settings, o.status, o.library, o.play, o.playlists);
     api.setFacts(o.facts);
     api.setGui(o.gui);
+    api.setCuration(o.curation);
     api.setIcons(o.icons);
     if (o.install) api.setInstall(o.install);
     if (o.ini) api.setIni(o.ini);

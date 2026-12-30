@@ -7,6 +7,7 @@
 //   state   one line: "running 8080" (with the port), "off", or "stopped: Port 8080 in use" (a few words: the Status row shows them)
 //   lock    held while a service runs, so a second start ends at once; it holds the service's pid
 
+#include "api/CurationStore.h"
 #include <memory>
 #include <string>
 #include <vector>
@@ -34,6 +35,7 @@ struct ServiceOptions {
     std::shared_ptr<LibrarySource> library;
     std::shared_ptr<PlayControl> play;
     std::shared_ptr<PlaylistStore> playlists;
+    std::shared_ptr<CurationStore> curation;
     std::shared_ptr<MisterFactsSource> facts;
     std::shared_ptr<GuiLink> gui;
     std::shared_ptr<IconSource> icons;

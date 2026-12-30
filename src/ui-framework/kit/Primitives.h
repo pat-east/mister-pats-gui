@@ -56,6 +56,15 @@ int checkboxSize(const Theme &t, bool twoLine);
 // ---- ProgressBar: one calm pill
 void drawProgressBar(Painter &p, const Theme &t, const Rect &r, float fraction, bool onSurface);
 
+// An application's words for somebody who waits: every view of a running process (BusyPage, drawProgressPanel, the progress
+// dialog) asks while it draws. No function, or an empty text: nothing to add. '\n' separates parts that wrap on their own.
+void setProcessNote(std::string (*note)());
+bool hasProcessNote();   // a function is set: views keep room for it, so nothing jumps when the text comes
+std::string processNote();
+constexpr int kProcessNoteLines = 4;
+// Draws the note in Small, Muted text from `area`'s top, as many lines as `area` holds (at most kProcessNoteLines).
+void drawProcessNote(Painter &p, const Theme &t, const Rect &area, const std::string &note, Align align);
+
 // ---- Status: icon + word, tone only colors it (never color alone)
 IconId iconForTone(Tone tone);
 int statusWidth(Painter &p, const Theme &t, const std::string &word, TextRole role);

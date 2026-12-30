@@ -128,7 +128,7 @@ void registerMigrationStrings(ui::Catalog &c) {
     c.set("migration.row.recent", "Recent");
     c.set("migration.row.playlists", "Playlists");
     c.set("migration.working", "Moving your library");
-    c.set("migration.working.wait", "This takes a few seconds. Nothing is stuck.");
+    c.set("migration.working.wait", "This takes some time, hang on! Nothing is stuck or broken.");
     c.set("migration.done.headline", "Your library has moved");
     c.set("migration.done.changed", "Old files and box art unchanged.");
     c.set("migration.failed.headline", "The library could not be moved");

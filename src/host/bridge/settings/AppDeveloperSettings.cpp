@@ -20,6 +20,7 @@ void AppDeveloperSettings::enableDeveloperMode() {
         std::fclose(f);
     }
     developerMode_ = true;   // on for this run even when the card is read-only; it then does not survive a restart
+    if (useSqlite_ && !storage::useSqlite()) storage::markFilesNewer();   // the switch counts again
     if (env_.invalidate) env_.invalidate();
 }
 
@@ -36,6 +37,7 @@ void AppDeveloperSettings::setUseSqlite(bool on) {
         if (!f) return;   // the row keeps showing what the card holds
         std::fputs("1\n", f);
         std::fclose(f);
+        if (!storage::useSqlite()) storage::markFilesNewer();
     } else {
         unlink(storage::kSqliteSwitchFile);
     }

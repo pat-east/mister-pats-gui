@@ -16,4 +16,4 @@ same license. It contains no game images or disc contents.
 
 To refresh it, download those two DAT files and run:
 
-  tools/generate-disc-index.py 'Sony - PlayStation.dat' 'Sega - Saturn.dat' assets/disc-index.tsv
+  tools/dev/generate-disc-index.py 'Sony - PlayStation.dat' 'Sega - Saturn.dat' assets/disc-index.tsv

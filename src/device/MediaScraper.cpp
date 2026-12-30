@@ -1,6 +1,7 @@
 #include "MraFile.h"
 #include "ArtworkIndex.h"
 #include "MediaScraper.h"
+#include "db/Cache.h"
 #include "GameFolders.h"
 
 #include <algorithm>
@@ -367,7 +368,7 @@ bool MediaScraper::prepareNextSystem() {
         fallbackAvailable_ = false;
         if (options_.launchBoxDir.empty() || !launchBoxNames_.load(LaunchBoxMetadata::namesFile(options_.launchBoxDir, system.key))) launchBoxNames_ = LaunchBoxMetadata::Names();
         indexAvailable_ = !noLibretro_ && index_.open(LibretroIndex::platformFor(system.key), downloader_,
-                                      options_.indexCacheDir, "Named_Boxarts", nullptr, false,
+                                      "Named_Boxarts", nullptr, false,
                                       true);
         if (!indexAvailable_ && !noLibretro_) {
             ++indexFailed_;
@@ -547,7 +548,7 @@ void MediaScraper::step() {
                 const std::string sibling = LibretroIndex::fallbackPlatformFor(currentKey_);
                 if (!sibling.empty() && !fallbackTried_) {
                     fallbackTried_ = true;
-                    fallbackAvailable_ = fallbackIndex_.open(sibling, downloader_, options_.indexCacheDir, "Named_Boxarts",
+                    fallbackAvailable_ = fallbackIndex_.open(sibling, downloader_, "Named_Boxarts",
                                                              nullptr, false, true);
                 }
                 if (fallbackAvailable_) {
@@ -564,6 +565,7 @@ void MediaScraper::step() {
                     if (!remote.empty()) break;
                 }
             }
+            if (!arcade_) remote = source->preferred(remote);
             if (remote.empty()) {
                 if (boxart) {   // libretro has nothing: TheGamesDB, then ScreenScraper
                     const FallbackStart result = startFallback(job, base);
@@ -705,4 +707,5 @@ void MediaScraper::concludeJob(const Job &job, bool matched, bool anyWanted, boo
 
 void MediaScraper::finishRun() {
     misses_.saveIfChanged();
+    db::cache::persist();
 }

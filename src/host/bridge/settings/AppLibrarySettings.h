@@ -42,6 +42,12 @@ public:
     void setScreenScraperVolume(int percent) override;
     std::string screenScraperRegion() const override;
     void setScreenScraperRegion(const std::string &region) override;
+    std::string regionOrder() const override;
+    void setRegionOrder(const std::string &order) override;
+    std::string language() const override;
+    void setLanguage(const std::string &language) override;
+    bool artRegionFromFile() const override;
+    void setArtRegionFromFile(bool on) override;
     int screenScraperDelay() const override;
     void setScreenScraperDelay(int seconds) override;
     int screenScraperStorageLimitMb() const override;
@@ -90,6 +96,7 @@ public:
     const patsgui::CoreMraProgress &cores() const override;
 
 private:
+    void regionsChanged();
     void refreshLogin();                 // ScreenScraperSettings::load(): SettingsScreen::refreshScreenScraperLogin()
     void refreshCores();                 // a copy of CoreMraUpdater::snapshot() into coresCache_
     void refreshTheGamesDb();            // a copy of the client's state into tgdbCache_ (its key file read is cached 1 s inside)

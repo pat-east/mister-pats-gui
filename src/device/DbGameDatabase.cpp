@@ -1,5 +1,7 @@
 #include "DbGameDatabase.h"
+#include "RomId.h"
 
+#include <set>
 #include <cstdio>
 #include <strings.h>
 #include <algorithm>
@@ -66,6 +68,19 @@ std::vector<std::string> DbGameDatabase::pathsFor(const std::string &key) const 
     for (const db::FileRow &row : db::files(*d, key)) {
         const size_t id = size_t(row.rootId);
         if (id < roots_.size() && !roots_[id].empty()) paths.push_back(roots_[id] + "/" + row.path);
+    }
+    return paths;
+}
+
+std::vector<std::string> DbGameDatabase::shownPathsFor(const std::string &key) const {
+    std::vector<std::string> paths;
+    db::Database *d = database();
+    if (!d) return paths;
+    std::set<std::string> seen;   // ROM ids
+    for (const db::FileRow &row : db::files(*d, key)) {
+        const size_t id = size_t(row.rootId);
+        if (id >= roots_.size() || roots_[id].empty() || (romid::interchangeable(row.romId, row.path) && !seen.insert(row.romId).second)) continue;
+        paths.push_back(roots_[id] + "/" + row.path);
     }
     return paths;
 }

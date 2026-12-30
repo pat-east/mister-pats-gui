@@ -18,11 +18,20 @@
 
 #include "../src/device/Archive.h"
 #include "../src/device/CoreAssociations.h"
+#include "../src/device/DbGameDatabase.h"
+#include "../src/device/DbImport.h"
+#include "../src/device/RomId.h"
+#include "../src/device/db/Cache.h"
+#include "../src/device/db/Database.h"
 #include "../src/device/GameDatabase.h"
 #include "../src/device/Launcher.h"
 #include "../src/device/GameLibrary.h"
 #include "../src/device/LibraryScan.h"
 #include "../src/device/SystemCatalog.h"
+
+#include <zlib.h>
+#include <set>
+#include <map>
 
 namespace {
 
@@ -67,6 +76,35 @@ void zip(const std::string &path, const std::string &inner) {
     touch(path);
     std::ofstream out(path, std::ios::binary | std::ios::trunc);
     out << central << end;
+}
+
+// A zip of several files, not compressed: central directory with the real CRC32 and size of each, which is all that is read.
+void pack(const std::string &path, const std::vector<std::pair<std::string, std::string>> &members) {
+    std::string central;
+    for (const auto &member : members) {
+        central += std::string("PK\x01\x02", 4);
+        for (int i = 0; i < 6; ++i) u16(central, 0);
+        u32(central, unsigned(crc32(0, reinterpret_cast<const Bytef *>(member.second.data()), uInt(member.second.size()))));
+        u32(central, unsigned(member.second.size()));
+        u32(central, unsigned(member.second.size()));
+        u16(central, unsigned(member.first.size()));
+        for (int i = 0; i < 4; ++i) u16(central, 0);
+        u32(central, 0);
+        u32(central, 0);
+        central += member.first;
+    }
+    std::string end("PK\x05\x06", 4);
+    u16(end, 0); u16(end, 0); u16(end, unsigned(members.size())); u16(end, unsigned(members.size()));
+    u32(end, unsigned(central.size()));
+    u32(end, 0);
+    u16(end, 0);
+    touch(path);
+    std::ofstream(path, std::ios::binary | std::ios::trunc) << central << end;
+}
+
+void put(const std::string &path, const std::string &content) {
+    touch(path);
+    std::ofstream(path, std::ios::binary | std::ios::trunc) << content;
 }
 
 // One scan of `root` into the database at `dir`, and what it saved.
@@ -123,6 +161,194 @@ std::string romInside(const std::string &key, const std::string &zipPath) {
     for (const std::string &ext : SystemCatalog::extensionsFor(key)) extensions.push_back("." + ext);
     return Archive::findRom(zipPath, extensions);
 }
+
+// Zips with many ROMs, and ids that come from what a ROM is (RomId.h).
+namespace identity {
+
+// The game of every file, as the database has it, by path below `card`.
+std::map<std::string, std::string> games(db::Database &d, const std::string &card, bool roms = false) {
+    std::map<std::string, std::string> out;
+    for (const db::Identity &i : db::identities(d)) out[i.path.substr(card.size() + 1)] = roms ? i.romId : i.game;
+    return out;
+}
+
+std::set<std::string> values(const std::map<std::string, std::string> &map) {
+    std::set<std::string> out;
+    for (const auto &entry : map) out.insert(entry.second);
+    return out;
+}
+
+void tests(const std::string &base) {
+    const std::string card = base + "/card", other = base + "/other", lists = base + "/a/gamesdb", lists2 = base + "/b/gamesdb";
+    wipe("'" + base + "'");
+    const std::string one(3000, '1'), two(3000, '2'), three(4000, '3'), four(5000, '4'), five(6000, '5');
+    pack(card + "/games/Coleco/pack.zip", {{"set/Alpha (USA).col", one}, {"set/Alpha (Europe).col", two}, {"set/Beta.col", three},
+                                           {"__MACOSX/set/._Beta.col", "junk"}, {"set/readme.txt", "hello"}});
+    put(card + "/games/Coleco/Gamma.col", four);
+    put(card + "/games/Coleco/Spare/Gamma again.col", four);
+    pack(card + "/games/Coleco/Solo.zip", {{"Solo.col", five}, {"__MACOSX/._Solo.col", "junk"}});
+    pack(card + "/games/C64/Quest.zip", {{"Quest (Disk 1).d64", one}, {"Quest (Disk 2).d64", two}});
+    pack(card + "/games/C64/Both.zip", {{"One Game.d64", three}, {"Another.d64", four}});
+
+    check(SystemCatalog::keyFor("Neogeo") == "NEOGEO" && SystemCatalog::displayName(SystemCatalog::keyFor("neogeo")) == "Neo Geo" &&
+          SystemCatalog::keyFor("snes") == "snes" && SystemCatalog::keyFor("SNES") == "SNES", "id: a folder written otherwise is the same system");
+    touch(base + "/a/.keep");
+    touch(base + "/b/.keep");
+    for (const std::string &root : {card, other}) {
+        touch(root + "/_Console/ColecoVision_20260101.rbf");
+        touch(root + "/_Computer/C64_20260101.rbf");
+    }
+    const Scanned s = scan(card, lists);
+    check(s.count("Coleco") == 6 && s.has("Coleco", "games/Coleco/pack.zip/set/Beta.col") && s.has("Coleco", "games/Coleco/pack.zip/set/Alpha (USA).col"),
+          "zip: each ROM of a zip is listed");
+    check(s.has("Coleco", "games/Coleco/Solo.zip"), "zip: one ROM stays the zip, a Mac's leftovers are no ROM");
+    check(s.has("C64", "games/C64/Quest.zip") && s.has("C64", "games/C64/Both.zip/Another.d64") && s.count("C64") == 3, "zip: the disks of one game stay one");
+    check(romid::of(card + "/games/Coleco/pack.zip/set/Beta.col", {"col"}) == romid::of(card + "/games/Coleco/pack.zip/set/Beta.col", {}) &&
+          !romid::of(card + "/games/Coleco/Solo.zip", {"col"}).empty(), "id: a ROM inside a zip has one");
+    put(base + "/loose.col", three);
+    check(romid::of(base + "/loose.col", {"col"}) == romid::of(card + "/games/Coleco/pack.zip/set/Beta.col", {"col"}), "id: loose or zipped, the same");
+
+    db::Database *d = db::open(base + "/a/pats.db");
+    check(d && dbimport::importGameList(*d, lists), "id: the scan goes into the database");
+    if (!d) return;
+    const std::map<std::string, std::string> before = games(*d, card), roms = games(*d, card, true);
+    check(before.at("games/Coleco/pack.zip/set/Alpha (USA).col") == before.at("games/Coleco/pack.zip/set/Alpha (Europe).col") &&
+          before.at("games/Coleco/pack.zip/set/Alpha (USA).col") != before.at("games/Coleco/pack.zip/set/Beta.col"), "id: two regions are one game");
+    check(before.at("games/Coleco/Gamma.col") == before.at("games/Coleco/Spare/Gamma again.col"), "id: the same ROM twice is one game");
+
+    // Another user: other names, other folders, one ROM loose instead of zipped. Then the same moves on the first card.
+    pack(other + "/games/coleco/pal/A/renamed.zip", {{"x/Alpha (USA).col", one}, {"x/Alpha (Europe).col", two}});
+    put(other + "/games/coleco/pal/beta/Beta.col", three);
+    put(other + "/games/coleco/pal/G/Gamma.col", four);
+    put(other + "/games/coleco/pal/S/Solo.col", five);
+    scan(other, lists2, {}, 0, 3);
+    db::Database *d2 = db::open(base + "/b/pats.db");
+    check(d2 && dbimport::importGameList(*d2, lists2), "id: the other layout goes into its own database");
+    if (!d2) return;
+    std::set<std::string> mine = values(before);
+    mine.erase(before.at("games/C64/Quest.zip"));
+    mine.erase(before.at("games/C64/Both.zip/Another.d64"));
+    mine.erase(before.at("games/C64/Both.zip/One Game.d64"));
+    check(values(games(*d2, other)) == mine, "id: other folders and names give the same game ids");
+
+    wipe("'" + card + "/games/Coleco'");
+    pack(card + "/games/Coleco/pal/moved.zip", {{"Alpha (USA).col", one}, {"Alpha (Europe).col", two}, {"Beta.col", three}});
+    put(card + "/games/Coleco/pal/G/Delta.col", four);
+    put(card + "/games/Coleco/pal/S/Solo.col", five);
+    scan(card, lists, {}, 0, 3);
+    check(dbimport::importGameList(*d, lists), "id: rescan after moving and renaming");
+    const std::map<std::string, std::string> after = games(*d, card);
+    check(values(after) == values(before), "id: moved and renamed, every game keeps its id");
+    check(after.count("games/Coleco/pal/G/Delta.col") && after.at("games/Coleco/pal/G/Delta.col") == before.at("games/Coleco/Gamma.col") &&
+          games(*d, card, true).at("games/Coleco/pal/G/Delta.col") == roms.at("games/Coleco/Gamma.col"), "id: the renamed file is the same ROM and game");
+
+    // Two MSU-1 packs can hold the same ROM and different music: they are not taken for copies of one another.
+    const std::string packs = base + "/msu", packLists = base + "/c/gamesdb";
+    touch(base + "/c/.keep");
+    touch(packs + "/_Console/SNES_20260101.rbf");
+    put(packs + "/games/SNES/Alpha (MSU1).sfc", one);
+    put(packs + "/games/SNES/Alpha 3 (MSU-1).sfc", one);
+    scan(packs, packLists);
+    db::Database *d3 = db::open(base + "/c/pats.db");
+    check(d3 && dbimport::importGameList(*d3, packLists), "id: the MSU-1 packs go into the database");
+    if (!d3) return;
+    const std::map<std::string, std::string> twins = games(*d3, packs), twinRoms = games(*d3, packs, true);
+    check(twins.size() == 2 && twinRoms.at("games/SNES/Alpha (MSU1).sfc") == twinRoms.at("games/SNES/Alpha 3 (MSU-1).sfc") &&
+          twins.at("games/SNES/Alpha (MSU1).sfc") != twins.at("games/SNES/Alpha 3 (MSU-1).sfc"), "id: one ROM in two MSU-1 packs stays two entries");
+    check(romid::interchangeable("3000-aa", "x/Alpha.sfc") && !romid::interchangeable("3000-aa", "x/Alpha (MSU1).zip"), "id: an MSU-1 pack is never a mere copy");
+    check(db::hashTasks(*d3, 100).empty(), "id: a file with a ROM id is not read a second time");
+
+    // A zip with the disks of one game, named the TOSEC way, stays one entry.
+    const std::string amiga = base + "/amiga";
+    touch(amiga + "/_Computer/Minimig_20260101.rbf");
+    pack(amiga + "/games/Amiga/Alcatraz.zip", {{"Alcatraz (1992)(Infogrames)[cr BST](Disk 1 of 2)[t +7 ZNT].adf", one},
+                                               {"Alcatraz (1992)(Infogrames)[cr BST](Disk 2 of 2).adf", two}});
+    pack(amiga + "/games/Amiga/Aladdin.zip", {{"A/Aladdin (1994)(Virgin)(AGA)[cr PDY](Disk 1 of 2).adf", three},
+                                              {"A/Aladdin (1994)(Virgin)(AGA)[cr PDY](Disk 2 of 2).adf", four}});
+    touch(base + "/f/.keep");
+    const Scanned disks = scan(amiga, base + "/f/gamesdb");
+    check(disks.count("Amiga") == 2 && disks.has("Amiga", "games/Amiga/Alcatraz.zip") && disks.has("Amiga", "games/Amiga/Aladdin.zip"),
+          "zip: the disks of a TOSEC set stay one");
+
+    // With the database a scan works in memory; what it read of the files is kept in the cache database, for the next scan.
+    const std::string kept = base + "/e";
+    touch(kept + "/memory/.keep");   // /tmp on the device: the folder of the working directory is there
+    db::cache::setFile(kept + "/cache.db");
+    {
+        LibraryScan run(std::unique_ptr<GameDatabase>(new DbGameDatabase(kept + "/pats.db", kept + "/memory/list", false)));
+        run.start({packs}, {}, 1);
+        for (int guard = 0; run.running() && guard < 100000; ++guard) run.step();
+        if (run.state() != LibraryScan::State::Done) std::printf("scan: %s\n", run.error().c_str());
+        check(run.state() == LibraryScan::State::Done && !db::cache::all("rom-id").empty() && access((kept + "/cache.db").c_str(), F_OK) == 0,
+              "id: a scan keeps what it read, on the card too");
+    }
+    db::cache::setFile("");
+
+    // A zip past 4 GB names its directory in zip64 records; the file here is mostly a hole.
+    const std::string huge = base + "/huge.zip";
+    {
+        const auto u64 = [](std::string &s, unsigned long long v) { u32(s, unsigned(v & 0xffffffffu)); u32(s, unsigned(v >> 32)); };
+        const unsigned long long at = 5ULL << 30;
+        std::string central("PK\x01\x02", 4);
+        for (int i = 0; i < 6; ++i) u16(central, 0);
+        u32(central, unsigned(crc32(0, reinterpret_cast<const Bytef *>(three.data()), uInt(three.size()))));
+        u32(central, unsigned(three.size())); u32(central, 0xffffffffu);
+        u16(central, 7); u16(central, 12);
+        for (int i = 0; i < 3; ++i) u16(central, 0);
+        u32(central, 0); u32(central, 0);
+        central += "Big.col";
+        u16(central, 1); u16(central, 8); u64(central, three.size());
+        std::string end("PK\x06\x06", 4);
+        u64(end, 44); u16(end, 45); u16(end, 45); u32(end, 0); u32(end, 0); u64(end, 1); u64(end, 1); u64(end, central.size()); u64(end, at);
+        end += std::string("PK\x06\x07", 4);
+        u32(end, 0); u64(end, at + central.size()); u32(end, 1);
+        end += std::string("PK\x05\x06", 4);
+        u16(end, 0); u16(end, 0); u16(end, 0xffff); u16(end, 0xffff); u32(end, 0xffffffffu); u32(end, 0xffffffffu); u16(end, 0);
+        std::ofstream out(huge, std::ios::binary | std::ios::trunc);
+        out.seekp(std::streamoff(at));
+        out << central << end;
+    }
+    const std::vector<ArchiveEntry> big4 = Archive::list(huge);
+    check(big4.size() == 1 && big4[0].name == "Big.col" && big4[0].size == three.size() &&
+          romid::of(huge, {"col"}) == romid::of(base + "/loose.col", {"col"}), "zip: one over 4 GB is read, with its zip64 records");
+    unlink(huge.c_str());
+
+    // Discs, large files and arcade sets have an id of their own.
+    const std::string discs = base + "/discs";
+    put(discs + "/Game/Game.cue", "FILE \"Game (Track 1).bin\" BINARY\n  TRACK 01 MODE2/2352\n");
+    put(discs + "/Game/Game (Track 1).bin", std::string(3000, 't'));
+    put(discs + "/Renamed/Other.cue", "FILE \"x.bin\" BINARY\n");
+    put(discs + "/Renamed/x.bin", std::string(3000, 't'));
+    check(!romid::of(discs + "/Game", {}).empty() && romid::of(discs + "/Game", {}) == romid::of(discs + "/Renamed", {}), "id: a disc folder is its first track");
+    const std::string big = discs + "/big.neo", copy = discs + "/copy.neo";
+    for (const std::string &file : {big, copy}) {
+        put(file, "start");
+        check(truncate(file.c_str(), romid::kLargestFile + 100) == 0, "id: a large file is made");
+    }
+    const std::string sampled = romid::of(big, {"neo"});
+    check(sampled.size() > 1 && sampled[0] == 'p' && !romid::exact(sampled) && sampled == romid::of(copy, {"neo"}), "id: a large file is sampled, and not called the same for sure");
+    std::fstream(copy, std::ios::in | std::ios::out | std::ios::binary).seekp(0).write("S", 1);
+    check(romid::of(copy, {"neo"}) != sampled, "id: a change in a sampled block gives another id");
+    put(discs + "/Set.mra", "<misterromdescription><rbf>core</rbf><setname>set</setname></misterromdescription>");
+    put(discs + "/Renamed set.mra", "<misterromdescription><rbf>core</rbf><setname>set</setname><name>x</name></misterromdescription>");
+    check(!romid::of(discs + "/Set.mra", {}).empty() && romid::of(discs + "/Set.mra", {}) == romid::of(discs + "/Renamed set.mra", {}), "id: an arcade game is its core and set name");
+    std::string chd = "MComprHD" + std::string(116, '\0');
+    chd[15] = 5; chd[39] = 100; chd[64] = 7;
+    put(discs + "/a.chd", chd);
+    put(discs + "/b.chd", chd + "other compression");
+    check(romid::of(discs + "/a.chd", {}) == "h100-0700000000000000" && romid::of(discs + "/b.chd", {}) == romid::of(discs + "/a.chd", {}), "id: a CHD is the disc its header names");
+    put(discs + "/whole.bin", std::string(2 * 1024 * 1024, 'w'));
+    db::cache::setFile(discs + "/cache.db");
+    romid::Cache cache;
+    cache.of(discs + "/whole.bin", {});
+    db::cache::Item saved;
+    check(cache.save() && db::cache::get("rom-id", discs + "/whole.bin", saved) && saved.value.find('\t') != std::string::npos,
+          "id: what was read is kept, with what sampling would give");
+    db::cache::setFile("");
+    wipe("'" + base + "'");
+}
+
+}  // namespace identity
 
 } // namespace
 
@@ -792,6 +1018,7 @@ int main() {
         check(index == 0 && type == 's', "a system with its own slot is not changed by the extension");
     }
 
+    identity::tests(base + "-identity");
     wipe(clean);
     std::printf("\n%s\n", failures ? "FAILURES" : "all good");
     return failures ? 1 : 0;

@@ -20,6 +20,15 @@ for name in favorites.txt history.txt hidden-systems.txt preferences.txt systems
         set -- "$@" -C "$from" "$name"
     fi
 done
+# Version choices and playlists: with the database in use only its own count, not the files left from before.
+from=${lists:-$ROOT}
+if [ -f "$from/version-choice.txt" ] && [ ! -L "$from/version-choice.txt" ]; then set -- "$@" -C "$from" version-choice.txt; fi
+if [ -d "$from/playlists" ] && [ ! -L "$from/playlists" ]; then
+    for path in "$from"/playlists/????????.title.txt "$from"/playlists/????????.games.txt; do
+        [ -f "$path" ] && [ ! -L "$path" ] || continue
+        set -- "$@" -C "$from" "playlists/${path##*/}"
+    done
+fi
 [ "$#" -gt 0 ] || fail 'No GUI settings files were found.'
 
 found=

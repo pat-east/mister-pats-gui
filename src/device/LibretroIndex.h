@@ -31,10 +31,10 @@ public:
     // Empty when there is none.
     static std::string fallbackPlatformFor(const std::string &systemKey);
 
-    // Fetches and parses the platform's box art listing, using the cached copy when one is
-    // there. Roughly 9000 names and 2.5 MB over the wire for a big platform, which is why it
-    // is cached on the card rather than fetched per game.
-    bool open(const std::string &platform, Downloader &downloader, const std::string &cacheDir,
+    // Fetches and parses the platform's box art listing, using the cached one when there is
+    // one. Roughly 9000 names and 2.5 MB over the wire for a big platform, which is why its
+    // names are kept in the cache database (db/Cache.h) rather than fetched per game.
+    bool open(const std::string &platform, Downloader &downloader,
               const std::string &mediaFolder = "Named_Boxarts",
               const std::atomic<bool> *cancel = nullptr, bool requireVerifiedTls = false,
               bool allowGithubFallback = false);
@@ -60,8 +60,8 @@ public:
     std::vector<std::string> matchAll(const std::string &title, size_t limit = 12) const;
 
     // Reads a platform listing already on disk — what open() does once it has the file, and
-    // what a test can do without a network.
-    bool parse(const std::string &htmlPath);
+    // what a test can do without a network. `names`, if given, is filled with what it lists, one per line.
+    bool parse(const std::string &htmlPath, std::string *names = nullptr);
 
     // The form matchExact() compares: lower case, spaces collapsed and trimmed, and every
     // character libretro replaces in filenames (& * / : ` < > ? \ |) mapped to '_'.
@@ -77,6 +77,9 @@ public:
     // USA before World before Europe before Japan, everything else last. Decides which entry
     // wins when several titles normalise to the same key.
     static int regionRank(const std::string &filename);
+    // The cover to take for the game `match` names: the same game's of the region that comes first (RegionOrder.h), or `match` itself
+    // when pictures follow the game file.
+    std::string preferred(const std::string &match) const;
 
     // libretro's mirror keeps an alias as a symlink ("Axelay (USA) (Sample).png" -> "Axelay (USA).png"). GitHub's raw server serves such a file as the
     // text of its target, a few bytes, which is no picture. aliasTarget() reads that text: the target's file name when `content` is exactly one plain
@@ -91,6 +94,9 @@ public:
     static constexpr const char *kGithubRaw = "https://raw.githubusercontent.com/libretro-thumbnails";
 
 private:
+    void forget();
+    void add(const std::string &name);
+    bool load(const std::string &list);   // the names saved under this key
     std::string platform_;
     std::map<std::string, std::string> byKey_;   // normalised title -> server filename
     std::map<std::string, std::string> byExact_; // exactKey -> server filename

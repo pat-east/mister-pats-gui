@@ -122,6 +122,7 @@ struct ApiSettings {
 
 class LibrarySource;
 class PlaylistStore;
+class CurationStore;
 class MisterFactsSource;
 class GuiLink;
 class IconSource;
@@ -138,6 +139,7 @@ public:
     // The config can change while the service runs (Allow control, Allow managing games, the token at a new switch-on).
     void setFacts(std::shared_ptr<MisterFactsSource> facts) { facts_ = std::move(facts); }
     void setGui(std::shared_ptr<GuiLink> gui) { gui_ = std::move(gui); }
+    void setCuration(std::shared_ptr<CurationStore> curation) { curation_ = std::move(curation); }
     void setInstall(std::shared_ptr<InstallSource> install);
     void setIni(std::shared_ptr<IniSource> ini) { ini_ = std::move(ini); }
     void setKeys(std::shared_ptr<KeyInput> keys) { keys_ = std::move(keys); }
@@ -155,6 +157,7 @@ private:
     Response status() const;
     bool playRoute(const Request &request, Response &out);
     bool playlistRoute(const Request &request, Response &out);
+    bool curationRoute(const Request &request, Response &out);
     bool misterRoute(const Request &request, Response &out);
     bool iniRoute(const Request &request, Response &out);
     bool controllerRoute(const Request &request, Response &out);
@@ -188,6 +191,7 @@ private:
     std::shared_ptr<LibrarySource> library_;
     std::shared_ptr<PlayControl> play_;
     std::shared_ptr<PlaylistStore> playlists_;
+    std::shared_ptr<CurationStore> curation_;
     std::shared_ptr<MisterFactsSource> facts_;
     std::shared_ptr<GuiLink> gui_;
     std::shared_ptr<IconSource> icons_;

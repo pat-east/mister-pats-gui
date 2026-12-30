@@ -148,6 +148,10 @@ int main() {
     check(SystemCatalog::isSystemFile("Macintosh LC", "Disk605.dsk") && !SystemCatalog::isSystemFile("MACLC", "Shufflepuck.dsk"),
           "the Macintosh LC system disk is a support file; a game next to it is not");
 
+    check(SystemCatalog::isSystemFile("MACLC", "/media/fat/games/MACLC/MacLC.nvr") && SystemCatalog::isSystemFile("MacQuadra800", "PRAM Reset.NVR") &&
+              SystemCatalog::isSystemFile("HP9K715", "hp715_default.eep") && SystemCatalog::isSystemFile("Sun-2", "Sun-2_mkidprom.py") &&
+              !SystemCatalog::isSystemFile("IBMRS6K7248", "7248_SMS_v1.07.img"),
+          "save memory and the Sun-2 script are no games");
     check(SystemCatalog::isSystemFile("MegaDrive", "/media/fat/games/MegaDrive/240p Test Suite.bin") &&
               SystemCatalog::isSystemFile("MegaDrive", "Joystick Test Program.bin") &&
               SystemCatalog::isSystemFile("MegaDrive", "SMB4MD.BIN"),

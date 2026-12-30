@@ -42,9 +42,8 @@ public:
         int smallMaxEdge = 300;
         int quality = 85;
 
-        // Both live on the card, never on the game drive. Parameters so the whole thing can
-        // be exercised against scratch directories.
-        std::string indexCacheDir = kIndexCache;
+        // On the card, never on the game drive. A parameter so the whole thing can be
+        // exercised against scratch directories.
         std::string missesFile = kMissesFile;
         // Where Game info (LaunchBox) left the games' other names; empty = not used.
         std::string launchBoxDir = LaunchBoxMetadata::kDirectory;
@@ -101,15 +100,7 @@ public:
     const std::string &error() const { return error_; }
 
     // Where the list of titles nothing could be found for is written.
-    static constexpr const char *kMissesFile = MISTER_PAT_ROOT "/scrape-misses.txt";
-
-    // A sibling of gamesdb/, deliberately not inside it: that whole directory is treated as
-    // one disposable, atomically-swapped unit by GameDatabase (gamesdb -> gamesdb.old,
-    // gamesdb.new -> gamesdb), and its cleanup only ever knew about the .tsv files that
-    // belong to it. A cache folder living inside it too meant that cleanup could never
-    // actually empty gamesdb.old, which made every rebuild after the first fail outright —
-    // rename() refusing to replace a directory that still has something in it.
-    static constexpr const char *kIndexCache = MISTER_PAT_ROOT "/scrape-index";
+    static constexpr const char *kMissesFile = MISTER_PAT_ROOT "/logs/scrape-misses.txt";
 
 private:
     struct Job {

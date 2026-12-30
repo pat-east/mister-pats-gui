@@ -14,6 +14,8 @@ public:
     bool exists() const override;
     bool load() override;
     std::vector<std::string> pathsFor(const std::string &key) const override;
+    std::vector<std::string> shownPathsFor(const std::string &key) const override;
+    bool needsRomIds() const override { return true; }
     std::vector<DatabaseGroup> groupsFor(const std::string &file) const override;
     bool finishCommit() override;
     bool amendArcade(const ArcadeChange &change, bool *changed = nullptr) override;

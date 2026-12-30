@@ -33,6 +33,8 @@ enum class ArtSize { Small, Grid, Home, Detail };
 struct ArtBounds { int width, height; };
 // The compact display (CRT.md prototype): the standard grid cover is the small one (128), and cells are not scaled with the height.
 inline bool &compactDisplay() { static bool on = false; return on; }
+// The first region of the settings' order ("eu", "us", "jp"): what the systems are called (SystemNames.h). Set by the host.
+inline std::string &systemRegion() { static std::string region = "us"; return region; }
 // The size of a tab icon in the compact display, in pixels: 16 on a 480 line screen, larger on a 240 line one (set by the host).
 inline int &compactTabIconPx() { static int px = 16; return px; }
 inline ArtBounds artBounds(ArtSize size) {

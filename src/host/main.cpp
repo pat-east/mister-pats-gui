@@ -20,6 +20,7 @@
 #include "App.h"
 #include "CoreMraUpdater.h"
 #include "bridge/HostScreens.h"
+#include "db/Cache.h"
 #include "DebugLog.h"
 #include "DiscDriveService.h"
 #include "LibraryScan.h"
@@ -553,6 +554,7 @@ static int runGui(int argc, char **argv) {
     }
 
     const int result = app.run();
+    db::cache::persist();   // the GUI ends (a game starts, the menu, a restart): the cache in RAM goes to the card if it changed
     if (g_stopSignal == SIGINT) DebugLog::warn("run: stopped by SIGINT");
     else if (g_stopSignal == SIGTERM) DebugLog::warn("run: stopped by SIGTERM");
     return result;

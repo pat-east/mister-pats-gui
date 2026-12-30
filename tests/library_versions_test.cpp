@@ -53,6 +53,19 @@ int main() {
         check(out3.size() == 3, "two possible games: nothing is guessed");
     }
 
+    {   // The same name without tags is one game too, and its versions say what they are.
+        const auto file = [](const std::string &path, const std::string &name) { Game g; g.name = name; g.path = path; return g; };
+        GameSystem psx;
+        psx.name = "PlayStation";
+        std::vector<Game> out = GameLibrary::organizeGames(psx, {file("/media/usb0/games/PSX/Game", "Game"), file("/media/usb0/games/PSX/Game.chd", "Game")});
+        check(out.size() == 1 && out[0].versions.size() == 2 && out[0].versions[0].label == "Folder" && out[0].versions[1].label == "CHD",
+              "same name: one game, told apart by the kind of file");
+        out = GameLibrary::organizeGames(snes, {file("/media/usb0/games/snes/pal/Axelay (Europe).sfc", "Axelay (Europe)"), file("/media/usb0/games/snes/new/Axelay (Europe).sfc", "Axelay (Europe)")});
+        check(out.size() == 1 && out[0].versions[0].label == "Europe, pal" && out[0].versions[1].label == "Europe, new", "...else by the folder");
+        out = GameLibrary::organizeGames(snes, {file("/media/fat/games/snes/Axelay.sfc", "Axelay"), file("/media/usb0/games/snes/Axelay.sfc", "Axelay")});
+        check(out.size() == 1 && out[0].versions[0].label == "fat" && out[0].versions[1].label == "usb0", "...else by the drive");
+    }
+
     {   // The floppies of a C64 game are the versions of one game, one label each.
         GameSystem c64;
         c64.name = "C64";
