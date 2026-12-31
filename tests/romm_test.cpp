@@ -12,6 +12,7 @@
 #include "../src/device/GameFacts.h"
 #include "../src/device/MiniJson.h"
 #include "../src/device/RommIndex.h"
+#include "../src/device/RommPlatforms.h"
 #include "../src/device/RommSettings.h"
 
 namespace {
@@ -123,6 +124,24 @@ int main() {
     check(found && found->id == 7, "a file inside a zip: by the zip's name or its own");
     check(loaded.find("/media/fat/games/SNES/Super Mario World (Europe).sfc") == nullptr, "another region's file is another game");
     check(RommIndex::stemKey("Dr. Mario") == "dr. mario", "a dot inside a title is no extension");
+
+    // ---- which system a platform is
+    {
+        using rommplatforms::sameSystem;
+        const std::vector<rommplatforms::System> mine = {{"NES", "NES"}, {"Amiga", "Amiga"}, {"MinimigUSERIO2", "MinimigUSERIO2"}, {"GBA", "Game Boy Advance"},
+                                                         {"GBA_accuracy", "GBA_accuracy"}, {"GBC", "Game Boy Color"}, {"Oddball", "Oddball"}};
+        using Systems = std::vector<size_t>;
+        check(rommplatforms::systemsFor({"sms", "Sega Master System/Mark III"}, 300, {{1, 17}, {0, 4}}, mine).empty(), "a platform without a system goes nowhere, whatever names match");
+        check(rommplatforms::systemsFor({"supergrafx", "PC Engine SuperGrafx"}, 1, {{0, 1}}, mine).empty(), "one game of the same name is no proof");
+        check(rommplatforms::systemsFor({"amiga", "Amiga"}, 3000, {{0, 2900}, {1, 40}, {2, 30}}, mine) == (Systems{1, 2}), "the name decides, not the number of games");
+        check(rommplatforms::systemsFor({"gba", "Game Boy Advance"}, 1700, {{3, 1700}, {4, 1700}, {5, 9}}, mine) == (Systems{3, 4}), "both cores of a system get its games");
+        check(rommplatforms::systemsFor({"famicom", "Family Computer"}, 2846, {{0, 2846}}, mine) == Systems{0}, "the Famicom is the NES");
+        check(rommplatforms::systemsFor({"thing", "A Thing"}, 100, {{6, 60}, {0, 5}}, mine) == Systems{6}, "an unknown name: the system with most of its games");
+        check(sameSystem({"atari7800"}, "ATARI7800", "Atari 7800") && sameSystem({"philips-cd-i", "Philips CD-i"}, "CD-i", "CD-i") && sameSystem({"psx", "PlayStation"}, "PSX_DualSDRAM", "PSX_DualSDRAM") &&
+              sameSystem({"neogeoaes", "Neo Geo AES"}, "NeoGeo_24MHz_cpu_only", "NeoGeo_24MHz_cpu_only") && sameSystem({"rca-studio-ii", "RCA Studio II"}, "Studio-II", "Studio II") &&
+              sameSystem({"dos", "DOS"}, "AO486", "PC (486)") && sameSystem({"lynx", "Atari Lynx"}, "AtariLynx", "Atari Lynx") && sameSystem({"gb", "Game Boy"}, "GAMEBOY", "Game Boy"), "the names of systems and cores");
+        check(!sameSystem({"gb", "Game Boy"}, "GBC", "Game Boy Color") && !sameSystem({"neogeoaes"}, "NeoGeo-CD", "Neo Geo CD") && !sameSystem({"nes"}, "SNES", "SNES"), "and not their neighbours");
+    }
 
     // ---- PC (486): RomM knows the folder the MGL mounts, not the MGL
     using Folders = std::vector<std::string>;

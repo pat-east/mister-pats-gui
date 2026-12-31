@@ -20,7 +20,7 @@
 class RommImport {
 public:
     // One system of the game list: its database key and the paths of its games.
-    struct System { std::string key; std::vector<std::string> paths; };
+    struct System { std::string key, name; std::vector<std::string> paths; };
 
     ~RommImport();
     void begin(const RommCredentials &login, std::vector<System> systems, const std::string &directory);

@@ -1274,6 +1274,10 @@ void AppLibraryAdapter::startBoxartSearch(const GameRef &ref) {
     BoxartChooser::Request request;
     request.systemKey = sys->dbKey;
     request.path = ref.id;
+    if (const Game *game = findGame(*sys, ref.id)) {
+        request.versions.push_back(game->path);
+        for (const Game::Variant &version : game->versions) request.versions.push_back(version.path);
+    }
     request.title = ::GameLibrary::nameFor(*sys, ref.id);
     request.base = coverBase(*sys, ref.id);
     if (request.base.empty()) return;

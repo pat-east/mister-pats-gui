@@ -116,7 +116,7 @@ $(GAMEINFO): game_info_test.cpp ../src/device/GameInfoStore.cpp ../src/device/Ga
 	$(CXX) $(CXXFLAGS) game_info_test.cpp ../src/device/GameInfoStore.cpp ../src/device/MiniJson.cpp ../src/device/SafeFileWrite.cpp \
 	    ../src/device/ScreenScraperNames.cpp -o $@
 
-$(ROMM): romm_test.cpp ../src/device/RommSettings.cpp ../src/device/RommSettings.h ../src/device/RommIndex.cpp ../src/device/RommIndex.h \
+$(ROMM): romm_test.cpp ../src/device/RommPlatforms.h ../src/device/RommSettings.cpp ../src/device/RommSettings.h ../src/device/RommIndex.cpp ../src/device/RommIndex.h \
          ../src/device/GameFacts.h ../src/device/GameInfoStore.cpp ../src/device/MiniJson.cpp ../src/device/SafeFileWrite.cpp ../src/device/ScreenScraperNames.cpp
 	@mkdir -p $(BUILDDIR)
 	$(CXX) $(CXXFLAGS) romm_test.cpp ../src/device/RommSettings.cpp ../src/device/RommIndex.cpp ../src/device/GameInfoStore.cpp \

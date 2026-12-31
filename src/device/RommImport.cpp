@@ -12,6 +12,7 @@
 #include "MiniJson.h"
 #include "Paths.h"
 #include "RommClient.h"
+#include "RommPlatforms.h"
 
 namespace {
 
@@ -100,6 +101,8 @@ void RommImport::run(RommCredentials login, std::vector<System> systems, std::st
     std::string why;
     JsonValue platforms;
     std::vector<std::vector<RommIndex::Entry>> found(systems.size());
+    std::vector<rommplatforms::System> known;
+    for (const System &s : systems) known.push_back({s.key, s.name});
     bool failed = !fetchJson(login, "/api/platforms", cancel_, platforms, why);
     if (!failed && !platforms.isArray()) { failed = true; why = "Your RomM server sent no list of platforms."; }
 
@@ -123,6 +126,7 @@ void RommImport::run(RommCredentials login, std::vector<System> systems, std::st
             // Every ROM of the platform, with the systems its file name matches.
             std::vector<std::vector<RommGameList::Match>> roms;
             std::map<size_t, size_t> hits;   // system -> matching ROMs
+            size_t seen = 0;                 // ROMs of the platform
             const std::string id = std::to_string((*p)["id"].asInteger());
             for (size_t offset = 0; offset < kMaxRomsPerPlatform; offset += kPage) {
                 JsonValue page;
@@ -135,6 +139,7 @@ void RommImport::run(RommCredentials login, std::vector<System> systems, std::st
                 for (const JsonValue &rom : items.items) {
                     RommIndex::Entry e;
                     if (!RommIndex::fromJson(rom, e)) continue;
+                    ++seen;
                     std::vector<RommGameList::Match> match = games.match(e);
                     if (match.empty()) continue;
                     for (const RommGameList::Match &m : match) ++hits[m.system];
@@ -144,14 +149,16 @@ void RommImport::run(RommCredentials login, std::vector<System> systems, std::st
             }
             if (failed) break;
             if (!hits.empty()) {
-                size_t best = hits.begin()->first;
-                for (const auto &h : hits) if (h.second > hits[best]) best = h.first;
-                for (auto &rom : roms)
-                    for (RommGameList::Match &m : rom)
-                        if (m.system == best)
-                            for (RommIndex::Entry &e : m.entries) found[best].push_back(std::move(e));
-                DebugLog::info("RomM: " + name + ": " + std::to_string(hits[best]) + " of " + std::to_string(roms.size()) +
-                               " matched games go to " + systems[best].key);
+                const std::vector<std::string> names{(*p)["slug"].asString(), (*p)["fs_slug"].asString(), (*p)["name"].asString(), (*p)["display_name"].asString()};
+                const std::vector<size_t> to = rommplatforms::systemsFor(names, seen, hits, known);
+                for (const size_t system : to) {
+                    for (auto &rom : roms)
+                        for (RommGameList::Match &m : rom)
+                            if (m.system == system)
+                                for (RommIndex::Entry &e : m.entries) found[system].push_back(std::move(e));
+                    DebugLog::info("RomM: " + name + ": " + std::to_string(hits[system]) + " of " + std::to_string(seen) + " games go to " + systems[system].key);
+                }
+                if (to.empty()) DebugLog::info("RomM: " + name + ": none of your systems (" + std::to_string(roms.size()) + " of " + std::to_string(seen) + " games have the name of one)");
             }
             ++platformsDone_;
         }

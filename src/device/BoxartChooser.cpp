@@ -13,6 +13,7 @@
 #include "DebugLog.h"
 #include "Downloader.h"
 #include "LibretroIndex.h"
+#include "RommClient.h"
 #include "MediaScraper.h"
 #include "ScreenScraperNames.h"
 #include "ScreenScraperService.h"
@@ -85,6 +86,7 @@ std::string BoxartChooser::noteFromName(const std::string &name) {
 
 bool BoxartChooser::usable(const std::string &systemKey) const {
     if (!LibretroIndex::platformFor(systemKey).empty()) return true;
+    if (sources_.romm && sources_.romm->configured() && access(RommIndex::cacheFile(sources_.rommDirectory, systemKey).c_str(), R_OK) == 0) return true;
     if (sources_.theGamesDb && sources_.theGamesDb->configured() && theGamesDbPlatformName(systemKey)) return true;
     if (sources_.screenScraper && sources_.screenScraperEnabled && sources_.screenScraperEnabled() && ScreenScraperNames::boxartSystemId(systemKey) > 0) {
         const ScreenScraperCredentials c = ScreenScraperSettings::load();
@@ -153,6 +155,9 @@ void BoxartChooser::work(unsigned generation, Request request) {
         ++snapshot_.serial;
     };
 
+    const RommCredentials rommLogin = sources_.romm ? sources_.romm->credentials() : RommCredentials();
+    RommIndex rommIndex;
+    const bool romm = rommLogin.configured() && rommIndex.load(RommIndex::cacheFile(sources_.rommDirectory, request.systemKey));
     const bool libretro = !LibretroIndex::platformFor(request.systemKey).empty();
     const bool theGamesDb = sources_.theGamesDb && sources_.theGamesDb->configured() && theGamesDbPlatformName(request.systemKey);
     bool screenScraper = false;
@@ -163,6 +168,7 @@ void BoxartChooser::work(unsigned generation, Request request) {
     }
     {
         std::lock_guard<std::mutex> lock(mutex_);
+        if (romm) snapshot_.sources.push_back({"RomM", false, ""});
         if (libretro) snapshot_.sources.push_back({"libretro", false, ""});
         if (theGamesDb) snapshot_.sources.push_back({"TheGamesDB", false, ""});
         if (screenScraper) snapshot_.sources.push_back({"ScreenScraper", false, ""});
@@ -177,6 +183,33 @@ void BoxartChooser::work(unsigned generation, Request request) {
         ++snapshot_.serial;
     };
     const std::string problems;   // the Failed phase is not used: a search always ends Ready, and each source says what it had to say
+
+    // ---- RomM: the cover of the very file
+    if (romm) {
+        std::string problem;
+        const RommIndex::Entry *entry = rommIndex.find(request.path);
+        for (size_t i = 0; !entry && i < request.versions.size(); ++i) entry = rommIndex.find(request.versions[i]);
+        if (entry && !entry->cover.empty()) {
+            Entry e;
+            e.file = tempName();
+            int status = 0;
+            std::string why;
+            const bool got = RommClient::fetchCover(rommLogin, entry->cover, e.file, status, &why) && status == 200;
+            ImagePtr image = got ? Image::load(e.file) : nullptr;
+            if (image && image->valid()) {
+                e.shown.id = "rm" + std::to_string(++counter_);
+                e.shown.source = "RomM";
+                e.shown.thumb = thumbnailOf(image);
+                add(generation, std::move(e));
+            } else {
+                unlink(e.file.c_str());
+                if (status == 401 || status == 403) problem = "RomM did not accept the login";
+                else if (status == 0) problem = "RomM could not be reached";
+            }
+        }
+        report("RomM", problem);
+        if (stale(generation)) return;
+    }
 
     // ---- libretro: every entry of the cover list that is this title
     std::string lrProblem;

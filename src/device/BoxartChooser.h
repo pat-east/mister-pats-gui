@@ -9,13 +9,16 @@
 #include <vector>
 
 #include "Image.h"
+#include "RommIndex.h"
 
 class TheGamesDBClient;
 class ScreenScraperService;
+class RommClient;
 
 // The box art picker's lookup (Game options -> Set different box art): asks every source the user has set up for the covers of ONE game and lets the
 // user take one of them as the game's box art. Nothing runs by itself: a search starts when the picker opens and ends when it closes.
 //
+//   RomM          the cover the user's own server has for the game, first. Needs a Game info run with RomM, which tells which ROM the game is.
 //   libretro      every entry of the platform's cover list that is the same title (other regions, revisions), the sibling system's list when the
 //                 system's own has none. No account.
 //   TheGamesDB    every front cover of the entries that match the title on the system's platform. Needs the user's API key; two API calls.
@@ -29,7 +32,7 @@ public:
     enum class Phase { Idle, Searching, Ready, Failed };
     struct Candidate {
         std::string id;       // "lr1", "tg2", "ss0": opaque for the GUI
-        std::string source;   // "libretro", "TheGamesDB", "ScreenScraper"
+        std::string source;   // "RomM", "libretro", "TheGamesDB", "ScreenScraper"
         std::string note;     // region or entry title; may be empty
         ImagePtr thumb;       // at most 245 px, null if it could not be decoded
     };
@@ -48,12 +51,15 @@ public:
         std::string title;       // the game's name as the library shows it
         std::string base;        // where its box art lives, without the extension (<dir>/media/<name>)
         std::string path;        // the game's file (to take it off the list of games without a cover)
+        std::vector<std::string> versions;   // its other files: RomM may have only one of them
         bool arcade = false;
         std::string romName;     // Arcade: the ROM's zip name for ScreenScraper
         int refPlatformId = 0;   // the user's reference to a game of ScreenScraper (looked up by the caller: the picker runs on its own thread)
         long long refGameId = 0;
     };
     struct Sources {
+        const RommClient *romm = nullptr;
+        std::string rommDirectory = RommIndex::kDirectory;
         TheGamesDBClient *theGamesDb = nullptr;
         ScreenScraperService *screenScraper = nullptr;
         std::function<bool()> screenScraperEnabled;

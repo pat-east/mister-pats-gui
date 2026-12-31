@@ -41,7 +41,7 @@ const MenuCategory &table() {
                   kLanguage, PATSGUI_COUNT(kLanguage)),
             heading("library.romm.heading", "RomM"),
             status("library.romm", "Status",
-                   "Your own RomM server (romm.app). When it is set up it comes before every other source: Game info reads the facts and descriptions of your games from it, and Prepare box art takes its covers first. Games are matched by their file name. Select this row to test the connection.",
+                   "Your own RomM server (romm.app). When it is set up it comes before every other source: Game info reads the facts and descriptions of your games from it, and Prepare box art takes its covers first. Covers that are already there stay; Set different box art offers RomM's for a single game. Games are matched by their file name. Select this row to test the connection.",
                    "New: connection check, result in the row; without a server: opens the address entry"),
             status("library.romm.url", "Server",
                    "The address of your RomM server, for example http://192.168.1.20:8080. Plain http:// works only for an address on your home network; use https:// for anything else. Leave the entry empty to remove it.",

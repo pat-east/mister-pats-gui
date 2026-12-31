@@ -72,7 +72,7 @@ void GameInfoJob::start(const GameDatabase &database, const std::vector<std::str
             if (!platform.empty()) { wanted_[platform].push_back(system.key); ++launchBoxSystems; }
         }
         if (rommResult_.selected && rommLogin_.configured()) {
-            RommImport::System s{system.key, {}};
+            RommImport::System s{system.key, system.name, {}};
             for (const std::string &path : database.pathsFor(system.key))
                 if (!SystemCatalog::isSystemFile(system.key, path)) s.paths.push_back(path);
             if (!s.paths.empty()) rommSystems_.push_back(std::move(s));

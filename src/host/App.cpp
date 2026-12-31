@@ -173,6 +173,7 @@ bool App::initialize(const Options &options) {
     });
     {   // the box art picker asks the same sources as the box art run
         BoxartChooser::Sources sources;
+        sources.romm = &romm_;
         sources.theGamesDb = &theGamesDB_;
         sources.screenScraper = &screenScraper_;
         sources.screenScraperEnabled = [this] { return preferences_.screenScraperEnabled(); };

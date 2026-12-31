@@ -61,7 +61,8 @@ and `ROMM_PASSWORD`. The file is read when the GUI starts, so restart the GUI (o
 
 - **Facts:** RomM, then ScreenScraper, then libretro and LaunchBox, then TheGamesDB. RomM's rating replaces the others' when it has one.
 - **Description:** RomM, then ScreenScraper, then TheGamesDB.
-- **Covers:** RomM, then libretro, then TheGamesDB, then ScreenScraper.fr. A cover already on the card is kept. A game RomM had no cover
+- **Covers:** RomM, then libretro, then TheGamesDB, then ScreenScraper.fr. A cover that is there already is
+  kept; Set different box art lists RomM's first, to change a single game's. A game RomM had no cover
   for is not asked again for 30 days (`boxart-misses.tsv`, source `romm`); a new Game info run with RomM makes it
   ask again, and so does Settings → Library → Missing box art when the last answer is more than 12 hours old.
 
@@ -89,6 +90,7 @@ FTP access can read it. A read-only token is the safer choice.
 | `src/device/RommSettings.*` | The settings file and the address rules (`tests/romm_test.cpp`). |
 | `src/device/RommClient.*` | The connection test and the request function. |
 | `src/device/RommIndex.*` | The per-system file: reading RomM's answer, writing, finding a game by file name. |
+| `src/device/RommPlatforms.h` | Which system a platform of the server is: by name, else by having most of its ROMs. |
 | `src/device/RommImport.*` | The Game info part, on a worker thread. |
 | `src/device/GameInfoJob.*`, `src/device/MediaScraper.*` | Game info runs RomM after libretro and LaunchBox; box art asks it first. |
 | `src/host/bridge/AppLibraryAdapter.cpp` | Facts and description in the detail view and filters. |
@@ -96,4 +98,4 @@ FTP access can read it. A read-only token is the safer choice.
 
 ## Not built yet
 
-RomM in the box art picker (Set different box art), replacing covers already on the card with RomM's, matching by title or hash.
+Matching by title or hash.
