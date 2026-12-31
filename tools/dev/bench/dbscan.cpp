@@ -1,9 +1,12 @@
 // Device check (milestone 1): "Build game list" into a database gives what is in the device's game list. A full scan, then a scan of one system
 // (the others are carried over). Writes only below the folder named on the command line. Not part of the GUI or a release.
+// With a system name as second argument: only times scans of that system, on a copy of the device's database put there as scan.db
+// (and of its cache.db, so that no file is read again). The log lines of the scan go to the GUI's log.
 #include <cstdio>
 #include <sys/time.h>
 
 #include "DbGameDatabase.h"
+#include "db/Cache.h"
 #include "LegacyGameLibrary.h"
 #include "LibraryScan.h"
 
@@ -51,9 +54,16 @@ static void compare(const std::string &file, const std::string &work) {
 }
 
 int main(int argc, char **argv) {
-    if (argc != 2) return 2;
+    if (argc != 2 && argc != 3) return 2;
     const std::string file = std::string(argv[1]) + "/scan.db", work = "/tmp/dbscan-work";
     const auto database = [&] { return std::unique_ptr<GameDatabase>(new DbGameDatabase(file, work, false)); };
+    if (argc == 3) {
+        db::cache::setFile(std::string(argv[1]) + "/cache.db");
+        LibraryScan scan(database());
+        for (int i = 0; i < 2; ++i)
+            if (!run(scan, "scan of one system", {argv[2]})) return 1;
+        return 0;
+    }
     {
         LibraryScan scan(database());
         if (!run(scan, "full scan", {})) return 1;

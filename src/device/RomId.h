@@ -41,6 +41,7 @@ public:
     Cache();
     // The same as of(), reading only what is new or has changed.
     std::string of(const std::string &path, const std::vector<std::string> &extensions);
+    void forget(const std::string &path) { entries_.erase(path); }   // the next of() reads it, whatever its size and time say
     bool save();   // keeps what was read since the last time
     // Looks for collisions among the ids taken and writes what it finds to the log: how often the sampled method would have given two
     // different files the same id (tried on every file that was read through), and the sampled files that share one.

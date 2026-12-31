@@ -3259,7 +3259,7 @@ components:
         region: { type: string, description: "For example `us`, `eu`, `jp`; empty when the name says none." }
         release: { type: string, description: "Empty for a release; else for example `beta`, `proto`, `hack`." }
         revision: { type: integer }
-        state: { type: string, enum: [ok, missing, offline, ambiguous, proposal], description: "`ok`: the file is there." }
+        state: { type: string, enum: [ok, missing, offline, ambiguous, proposal, unlisted], description: "`ok`: the file is there and listed. `unlisted`: it is there, but the game list leaves it out (no game, deeper than the scan reads); not a lost game." }
         preferred: { type: boolean, description: The version a plain start takes (an MSU-1 version still goes first). }
 
     CurationEntry:

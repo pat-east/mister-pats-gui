@@ -57,6 +57,10 @@ void LibraryScan::startJumpStart(const std::vector<std::string> &roots,
 void LibraryScan::startWithLimits(const std::vector<std::string> &roots,
                                  size_t maxTitlesPerSystem, size_t maxArcadeTitles,
                                  const std::vector<std::string> &systemKeys, unsigned depth) {
+    if (open_) {
+        databaseOwner_ = open_();
+        database_ = databaseOwner_.get();
+    }
     depth_ = depth < 1 ? 1 : depth;
     roots_ = roots.empty() ? detectRoots() : roots;
     onlyKeys_.clear();
@@ -97,8 +101,8 @@ void LibraryScan::cancel() {
 float LibraryScan::progress() const {
     if (state_ == State::Done) return 1.0f;
     if (state_ == State::Writing) {
-        const size_t total = database_.finishTotal();
-        return total ? float(database_.finishDone()) / float(total) : 1.0f;
+        const size_t total = database_->finishTotal();
+        return total ? float(database_->finishDone()) / float(total) : 1.0f;
     }
     if (position_ >= queue_.size() && arcadeStarted_) return arcade_.progress();
     if (queue_.empty()) return 0.0f;
@@ -129,7 +133,7 @@ std::string LibraryScan::statusLine() const {
         return buffer;
     case State::Writing:
         std::snprintf(buffer, sizeof(buffer), "Saving game lists: %zu of %zu",
-                      database_.finishDone(), database_.finishTotal());
+                      database_->finishDone(), database_->finishTotal());
         return buffer;
     case State::Done:
         std::snprintf(buffer, sizeof(buffer), "%zu systems and %zu games added to the saved list",
@@ -396,8 +400,8 @@ bool LibraryScan::prepareArcade() {
     record.group = "Arcade";
     record.dir = home;
 
-    if (!database_.writeSystem(record, all)) {
-        fail(database_.lastError());
+    if (!database_->writeSystem(record, all)) {
+        fail(database_->lastError());
         return false;
     }
 
@@ -415,7 +419,7 @@ bool LibraryScan::prepareArcade() {
 bool LibraryScan::writeArcadeStep() {
     if (arcadeListsDone_ < arcadeLists_.size()) {
         const ArcadeList &list = arcadeLists_[arcadeListsDone_++];
-        if (!database_.writeGroupList(list.key, list.paths)) fail(database_.lastError());
+        if (!database_->writeGroupList(list.key, list.paths)) fail(database_->lastError());
         return true;
     }
 
@@ -424,9 +428,9 @@ bool LibraryScan::writeArcadeStep() {
     if (arcadeListsDone_ == arcadeLists_.size()) {
         ++arcadeListsDone_;
         if (!manufacturers_.empty() &&
-            (!database_.writeGroupCatalog(GameDatabase::kArcadeManufacturers, manufacturers_) ||
-             !database_.writeGroupCatalog(GameDatabase::kArcadeCategories, categories_)))
-            fail(database_.lastError());
+            (!database_->writeGroupCatalog(GameDatabase::kArcadeManufacturers, manufacturers_) ||
+             !database_->writeGroupCatalog(GameDatabase::kArcadeCategories, categories_)))
+            fail(database_->lastError());
         return true;
     }
     return false;
@@ -437,19 +441,19 @@ bool LibraryScan::writeArcadeStep() {
 bool LibraryScan::carryOverStep() {
     if (carryPosition_ < carry_.size()) {
         const DatabaseSystem &saved = carry_[carryPosition_++];
-        const std::vector<std::string> paths = database_.pathsFor(saved.key);
-        if (!paths.empty() && !database_.writeSystem(saved, paths)) fail(database_.lastError());
+        const std::vector<std::string> paths = database_->pathsFor(saved.key);
+        if (!paths.empty() && !database_->writeSystem(saved, paths)) fail(database_->lastError());
         return true;
     }
     if (carryArcadeGroups_) {
         carryArcadeGroups_ = false;
         for (const char *file : {GameDatabase::kArcadeManufacturers, GameDatabase::kArcadeCategories}) {
-            const std::vector<DatabaseGroup> groups = database_.groupsFor(file);
+            const std::vector<DatabaseGroup> groups = database_->groupsFor(file);
             if (groups.empty()) continue;
             for (const DatabaseGroup &group : groups) {
-                if (!database_.writeGroupList(group.key, database_.pathsFor(group.key))) { fail(database_.lastError()); return true; }
+                if (!database_->writeGroupList(group.key, database_->pathsFor(group.key))) { fail(database_->lastError()); return true; }
             }
-            if (!database_.writeGroupCatalog(file, groups)) fail(database_.lastError());
+            if (!database_->writeGroupCatalog(file, groups)) fail(database_->lastError());
         }
         return true;
     }
@@ -519,11 +523,11 @@ void LibraryScan::step() {
             if (!gamefolders::contains(writeRoots, folder)) writeRoots.push_back(folder);
         if (partial()) {
             // Only the chosen systems are read; the rest of the saved game list stays as it is and is copied across below.
-            if (!database_.load() || database_.empty()) {
+            if (!database_->load() || database_->empty()) {
                 fail("There is no saved game list to update yet. Scan all systems first.");
                 return;
             }
-            if (!database_.missingRoots().empty()) {
+            if (!database_->missingRoots().empty()) {
                 fail("A drive of your saved game list is not connected. Connect it, or scan all systems.");
                 return;
             }
@@ -532,17 +536,17 @@ void LibraryScan::step() {
                 if (std::find(onlyKeys_.begin(), onlyKeys_.end(), lowerCase(entry.key)) != onlyKeys_.end()) chosen.push_back(entry);
             queue_ = std::move(chosen);
             hasArcade_ = hasArcade && std::find(onlyKeys_.begin(), onlyKeys_.end(), "arcade") != onlyKeys_.end();
-            for (const DatabaseSystem &saved : database_.systems())
+            for (const DatabaseSystem &saved : database_->systems())
                 if (std::find(onlyKeys_.begin(), onlyKeys_.end(), lowerCase(saved.key)) == onlyKeys_.end()) carry_.push_back(saved);
             carryArcadeGroups_ = std::find(onlyKeys_.begin(), onlyKeys_.end(), "arcade") == onlyKeys_.end();
             for (const std::string &root : detectRoots())   // the saved lists of the other systems may name any connected drive
                 if (std::find(writeRoots.begin(), writeRoots.end(), root) == writeRoots.end()) writeRoots.push_back(root);
-            for (const std::string &root : database_.roots())
+            for (const std::string &root : database_->roots())
                 if (!root.empty() && !gamefolders::contains(writeRoots, root)) writeRoots.push_back(root);
         }
 
-        if (!database_.beginWrite(writeRoots)) {
-            fail(database_.lastError());
+        if (!database_->beginWrite(writeRoots)) {
+            fail(database_->lastError());
             return;
         }
 
@@ -569,7 +573,7 @@ void LibraryScan::step() {
         // frame, so a few extra filesystem operations here are the last place anyone notices
         // them. This is what clears out whatever the *previous* rebuild's finishWrite() swap
         // left behind — see GameDatabase::pruneOldGenerationStep().
-        database_.pruneOldGenerationStep();
+        database_->pruneOldGenerationStep();
 
         if (carryOverStep()) return;   // a partial scan: the saved lists of the systems that are not rebuilt, one per step
 
@@ -677,8 +681,8 @@ void LibraryScan::step() {
             record.dir = system.dir;
             record.discBased = system.discBased;
 
-            if (!database_.writeSystem(record, games)) {
-                fail(database_.lastError());
+            if (!database_->writeSystem(record, games)) {
+                fail(database_->lastError());
                 return;
             }
 
@@ -686,7 +690,7 @@ void LibraryScan::step() {
             games_ += games.size();
         }
 
-        identify_ = database_.needsRomIds() ? games : std::vector<std::string>();   // only the database asks what a file is
+        identify_ = database_->needsRomIds() ? games : std::vector<std::string>();   // only the database asks what a file is
         identified_ = 0;
         if (identify_.empty()) finishSystem(games.size());
         return;
@@ -696,19 +700,19 @@ void LibraryScan::step() {
         if (!writeStarted_) {
             writeStarted_ = true;
             phaseStartedMs_ = nowMs();
-            if (!database_.beginFinish()) {
-                fail(database_.lastError());
+            if (!database_->beginFinish()) {
+                fail(database_->lastError());
                 return;
             }
             // Nothing to write a catalogue line for — go straight to committing rather
             // than waiting for a finishStep() call that would never have anything to do.
-            if (database_.finishTotal() > 0) return;
-        } else if (database_.finishStep()) {
+            if (database_->finishTotal() > 0) return;
+        } else if (database_->finishStep()) {
             return;   // one more line written this call; more still to go
         }
 
-        if (!database_.finishCommit()) {
-            fail(database_.lastError());
+        if (!database_->finishCommit()) {
+            fail(database_->lastError());
             return;
         }
         {

@@ -4,6 +4,7 @@
 #include "../SystemCatalog.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cstdio>
 #include <cstdlib>
 #include <ctime>
@@ -406,7 +407,7 @@ struct Context {
     std::vector<Root> roots;   // as stored, by number
     std::function<std::string(const std::string &, const std::string &)> fingerprint;
     std::function<bool(const std::string &)> mounted;
-    long moved = 0, missing = 0, offline = 0, undecided = 0;   // what changed
+    long moved = 0, missing = 0, offline = 0, undecided = 0, unlisted = 0;   // what changed
 };
 
 std::string baseName(const std::string &path) { return path.substr(path.find_last_of('/') + 1); }
@@ -463,7 +464,7 @@ bool moveFile(Database &d, const std::vector<Root> &under, long long file, const
     return ok;
 }
 
-struct Lost { long long id; std::string game, path, state; };
+struct Lost { long long id; std::string game, rootId, path, state; };
 struct Fresh { size_t row; std::string rootId, full; long long size = -1; std::map<std::string, std::string> hashes; bool taken = false; };
 
 // Where a file stands in its list and what its name says about it.
@@ -471,6 +472,19 @@ bool storeFacts(Database &d, long long file, long long sort, const std::string &
     return Statement(d, "UPDATE tbl_game_file SET gfl_sort = ?, gfl_region = NULLIF(?, ''), gfl_release = NULLIF(?, ''), gfl_revision = NULLIF(?, 0) "
                         "WHERE gfl_id = ?")
         .number(sort).text(region).text(release).number(revision).number(file).run();
+}
+
+// The file (or the disc in its folder) is where it was: a list that leaves it out does not make it lost. A scan leaves out what is
+// no game, what lies deeper than it reads, and after "jump start" most of everything.
+bool stillThere(const std::string &path) {
+    struct stat st;
+    if (stat(path.c_str(), &st) != 0) return false;
+    return S_ISREG(st.st_mode) || (S_ISDIR(st.st_mode) && !romid::of(path, {}).empty());
+}
+
+std::string lowered(std::string text) {
+    for (char &c : text) c = char(std::tolower(static_cast<unsigned char>(c)));
+    return text;
 }
 
 // Which of the files that are new in this list are files that are gone (docs/CURATION.md, 3.2 and 3.9). Exactly one certain
@@ -526,6 +540,9 @@ bool reconcile(Database &d, Context &context, const std::vector<Lost> &lost, std
     }
 
     bool ok = true;
+    // A card that does not tell capitals apart says the old name is there when only they changed.
+    std::set<std::string> arriving;
+    for (const Fresh &f : fresh) arriving.insert(lowered(f.full));
     for (size_t i = 0; i < lost.size(); ++i) {
         const Lost &gone = lost[i];
         const Match &m = matches[i];
@@ -539,6 +556,14 @@ bool reconcile(Database &d, Context &context, const std::vector<Lost> &lost, std
             ok = moveFile(d, context.roots, gone.id, f.rootId, row.path) && ok;
             ++context.moved;
             ok = storeFacts(d, gone.id, (long long)f.row, row.region, row.release, row.revision) && ok;
+            continue;
+        }
+        const std::string full = join(context.roots, gone.rootId, gone.path);
+        if (!arriving.count(lowered(full)) && stillThere(full)) {
+            if (gone.state == "unlisted") continue;
+            ok = setCandidates(d, gone.id, {}, "") && ok;
+            ok = Statement(d, "UPDATE tbl_game_file SET gfl_state = 'unlisted' WHERE gfl_id = ?").number(gone.id).run() && ok;
+            ++context.unlisted;
             continue;
         }
         const std::vector<size_t> none;
@@ -597,10 +622,12 @@ bool replaceSystemFiles(Database &d, Context &context, const std::string &system
         }
     }
     // Games none of whose files was ever read: their id is made of the title, until a scan can read one.
+    // CROSS JOIN: the game's files first. Left to itself SQLite starts at the index by algorithm and goes through every ROM id
+    // of the library for every game, minutes on the device (Issue #12).
     std::vector<std::string> unread;
     {
         Statement s(d, "SELECT g.gam_id FROM tbl_game g WHERE g.gam_sys_key = ? AND NOT EXISTS (SELECT 1 FROM tbl_game_file f "
-                       "JOIN tbl_file_hash h ON h.fhs_gfl_id = f.gfl_id AND h.fhs_algo = 'rom' WHERE f.gfl_gam_id = g.gam_id)");
+                       "CROSS JOIN tbl_file_hash h ON h.fhs_gfl_id = f.gfl_id AND h.fhs_algo = 'rom' WHERE f.gfl_gam_id = g.gam_id)");
         s.text(system);
         while (s.row()) unread.push_back(s.textAt(0));
     }
@@ -618,17 +645,48 @@ bool replaceSystemFiles(Database &d, Context &context, const std::string &system
     Statement file(d, "INSERT INTO tbl_game_file (gfl_gam_id, gfl_rot_id, gfl_path, gfl_region, gfl_release, gfl_revision, gfl_sort, gfl_state) "
                       "VALUES (?, ?, ?, NULLIF(?, ''), NULLIF(?, ''), NULLIF(?, 0), ?, 'ok')");
     bool ok = true;
+    // A known place that holds another ROM now, while its own ROM is at a new place: the file was moved there and another one took
+    // its name. It moves like any other, with what the user did, and the one in its old place is a new file (Issue #12).
+    std::set<size_t> movedIn;                                   // rows such a file went to
+    std::set<std::pair<std::string, std::string>> vacated;      // the places it left
+    {
+        std::multimap<std::string, size_t> arrived;   // ROM id -> rows at places that are new
+        for (size_t i = 0; i < rows.size(); ++i)
+            if (!rows[i].romId.empty() && !known.count({std::to_string(rows[i].rootId), rows[i].path})) arrived.emplace(rows[i].romId, i);
+        for (size_t i = 0; i < rows.size() && !arrived.empty(); ++i) {
+            const auto it = known.find({std::to_string(rows[i].rootId), rows[i].path});
+            if (it == known.end() || rows[i].romId.empty()) continue;
+            const std::string before = storedHash(d, it->second.id, "rom");
+            if (before.empty() || before == rows[i].romId) continue;
+            const auto range = arrived.equal_range(before);
+            if (range.first == range.second) continue;   // replaced where it lies (an update): the entry stays
+            auto to = range.first;
+            bool named = false;
+            for (auto other = range.first; other != range.second && !named; ++other)
+                if ((named = baseName(rows[other->second].path) == baseName(rows[i].path))) to = other;
+            if (!named && !romid::exact(before) && std::next(range.first) != range.second) continue;
+            const FileRow &row = rows[to->second];
+            ok = moveFile(d, context.roots, it->second.id, std::to_string(row.rootId), row.path) && ok;
+            ok = storeFacts(d, it->second.id, (long long)to->second, row.region, row.release, row.revision) && ok;
+            ++context.moved;
+            it->second.wanted = true;
+            movedIn.insert(to->second);
+            vacated.insert(it->first);
+            arrived.erase(to);
+        }
+    }
     std::vector<Fresh> fresh;
     std::map<std::pair<std::string, std::string>, size_t> present;   // a known file -> its row
     for (size_t i = 0; i < rows.size(); ++i) {
         const FileRow &row = rows[i];
         const std::string rootId = std::to_string(row.rootId);
         const auto it = known.find({rootId, row.path});
-        if (it == known.end()) {
+        if (it == known.end() || vacated.count({rootId, row.path})) {
             Fresh f;
             f.row = i;
             f.rootId = rootId;
             f.full = join(context.roots, rootId, row.path);
+            f.taken = movedIn.count(i) > 0;
             fresh.push_back(std::move(f));
             continue;
         }
@@ -648,7 +706,7 @@ bool replaceSystemFiles(Database &d, Context &context, const std::string &system
             if (entry.second.state != "offline") ok = update.number(entry.second.sort).text("offline").number(entry.second.id).run() && ok;
             continue;
         }
-        lost.push_back({entry.second.id, entry.second.game, entry.first.second, entry.second.state});
+        lost.push_back({entry.second.id, entry.second.game, entry.first.first, entry.first.second, entry.second.state});
     }
     ok = reconcile(d, context, lost, fresh, rows) && ok;
     // What each file of the list is, kept with the file: a later move is recognized by it, and the same ROM elsewhere is this game.
@@ -756,7 +814,7 @@ bool replaceSystemFiles(Database &d, Context &context, const std::string &system
     for (const std::string &old : unread) {
         std::string smallest;
         {
-            Statement s(d, "SELECT ifnull(MIN(h.fhs_value), '') FROM tbl_game_file f JOIN tbl_file_hash h ON h.fhs_gfl_id = f.gfl_id AND h.fhs_algo = 'rom' "
+            Statement s(d, "SELECT ifnull(MIN(h.fhs_value), '') FROM tbl_game_file f CROSS JOIN tbl_file_hash h ON h.fhs_gfl_id = f.gfl_id AND h.fhs_algo = 'rom' "
                            "WHERE f.gfl_gam_id = ?");
             s.text(old);
             if (s.row()) smallest = s.textAt(0);
@@ -912,9 +970,10 @@ bool replaceGameList(Database &d, const GameList &input, const Progress &progres
     Statement link(d, "UPDATE tbl_list_entry SET lse_gam_id = ? WHERE lse_id = ?");
     for (const auto &entry : found) ok = link.text(entry.second).number(entry.first).run() && ok;
     ok = ok && transaction.commit();
-    if (ok && context.moved + context.missing + context.offline + context.undecided)
+    if (ok && context.moved + context.missing + context.offline + context.undecided + context.unlisted)
         DebugLog::info("database: " + std::to_string(context.moved) + " files moved, " + std::to_string(context.missing) + " missing, " +
-                       std::to_string(context.offline) + " offline, " + std::to_string(context.undecided) + " to be decided");
+                       std::to_string(context.offline) + " offline, " + std::to_string(context.undecided) + " to be decided, " +
+                       std::to_string(context.unlisted) + " there but no longer listed");
     return ok;
 }
 
@@ -969,7 +1028,7 @@ std::vector<LostFile> lostFiles(Database &d) {
     {
         Statement s(d, "SELECT f.gfl_id, g.gam_id, g.gam_sys_key, f.gfl_rot_id, f.gfl_path, f.gfl_state, "
                        "(SELECT gtt_title FROM tbl_game_title t WHERE t.gtt_gam_id = g.gam_id ORDER BY gtt_seq LIMIT 1) "
-                       "FROM tbl_game_file f JOIN tbl_game g ON g.gam_id = f.gfl_gam_id WHERE f.gfl_state <> 'ok' ORDER BY g.gam_sys_key, f.gfl_path");
+                       "FROM tbl_game_file f JOIN tbl_game g ON g.gam_id = f.gfl_gam_id WHERE f.gfl_state NOT IN ('ok', 'unlisted') ORDER BY g.gam_sys_key, f.gfl_path");
         while (s.row()) {
             LostFile lost;
             lost.file = s.numberAt(0);

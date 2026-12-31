@@ -2,6 +2,7 @@
 #include "db/Cache.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cstdlib>
 #include <dirent.h>
 #include <fstream>
@@ -159,6 +160,29 @@ bool readList(const std::string &directory, const std::string &key, db::GameList
 
 constexpr const char *kSettingsDone = "import.settings";
 
+// The cache takes a file of the same size and time for the one it read before, and another file can have both. When a new place
+// holds the ROM of a known file, that file is read again: it may be another one by now (Issue #12).
+void doubtCopies(db::Database &database, const std::string &directory, const db::GameList &list, romid::Cache &ids) {
+    std::map<std::string, std::string> known;   // path -> ROM id
+    for (const db::Identity &identity : db::identities(database))
+        if (!identity.romId.empty()) known[identity.path] = identity.romId;
+    if (known.empty()) return;   // the first import: everything is read anyway
+    std::set<std::string> arrived;   // the ROM ids at places that are new
+    for (const auto &system : rowsOf(directory + "/catalog.tsv", 8)) {
+        const std::vector<std::string> extensions = SystemCatalog::extensionsFor(system[0]);
+        for (const auto &row : rowsOf(directory + "/" + system[0] + ".tsv", 2)) {
+            const size_t root = size_t(std::atoi(row[0].c_str()));
+            if (root >= list.roots.size()) continue;
+            const std::string path = list.roots[root].path + "/" + row[1];
+            if (known.count(path)) continue;
+            const std::string id = ids.of(path, extensions);
+            if (!id.empty()) arrived.insert(id);
+        }
+    }
+    for (const auto &entry : known)
+        if (arrived.count(entry.second)) ids.forget(entry.first);
+}
+
 // A drive under /media/usb or /media/fat/cifs is there when something is mounted on it; any other root when the folder is.
 bool isMounted(const std::string &root) {
     struct stat st;
@@ -267,7 +291,11 @@ bool importGameList(db::Database &database, const std::string &directory, const 
         list.roots[id] = {row[1], row.size() >= 3 ? row[2] : std::string()};
     }
     // Reading what the ROMs are is the long part the first time (a scan has read them already).
+    // What takes the time when a scan saves (Issue #12): asking for every file, the cache on the card, the database.
+    const auto clock = [] { return std::chrono::steady_clock::now(); };
+    const auto started = clock();
     romid::Cache ids;
+    doubtCopies(database, directory, list, ids);
     long total = 0, done = 0;
     for (const auto &row : rowsOf(directory + "/catalog.tsv", 8)) total += std::atol(row[5].c_str());
     const std::function<void()> read = [&] {
@@ -287,7 +315,9 @@ bool importGameList(db::Database &database, const std::string &directory, const 
         readList(directory, system.key, list, &system, &ids, read);
     }
     ids.save();
+    const auto identified = clock();
     db::cache::persist();   // what was read of the files is worth minutes
+    const auto persisted = clock();
     ids.report();
     for (const char *catalogue : kCatalogues)
         for (const auto &row : rowsOf(directory + "/" + catalogue, 3)) {
@@ -298,7 +328,14 @@ bool importGameList(db::Database &database, const std::string &directory, const 
             list.groups[catalogue].push_back(group);
             readList(directory, group.key, list);
         }
-    return db::replaceGameList(database, list, progress ? db::Progress([&](float part) { progress(0.85f + 0.1f * part); }) : db::Progress());
+    const auto reported = clock();
+    const bool stored = db::replaceGameList(database, list, progress ? db::Progress([&](float part) { progress(0.85f + 0.1f * part); }) : db::Progress());
+    const auto ms = [](std::chrono::steady_clock::time_point from, std::chrono::steady_clock::time_point to) {
+        return std::to_string((long long)std::chrono::duration_cast<std::chrono::milliseconds>(to - from).count());
+    };
+    DebugLog::info("database: game list taken up in " + ms(started, clock()) + " ms (files " + ms(started, identified) + ", cache " +
+                   ms(identified, persisted) + ", database " + ms(reported, clock()) + ")");
+    return stored;
 }
 
 bool exportGameList(db::Database &database, const std::string &directory) {

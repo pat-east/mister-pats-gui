@@ -528,6 +528,11 @@ dated. Finished work is recorded in [CHANGELOG.md](CHANGELOG.md), not here.
 ### Backlog
 
 - [ ] **Choose the order of consoles** in the Consoles tab. Hiding unused consoles already works.
+- [ ] **Order by.** Lists are sorted alphabetically today. Choose another order while looking at a list, for a
+      playlist its own line order (a ranked "Top 100"), remembered per playlist
+      ([#19](https://github.com/pat-east/mister-pats-gui/issues/19)). Open: what happens to titles without a value for
+      the chosen order, for example 50 of 100 games without a ranking; the usual way is to list them at the end,
+      alphabetically.
 - [ ] **Disc drive support for more consoles.** Detect, launch and back up discs of the Sega Mega CD,
       NeoGeo CD, PC Engine CD / TurboGrafx-16 CD, Philips CD-i and 3DO, as is already done for
       PlayStation and Sega Saturn.
@@ -551,6 +556,8 @@ dated. Finished work is recorded in [CHANGELOG.md](CHANGELOG.md), not here.
       first screen, ending the wait as soon as the drives answer and sparing the API service a second parse of the library
       could bring it down to about 2 to 4 seconds. The measurements and the plan are in
       [PERFORMANCE.md](docs/PERFORMANCE.md#01013-start-up-time-measured-2026-12-23).
+- [ ] **Other ways to install.** Evaluate different methods to install the GUI, for example through `update_all.sh`
+      and MiSTer Companion ([#16](https://github.com/pat-east/mister-pats-gui/issues/16)).
 - [ ] **Localisation.** Everything is English today, with the strings still inline; extracting
       them is the prerequisite.
 - [ ] **A web interface for managing the library** from a computer or phone, rather than with
