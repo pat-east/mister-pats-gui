@@ -2208,6 +2208,7 @@ void controllerChecks() {
 
 struct FakeCuration : api::CurationStore {
     bool on = true;
+    int forgotten = 0;
     int located = 0;
     bool state(api::CurationState &out) override {
         out.fingerprints = 3;
@@ -2309,6 +2310,13 @@ struct FakeCuration : api::CurationStore {
         out = {merge, split, gone, hidden};
         return on ? api::CurationResult::Done : api::CurationResult::Unavailable;
     }
+    api::ForgetResult forget(const std::string &id, long long file, bool dryRun, api::CurationForgotten &out) override {
+        if (id != "0123456789abcdef" || file != 7) return api::ForgetResult::NoSuchFile;
+        if (!dryRun) ++forgotten;
+        out.gameRemoved = true;
+        out.listEntries = 2;
+        return api::ForgetResult::Done;
+    }
     api::CurationResult dismiss(const std::string &id, bool dismissed) override {
         asked = "dismiss " + id + (dismissed ? " yes" : " no");
         return id == "m-1-2" ? api::CurationResult::Done : api::CurationResult::NoSuchEntry;
@@ -2346,6 +2354,21 @@ void curationChecks() {
     check(a.handle(post).status == 404, "curation: an unknown file");
     post.body = "{}";
     check(a.handle(post).status == 400, "curation: a body without file and path");
+    api::Request drop = get("/api/v1/library/curation/0123456789abcdef/forget", "K7M29QXA");
+    drop.method = "POST";
+    drop.body = "{\"fileId\":7,\"dryRun\":true}";
+    changed = 0;
+    api::Response gone = a.handle(drop);
+    check(gone.status == 200 && gone.body.find("\"listEntriesRemoved\":2") != std::string::npos && curation->forgotten == 0 && changed == 0, "curation: forget, a dry run says what goes");
+    drop.body = "{\"fileId\":7}";
+    check(a.handle(drop).status == 200 && curation->forgotten == 1 && changed == 1, "curation: forget, and the GUI is told");
+    drop.body = "{\"fileId\":8}";
+    check(a.handle(drop).status == 404, "curation: forget an unknown file");
+    config.allowControl = false;
+    a.setConfig(config);
+    check(a.handle(drop).status == 403, "curation: forget needs Allow control");
+    config.allowControl = true;
+    a.setConfig(config);
     api::Request m = get("/mcp", "K7M29QXA");
     m.method = "POST";
     m.body = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"locate_game\",\"arguments\":{\"entryId\":\"0123456789abcdef\",\"fileId\":7,\"path\":\"/games/SNES/b/Alpha.sfc\",\"dryRun\":true}}}";

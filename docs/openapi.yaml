@@ -746,6 +746,8 @@ paths:
         After a library scan, a game whose file is not where it was keeps its favorites, playlist entries and chosen version.
         `missing`: no trace of the file. `offline`: its drive is not plugged in. `ambiguous`: several new files could be it.
         `proposal`: one looks like it, but not surely enough to take it. 409 `database_off` when the GUI has no database.
+        A file that is back where it was, with the same content, is listed again by this very call, without a scan; `recovered` says
+        how many. Then read the game lists again.
       parameters:
         - { name: state, in: query, schema: { type: string, enum: [missing, offline, ambiguous, proposal] } }
         - { name: system, in: query, description: A system's name., schema: { type: string } }
@@ -759,6 +761,7 @@ paths:
               schema:
                 type: object
                 properties:
+                  recovered: { type: integer, description: Files that were back and are listed again since this call. }
                   fingerprints:
                     type: object
                     description: Moved files are only recognized when their fingerprint was taken before they moved.
@@ -1189,6 +1192,46 @@ paths:
         "403": { description: forbidden_read_only or kiosk_locked }
         "404": { description: not_found (entry) or no_such_file (path) }
         "409": { description: "not_lost, other_system, target_in_use or database_off" }
+  /api/v1/library/curation/{entryId}/forget:
+    post:
+      tags: [Curation]
+      summary: Remove a lost file from the library database
+      description: >
+        For a file that will not come back. When it was the game's only file, the game goes too, with its favorite, playlist and
+        recently played entries, name, references and chosen media; otherwise those stay with the game's other files. No file on the
+        card is touched. It cannot be undone, so ask with `dryRun` first and show the user. Needs Allow control; refused in Kiosk
+        mode.
+      parameters:
+        - { name: entryId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [fileId]
+              properties:
+                fileId: { type: integer }
+                dryRun: { type: boolean, default: false, description: Only say what would go. }
+      responses:
+        "200":
+          description: Done, or for a dry run what would happen.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  forgotten: { type: boolean }
+                  dryRun: { type: boolean }
+                  entryId: { type: string }
+                  fileId: { type: integer }
+                  gameRemoved: { type: boolean, description: It was the game's only file. }
+                  userData: { type: boolean, description: "The game has favorites, list entries or choices of the user." }
+                  listEntriesRemoved: { type: integer }
+        "400": { description: invalid_request }
+        "403": { description: forbidden_read_only or kiosk_locked }
+        "404": { description: not_found }
+        "409": { description: "not_lost or database_off" }
   /api/v1/playlists:
     get:
       tags: [Playlists]

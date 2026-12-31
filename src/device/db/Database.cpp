@@ -1073,6 +1073,121 @@ bool locateTargets(Database &d, const std::string &game, const std::string &quer
     return true;
 }
 
+namespace {
+
+// The lost file is at its place again: the same ROM, or, where none was ever read, simply a file there.
+bool isBack(const std::string &full, const std::string &system, const std::string &rom) {
+    if (rom.empty()) return stillThere(full);
+    return romid::of(full, SystemCatalog::extensionsFor(system)) == rom;
+}
+
+// A game leaves the database with everything that hangs on it, and the empty rows of the games merged into it.
+bool removeGame(Database &d, const std::string &game) {
+    std::vector<std::string> merged;
+    {
+        Statement s(d, "SELECT prp_owner FROM tbl_prop WHERE prp_scope = 'game' AND prp_name = 'merged_into' AND prp_value = ?");
+        s.text(game);
+        while (s.row()) merged.push_back(s.textAt(0));
+    }
+    bool ok = Statement(d, "DELETE FROM tbl_prop WHERE prp_scope = 'game' AND prp_owner = ?").text(game).run();
+    for (const std::string &old : merged) ok = removeGame(d, old) && ok;
+    ok = Statement(d, "DELETE FROM tbl_work WHERE wrk_id = (SELECT gam_wrk_id FROM tbl_game WHERE gam_id = ?1) AND NOT EXISTS "
+                      "(SELECT 1 FROM tbl_game WHERE gam_wrk_id = wrk_id AND gam_id <> ?1)").text(game).run() && ok;
+    for (const char *sql : {"DELETE FROM tbl_game_title WHERE gtt_gam_id = ?", "DELETE FROM tbl_game_field WHERE gfd_gam_id = ?",
+                            "DELETE FROM tbl_game_ref WHERE grf_gam_id = ?", "DELETE FROM tbl_game_media WHERE gmd_gam_id = ?",
+                            "DELETE FROM tbl_source_part WHERE spt_gam_id = ?", "DELETE FROM tbl_source_field WHERE sfl_gam_id = ?",
+                            "DELETE FROM tbl_game_edit WHERE ged_gam_id = ?", "DELETE FROM tbl_game WHERE gam_id = ?"})
+        ok = Statement(d, sql).text(game).run() && ok;
+    return ok;
+}
+
+}  // namespace
+
+long recoverFiles(Database &d) {
+    struct Back { long long file, sort; std::string system; };
+    const std::vector<Root> under = roots(d);
+    std::vector<Back> back;
+    {
+        Statement s(d, "SELECT f.gfl_id, f.gfl_rot_id, f.gfl_path, f.gfl_sort, g.gam_sys_key, ifnull(h.fhs_value, '') FROM tbl_game_file f "
+                       "JOIN tbl_game g ON g.gam_id = f.gfl_gam_id LEFT JOIN tbl_file_hash h ON h.fhs_gfl_id = f.gfl_id AND h.fhs_algo = 'rom' "
+                       "WHERE f.gfl_state NOT IN ('ok', 'unlisted') AND NOT EXISTS (SELECT 1 FROM tbl_game_file o WHERE o.gfl_rot_id = f.gfl_rot_id "
+                       "AND o.gfl_path = f.gfl_path AND o.gfl_state = 'ok')");
+        while (s.row())
+            if (isBack(join(under, s.textAt(1), s.textAt(2)), s.textAt(4), s.textAt(5))) back.push_back({s.numberAt(0), s.numberAt(3), s.textAt(4)});
+    }
+    if (back.empty()) return 0;
+    Transaction transaction(d);
+    if (!transaction.ok()) return 0;
+    bool ok = true;
+    for (const Back &b : back) {
+        // Its place in the list again: the scan that lost it closed the gap.
+        ok = Statement(d, "UPDATE tbl_game_file SET gfl_sort = gfl_sort + 1 WHERE gfl_state = 'ok' AND gfl_sort >= ?1 AND gfl_gam_id IN "
+                          "(SELECT gam_id FROM tbl_game WHERE gam_sys_key = ?2)").number(b.sort).text(b.system).run() && ok;
+        ok = Statement(d, "UPDATE tbl_game_file SET gfl_state = 'ok' WHERE gfl_id = ?").number(b.file).run() && ok;
+        ok = Statement(d, "DELETE FROM tbl_game_candidate WHERE gcd_gfl_id = ?").number(b.file).run() && ok;
+        ok = setProp(d, "system", b.system, "count", std::to_string(numberOf(prop(d, "system", b.system, "count")) + 1)) && ok;
+        // A system whose list had become empty left the menus.
+        if (prop(d, "system", b.system, "sort").empty()) ok = setProp(d, "system", b.system, "sort", "9999") && ok;
+    }
+    if (!ok || !transaction.commit()) return 0;
+    DebugLog::info("database: " + std::to_string(back.size()) + " lost files are back");
+    return long(back.size());
+}
+
+Forget forget(Database &d, const std::string &game, long long file, bool dryRun, Forgotten &out) {
+    out = Forgotten();
+    Transaction transaction(d, true);
+    if (!transaction.ok()) return Forget::Failed;
+    const std::vector<Root> under = roots(d);
+    std::string system, state, rootId, path, rom;
+    {
+        Statement s(d, "SELECT g.gam_sys_key, f.gfl_state, f.gfl_rot_id, f.gfl_path, ifnull(h.fhs_value, '') FROM tbl_game_file f "
+                       "JOIN tbl_game g ON g.gam_id = f.gfl_gam_id LEFT JOIN tbl_file_hash h ON h.fhs_gfl_id = f.gfl_id AND h.fhs_algo = 'rom' "
+                       "WHERE f.gfl_id = ? AND g.gam_id = ?");
+        s.number(file).text(game);
+        if (!s.row()) return Forget::NoSuchFile;
+        system = s.textAt(0);
+        state = s.textAt(1);
+        rootId = s.textAt(2);
+        path = s.textAt(3);
+        rom = s.textAt(4);
+    }
+    const std::string full = join(under, rootId, path);
+    if (state == "ok" || state == "unlisted" || isBack(full, system, rom)) return Forget::NotLost;
+    std::string keptRoot, keptPath;   // another file of the game: it takes over what named this one
+    {
+        Statement s(d, "SELECT gfl_rot_id, gfl_path FROM tbl_game_file WHERE gfl_gam_id = ? AND gfl_id <> ? ORDER BY gfl_state <> 'ok', gfl_sort, gfl_id LIMIT 1");
+        s.text(game).number(file);
+        if (s.row()) {
+            keptRoot = s.textAt(0);
+            keptPath = s.textAt(1);
+        }
+    }
+    out.gameRemoved = keptPath.empty();
+    out.userData = hasUserData(d, game);
+    const auto entries = [&] {
+        Statement s(d, "SELECT COUNT(*) FROM tbl_list_entry");
+        return s.row() ? long(s.numberAt(0)) : 0;
+    };
+    const long before = entries();
+    bool ok = true;
+    if (!out.gameRemoved)
+        ok = Statement(d, "UPDATE tbl_list_entry SET lse_rot_id = ?1, lse_path = ?2 WHERE lse_rot_id = ?3 AND lse_path = ?4 AND NOT EXISTS "
+                          "(SELECT 1 FROM tbl_list_entry o WHERE o.lse_lst_id = tbl_list_entry.lse_lst_id AND o.lse_rot_id = ?1 AND o.lse_path = ?2)")
+                 .text(keptRoot).text(keptPath).text(rootId).text(path).run() && ok;
+    ok = Statement(d, "DELETE FROM tbl_list_entry WHERE (lse_rot_id = ?1 AND lse_path = ?2) OR lse_gam_id = ?3")
+             .text(rootId).text(path).text(out.gameRemoved ? game : std::string()).run() && ok;
+    out.listEntries = before - entries();
+    if (prop(d, "game", game, "preferred_file") == full) ok = setProp(d, "game", game, "preferred_file", "") && ok;
+    for (const char *sql : {"DELETE FROM tbl_file_hash WHERE fhs_gfl_id = ?", "DELETE FROM tbl_game_candidate WHERE gcd_gfl_id = ?",
+                            "DELETE FROM tbl_file_path_history WHERE fph_gfl_id = ?", "DELETE FROM tbl_game_file WHERE gfl_id = ?"})
+        ok = Statement(d, sql).number(file).run() && ok;
+    if (out.gameRemoved) ok = removeGame(d, game) && ok;
+    if (!ok) return Forget::Failed;
+    if (dryRun) return Forget::Done;   // the transaction is not committed: nothing changes
+    return transaction.commit() ? Forget::Done : Forget::Failed;
+}
+
 Locate locate(Database &d, const std::string &game, long long file, const std::string &path, bool dryRun) {
     Transaction transaction(d, true);
     if (!transaction.ok()) return Locate::NoSuchFile;

@@ -19,11 +19,14 @@ struct CurationItem {
 };
 struct CurationState {
     long fingerprints = 0, files = 0;   // how many of the present files have a fingerprint
+    long recovered = 0;                 // files that were back and are listed again since this call
     std::vector<CurationItem> items;
 };
 struct CurationTarget { std::string path, title; bool userData = false; };
 
 enum class LocateResult { Done, NoSuchFile, NotLost, NoSuchTarget, OtherSystem, TargetInUse, Unavailable };
+enum class ForgetResult { Done, NoSuchFile, NotLost, Unavailable, Failed };
+struct CurationForgotten { bool gameRemoved = false, userData = false; long listEntries = 0; };
 
 // One game as the database has it: what rename, merge and split work on.
 struct CurationFile {
@@ -74,6 +77,8 @@ public:
     virtual ~CurationStore() = default;
     // False while the database is not in use.
     virtual bool state(CurationState &out) = 0;
+    // A lost file leaves the database; no file on the card is touched.
+    virtual ForgetResult forget(const std::string &entryId, long long fileId, bool dryRun, CurationForgotten &out) = 0;
     // The files a lost entry could be: the listed files of its system, the newest first. False: no database, or no such entry.
     virtual bool targets(const std::string &entryId, const std::string &query, long limit, std::vector<CurationTarget> &out) = 0;
     virtual LocateResult locate(const std::string &entryId, long long fileId, const std::string &path, bool dryRun) = 0;

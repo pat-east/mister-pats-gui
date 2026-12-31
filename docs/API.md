@@ -315,8 +315,10 @@ moment; which game it is stays in `retroachievements/game-ids.tsv`, the set in t
 ## Curation
 
 While the database is in use, the service says which games lost their file and lets a program repair them (docs/CURATION.md).
-`GET /library/curation`, `GET /library/curation/{entryId}/targets` and `POST /library/curation/{entryId}/locate`; MCP tools
-`list_lost_games`, `list_locate_targets`, `locate_game`. `entryId` is the database's id of a game and stays when its file moves;
+`GET /library/curation`, `GET /library/curation/{entryId}/targets`, `POST /library/curation/{entryId}/locate` and
+`POST /library/curation/{entryId}/forget`; MCP tools `list_lost_games`, `list_locate_targets`, `locate_game`, `forget_lost_game`.
+`GET /library/curation` first looks on the card: a file that is back with the same content is listed again at once (no scan).
+`forget` removes the database's entry for good, never a file. `entryId` is the database's id of a game and stays when its file moves;
 the `gameId` of the other library calls is another value: a client takes both from answers. Code: `CurationStore.h`, `ApiCuration.cpp`,
 `DeviceCuration.cpp`.
 

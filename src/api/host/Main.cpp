@@ -96,6 +96,10 @@ public:
         out = {{"/media/fat/games/SNES/RPG/Sample.sfc", "Sample", false}};
         return entryId == "0123456789abcdef";
     }
+    ForgetResult forget(const std::string &entryId, long long fileId, bool, CurationForgotten &out) override {
+        out.gameRemoved = true;
+        return entryId == "0123456789abcdef" && fileId == 1 ? ForgetResult::Done : ForgetResult::NoSuchFile;
+    }
     LocateResult locate(const std::string &entryId, long long fileId, const std::string &, bool) override {
         return entryId == "0123456789abcdef" && fileId == 1 ? LocateResult::Done : LocateResult::NoSuchFile;
     }

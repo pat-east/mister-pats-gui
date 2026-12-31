@@ -21,6 +21,7 @@
 #include "DbImport.h"
 #include "Version.h"
 #include "GameNames.h"
+#include "RomId.h"
 #include "Fingerprint.h"
 #include "HashJob.h"
 #include "sqlite3.h"
@@ -254,6 +255,39 @@ void tests(const std::string &dir) {
     db::replaceGameList(*d, withKept);
     check(db::files(*d, "SNES").size() == listedBefore, "moves: listed again, it is back");
     db::replaceGameList(*d, twice);
+
+    // Put back where it was, it is found when the lost games are read: no scan. The same content only, where it is known.
+    const std::string back = first + "/Back.sfc";
+    std::ofstream(back) << std::string(300, 'b');
+    db::GameList withBack = twice;
+    row.path = "Back.sfc";
+    row.title = row.titleKey = "Back";
+    row.romId = romid::of(back, {"sfc"});
+    withBack.lists["SNES"].push_back(row);
+    db::replaceGameList(*d, withBack);
+    db::writeList(*d, {"p4", "playlist", "Back", "", {{"SNES", back, "Back"}}});
+    const size_t withIt = db::files(*d, "SNES").size();
+    std::remove(back.c_str());
+    db::replaceGameList(*d, twice);
+    db::LostFile gone4 = lost(*d, back);
+    check(gone4.state == "missing" && db::recoverFiles(*d) == 0, "back: a file that is away stays lost");
+    std::ofstream(back) << std::string(300, 'z');
+    check(db::recoverFiles(*d) == 0 && lost(*d, back).state == "missing", "back: another file under its name is not it");
+    std::ofstream(back) << std::string(300, 'b');
+    check(db::recoverFiles(*d) == 1 && lost(*d, back).path.empty() && db::files(*d, "SNES").size() == withIt, "back: the file is listed again without a scan");
+
+    // Forget.
+    db::Forgotten forgotten;
+    check(db::forget(*d, gone4.game, gone4.file, false, forgotten) == db::Forget::NotLost, "forget: a file that is there is kept");
+    std::remove(back.c_str());
+    db::replaceGameList(*d, twice);
+    gone4 = lost(*d, back);
+    check(db::forget(*d, gone4.game, gone4.file, true, forgotten) == db::Forget::Done && forgotten.gameRemoved && forgotten.userData &&
+          forgotten.listEntries == 1 && !lost(*d, back).path.empty() && db::entries(*d, "p4").size() == 1, "forget: a dry run says what goes and changes nothing");
+    check(db::forget(*d, gone4.game, gone4.file, false, forgotten) == db::Forget::Done && lost(*d, back).path.empty() && db::entries(*d, "p4").empty(),
+          "forget: the entry and its playlist entry are gone");
+    check(db::forget(*d, gone4.game, gone4.file, false, forgotten) == db::Forget::NoSuchFile, "forget: once");
+    row.romId.clear();
 
     // The job that takes the fingerprints.
     std::ofstream(first + "/Job.sfc") << std::string(1000, 'j');

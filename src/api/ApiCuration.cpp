@@ -268,18 +268,19 @@ void writeSuggestion(JsonWriter &j, const CurationSuggestion &s) {
 bool Api::curationRoute(const Request &request, Response &out) {
     const std::vector<std::string> p = parts(request.path);
     if (p.size() < 4 || p[0] != "api" || p[1] != "v1" || p[2] != "library" || p[3] != "curation") return false;
-    const bool list = p.size() == 4, targets = p.size() == 6 && p[5] == "targets", locate = p.size() == 6 && p[5] == "locate";
+    const bool list = p.size() == 4, targets = p.size() == 6 && p[5] == "targets", locate = p.size() == 6 && p[5] == "locate",
+               forget = p.size() == 6 && p[5] == "forget";
     const bool edits = p.size() == 5 && p[4] == "edits", one = p.size() == 5 && !edits, merge = p.size() == 6 && p[5] == "merge",
                split = p.size() == 6 && p[5] == "split", undo = p.size() == 7 && p[4] == "edits" && p[6] == "undo";
     const bool suggestions = p.size() == 5 && p[4] == "suggestions", dismiss = p.size() == 7 && p[4] == "suggestions" && p[6] == "dismiss";
     const bool entry = one && !suggestions;
     const bool refs = p.size() == 7 && p[5] == "refs";
     const bool refresh = p.size() == 6 && p[5] == "refresh";
-    if (!curation_ || (!refs && !refresh && !list && !targets && !locate && !edits && !one && !merge && !split && !undo && !dismiss)) {
+    if (!curation_ || (!refs && !refresh && !list && !targets && !locate && !forget && !edits && !one && !merge && !split && !undo && !dismiss)) {
         out = problem(404, "not_found", "There is nothing here");
         return true;
     }
-    const bool post = locate || merge || split || undo || dismiss, patch = entry && request.method == "PATCH";
+    const bool post = locate || forget || merge || split || undo || dismiss, patch = entry && request.method == "PATCH";
     const char *method = post ? "POST" : "GET";
     if (!refs && !refresh && request.method != method && !patch) {
         out = problem(405, "invalid_request", std::string("This address answers ") + (entry ? "GET and PATCH" : method));
@@ -503,8 +504,12 @@ bool Api::curationRoute(const Request &request, Response &out) {
         }
         CurationState state;
         if (!curation_->state(state)) { out = databaseOff(); return true; }
+        if (state.recovered) {   // the GUI shows them again
+            if (settings_.onDataChanged) settings_.onDataChanged();
+            if (library_) library_->invalidate();
+        }
         JsonWriter j;
-        j.beginObject().key("fingerprints").beginObject().key("taken").value(state.fingerprints).key("files").value(state.files).endObject();
+        j.beginObject().key("recovered").value(state.recovered).key("fingerprints").beginObject().key("taken").value(state.fingerprints).key("files").value(state.files).endObject();
         j.key("items").beginArray();
         long total = 0;
         for (const CurationItem &item : state.items) {
@@ -529,6 +534,36 @@ bool Api::curationRoute(const Request &request, Response &out) {
         j.beginObject().key("items").beginArray();
         for (const CurationTarget &t : found) j.beginObject().key("path").value(t.path).key("title").value(t.title).key("userData").value(t.userData).endObject();
         j.endArray().endObject();
+        out = jsonResponse(j);
+        return true;
+    }
+
+    if (forget) {
+        JsonValue body;
+        std::string error;
+        if (!parseJson(request.body, body, error) || !body.isObject()) { out = bad("The body must be a JSON object."); return true; }
+        const JsonValue &dry = body["dryRun"];
+        if (body["fileId"].type != JsonValue::Type::Number || (dry.type != JsonValue::Type::Null && dry.type != JsonValue::Type::Bool)) {
+            out = bad("Send {\"fileId\": <number>}, optionally \"dryRun\": true.");
+            return true;
+        }
+        const bool dryRun = dry.type == JsonValue::Type::Bool && dry.boolean;
+        StatusSnapshot status;
+        if (!mayWrite(out, true, status)) return true;
+        const long long fileId = static_cast<long long>(body["fileId"].number);
+        CurationForgotten done;
+        switch (curation_->forget(entryId, fileId, dryRun, done)) {
+            case ForgetResult::Done: break;
+            case ForgetResult::NoSuchFile: out = problem(404, "not_found", "There is no such entry"); return true;
+            case ForgetResult::NotLost: out = problem(409, "not_lost", "This file is not missing", "It is on the card. Read the lost games again."); return true;
+            case ForgetResult::Unavailable: out = databaseOff(); return true;
+            case ForgetResult::Failed: out = problem(500, "internal_error", "The entry could not be removed"); return true;
+        }
+        if (!dryRun && settings_.onDataChanged) settings_.onDataChanged();
+        if (!dryRun && library_) library_->invalidate();
+        JsonWriter j;
+        j.beginObject().key("forgotten").value(!dryRun).key("dryRun").value(dryRun).key("entryId").value(entryId).key("fileId").value(long(fileId))
+            .key("gameRemoved").value(done.gameRemoved).key("userData").value(done.userData).key("listEntriesRemoved").value(done.listEntries).endObject();
         out = jsonResponse(j);
         return true;
     }
