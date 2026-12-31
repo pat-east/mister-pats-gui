@@ -32,6 +32,7 @@ public:
         std::string name, icon;        // the starting values (an empty icon starts on the default)
         std::string ignoreList;        // renaming: this list's own name is not a duplicate
         ui::Text title, button;
+        std::string buttonIcon = "check-lg";   // on the bottom button: "plus-lg" for Create, "check-lg" for Save
     };
     enum class Out { None, Done, Cancelled };
 

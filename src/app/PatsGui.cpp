@@ -1,3 +1,4 @@
+#include "app/Migration.h"
 #include "app/PatsGui.h"
 
 #include <algorithm>
@@ -5,6 +6,7 @@
 #include "app/ArcadeTab.h"
 #include "app/DetailView.h"
 #include "app/EmptyPages.h"
+#include "app/GamingFacts.h"
 #include "app/GameOptionsView.h"
 #include "app/GamesTab.h"
 #include "app/ModalInput.h"
@@ -13,6 +15,7 @@
 #include "app/Strings.h"
 #include "app/SystemsTab.h"
 #include "app/settings/SettingsServices.h"
+#include "app/settings/DeveloperService.h"
 #include "app/settings/RetroAchievementsService.h"
 #include "ui-framework/kit/Primitives.h"
 #include "ui-framework/kit/Text.h"
@@ -37,6 +40,7 @@ void registerStrings() {
     c.set("nav.ethernet", "Ethernet");
     c.set("nav.wifi", "Wi-Fi");
     c.set("nav.offline", "Offline");
+    c.set("nav.network.connected", "Network connected");
     c.set("footer.version", "v{1}");
     c.set("footer.cpu", "CPU");
     c.set("footer.updateAvailable", "Update available");
@@ -44,6 +48,7 @@ void registerStrings() {
     c.set("shell.noTab.title", "Nothing to show here");
     c.set("shell.noTab.why", "This tab has no content in this build.");
     registerFirstRunStrings(c);
+    registerMigrationStrings(c);
     DetailView::registerStrings(c);
     registerPlaylistEditorStrings(c);
     GameOptionsView::registerStrings(c);
@@ -123,11 +128,16 @@ bool startFirstRun(State &state) {
     return state.services && state.firstRun.start(*state.services);
 }
 
+bool startMigration(State &state) {
+    return state.services && state.firstRun.startMigration(*state.services);
+}
+
 bool firstRunActive(const State &state) { return state.firstRun.active(); }
 
 bool update(State &state, float deltaSeconds) {
     playLaunchSound(state);   // a disc start finishes in the library's update, not in an event
     bool redraw = refreshTabRow(state);
+    if (gamingfacts::changed()) redraw = true;
     for (auto &view : state.views)
         if (view && view->update(deltaSeconds)) redraw = true;
     const bool firstRun = state.firstRun.active();
@@ -294,7 +304,7 @@ bool handle(State &state, Event event) {
     // Start + Select together: the question "Return to MiSTer menu?". Not over a dialog or a flow of a tab, and not twice.
     if (!state.leaveMenu.empty()) {
         ui::ModalEvent me;
-        if (toModalEvent(event, me) && state.leaveMenu.handle(me) == ui::ModalResult::Confirmed) {
+        if (toModalEvent(event, me, false) && state.leaveMenu.handle(me) == ui::ModalResult::Confirmed) {
             if (state.services && state.services->settings && state.services->settings->systemService)
                 state.services->settings->systemService->returnToMisterMenu();
         }
@@ -355,7 +365,14 @@ bool handle(State &state, Event event) {
                 switchTo(state, Tab::Home);
             }
             break;
-        default: break;
+        default: {
+            int n;   // a number key or an F key of a physical keyboard: the n-th tab of the row that is shown (none beyond the last)
+            if (isTabNumberEvent(event, n)) {
+                const std::vector<Tab> row = visibleTabs(state);
+                if (n <= int(row.size())) { forgetBackTarget(state); switchTo(state, row[size_t(n - 1)]); }
+            }
+            break;
+        }
     }
     return false;
 }
@@ -547,6 +564,8 @@ ui::ShellSpec shellFor(const State &state, const SystemValues &values, const Ass
 }
 
 void drawTab(ui::Painter &p, const ui::Theme &t, State &state, const ui::Rect &content) {
+    const DeveloperService *developer = state.services && state.services->settings ? state.services->settings->developerService : nullptr;
+    gamingfacts::beginFrame(developer && developer->developerMode());   // drawOverlays() ends the frame
     if (TabView *view = activeView(state)) view->draw(p, t, content);
     else ui::drawEmptyPage(p, t, content, emptyPage("shell.noTab.title", "shell.noTab.why"));   // a tab nobody registered
     state.firstRun.draw(p, t, content);   // the first start, over the tab (it dims the whole screen itself)
@@ -562,6 +581,7 @@ bool redrawPreview(State &state, ui::Painter &p, const ui::Theme &t, ui::Rect &d
 }
 
 void drawOverlays(ui::Painter &p, const ui::Theme &t, State &state, const ui::ShellSpec &spec) {
+    gamingfacts::endFrame();   // the tab, with its dialogs, is drawn
     const TabView *view = activeView(state);
     if (state.leaveMenu.empty() && !state.firstRun.active()) ui::drawShellOverlayNote(p, t, spec);
     if (!toastSuppressed(state)) state.notice.get().draw(p, t, p.bounds());   // over the page, never over a dialog

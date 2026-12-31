@@ -132,7 +132,7 @@ void registerFrameworkStrings() {
     c.set("result.status.warning", "Warning");
     c.set("result.status.error", "Error");
     c.set("result.status.info", "Info");
-    c.set("wizard.longWait", "Still working. This can take a few minutes. Nothing is stuck.");
+    c.set("wizard.longWait", "This takes some time, hang on! Nothing is stuck or broken.");
     c.set("wizard.busy.elapsed", "Running for {1}");
     c.set("wizard.entry.check", "Check");
     // On-screen keyboard key labels.

@@ -156,7 +156,8 @@ void BoxartChooser::work(unsigned generation, Request request) {
     const bool libretro = !LibretroIndex::platformFor(request.systemKey).empty();
     const bool theGamesDb = sources_.theGamesDb && sources_.theGamesDb->configured() && theGamesDbPlatformName(request.systemKey);
     bool screenScraper = false;
-    if (sources_.screenScraper && sources_.screenScraperEnabled && sources_.screenScraperEnabled() && ScreenScraperNames::boxartSystemId(request.systemKey) > 0) {
+    if (sources_.screenScraper && sources_.screenScraperEnabled && sources_.screenScraperEnabled() &&
+        (request.refGameId > 0 || ScreenScraperNames::boxartSystemId(request.systemKey) > 0)) {
         const ScreenScraperCredentials c = ScreenScraperSettings::load();
         screenScraper = c.hasDeveloper() && c.hasUser();
     }
@@ -184,12 +185,12 @@ void BoxartChooser::work(unsigned generation, Request request) {
         std::vector<std::string> names;
         std::string folder = "Named_Boxarts";
         std::string platform = LibretroIndex::platformFor(request.systemKey);
-        bool opened = index.open(platform, downloader, sources_.indexCacheDir, folder, &cancel_, false, true);
+        bool opened = index.open(platform, downloader, folder, &cancel_, false, true);
         if (opened) names = index.matchAll(request.title, kMaxFromLibretro);
         if (names.empty() && !stale(generation)) {   // the sibling system's set: the same game often exists only there
             const std::string sibling = LibretroIndex::fallbackPlatformFor(request.systemKey);
             LibretroIndex other;
-            if (!sibling.empty() && other.open(sibling, downloader, sources_.indexCacheDir, folder, &cancel_, false, true)) {
+            if (!sibling.empty() && other.open(sibling, downloader, folder, &cancel_, false, true)) {
                 names = other.matchAll(request.title, kMaxFromLibretro);
                 if (!names.empty()) { index = other; opened = true; }
             }
@@ -285,6 +286,7 @@ void BoxartChooser::work(unsigned generation, Request request) {
         search.titleKey = ScreenScraperNames::titleKey(request.title);
         search.region = preferred;
         search.romName = request.romName;
+        search.use({request.refPlatformId, request.refGameId});
         ScreenScraperService::Snapshot answer;
         if (ask(search, answer) && answer.phase == ScreenScraperService::Phase::Ready) {
             for (size_t i = 0; i < answer.regions.size() && i < kMaxFromScreenScraper; ++i) {

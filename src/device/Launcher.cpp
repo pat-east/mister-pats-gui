@@ -1,5 +1,7 @@
 #include "Launcher.h"
 
+#include <strings.h>
+
 #include <algorithm>
 #include <cerrno>
 #include <cctype>
@@ -16,7 +18,7 @@
 #include "Archive.h"
 #include "CoreIndex.h"
 #include "MraFile.h"
-#include "Library.h"
+#include "GameLibrary.h"
 #include "DebugLog.h"
 
 namespace {
@@ -187,7 +189,24 @@ std::vector<std::string> Launcher::discImages(const std::string &folder) {
     return discs;
 }
 
+namespace {
+
+// True when the archive is there and holds the file (the drive may need a moment, as in resolveDisc).
+bool inArchive(const std::string &archive, const std::string &member) {
+    struct stat info {};
+    for (int attempt = 0; stat(archive.c_str(), &info) != 0;) {
+        if (++attempt >= kResolveAttempts) return false;
+        usleep(kResolveDelayUs);
+    }
+    const std::vector<std::string> names = Archive::entries(archive);
+    return std::find(names.begin(), names.end(), member) != names.end();
+}
+
+}  // namespace
+
 std::string Launcher::resolveDisc(const std::string &path) {
+    std::string archive, member;
+    if (Archive::splitMember(path, archive, member)) return inArchive(archive, member) ? path : std::string();
     struct stat info {};
     int attempt = 0;
     while (stat(path.c_str(), &info) != 0) {
@@ -220,6 +239,11 @@ void Launcher::slotFor(const GameSystem &system, const std::string &romPath, int
     }
     for (char &c : key)
         if (c >= 'A' && c <= 'Z') c = char(c + 32);
+    // The GBA_accuracy build numbers its ROM line ("FS1,GBA"), the other GBA cores do not: the slot follows the core, not the system (#7).
+    std::string core = system.core;
+    for (char &c : core)
+        if (c >= 'A' && c <= 'Z') c = char(c + 32);
+    if (core.find("gba_accuracy") != std::string::npos) { index = 1; type = 'f'; }
     if (key != "c64") return;
     const std::string ext = extensionOf(romPath);
     if (ext == "d64" || ext == "g64" || ext == "t64" || ext == "d81") { index = 0; type = 's'; }
@@ -277,8 +301,12 @@ bool Launcher::prepare(const GameSystem &system, const Game &game, Prepared &out
     }
     if (!system.launchable() || system.discBased) { error_ = "not prepared: " + system.name; return false; }
 
+    std::string archive, member;
     struct stat info {};
-    if (stat(game.path.c_str(), &info) != 0) { error_ = game.path + " is gone"; return false; }
+    if (Archive::splitMember(game.path, archive, member) ? !inArchive(archive, member) : stat(game.path.c_str(), &info) != 0) {
+        error_ = game.path + " is gone";
+        return false;
+    }
     std::string romPath = game.path;
     if (game.isArchive()) {
         const std::string inner = Archive::findRom(game.path, system.romExts);
@@ -334,7 +362,8 @@ void Launcher::rememberStarted(const std::string &system, const std::string &pat
 bool Launcher::launchGame(const GameSystem &system, const Game &game) {
     error_.clear();
 
-    if (system.isArcade) {
+    // An arcade game is an .mra, and a DOS game a .mgl of its own (_DOS Games): MiSTer is told to load the file as it is.
+    if (system.isArcade || isMglGame(game.path)) {
         if (!launchArcade(game.path, game.name)) return false;
         rememberStarted(system.name, game.path, game.name);
         return true;
@@ -343,13 +372,6 @@ bool Launcher::launchGame(const GameSystem &system, const Game &game) {
     if (!system.launchable()) {
         error_ = "no core found for " + system.name;
         return false;
-    }
-
-    // A game that is an MGL of its own (PC (486), SystemCatalog::takesMglGames): MiSTer loads it as it is, so the pack's slots and reset hold.
-    if (isMglGame(game.path)) {
-        if (!launchMgl(game.path, game.name)) return false;
-        rememberStarted(system.name, game.path, game.name);
-        return true;
     }
 
     std::string romPath = resolveDisc(game.path);
@@ -445,19 +467,6 @@ bool Launcher::launchArcade(const std::string &mraPath, const std::string &name)
 
 bool Launcher::isMglGame(const std::string &path) {
     return path.size() > 4 && strcasecmp(path.c_str() + path.size() - 4, ".mgl") == 0;
-}
-
-bool Launcher::launchMgl(const std::string &mglPath, const std::string &name) {
-    error_.clear();
-    mgl_.clear();
-    // One command per line goes to MiSTer: a line break in the path would end it and start another.
-    if (mglPath.find_first_of("\r\n") != std::string::npos) { error_ = "unusable path: " + name; return false; }
-    struct stat info {};
-    if (stat(mglPath.c_str(), &info) != 0 || !S_ISREG(info.st_mode)) {
-        error_ = "could not read " + name + " - " + mglPath + " is gone";
-        return false;
-    }
-    return sendCommand(std::string("load_core ") + mglPath);
 }
 
 bool Launcher::launchCore(const GameSystem &system) {

@@ -8,13 +8,27 @@ fail() { printf 'BACKUP_ERROR=%s\n' "$1"; exit 1; }
 command -v tar >/dev/null 2>&1 || fail 'tar is unavailable.'
 command -v date >/dev/null 2>&1 || fail 'date is unavailable.'
 
+# An optional folder whose files are archived instead of the ones in ROOT (the lists as the database has them).
+lists=${1:-}
+
 set --
 for name in favorites.txt history.txt hidden-systems.txt preferences.txt systems.conf thegamesdb-settings.ini screenscraper-fr-settings.ini; do
-    if [ -e "$ROOT/$name" ] || [ -L "$ROOT/$name" ]; then
-        [ -f "$ROOT/$name" ] && [ ! -L "$ROOT/$name" ] || fail "Unsafe settings file: $name"
-        set -- "$@" "$name"
+    from=$ROOT
+    if [ -n "$lists" ] && [ -f "$lists/$name" ]; then from=$lists; fi
+    if [ -e "$from/$name" ] || [ -L "$from/$name" ]; then
+        [ -f "$from/$name" ] && [ ! -L "$from/$name" ] || fail "Unsafe settings file: $name"
+        set -- "$@" -C "$from" "$name"
     fi
 done
+# Version choices and playlists: with the database in use only its own count, not the files left from before.
+from=${lists:-$ROOT}
+if [ -f "$from/version-choice.txt" ] && [ ! -L "$from/version-choice.txt" ]; then set -- "$@" -C "$from" version-choice.txt; fi
+if [ -d "$from/playlists" ] && [ ! -L "$from/playlists" ]; then
+    for path in "$from"/playlists/????????.title.txt "$from"/playlists/????????.games.txt; do
+        [ -f "$path" ] && [ ! -L "$path" ] || continue
+        set -- "$@" -C "$from" "playlists/${path##*/}"
+    done
+fi
 [ "$#" -gt 0 ] || fail 'No GUI settings files were found.'
 
 found=
@@ -36,7 +50,7 @@ archive=$destination/mister-pat-settings-$stamp.tar.gz
 temporary=$archive.tmp-$$
 trap 'rm -f "$temporary"' EXIT
 trap 'exit 1' HUP INT TERM
-tar -czf "$temporary" -C "$ROOT" "$@" || fail 'Could not create the settings archive.'
+tar -czf "$temporary" "$@" || fail 'Could not create the settings archive.'
 tar -tzf "$temporary" >/dev/null 2>&1 || fail 'The settings archive could not be verified.'
 mv "$temporary" "$archive" || fail 'Could not save the settings archive.'
 trap - EXIT HUP INT TERM

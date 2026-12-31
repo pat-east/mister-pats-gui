@@ -54,6 +54,7 @@ public:
     patsgui::RaGameProgress gameProgressById(long long gameId) override;
     void refreshGameById(long long gameId) override;
     patsgui::RaGameProgress peekGameById(long long gameId) override;
+    void refreshGame(const std::string &romPath) override;
     void preloadGameSets(const std::vector<long long> &gameIds) override;
     ui::ImagePtr image(const std::string &path) override;
     patsgui::RaProgram program() const override;
@@ -79,6 +80,7 @@ private:
     void gameWorker(std::string user, std::string key);
     // The shared part of gameProgress / gameProgressById: finds or queues the entry `key` and starts the worker. The caller holds the lock.
     patsgui::RaGameProgress askGame(const std::string &key, int console, long long gameId);
+    void forceRefresh(const std::string &entry);   // a known entry is asked at the network again; the caller holds the lock
     void imageWorker();
     // The hash -> game id table of one console (from memory, the card or the network; the list is kept for a week).
     bool gameIdFor(int console, const std::string &hash, const std::string &key, long long &gameId, std::string &message, std::string &detail);

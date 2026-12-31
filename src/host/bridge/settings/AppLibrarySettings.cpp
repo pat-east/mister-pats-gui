@@ -11,6 +11,9 @@
 #include <unistd.h>
 #include <sys/statvfs.h>
 
+#include "CoreIndex.h"
+#include "GameDatabase.h"
+#include "GameFolders.h"
 #include "GameInfoJob.h"
 #include "LibraryScan.h"
 #include "LibretroIndex.h"
@@ -206,6 +209,69 @@ void AppLibrarySettings::refreshLogin() {
 }
 
 // ---- Preferences (Classic: the same Preferences setters, SettingsScreen.cpp:310, 664, 704, 713, 720, 734)
+namespace {
+
+// How many system folders a drive or folder holds, for the Game folders window.
+int systemsIn(const std::string &path, const CoreIndex &cores) { return int(SystemCatalog::discover({path}, cores).size()); }
+
+patsgui::GameFolderEntry folderEntry(const std::string &path, bool added, bool on, const CoreIndex &cores) {
+    patsgui::GameFolderEntry out;
+    out.path = path;
+    out.added = added;
+    out.on = on;
+    out.reachable = gamefolders::reachable(path);
+    out.systems = out.reachable ? systemsIn(path, cores) : 0;
+    return out;
+}
+
+}  // namespace
+
+patsgui::GameFolderSettings AppLibrarySettings::gameFolders() {
+    const gamefolders::Config config = env_.context.preferences.gameFolders();
+    std::vector<std::string> drives = GameDatabase::mountPoints();
+    CoreIndex cores;
+    cores.scan(drives);
+    for (const std::string &path : config.off)   // a drive that is switched off stays listed while it is not connected
+        if (gamefolders::isDrive(path) && !gamefolders::contains(drives, path)) drives.push_back(path);
+
+    patsgui::GameFolderSettings out;
+    out.merge = config.merge;
+    for (const std::string &drive : drives)
+        out.entries.push_back(folderEntry(drive, false, !gamefolders::contains(config.off, drive), cores));
+    for (const std::string &folder : config.custom)
+        out.entries.push_back(folderEntry(folder, true, !gamefolders::contains(config.off, folder), cores));
+    return out;
+}
+
+patsgui::GameFolderAdd AppLibrarySettings::checkGameFolder(const patsgui::GameFolderSettings &edited, const std::string &typed,
+                                                           patsgui::GameFolderEntry &entry) {
+    gamefolders::Config config;
+    for (const patsgui::GameFolderEntry &e : edited.entries)
+        if (e.added) config.custom.push_back(e.path);
+    std::string path = typed;
+    switch (gamefolders::add(config, path)) {
+        case gamefolders::AddResult::NotAbsolute: return patsgui::GameFolderAdd::NotAbsolute;
+        case gamefolders::AddResult::NotFound: return patsgui::GameFolderAdd::NotFound;
+        case gamefolders::AddResult::AlreadyThere: return patsgui::GameFolderAdd::AlreadyThere;
+        case gamefolders::AddResult::Covered: return patsgui::GameFolderAdd::Covered;
+        case gamefolders::AddResult::Ok: break;
+    }
+    CoreIndex cores;
+    cores.scan(GameDatabase::mountPoints());
+    entry = folderEntry(path, true, true, cores);
+    return patsgui::GameFolderAdd::Ok;
+}
+
+void AppLibrarySettings::saveGameFolders(const patsgui::GameFolderSettings &settings) {
+    gamefolders::Config config;
+    config.merge = settings.merge;
+    for (const patsgui::GameFolderEntry &e : settings.entries) {
+        if (e.added) config.custom.push_back(e.path);
+        if (!e.on) config.off.push_back(e.path);
+    }
+    env_.context.preferences.setGameFolders(config);
+}
+
 bool AppLibrarySettings::organizeGameVersions() const { return env_.context.preferences.organizeGameVersions(); }
 
 void AppLibrarySettings::setOrganizeGameVersions(bool on) {
@@ -213,6 +279,27 @@ void AppLibrarySettings::setOrganizeGameVersions(bool on) {
     if (env_.context.onGameVersionSettingChanged) env_.context.onGameVersionSettingChanged();
     ++env_.context.libraryRevision;   // AppLibraryAdapter reads organize() live: this makes it drop what it cached for the old grouping
 }
+
+bool AppLibrarySettings::skipArcadeVerification() const { return env_.context.preferences.skipArcadeVerification(); }
+
+void AppLibrarySettings::setSkipArcadeVerification(bool on) { env_.context.preferences.setSkipArcadeVerification(on); }
+
+bool AppLibrarySettings::clearMraCache() { return LibraryScan::clearArcadeCache(); }
+
+bool AppLibrarySettings::coreSource(CoreSource source) const {
+    const Preferences &p = env_.context.preferences;
+    return source == CoreSource::Alternatives ? p.loadAlternativeMras() : source == CoreSource::JtCores ? p.loadJtCores() : p.loadJtMras();
+}
+
+void AppLibrarySettings::setCoreSource(CoreSource source, bool on) {
+    Preferences &p = env_.context.preferences;
+    p.setCoreSources(source == CoreSource::Alternatives ? on : p.loadAlternativeMras(), source == CoreSource::JtCores ? on : p.loadJtCores(),
+                     source == CoreSource::JtMras ? on : p.loadJtMras());
+}
+
+bool AppLibrarySettings::theGamesDbBoxart() const { return env_.context.preferences.theGamesDbBoxart(); }
+
+void AppLibrarySettings::setTheGamesDbBoxart(bool on) { env_.context.preferences.setTheGamesDbBoxart(on); }
 
 bool AppLibrarySettings::screenScraperEnabled() const { return env_.context.preferences.screenScraperEnabled(); }
 
@@ -229,7 +316,27 @@ void AppLibrarySettings::setScreenScraperEnabled(bool on) {
 int AppLibrarySettings::screenScraperVolume() const { return env_.context.preferences.screenScraperVolume(); }
 void AppLibrarySettings::setScreenScraperVolume(int percent) { env_.context.preferences.setScreenScraperVolume(percent); }
 std::string AppLibrarySettings::screenScraperRegion() const { return env_.context.preferences.screenScraperRegion(); }
-void AppLibrarySettings::setScreenScraperRegion(const std::string &region) { env_.context.preferences.setScreenScraperRegion(region); }
+void AppLibrarySettings::setScreenScraperRegion(const std::string &region) {
+    env_.context.preferences.setScreenScraperRegion(region);
+    regionsChanged();
+}
+std::string AppLibrarySettings::regionOrder() const { return env_.context.preferences.regionOrder(); }
+void AppLibrarySettings::setRegionOrder(const std::string &order) {
+    env_.context.preferences.setRegionOrder(order);
+    regionsChanged();
+}
+std::string AppLibrarySettings::language() const { return env_.context.preferences.language(); }
+void AppLibrarySettings::setLanguage(const std::string &language) { env_.context.preferences.setLanguage(language); }
+bool AppLibrarySettings::artRegionFromFile() const { return env_.context.preferences.artRegionFromFile(); }
+void AppLibrarySettings::setArtRegionFromFile(bool on) {
+    env_.context.preferences.setArtRegionFromFile(on);
+    regionsChanged();
+}
+// System names, their order and the covers shown depend on the order: the lists are read anew.
+void AppLibrarySettings::regionsChanged() {
+    if (env_.context.onGameVersionSettingChanged) env_.context.onGameVersionSettingChanged();
+    ++env_.context.libraryRevision;
+}
 int AppLibrarySettings::screenScraperDelay() const { return env_.context.preferences.screenScraperDelay(); }
 void AppLibrarySettings::setScreenScraperDelay(int seconds) { env_.context.preferences.setScreenScraperDelay(seconds); }
 int AppLibrarySettings::screenScraperStorageLimitMb() const { return env_.context.preferences.screenScraperStorageLimitMb(); }
@@ -602,7 +709,8 @@ patsgui::ArtworkProgress AppLibrarySettings::artwork() const {
 bool AppLibrarySettings::internetRouteAvailable() const { return routeAvailable(); }
 
 bool AppLibrarySettings::startCoreCheck(bool fresh) {
-    const bool started = coreUpdater_.startCheck(fresh);
+    const Preferences &p = env_.context.preferences;
+    const bool started = coreUpdater_.startCheck(fresh, {p.loadAlternativeMras(), p.loadJtCores(), p.loadJtMras()});
     refreshCores();   // the dialog goes to Checking at once
     return started;
 }

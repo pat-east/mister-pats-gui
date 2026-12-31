@@ -6,9 +6,8 @@ reads the height of the framebuffer when it starts and picks the layout.
 
 ## Status
 
-CRT support is experimental and needs the community, CRT 480p as much as CRT 240p. The author has no CRT. It was tried at 640×480 over HDMI and on a television
-through the analog output at 240 lines, where MiSTer shows the picture in black and white. Safe area, type size and the
-`video_mode` for 15 kHz come from that one television and may need other values on yours. Reports and pictures from a real CRT are welcome.
+CRT support is official and tested, CRT 480p as much as CRT 240p, on a real CRT at native 240 lines. Safe area, type size and the
+`video_mode` for 15 kHz were tuned on that one display and may need other values on yours. Reports and pictures from other CRTs are welcome.
 
 ## Setting up a MiSTer for a CRT
 
@@ -34,7 +33,7 @@ framebuffer MiSTer gives it.
 | --- | --- | --- |
 | Full HD | more than 600 lines | the Full HD layout |
 | CRT 480p | 301 to 600 lines | the compact layout, square pixels |
-| CRT 240p | 300 lines or fewer | the compact layout, drawn for 480 lines and squeezed to 240, inside a safe area (24 px at the sides, 28 lines at the top and bottom of the 480), with larger type (190 %) and icons |
+| CRT 240p | 300 lines or fewer | the compact layout, drawn for 480 lines and squeezed to 240, inside a safe area (24 px at the sides, 28 lines at the top and 8 at the bottom of the 480), with larger type (190 %) and icons |
 
 A fourth display for a handheld is planned for the day the Retro Remake handheld ships. Nothing is built for it yet.
 
@@ -53,7 +52,7 @@ A fourth display for a handheld is planned for the day the Retro Remake handheld
   the focused game fill the right side. A closed section shows only its header.
 - **Settings.** Two columns: a rail of icons for the categories, which unfolds with the focus, and the rows beside it. The explanation
   of the focused row is a bar below.
-- **Details.** The picture is narrower. The description and the screenshots are not shown (Game options and the Disc tab alike).
+- **Details.** The picture is narrower. The description is not shown; the screenshots are a low strip (Game options and the Disc tab alike).
 - **Profile.** The played games are tiles, three in a row and three rows, the first one "Latest". A opens the achievements of the focused tile in a window, B closes it.
 
 ## Rules for changes
@@ -66,6 +65,6 @@ A fourth display for a handheld is planned for the day the Retro Remake handheld
 ## Looking at it
 
 - Host renderer: `make -C src/app run`, or `src/app/build/app-render --display compact --tab games` (640×480 by default).
-- On the device: `tools/screenshot.sh crt480` and `tools/screenshot.sh crt240` write the pictures of the README (`screenshots/crt-*.png` at 640×480,
+- On the device: `tools/dev/screenshot.sh crt480` and `tools/dev/screenshot.sh crt240` write the pictures of the README (`screenshots/crt-*.png` at 640×480,
   `crt240-*.png` at 240 lines with every line written twice, the proportions the television shows). Each sets the video mode in `MiSTer.ini`, restarts the
   MiSTer, takes the pictures and puts the original file back. `set-crt` takes the pictures of a MiSTer that already runs such a mode.

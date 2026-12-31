@@ -13,6 +13,7 @@
 // Presentation only is new: centred pages in one Medium frame, the Busy pages and the failure Result of the Library flows.
 
 #include "app/FirstRun.h"
+#include "app/Migration.h"
 
 #include <memory>
 
@@ -336,11 +337,28 @@ bool FirstRun::open(Services &services, int firstPage, const std::string &pageId
 
 bool FirstRun::start(Services &services) { return open(services, kWelcome, std::string()); }
 
+bool FirstRun::startMigration(Services &services, int page) {
+    close();
+    SettingsServices *ss = services.settings;
+    MigrationService *migration = ss ? usable(ss->migrationService) : nullptr;
+    if (!migration) return false;
+    stack_.setNotice(services.notice);
+    data_.reset();
+    library_ = nullptr;
+    if (page == kMigrationWorking) migration->start();
+    WizardFlowPage::launch(stack_, makeMigrationFlow(*migration), page);
+    return true;
+}
+
 std::vector<std::string> FirstRun::pageIds() {
-    return {"welcome", "offer", "working", "covers", "failed", "stopped", "overview", "overview.nogames", "overview.nocovers", "overview.noassets", "assets", "assets.icons"};
+    return {"welcome", "offer", "working", "covers", "failed", "stopped", "overview", "overview.nogames", "overview.nocovers", "overview.noassets", "assets", "assets.icons", "migration", "migration.working", "migration.done", "migration.failed"};
 }
 
 bool FirstRun::startAt(Services &services, const std::string &id) {
+    if (id == "migration") return startMigration(services, kMigrationOffer);
+    if (id == "migration.working") return startMigration(services, kMigrationWorking);
+    if (id == "migration.done") return startMigration(services, kMigrationDone);
+    if (id == "migration.failed") return startMigration(services, kMigrationFailed);
     int first = -1;
     if (id == "welcome") first = kWelcome;
     else if (id == "offer") first = kOffer;

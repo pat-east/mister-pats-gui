@@ -7,6 +7,7 @@
 //   state   one line: "running 8080" (with the port), "off", or "stopped: Port 8080 in use" (a few words: the Status row shows them)
 //   lock    held while a service runs, so a second start ends at once; it holds the service's pid
 
+#include "api/CurationStore.h"
 #include <memory>
 #include <string>
 #include <vector>
@@ -19,9 +20,13 @@ namespace api {
 
 constexpr const char *kStateDir = "/tmp/mister-api";
 
+// The service's own achievement lookup (DeviceAchievements.cpp; the development build has none).
+std::shared_ptr<AchievementSource> makeAchievementSource();
+
 struct ServiceOptions {
     std::string configFile = kConfigFile;
     std::string stateDir = kStateDir;
+    std::shared_ptr<AchievementSource> achievements;
     std::string version;
     std::string openApi;
     std::vector<HelpTopic> help;
@@ -30,6 +35,7 @@ struct ServiceOptions {
     std::shared_ptr<LibrarySource> library;
     std::shared_ptr<PlayControl> play;
     std::shared_ptr<PlaylistStore> playlists;
+    std::shared_ptr<CurationStore> curation;
     std::shared_ptr<MisterFactsSource> facts;
     std::shared_ptr<GuiLink> gui;
     std::shared_ptr<IconSource> icons;
@@ -37,6 +43,8 @@ struct ServiceOptions {
     std::shared_ptr<IniSource> ini;
     std::shared_ptr<KeyInput> keys;
     std::string uploadDir, biosCatalog, biosBackupDir, backupRoot, backupScript;   // biosCatalog is the catalog text
+    std::function<std::string()> backupLists;   // ApiSettings::backupLists
+    std::string discCacheDir;                   // ApiSettings::discCacheDir
     int pollMs = 500;                  // how often the loop looks at signals; the file is read every 4th time
 };
 

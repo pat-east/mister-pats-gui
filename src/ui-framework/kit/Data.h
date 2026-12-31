@@ -27,9 +27,10 @@ struct TableCell {
 };
 using TableRow = std::vector<TableCell>;
 // `cursor` is the focused row, or -1 for none; rows are drawn from `first`. Returns how many rows fit (a page). A scroll bar is drawn when
-// the rows do not all fit.
+// the rows do not all fit. `totalRows`: the number of rows of a long list when `rows` holds only the ones from the first row on screen (the
+// caller builds just the visible rows); the scroll bar then follows the whole list. -1: `rows` is the whole list.
 int drawTable(Painter &p, const Theme &t, const Rect &area, const std::vector<TableColumn> &columns,
-               const std::vector<TableRow> &rows, int cursor, int first = 0);
+               const std::vector<TableRow> &rows, int cursor, int first = 0, int totalRows = -1);
 int tableRowHeight(const Theme &t);
 // The header's height; a table with `rows` rows needs tableHeaderHeight() + 6 px + rows * tableRowHeight().
 int tableHeaderHeight(const Theme &t);
@@ -46,7 +47,7 @@ struct KeyValueEntry {
 // Scroll state of a list taller than its area (docs/components/KeyValueList.md: it scrolls, it is never cut). The owner keeps one
 // KeyValueView, changes `first` on Up/Down (any value: the draw clamps it) and reads `scrolls` / `visible` / `total` after the
 // draw (for the hint and the position). `minLabelPercent` widens the label column to at least that share of the width (still
-// at most 38 %), so two pages of one area put their values in the same column.
+// at most 38 %, more only into room the values leave free), so two pages of one area put their values in the same column.
 struct KeyValueView {
     int first = 0;               // the first entry shown
     int minLabelPercent = 0;

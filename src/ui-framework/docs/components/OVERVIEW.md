@@ -58,7 +58,7 @@ How the layers depend on each other: a component uses only components from its o
 | GridItem | [GridItem.md](GridItem.md) | a tile: cover, icon, placeholder | `Tile` variants |
 | ResultItem | [ResultItem.md](ResultItem.md) | one line of an outcome or status list | updater/scan/Disc status lines |
 | Selector | [Selector.md](Selector.md) | one value out of a short list, stepped with Left/Right: chevrons and the value | Classic's `<  All systems  >` picker |
-| ActionButton | [ActionButton.md](ActionButton.md) | the large focusable action ("Start game") | Disc and Game options buttons |
+| ActionButton | [ActionButton.md](ActionButton.md) | the large focusable action ("Play") | Disc and Game options buttons |
 | TextField | [TextField.md](TextField.md) | single-line text field | search, account and Wi-Fi fields |
 | Keyboard | [Keyboard.md](Keyboard.md) | on-screen keyboard | `OnScreenKeyboard` |
 | NavItem | [NavItem.md](NavItem.md) | a top-bar item (clock, disk, network) and the static footer text | top bar blocks, version label |

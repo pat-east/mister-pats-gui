@@ -125,7 +125,7 @@ public:
                     break;
                 case Kind::Bluetooth:
                     spec.kind = ui::ListItemKind::Action;   // A starts the Bluetooth search
-                    spec.title = ui::Text::key("settings.controllers.list.bluetooth");
+                    spec.title = ui::Text::key(compactDisplay() ? "settings.controllers.list.bluetoothShort" : "settings.controllers.list.bluetooth");   // CRT: the long title is cut off
                     break;
             }
             ui::ListItemState st;
@@ -651,6 +651,7 @@ void registerPageStrings(ui::Catalog &c) {
     c.set("settings.controllers.detail.perPort", "Its mapping belongs to this port");
     c.set("settings.controllers.detail.port", "Port: {1}");
     c.set("settings.controllers.list.bluetooth", "Connect new controller via Bluetooth");
+    c.set("settings.controllers.list.bluetoothShort", "Pair via BT");
     c.set("settings.controllers.list.bluetoothHelp", "Pair a new controller over Bluetooth. Put it into pairing mode first.");
     c.set("settings.controllers.detail.ids", "{1}  \xC2\xB7  hat: {2}");
     c.set("settings.controllers.yes", "yes");
@@ -673,6 +674,8 @@ void registerPageStrings(ui::Catalog &c) {
     c.set("settings.controllers.hint.exit", "to go back");   // "Hold Start to go back": reads as a sentence
     c.set("settings.controllers.test.stick1", "Analog left");
     c.set("settings.controllers.test.stick2", "Analog right");
+    c.set("settings.controllers.pad.analogLeftShort", "Left stick");   // CRT: the long caption is cut off
+    c.set("settings.controllers.pad.analogRightShort", "Right stick");
     c.set("settings.controllers.pad.analogLeft", "Analog left");
     c.set("settings.controllers.pad.analogRight", "Analog right");
     c.set("settings.controllers.test.padHeading", "This controller");
@@ -730,6 +733,9 @@ void registerPageStrings(ui::Catalog &c) {
     c.set("settings.controllers.step.menu", "Open the menu from inside a running game");
     c.set("settings.controllers.step.menuOk", "Confirm inside the menu (\"OK\")");
     c.set("settings.controllers.step.menuBack", "Cancel inside the menu (\"Back\")");
+    c.set("settings.controllers.step.menuShort", "Menu: open");   // CRT
+    c.set("settings.controllers.step.menuOkShort", "Menu: OK");
+    c.set("settings.controllers.step.menuBackShort", "Menu: Back");
     registerFlowStrings(c);
 }
 

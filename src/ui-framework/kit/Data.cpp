@@ -11,10 +11,11 @@ int tableRowHeight(const Theme &t) { return t.px(44); }
 int tableHeaderHeight(const Theme &t) { return t.px(36); }
 
 int drawTable(Painter &p, const Theme &t, const Rect &areaIn, const std::vector<TableColumn> &columns,
-              const std::vector<TableRow> &rows, int cursor, int first) {
+              const std::vector<TableRow> &rows, int cursor, int first, int totalRows) {
     const int headerH = tableHeaderHeight(t), rowH = tableRowHeight(t), pad = t.px(10);
     const int fit = std::max(0, (areaIn.h - headerH - t.px(6)) / rowH);
-    const bool scrolls = int(rows.size()) > fit;
+    const int count = totalRows >= 0 ? totalRows : int(rows.size());
+    const bool scrolls = count > fit;
     Rect area = areaIn;
     if (scrolls) area.w = std::max(0, area.w - scrollbarGutter(t));
     int totalWeight = 0;
@@ -76,7 +77,7 @@ int drawTable(Painter &p, const Theme &t, const Rect &areaIn, const std::vector<
         }
     }
     // The scrollbar gets the full width: its track sits in the gutter the rows left free at the right edge (List.h).
-    if (scrolls) drawScrollbar(p, t, {areaIn.x, area.y + headerH + t.px(6), areaIn.w, area.h - headerH - t.px(6)}, int(rows.size()), fit, first);
+    if (scrolls) drawScrollbar(p, t, {areaIn.x, area.y + headerH + t.px(6), areaIn.w, area.h - headerH - t.px(6)}, count, fit, first);
     return fit;
 }
 
@@ -102,7 +103,12 @@ int drawKeyValueList(Painter &p, const Theme &t, const Rect &areaIn, const std::
     bool anyStatus = false;   // plain values start where a status word starts (after its icon), so the words line up
     for (const KeyValueEntry &e : entries) anyStatus = anyStatus || (e.kind == KeyValueKind::Row && e.hasStatus);
     labelW = std::max(labelW, areaIn.w * view.minLabelPercent / 100);
-    labelW = std::min(labelW, std::max(area.w * 38 / 100, areaIn.w * view.minLabelPercent / 100));
+    // Past 38 % the labels may take what the values leave free: short figures must not cut off "Covers downloaded" on a small screen.
+    int valueW = 0;
+    for (const KeyValueEntry &e : entries)
+        if (e.kind == KeyValueKind::Row) valueW = std::max(valueW, labelWidth(p, t, e.value.str(), TextRole::Body, e.hasStatus));
+    const int freeW = area.w - gap - valueW - (anyStatus ? t.px(30) : 0);
+    labelW = std::min(labelW, std::max({area.w * 38 / 100, areaIn.w * view.minLabelPercent / 100, freeW}));
     // The last first-entry that still fills the area to the end.
     int maxFirst = 0;
     if (view.scrolls) {
@@ -188,6 +194,11 @@ void drawProgressPanel(Painter &p, const Theme &t, const Rect &area, const Progr
     drawLabel(p, t, {x, y, width, bodyH}, spec.status.str(), TextRole::Body, TextTier::Muted);
     if (!spec.detail.empty())
         drawLabel(p, t, {x, y + bodyH + t.px(8), width, smallH}, spec.detail.str(), TextRole::Small, TextTier::Faint);
+    const std::string aside = processNote();   // below the panel's lines, where the area has room
+    if (!aside.empty()) {
+        const int top = y + bodyH + t.px(8) + smallH + t.px(16);
+        drawProcessNote(p, t, {x, top, width, area.bottom() - top}, aside, Align::Left);
+    }
 }
 
 }  // namespace ui

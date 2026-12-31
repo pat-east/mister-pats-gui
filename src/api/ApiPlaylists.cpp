@@ -1,3 +1,4 @@
+#include <map>
 #include <algorithm>
 #include <cstdlib>
 #include <set>
@@ -86,7 +87,7 @@ bool Api::playlistRoute(const Request &request, Response &out) {
         if (!library_) return false;
         for (const LibSystem &s : library_->systems()) {
             if (systemIdOf(s.name) != systemId) continue;
-            for (LibGame &g : library_->gamesOf(s.name)) if (gameIdOf(g.path) == gameId) { f.system = s; f.game = std::move(g); return true; }
+            for (LibGame &g : library_->gamesOf(s.name)) if (isGameId(g.path, gameId)) { f.system = s; f.game = std::move(g); return true; }
         }
         return false;
     };
@@ -170,11 +171,29 @@ bool Api::playlistRoute(const Request &request, Response &out) {
             struct Row { const LibSystem *system; std::string path, title; };
             std::vector<Row> rows;
             std::set<std::string> seen;
+            // A system is asked once per request: asking for it is expensive (DeviceLibrary reloads the library after a few).
+            // Per system: every version's file -> its game's path; and the games of which some version is a favorite.
+            std::map<std::string, std::map<std::string, std::string>> groups;
+            std::set<std::string> favoriteGames;
+            auto gameOf = [&](const std::string &system, const std::string &path) {
+                auto known = groups.find(system);
+                if (known == groups.end()) {
+                    known = groups.emplace(system, std::map<std::string, std::string>()).first;
+                    for (const LibGame &g : library_->gamesOf(system, false)) {
+                        known->second.emplace(g.path, g.path);
+                        bool favorite = favorites.count(g.path) > 0;
+                        for (const LibVersion &v : g.versions) { known->second.emplace(v.path, g.path); favorite = favorite || favorites.count(v.path) > 0; }
+                        if (favorite) favoriteGames.insert(system + "\x1f" + g.path);
+                    }
+                }
+                const auto found = known->second.find(path);
+                return found == known->second.end() ? path : found->second;
+            };
             for (const PlaylistEntry &e : entries) {
                 const LibSystem *system = nullptr;
                 for (const LibSystem &s : systems) if (s.name == e.system) system = &s;
                 if (!system) continue;
-                const std::string group = library_->gamePathOf(system->name, e.path);
+                const std::string group = gameOf(system->name, e.path);
                 if (!seen.insert(system->name + "\x1f" + group).second) continue;
                 rows.push_back({system, group, e.name});
             }
@@ -186,7 +205,7 @@ bool Api::playlistRoute(const Request &request, Response &out) {
             for (long i = offset; i < long(rows.size()) && shown < limit; ++i, ++shown) {
                 const Row &r = rows[size_t(i)];
                 j.beginObject().key("systemId").value(systemIdOf(r.system->name)).key("gameId").value(gameIdOf(r.path)).key("title").value(r.title)
-                    .key("systemName").value(r.system->name).key("favorite").value(favorites.count(r.path) > 0).endObject();
+                    .key("systemName").value(r.system->name).key("favorite").value(favoriteGames.count(r.system->name + "\x1f" + r.path) > 0).endObject();
             }
             j.endArray().key("total").value(long(rows.size())).key("offset").value(offset).key("limit").value(limit).endObject().endObject();
             out = jsonResponse(200, j);

@@ -35,7 +35,10 @@ void drawListItem(Painter &p, const Theme &t, const Rect &frame, const ListItemS
                          (spec.kind == ListItemKind::Entry && !spec.detail.empty());
 
     if (heading) {
-        const Rect label{frame.x + inset, frame.y, frame.w - inset - insetRight, frame.h - t.px(6)};
+        // The title sits low in its row: the room above it separates a group from the rows before it, the line under it belongs to the group.
+        const int lineH = p.lineHeight(FontRole::Bold, t.size(TextRole::Body));
+        const int top = std::max(0, std::min(t.px(18), frame.h - t.px(6) - lineH));
+        const Rect label{frame.x + inset, frame.y + top, frame.w - inset - insetRight, frame.h - t.px(6) - top};
         drawLabel(p, t, label, spec.title.str(), TextRole::Body, TextTier::Muted, Align::Left, true);
         p.fillRect({frame.x + inset, frame.bottom() - t.px(6), frame.w - inset - insetRight, 1},
                    t.palette.textMuted.withAlpha(80));
@@ -108,12 +111,15 @@ void drawListItem(Painter &p, const Theme &t, const Rect &frame, const ListItemS
             slotWidth = labelWidth(p, t, s, TextRole::Body, true);
             drawLabelColor(p, t, {right - slotWidth, frame.y, slotWidth, frame.h}, s, TextRole::Body,
                            t.tone(spec.statusTone), Align::Right, true);
-            const int box = checkboxSize(t, true);
+            // Compact display: the mark is as readable as the type next to it.
+            const bool large = t.compact() && spec.detail.empty();   // a row with a second line needs the width for it
+            const int box = large ? std::max(checkboxSize(t, true), t.size(TextRole::Body)) : checkboxSize(t, true);
             if (spec.icon.empty()) {
                 drawCheckbox(p, t, {frame.x + inset, frame.y + (frame.h - box) / 2, box, box}, spec.checked);
                 textLeft = frame.x + inset + box + inset;
             } else {
-                const int side = t.px(28);
+                // Compact display: the icon grows with the larger type, the design size is half a line high there.
+                const int side = large ? std::max(t.px(28), t.size(TextRole::Body) * 11 / 10) : t.px(28);
                 BootstrapIcon icon(spec.icon, side, side);
                 icon.drawIn(p, {frame.x + inset, frame.y + (frame.h - side) / 2, side, side}, state.cursor ? t.palette.focus : t.palette.textMuted);
                 textLeft = frame.x + inset + side + inset;

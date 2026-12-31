@@ -4,10 +4,8 @@
 #include <string>
 #include <vector>
 
-#include "Paths.h"
-
-// The titles no box art could be found for, and which sources were asked when. Kept in one small
-// tab-separated file on the card (never on a game drive):
+// The titles no box art could be found for, and which sources were asked when. Kept in the cache
+// database (db/Cache.h), one entry per game path:
 //
 //   <system key> TAB <title> TAB <game path> TAB <source>=<epoch>;<source>=<epoch>...
 //
@@ -16,7 +14,6 @@
 // unless the user retries it. The list is what Settings -> Library -> Missing box art shows.
 class BoxartMisses {
 public:
-    static constexpr const char *kFile = MISTER_PAT_ROOT "/boxart-misses.tsv";
     static constexpr long long kRememberDays = 30;
 
     struct Entry {
@@ -24,11 +21,9 @@ public:
         std::map<std::string, long long> tried;   // source -> when it was asked (epoch seconds)
     };
 
-    explicit BoxartMisses(std::string file = kFile) : file_(std::move(file)) {}
-
-    // Reads the file; a missing or unreadable one gives an empty list. Lines that are not understood are dropped.
+    // Reads the list; without a cache database it is empty. Entries that are not understood are dropped.
     void load();
-    // Writes the file atomically when something changed since load() / the last save().
+    // Writes the list when something changed since load() / the last save().
     bool saveIfChanged();
 
     const std::vector<Entry> &entries() const { return entries_; }
@@ -45,11 +40,10 @@ public:
     size_t pendingChanges() const { return changes_; }
 
     // For tests and the settings page.
-    static std::string serialize(const std::vector<Entry> &entries);
+    static std::string serialize(const Entry &entry);
     static bool parseLine(const std::string &line, Entry &out);
 
 private:
-    std::string file_;
     std::vector<Entry> entries_;
     size_t changes_ = 0;
 };

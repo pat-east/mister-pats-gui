@@ -1,6 +1,8 @@
 #include "MraFile.h"
 #include "ArtworkIndex.h"
 #include "MediaScraper.h"
+#include "db/Cache.h"
+#include "GameFolders.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -18,7 +20,7 @@
 #include "TheGamesDbBoxart.h"
 #include "TheGamesDbPlatforms.h"
 #include "Image.h"
-#include "Library.h"
+#include "GameLibrary.h"
 #include "SystemCatalog.h"
 
 namespace {
@@ -52,11 +54,7 @@ bool fileExists(const std::string &path) {
     return statExists(path);
 }
 
-bool makeDirectory(const std::string &path) {
-    if (mkdir(path.c_str(), 0777) == 0) return true;
-    struct stat st {};
-    return stat(path.c_str(), &st) == 0 && S_ISDIR(st.st_mode);
-}
+bool makeDirectory(const std::string &path) { return gamefolders::makeDirectories(path); }
 
 // Shared by a fresh download and a local re-shrink of art already on disk — the only
 // difference is where the source image came from.
@@ -143,7 +141,8 @@ void MediaScraper::start(const GameDatabase &database, const Options &options,
     rommIndex_ = RommIndex();
     // Which other sources can be asked in this run.
     theGamesDbKey_ = fallbacks_.theGamesDb ? fallbacks_.theGamesDb->apiKey() : std::string();
-    theGamesDbOn_ = !theGamesDbKey_.empty();
+    // The key alone is not enough: the user may keep TheGamesDB for discs and game options and not spend its allowance on covers.
+    theGamesDbOn_ = !theGamesDbKey_.empty() && (!fallbacks_.theGamesDbBoxart || fallbacks_.theGamesDbBoxart());
     screenScraperOn_ = false;
     if (fallbacks_.screenScraper && fallbacks_.screenScraperEnabled && fallbacks_.screenScraperEnabled()) {
         const ScreenScraperCredentials login = ScreenScraperSettings::load();
@@ -385,7 +384,7 @@ bool MediaScraper::prepareNextSystem() {
         if (!rommOn_ || !rommIndex_.load(RommIndex::cacheFile(fallbacks_.rommDirectory, system.key))) rommIndex_ = RommIndex();
         if (options_.launchBoxDir.empty() || !launchBoxNames_.load(LaunchBoxMetadata::namesFile(options_.launchBoxDir, system.key))) launchBoxNames_ = LaunchBoxMetadata::Names();
         indexAvailable_ = !noLibretro_ && index_.open(LibretroIndex::platformFor(system.key), downloader_,
-                                      options_.indexCacheDir, "Named_Boxarts", nullptr, false,
+                                      "Named_Boxarts", nullptr, false,
                                       true);
         if (!indexAvailable_ && !noLibretro_) {
             ++indexFailed_;
@@ -414,6 +413,7 @@ bool MediaScraper::prepareNextSystem() {
         GameSystem shape;
         shape.discBased = system.discBased;
         shape.romDirs.push_back(system.dir);
+        for (const std::string &dir : gamefolders::otherSystemDirs(system.dir, GameDatabase::mountPoints(), &SystemCatalog::keyFor)) shape.romDirs.push_back(dir);
 
         arcade_ = system.key == "Arcade";
 
@@ -429,13 +429,14 @@ bool MediaScraper::prepareNextSystem() {
             // Every other system keeps its games in one directory, so one media folder does
             // for all of them. Arcade's .mra files sit on every mounted volume, each with
             // its own _Arcade folder, and artwork belongs next to the volume its game is on
-            // — the place Library::resolveArtwork looks.
+            // — the place GameLibrary::resolveArtwork looks.
             std::string where = mediaDir;
-            if (arcade_) {
+            if (gamefolders::isInAddedFolder(path)) where = gamefolders::cardMediaDir(system.key);
+            else if (arcade_) {
                 const std::string arcadeRoot = MraFile::arcadeRootOf(path);   // "_Arcade" or "_Extra" of the game's own volume
                 where = arcadeRoot.empty() ? mediaDir : arcadeRoot + "/media";
             }
-            jobs_.push_back({path, Library::nameFor(shape, path), where});
+            jobs_.push_back({path, GameLibrary::nameFor(shape, path), where});
         }
 
         ++systemPosition_;
@@ -504,6 +505,17 @@ void MediaScraper::step() {
             const std::string base = job.mediaDir + "/" + job.name + kind.suffix;
             const bool hasFull = fileExists(base + ".jpg");
 
+            // Pictures that already lie next to a game of an added folder are used where they are.
+            if (!options_.overwrite && gamefolders::isInAddedFolder(job.path)) {
+                const std::string beside = job.path.substr(0, job.path.find_last_of('/')) + "/media/" + job.name + kind.suffix;
+                if (fileExists(beside + ".jpg") || fileExists(beside + ".png")) {
+                    ++skipped_;
+                    matched = true;
+                    if (boxart) misses_.remove(job.path);
+                    continue;
+                }
+            }
+
             if (boxart && !options_.overwrite &&
                 (hasFull || fileExists(base + "-sm.jpg") || fileExists(base + ".png")) &&
                 prepareViewVariants(base))
@@ -558,7 +570,7 @@ void MediaScraper::step() {
                 const std::string sibling = LibretroIndex::fallbackPlatformFor(currentKey_);
                 if (!sibling.empty() && !fallbackTried_) {
                     fallbackTried_ = true;
-                    fallbackAvailable_ = fallbackIndex_.open(sibling, downloader_, options_.indexCacheDir, "Named_Boxarts",
+                    fallbackAvailable_ = fallbackIndex_.open(sibling, downloader_, "Named_Boxarts",
                                                              nullptr, false, true);
                 }
                 if (fallbackAvailable_) {
@@ -575,6 +587,7 @@ void MediaScraper::step() {
                     if (!remote.empty()) break;
                 }
             }
+            if (!arcade_) remote = source->preferred(remote);
             if (remote.empty()) {
                 if (boxart) {   // neither RomM nor libretro has it: TheGamesDB, then ScreenScraper
                     const FallbackStart result = startFallback(job, base);
@@ -693,9 +706,11 @@ MediaScraper::FallbackStart MediaScraper::startFallback(const Job &job, const st
         }
     }
 
-    const int systemId = ScreenScraperNames::boxartSystemId(currentKey_);
+    // With the user's reference the game is asked for by its id, even where a search by title found nothing before.
+    const ScreenScraperService::Reference ref = fallbacks_.screenScraper ? fallbacks_.screenScraper->reference(job.path) : ScreenScraperService::Reference();
+    const int systemId = ref.gameId > 0 ? ref.platformId : ScreenScraperNames::boxartSystemId(currentKey_);
     if (screenScraperOn_ && !screenScraperStopped_ && systemId > 0 && fallbacks_.screenScraper &&
-        !misses_.askedRecently(job.path, "screenscraper", now, maxAge)) {
+        (ref.gameId > 0 || !misses_.askedRecently(job.path, "screenscraper", now, maxAge))) {
         ScreenScraperService::Request request;
         request.kind = ScreenScraperService::Request::Kind::Boxart;
         request.systemKey = currentKey_;
@@ -714,7 +729,8 @@ MediaScraper::FallbackStart MediaScraper::startFallback(const Job &job, const st
                 request.romName = zip;
             }
         }
-        if (request.romName.empty() && request.titleKey.empty()) return tried ? FallbackStart::NotFound : FallbackStart::NotTried;
+        request.use(ref);
+        if (ref.gameId <= 0 && request.romName.empty() && request.titleKey.empty()) return tried ? FallbackStart::NotFound : FallbackStart::NotTried;
         fallbacks_.screenScraper->request(request);
         ssId_ = fallbacks_.screenScraper->snapshot().id;
         ssJob_ = job;
@@ -763,4 +779,5 @@ void MediaScraper::concludeJob(const Job &job, bool matched, bool anyWanted, boo
 
 void MediaScraper::finishRun() {
     misses_.saveIfChanged();
+    db::cache::persist();
 }

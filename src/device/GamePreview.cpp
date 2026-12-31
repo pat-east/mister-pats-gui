@@ -32,7 +32,11 @@ void GamePreview::setMode(Mode mode, const std::string &text) {
 
 GamePreview::Gate GamePreview::gate(const GameSystem *system, const Game *game, std::string &note) {
     if (!system || !game || !preferences_.screenScraperEnabled()) return Gate::No;
-    if (ScreenScraperNames::systemId(system->dbKey) <= 0) {
+    if (game->path != refPath_) {   // asked once per game, not at every frame
+        refPath_ = game->path;
+        ref_ = service_.reference(game->path);
+    }
+    if (ref_.gameId <= 0 && ScreenScraperNames::systemId(system->dbKey) <= 0) {
         // Arcade, computers and anything else not in the table: say so instead of staying silent.
         note = "No video preview for this system";
         return Gate::Note;
@@ -76,6 +80,7 @@ GamePreview::Gate GamePreview::gate(const GameSystem *system, const Game *game, 
 }
 
 void GamePreview::deactivate() {
+    refPath_.clear();   // read again when a game gets the focus: the reference may have changed
     if (mode_ == Mode::Off && key_.empty()) return;
     player_.stop();
     service_.cancel();
@@ -112,7 +117,7 @@ void GamePreview::focus(const GameSystem *system, const Game *game) {
     }
     // Keyed by title: another ROM version of the same game, or the Game options panel opened for
     // the game the list has selected, keeps what is already running instead of restarting it.
-    const std::string key = system->dbKey + "|" + ScreenScraperNames::titleKey(game->name);
+    const std::string key = system->dbKey + "|" + ScreenScraperService::storeKey(ScreenScraperNames::titleKey(game->name), ref_.gameId);
     if (key == key_) return;   // the same game: nothing to restart
     begin(system, game);
 }
@@ -120,27 +125,31 @@ void GamePreview::focus(const GameSystem *system, const Game *game) {
 void GamePreview::begin(const GameSystem *system, const Game *game) {
     player_.stop();
     service_.cancel();
-    key_ = system->dbKey + "|" + ScreenScraperNames::titleKey(game->name);
+    key_ = system->dbKey + "|" + ScreenScraperService::storeKey(ScreenScraperNames::titleKey(game->name), ref_.gameId);
     systemKey_ = system->dbKey;
-    systemId_ = ScreenScraperNames::systemId(system->dbKey);
+    systemId_ = ref_.gameId > 0 ? ref_.platformId : ScreenScraperNames::systemId(system->dbKey);
     searchTitle_ = ScreenScraperNames::searchTitle(game->name);
     titleKey_ = ScreenScraperNames::titleKey(game->name);
     title_ = game->name;
     requestId_ = 0;
     // The video request brings the game's description and facts with it. A game whose video answer is stored (or whose video is on the
     // card) asks for them on their own, after the same delay, once.
-    infoKey_ = gameScreenshotKey(systemKey_, game->name);
+    infoKey_ = gameScreenshotKey(systemKey_, game->fileName());
     GameInfoStore::Info storedInfo;
     ScreenScraperResult storedResult;
-    infoPending_ = systemId_ > 0 && !titleKey_.empty() &&
-        !GameInfoStore::load(GameInfoStore::directory(), infoKey_, GameInfoStore::Source::ScreenScraper, storedInfo) &&
-        !(service_.cache().find(systemKey_, titleKey_, storedResult) && storedResult.status == ScreenScraperResult::Status::NoGame);
+    const std::string storeKey = ScreenScraperService::storeKey(titleKey_, ref_.gameId);
+    const std::string wantedRef = ref_.gameId > 0 ? std::to_string(ref_.gameId) : std::string();
+    const bool loaded = GameInfoStore::load(GameInfoStore::directory(), infoKey_, GameInfoStore::Source::ScreenScraper, storedInfo);
+    // Missing, or of another game than the one asked for now.
+    infoPending_ = systemId_ > 0 && !titleKey_.empty() && !(loaded && storedInfo.reference == wantedRef) &&
+        !(service_.cache().find(systemKey_, storeKey, storedResult) && storedResult.status == ScreenScraperResult::Status::NoGame &&
+          storedInfo.reference == wantedRef);
     infoRemaining_ = float(preferences_.screenScraperDelay());
     if (titleKey_.empty()) { mode_ = Mode::Off; key_.clear(); setText(""); return; }
 
     // A stored "no video" answer is shown at once: nothing will play, so no countdown.
     ScreenScraperResult stored;
-    if (service_.cache().find(systemKey_, titleKey_, stored) &&
+    if (service_.cache().find(systemKey_, storeKey, stored) &&
         stored.status != ScreenScraperResult::Status::Video) {
         setMode(Mode::Known, "No video found");
         return;
@@ -151,7 +160,7 @@ void GamePreview::begin(const GameSystem *system, const Game *game) {
 
 void GamePreview::startNow() {
     ScreenScraperResult stored;
-    const bool known = service_.cache().find(systemKey_, titleKey_, stored);
+    const bool known = service_.cache().find(systemKey_, ScreenScraperService::storeKey(titleKey_, ref_.gameId), stored);
     if (known && stored.status == ScreenScraperResult::Status::Video &&
         service_.cache().hasVideo(stored.gameId, stored.videoType)) {
         // The video is already on the card.
@@ -169,6 +178,7 @@ void GamePreview::startNow() {
     request.systemId = systemId_;
     request.searchTitle = searchTitle_;
     request.titleKey = titleKey_;
+    request.use(ref_);
     request.region = preferences_.screenScraperRegion();
     request.storageLimitBytes = static_cast<long long>(preferences_.screenScraperStorageLimitMb()) * 1024 * 1024;
     service_.request(request);
@@ -184,6 +194,7 @@ void GamePreview::requestInfo() {
     request.systemId = systemId_;
     request.searchTitle = searchTitle_;
     request.titleKey = titleKey_;
+    request.use(ref_);
     request.region = preferences_.screenScraperRegion();
     service_.request(request);
 }

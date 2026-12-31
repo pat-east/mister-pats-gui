@@ -5,6 +5,7 @@
 //   /media/fat/retroachievements.cfg                         read by the RA Main binary (odelot's fork): username=, password=
 //                                                            and its other options. We only ever change those two lines.
 //   /media/fat/mister-pat/retroachievements/account.txt      what the last successful sign-in told us (user, points)
+//   With the database in use it holds the login, account.txt, api-key.txt and profile.json; the files are then only taken over from.
 //   /media/fat/mister-pat/retroachievements/cores.tsv        the installed RA cores: name, release tag, sha256, bytes
 //   /media/fat/mister-pat/retroachievements/cores/<N>.rbf    the RA cores themselves
 //
@@ -53,6 +54,9 @@ std::string optionValue(const std::string &text, const std::string &key, const s
 bool applyOption(const std::string &text, const std::string &key, const std::string &value, std::string &out, std::string &error);
 std::string loadOption(const Paths &paths, const std::string &key, const std::string &fallback);
 bool saveOption(const Paths &paths, const std::string &key, const std::string &value, std::string &error);
+bool writeCredentialFile(const Paths &paths, const std::string &user, const std::string &password, std::string &error);   // the config file only
+// Whether the login, the account and the saved profile of these paths are in the database (docs/DATABASE.md).
+bool inDatabase(const Paths &paths);
 bool saveCredentials(const Paths &paths, const std::string &user, const std::string &password, std::string &error);
 
 // ---- The Web API key and the saved profile answer
@@ -66,6 +70,10 @@ bool saveStamped(const std::string &path, long long fetchedAt, const std::string
 // name is reduced to letters, digits, "_" and "-". At most `keep` files stay (the oldest go), so the folder cannot grow without bounds.
 std::string gameCachePath(const Paths &paths, const std::string &user, long long gameId);
 void pruneGameCache(const Paths &paths, size_t keep);
+// Which RetroAchievements game a ROM file is (<directory>/game-ids.tsv, at most 500 lines, written only for a new one), so that the saved set can be
+// served without reading the ROM. 0: not looked up yet.
+void rememberGame(const Paths &paths, const std::string &romPath, long long gameId);
+long long rememberedGame(const Paths &paths, const std::string &path);
 bool loadProfileCache(const Paths &paths, long long &fetchedAt, std::string &json);
 bool saveProfileCache(const Paths &paths, long long fetchedAt, const std::string &json, std::string &error);
 

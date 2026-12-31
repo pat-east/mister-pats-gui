@@ -10,7 +10,8 @@
 // some of its edges). Sizes are in lines of the 480 line picture and in pixels.
 namespace lines240 {
 
-constexpr int kSafeX = 24, kSafeY = 28;
+// The picture sits a little high on the CRTs it was tried on: the top keeps 28 lines, the bottom only 8 (of the 480), so the content uses the room down there.
+constexpr int kSafeX = 24, kSafeTop = 28, kSafeBottom = 8, kSafeY = kSafeTop + kSafeBottom;   // kSafeY: both together
 constexpr int kFontFactor = 190;            // the type, in percent of the Full HD size: half the lines show it half as high, so it is larger than on 480 lines
 constexpr int kMaxFramebufferLines = 300;   // a framebuffer of this many lines or fewer is such a screen
 
@@ -31,7 +32,7 @@ inline ui::Rect squeeze(const ui::Canvas &src, ui::Canvas &dst, const ui::Rect &
             d[i] = uint8_t((hi * 3 + lo) / 4);
         }
     }
-    const int x = r.x + kSafeX, y = y0 + kSafeY / 2;
+    const int x = r.x + kSafeX, y = y0 + kSafeTop / 2;
     dst.blit(buffer.data(), w, h, x, y);
     return ui::Rect{x, y, w, h};
 }

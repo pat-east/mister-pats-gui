@@ -924,3 +924,28 @@ something to guess into the spec:
 ## Controller history (0.10.12)
 
 The list under Settings -> Controllers shows the connected controllers first, then up to 20 controllers the GUI has seen before ("Not connected", greyed out), then the settings. The history is the file `/media/fat/mister-pat/controller-history.tsv` (one line per controller: `idstr`, vendor, product, mapping per port, port, name; newest first). It is read once and written only when a controller is new or its name or port changed; the oldest controllers that are not connected fall off beyond 20. A remembered controller that is connected again is listed once. For a remembered controller the list reads the same file facts as for a connected one (the `.map` file, the `deadzone=` line), and offers no input test, deadzone or button mapping. The detail shows the port always, and lists the other controllers with the same VID:PID (connected or remembered), for example two adapters with the Arduino Leonardo default `2341:8036`. **Clear controller history** (Settings group, only with a remembered controller) asks first and removes only the controllers that are not connected from that file; mappings and MiSTer.ini stay. Switching "Mapping per port" also clears it, because the mapping names of the remembered controllers no longer match.
+
+## Keyboard as an input
+
+The GUI is made for a controller, and a physical keyboard now stands for the same buttons (owner decision, 2026-12-27, from an idea of a user who runs the GUI with Amiga and C64 games). The table is `src/host/KeyboardMap.h`
+(checked on the host in `tests/keyboard_map_test.cpp`); Settings → Help → Keyboard shows it in a window.
+
+| Keyboard | Pad |
+|---|---|
+| Arrow keys | D-pad |
+| A, Space | A |
+| B, Esc | B (held: removes a game from Recently played, as the button does) |
+| Return | Start |
+| X | X (held: Add to Favorites or a playlist) |
+| Y, Z | Y (cycle the view) |
+| Ctrl + Left / Right | L1 / R1 (previous / next tab) |
+| Shift, pressed and released on its own | Select |
+| Shift + Return | Start + Select together: "Return to MiSTer menu?" |
+| 1 to 9, F1 to F9 | The 1st to 9th tab of the tab row. Only the tabs that are shown are counted: Profile is 1, and without the Disc tab Home is 2. A number beyond the last tab does nothing |
+
+Older shortcuts stay: Backspace (B), F (X), V (Y), S (search), Q (quit), Page up / down and Tab (tabs), comma and dot (L2 / R2), Home (Profile).
+
+- While an on-screen keyboard is open (a search, a name, a password) the physical keyboard types into it and none of these keys acts as a button; Return is Done and Esc cancels.
+- A held key does not repeat its button (A, B, X, Y, Z, Return, Ctrl + arrow); the arrow keys repeat as the D-pad does.
+- The key of "Confirm button" in Settings → Controllers swaps A and B on pads only; the keyboard's A key stays A.
+- Open question: L2 / R2 have no Ctrl or Alt combination (comma and dot remain). The first idea named a Ctrl + Right as L2; it is R1 here, which pairs with Ctrl + Left as L1.

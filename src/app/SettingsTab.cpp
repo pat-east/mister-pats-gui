@@ -436,7 +436,7 @@ void SettingsTab::drawPanes(ui::Painter &p, const ui::Theme &t, const ui::Rect &
         static const std::map<std::string, const char *> names = {
             {"library", "collection"}, {"gamedata", "images"}, {"cores", "motherboard"}, {"retroachievements", "trophy"}, {"interface", "palette"},
             {"accessibility", "universal-access"}, {"controllers", "controller"}, {"system", "cpu"}, {"updates", "arrow-repeat"},
-            {"developer", "code-slash"}};
+            {"help", "question-circle"}, {"developer", "code-slash"}};
         ui::drawSurface(p, t, catPanel, inRows_ ? ui::SurfaceRole::Faint : ui::SurfaceRole::Raised, t.px(ui::Radius::panel));
         const int cell = 40, icon = 24;
         const int fit = std::max(1, (catPanel.h - 8) / (cell + 4));   // the rail scrolls with the cursor when the icons do not all fit

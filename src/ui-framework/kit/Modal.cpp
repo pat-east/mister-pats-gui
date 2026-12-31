@@ -146,10 +146,16 @@ int Modal::paragraphsHeight(Painter &p, const Theme &t, int width) const {
     return total;
 }
 
+// The width of a small dialog: 760 design pixels, and on a compact display (CRT) four fifths of the screen, where the scaled-down design width
+// leaves room for only a few words per line ("Return to MiSTer Me...").
+static int smallWidth(const Theme &t, const Rect &canvas) {
+    return t.compact() ? std::max(t.px(760), canvas.w * 80 / 100) : t.px(760);
+}
+
 // The symbol needs room above the text; on a short screen (CRT 240p) the words come first and the symbol stays out.
 bool Modal::iconFits(Painter &p, const Theme &t, const Rect &canvas) const {
     if (icon_ == IconId::None) return false;
-    const int pad = t.px(Space::pad), inner = std::min(t.px(760), canvas.w - 2 * t.px(Space::margin)) - 2 * pad;
+    const int pad = t.px(Space::pad), inner = std::min(smallWidth(t, canvas), canvas.w - 2 * t.px(Space::margin)) - 2 * pad;
     const int h = 2 * pad + p.lineHeight(FontRole::Bold, t.size(TextRole::Heading)) + t.px(Space::titleGap) + paragraphsHeight(p, t, inner) +
                   t.px(72) + t.px(20);
     return h <= canvas.h - 2 * t.px(Space::margin);
@@ -158,7 +164,7 @@ bool Modal::iconFits(Painter &p, const Theme &t, const Rect &canvas) const {
 Rect Modal::panelRect(Painter &p, const Theme &t, const Rect &canvas) const {
     const bool iconShown = iconFits(p, t, canvas);
     const int margin = t.px(Space::margin);
-    int w = t.px(760), h = 0;
+    int w = smallWidth(t, canvas), h = 0;
     if (size_ == ModalSize::Medium) { w = t.px(1120); h = t.px(760); }
     if (size_ == ModalSize::Large) { w = t.px(1812); h = t.px(860); }
     w = std::min(w, canvas.w - 2 * margin);
@@ -167,9 +173,11 @@ Rect Modal::panelRect(Painter &p, const Theme &t, const Rect &canvas) const {
         const int pad = t.px(Space::pad);
         const int inner = w - 2 * pad;
         h = 2 * pad + p.lineHeight(FontRole::Bold, t.size(TextRole::Heading)) + t.px(Space::titleGap);
-        if (kind_ == ModalKind::Progress)
+        if (kind_ == ModalKind::Progress) {
             h += t.px(12) + t.px(18) + p.lineHeight(FontRole::Regular, t.size(TextRole::Body));
-        else
+            if (hasProcessNote())
+                h += t.px(14) + kProcessNoteLines * (p.lineHeight(FontRole::Regular, t.size(TextRole::Small)) + t.px(Space::lineExtra));
+        } else
             h += paragraphsHeight(p, t, inner);
         if (kind_ == ModalKind::Result) h += p.lineHeight(FontRole::Bold, t.size(TextRole::Body)) + t.px(12);
         if (!details_.empty()) h += t.px(14) + p.lineHeight(FontRole::Regular, t.size(TextRole::Small));
@@ -245,6 +253,11 @@ void Modal::draw(Painter &p, const Theme &t, const Rect &canvas) const {
         y += t.px(12) + t.px(18);
         drawLabel(p, t, {inner.x, y, inner.w, p.lineHeight(FontRole::Regular, t.size(TextRole::Body))}, status_.str(),
                   TextRole::Body, TextTier::Muted);
+        const std::string aside = processNote();
+        if (!aside.empty()) {
+            const int top = y + p.lineHeight(FontRole::Regular, t.size(TextRole::Body)) + t.px(14);
+            drawProcessNote(p, t, {inner.x, top, inner.w, inner.bottom() - top}, aside, Align::Left);
+        }
     }
     if (kind_ == ModalKind::Choose) {
         const int frame = listItemFrameHeight(t, true), pitch = listItemPitch(t, true);

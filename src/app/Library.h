@@ -33,6 +33,8 @@ enum class ArtSize { Small, Grid, Home, Detail };
 struct ArtBounds { int width, height; };
 // The compact display (CRT.md prototype): the standard grid cover is the small one (128), and cells are not scaled with the height.
 inline bool &compactDisplay() { static bool on = false; return on; }
+// The first region of the settings' order ("eu", "us", "jp"): what the systems are called (SystemNames.h). Set by the host.
+inline std::string &systemRegion() { static std::string region = "us"; return region; }
 // The size of a tab icon in the compact display, in pixels: 16 on a 480 line screen, larger on a 240 line one (set by the host).
 inline int &compactTabIconPx() { static int px = 16; return px; }
 inline ArtBounds artBounds(ArtSize size) {
@@ -271,6 +273,9 @@ struct DiscStatus {
     bool mglMissing = false;
     // A disc backup is running: the drive is in use, so Start and a fresh check wait.
     bool backupBusy = false;
+    // For the API (discPeek): the name of this disc's artwork on the card (empty: none for it) and whether a lookup for it runs now.
+    std::string artworkId;
+    bool artworkSearching = false;
 };
 
 // ---- Backup disc (Disc tab): copies the user's own PlayStation or Saturn disc to a USB device as cue/bin.
@@ -351,8 +356,9 @@ public:
     // The cover sized to a given box (real pixels), for a detail panel: Classic requests the cover at the size of the
     // panel's picture slot (GamesScreen::renderDetail), so the picture fills the slot whatever the screen and text
     // size. Gated by "Show box art" like gameArt(). Default: the large fixed size.
-    virtual Art gameArtFit(const GameRef &game, int width, int height, bool priority = false) {
-        (void)width; (void)height;
+    // `large`: on the compact displays too, the large prepared cover scaled to the box (the Sliding view's focused cover), not the small one that is never enlarged.
+    virtual Art gameArtFit(const GameRef &game, int width, int height, bool priority = false, bool large = false) {
+        (void)width; (void)height; (void)large;
         return gameArt(game, ArtSize::Detail, priority);
     }
     // The game's own background picture (its "-BG" file), loaded at the given size, for the faint backdrop of a detail panel.
@@ -507,6 +513,8 @@ public:
 
     // ---- disc
     virtual DiscStatus disc() = 0;
+    // The same without watching the disc for the Disc tab: no artwork lookup starts (the API reads the drive with it).
+    virtual DiscStatus discPeek() { return disc(); }
     virtual Art discArt(ArtSize size) = 0;
     virtual Art discScreenshot(int index, ArtSize size) = 0;
     // Starts the inserted disc after a fresh re-check (takes a few frames; disc().launching is true).

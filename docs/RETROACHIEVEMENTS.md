@@ -37,6 +37,11 @@ computer, `tools/ra-set-key.sh` puts it on the MiSTer over SSH.
 
 The key is kept in `mister-pat/retroachievements/api-key.txt` (plain text, never in a log).
 
+## API
+
+`GET /api/v1/profile` (MCP: `get_profile`) returns the account and what the Profile tab shows; `…/games/{system}/{game}/achievements` the
+achievements of one game. Both carry `imageUrl`s on RetroAchievements' media server, and both need the menu GUI on screen ([API.md](API.md)).
+
 ## Profile tab
 
 The far-left tab (also the controller's Home button) while RetroAchievements is on and you are signed in. It shows your name and
@@ -69,12 +74,12 @@ kept in `mister-pat/retroachievements/images/`.
 
 Achievements are tracked by the MiSTer program, not by the GUI: it maps the core's RAM, runs the rcheevos rules, talks to
 RetroAchievements and draws the popups. Stock MiSTer has no such code. This project therefore ships **odelot's RetroAchievements
-fork of Main_MiSTer**, brought up to date with upstream and carrying our patch (`patches/0001-autostart-gui.patch`), as the one
+fork of Main_MiSTer**, brought up to date with upstream and carrying our patches (`patches/*.patch`), as the one
 `MiSTer_gui`. For cores without RetroAchievements it behaves like the stock program.
 
 **The shipped program is pinned.** The exact binary that was tested is in the repository (`third_party/main/MiSTer_gui`), with
 `third_party/main/main.pin` recording its checksum, the fork and upstream commits it was built from and the checksum of our patch.
-Releases and `tools/deploy.sh` use only that file. A new upstream Main_MiSTer is never picked up by itself, so a new upstream release
+Releases and `tools/dev/deploy.sh` use only that file. A new upstream Main_MiSTer is never picked up by itself, so a new upstream release
 cannot break a release that was tested here. See `third_party/main/README.md` for how a new one is adopted.
 
 Updates bring the Main with them: the in-GUI updater, `tools/install-update.sh` and Settings → System → **MiSTer Main** install the
@@ -109,5 +114,6 @@ handling have host tests (`make -C tests`).
 
 - Hardcore and the other cores are only as complete as the cores themselves: Mega CD, PC Engine CD and 32X are wired but not
   validated by odelot; NeoGeo, Atari 2600/7800 and Saturn count as casual.
-- Disc systems, N64 and Arcade have no achievements row.
+- PlayStation games have the achievements row for `.cue`, `.iso` and `.bin` images. The hash is rcheevos' one: the boot program named in
+  `SYSTEM.CNF`, only its sectors are read. `.chd` images, the other disc systems, N64 and Arcade have no row.
 - The images folder has no size limit yet.

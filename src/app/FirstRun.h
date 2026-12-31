@@ -37,6 +37,8 @@ public:
     // Opens the flow at Welcome. False (nothing opens) when the host gives no Library or Onboarding service.
     bool start(Services &services);
     bool active() const { return !stack_.empty(); }
+    // The library update of existing users (src/app/Migration.h) in the same place: over the shell, tabs locked. False without the service.
+    bool startMigration(Services &services, int page = 0);
 
     // ---- The shell calls these while active() (and update() also to notice that it ended).
     bool update(float deltaSeconds);                 // steps the Library service, then the page; true = redraw
@@ -47,7 +49,7 @@ public:
     void close();
 
     // ---- Host runner and tests (app-render --first-run PAGE, src/app/tests)
-    static std::vector<std::string> pageIds();       // "welcome", "offer", "working", "covers", "failed", "stopped", "overview", ...
+    static std::vector<std::string> pageIds();       // "welcome", "offer", "working", "covers", "failed", "stopped", "overview", "migration", ...
     // Opens the flow at a page of pageIds(); starts the service job the page shows (working, covers). False: unknown id or no services.
     bool startAt(Services &services, const std::string &pageId);
     PageStack &stack() { return stack_; }

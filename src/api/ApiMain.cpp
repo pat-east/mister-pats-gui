@@ -20,6 +20,7 @@
 #include "api/KeyInput.h"
 #include "api/InstallSource.h"
 #include "Paths.h"
+#include "api/CurationStore.h"
 #include "api/LibrarySource.h"
 #include "api/DeviceStatus.h"
 #include "api/HelpData.h"
@@ -91,17 +92,21 @@ int apiServiceMain(int argc, char **argv) noexcept {
         options.library = makeLibrarySource();
         options.play = std::make_shared<DevicePlay>(kStateDir);
         options.playlists = makePlaylistStore();
+        options.curation = makeCurationStore();
         options.facts = makeMisterFacts();
         options.gui = makeGuiLink(kStateDir);
         options.icons = makeIconSource();
+        options.achievements = makeAchievementSource();
         options.install = makeInstallSource();
         options.ini = makeIniSource();
         options.keys = makeKeyInput();
         options.uploadDir = MISTER_PAT_ROOT "/uploads";
+        options.discCacheDir = MISTER_PAT_ROOT "/disc-cache";
         options.biosCatalog = embeddedBiosCatalog();
         options.biosBackupDir = MISTER_PAT_ROOT "/bios-backup";
         options.backupRoot = MISTER_PAT_ROOT;
         options.backupScript = MISTER_PAT_ROOT "/tools/backup-mister-pat.sh";
+        options.backupLists = makeBackupLists();
         return runService(options);
     } catch (const std::exception &error) {
         std::fprintf(stderr, "api-service: uncaught exception type=%s\n", typeid(error).name());

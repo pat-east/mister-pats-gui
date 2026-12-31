@@ -3,6 +3,8 @@
 #include <cstdio>
 #include <utility>
 
+#include "Storage.h"
+
 BackupTask::~BackupTask() {
     if (worker_.joinable()) worker_.join();
 }
@@ -22,7 +24,9 @@ BackupTask::Snapshot BackupTask::snapshot() const {
 }
 
 void BackupTask::run() {
-    FILE *process = popen("/media/fat/mister-pat/tools/backup-mister-pat.sh", "r");
+    const std::string lists = storage::backupLists();
+    const std::string command = "/media/fat/mister-pat/tools/backup-mister-pat.sh" + (lists.empty() ? std::string() : " '" + lists + "'");
+    FILE *process = popen(command.c_str(), "r");
     char output[512]{};
     if (process) std::fgets(output, sizeof(output), process);
     const int result = process ? pclose(process) : -1;

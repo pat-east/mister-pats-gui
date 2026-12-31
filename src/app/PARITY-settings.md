@@ -24,13 +24,14 @@ Since 0.9.17 the rows Game info, Organize game-versions, TheGamesDB and ScreenSc
 | --- | --- | --- | --- | --- | --- |
 | Build game list | library.build | Action | A | menu | starts the scan |
 | Prepare box art | library.boxart | Action | A | menu | starts the artwork job |
-| Missing box art | library.missing | Action | A | menu | new (0.9.15): the games no cover was found for; A / Start try again |
+| Missing box art | library.missing | Action | A | menu | new (0.9.15): the games no cover was found for, in a window with a table; A re-fetches one, Start or the button "Re-fetch all (Start)" all |
 | Reload saved game list | library.reload | Action | A | menu | reloads, toast |
 | Core and MRA updates | library.coreupdates | Action | A | menu | modal flow: Intro, Checking, List (type/status filters, select all, Start = review), Review, Installing, Result |
 | Arcade game status | library.arcade | Action | A | menu | Arcade status screen |
 | Organize game-versions | library.versions | Switch | On/Off (default On) | menu | none |
 | heading TheGamesDB | library.tgdb.heading | Heading | | menu | none |
 | Status (was "TheGamesDB", now under its heading) | library.tgdb | Value (status) | check status ("Not configured", "Configured", "API key works", ...) | menu | key check (toast); no key: toast with the ini path |
+| Use as boxart source | library.tgdb.boxart | Switch | Off by default | menu | none; the box art run asks TheGamesDB only when on (new, not in Classic) |
 | heading ScreenScraper.fr | library.ss.heading | Heading | | menu | none |
 | Video previews | library.ss.video | Switch | Off by default | menu | enabling re-checks the account |
 | Account | library.ss.account | Value (status) | Not checked / Checking... / detail | menu | checks the login again |
@@ -669,3 +670,9 @@ Classic: `ScanScreen::reset(true)` from `App::init` (`openScan(true)` when `!onb
 
 Not tested on the device (the MiSTer was off): the real quick scan, the cover download, `PatsGuiScreen::startFirstRun` (bridge), the reopen after the guide, `libraryTaskClosed` reload.
 
+
+## Help (new, no Classic counterpart)
+
+| Row | Id | Kind | Default / values | Where | Behavior |
+|---|---|---|---|---|---|
+| Keyboard | help.keyboard | Action | | menu | opens a window with the keys of a physical keyboard and the pad button each stands for (page `help/keyboard`) |

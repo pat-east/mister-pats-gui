@@ -5,6 +5,8 @@
 #include <string>
 #include <vector>
 
+namespace db { class Database; }
+
 struct HistoryEntry {
     std::string system;
     std::string path;
@@ -16,6 +18,8 @@ class History {
 public:
     bool load(const std::string &file = kDefaultFile);
     bool save() const;
+    // Writes the entries held into the database (the take-over of the flat file).
+    bool storeIn(db::Database &database) const;
 
     void remember(const std::string &system, const std::string &path, const std::string &name);
     // Drops every entry with one of these paths. True when something was removed.

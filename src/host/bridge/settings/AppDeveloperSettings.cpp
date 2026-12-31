@@ -3,11 +3,11 @@
 #include <cstdio>
 #include <unistd.h>
 
-#include "Paths.h"
+#include "Storage.h"
 
 namespace {
 // Developer mode is on while this file exists. Written once, when the Konami code is entered; read once at start.
-constexpr const char *kMarker = MISTER_PAT_ROOT "/developer-mode";
+constexpr const char *kMarker = storage::kDeveloperModeFile;
 }  // namespace
 
 AppDeveloperSettings::AppDeveloperSettings(const AdapterEnv &env) : env_(env), developerMode_(!env.context.settingsHost.captureMode && access(kMarker, F_OK) == 0) {}

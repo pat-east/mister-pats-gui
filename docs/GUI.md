@@ -310,7 +310,7 @@ Two columns: the list on the left, a large presentation of the focused game on t
 └──────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-- **Centered list.** The focused entry is always in the middle of the list (15 rows), in large (36 px), bold, white type, like "Start game" in the
+- **Centered list.** The focused entry is always in the middle of the list (15 rows), in large (36 px), bold, white type, like "Play" in the
   Game options. The other entries are grey, as "ROMs" is, and get smaller towards the ends (22 px next to the cursor, then 20, 18 and 16 px: five sizes
   in all, because every size is a glyph set that has to be drawn once). The last five rows at each end fade out towards the background (the outermost keeps 20 % of the grey: a deliberate exception to
   the faint floor, they are scenery and the cursor row stays fully readable). No fill, no bar, no frame. The rows glide past the cursor (about
@@ -374,9 +374,9 @@ Two columns: the list on the left, a large presentation of the focused game on t
 
 Select opens a large modal over the current game view. It shows the game's fixed-size detail
 box art on the left. On the right, the sorted ROM versions appear first, followed by the
-focused **Start game** action and a row for up to four screenshots. From **Start game**, Up
-opens the ROM list; choose a version with Up/Down and A to return to **Start game**, then press
-A to launch it. Down from **Start game** focuses the screenshots, as on the Disc view. Press A
+focused **Play** action and a row for up to four screenshots. From **Play**, Up
+opens the ROM list; choose a version with Up/Down and A to return to **Play**, then press
+A to launch it. Down from **Play** focuses the screenshots, as on the Disc view. Press A
 on an available screenshot to open the larger modal; A or B closes it. A game with one ROM shows
 **Standard**. B closes the panel. Existing locally prepared background artwork can appear in the
 first screenshot slot while TheGamesDB fetches up to four screenshots for a matching game and

@@ -4,6 +4,7 @@
 #include <memory>
 
 #include "app/settings/library/FlowShared.h"
+#include "app/SystemNames.h"
 #include "app/settings/library/LibraryPages.h"
 #include "app/settings/library/Values.h"
 #include "app/settings/StandardPages.h"
@@ -57,7 +58,7 @@ void addOffer(WizardFlowPage &flow, LibraryService *svc, VisitPtr visit, ui::Pag
         items.push_back(all);
         for (const ArtworkSystem &s : data->systems) {
             ui::ChooseItem it;
-            it.title = ui::Text::data(s.name);
+            it.title = ui::Text::data(getSystemName(s.name));
             items.push_back(it);
         }
         data->list.setItems(items);

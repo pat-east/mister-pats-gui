@@ -143,6 +143,30 @@ FileResult deleteGameFiles(const std::string &path, std::vector<std::string> &re
     return FileResult::Ok;
 }
 
+bool insideArchive(const std::string &path) { return lower(path).find(".zip/") != std::string::npos && !exists(path); }
+
+std::vector<std::string> gameFileList(const std::string &path) {
+    std::vector<std::string> out;
+    std::string file = path;
+    const size_t zip = lower(path).find(".zip/");
+    if (zip != std::string::npos && !exists(path)) file = path.substr(0, zip + 4);
+    if (isDirectory(file)) {
+        std::vector<std::string> entries = listFolder(file);
+        std::sort(entries.begin(), entries.end());
+        for (const std::string &name : entries)
+            if (regularFile(file + "/" + name)) out.push_back(file + "/" + name);
+        return out;
+    }
+    if (!regularFile(file)) return out;
+    out.push_back(file);
+    if (extensionOf(file) == ".cue")
+        for (const std::string &track : tracksOfCue(file)) {
+            const std::string full = dirName(file) + "/" + track;
+            if (plainName(track) && regularFile(full) && std::find(out.begin(), out.end(), full) == out.end()) out.push_back(full);
+        }
+    return out;
+}
+
 bool copyFile(const std::string &from, const std::string &to) {
     const int in = open(from.c_str(), O_RDONLY | O_CLOEXEC);
     if (in < 0) return false;

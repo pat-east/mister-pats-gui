@@ -3,18 +3,23 @@
 //
 // Build and run:  make -C tests
 
+#include <atomic>
 #include <cstdio>
+#include <cstdlib>
 #include <fstream>
 #include <sstream>
 #include <string>
+#include <vector>
 #include <sys/stat.h>
 #include <unistd.h>
 #include <utime.h>
 
+#include "Storage.h"
 #include "../src/host/bridge/settings/RaFiles.h"
 #include "../src/host/bridge/settings/RaHttp.h"
 #include "../src/host/bridge/settings/RaProfile.h"
 #include "../src/host/bridge/settings/RaGameHash.h"
+#include "../src/host/bridge/RaLookupService.h"
 #include <zlib.h>
 
 namespace {
@@ -36,6 +41,21 @@ std::string slurp(const std::string &path) {
 }  // namespace
 
 int main() {
+    {
+        check(RaFiles::raCoreFor("_Console/SNES_20260823") == "SNES", "a core named with its date is still the core");
+        check(RaFiles::raCoreFor("_Console/SNES_20261024_eb276a7_DB9") == "SNES", "and with a commit and a variant");
+        check(RaFiles::raCoreFor("_Console/Atari7800") == "Atari7800", "digits in a name are not a date");
+        RaFiles::Paths p;
+        p.directory = "/tmp/ra-ids-" + std::to_string(getpid());
+        mkdir(p.directory.c_str(), 0755);
+        RaFiles::rememberGame(p, "/g/SNES/A.zip/A.sfc", 12);
+        RaFiles::rememberGame(p, "/g/SNES/B.sfc", 13);
+        check(RaFiles::rememberedGame(p, "/g/SNES/A.zip") == 12, "an archived ROM is found by its zip");
+        check(RaFiles::rememberedGame(p, "/g/SNES/B.sfc") == 13 && RaFiles::rememberedGame(p, "/g/SNES/B") == 0, "a file by its path only");
+        check(RaFiles::rememberedGame(p, "") == 0, "no ROM (a disc game): no game, not the last one remembered");
+        std::remove((p.directory + "/game-ids.tsv").c_str());
+        rmdir(p.directory.c_str());
+    }
     // ---- parseCredentials: the RA Main's rules
     {
         const RaFiles::Credentials c = RaFiles::parseCredentials("# a comment\nUserName=Pat\r\npassword= secret pass \nhardcore=1\n");
@@ -155,6 +175,49 @@ int main() {
         check(RaGameHash::hashedBytes(7, nes + std::string(512, 't'), covered, e) && covered.size() == 100 + 512 - 512, "NES: a trainer is removed too");
         check(RaGameHash::hashedBytes(1, rom, covered, e) && covered == rom, "Mega Drive: the whole file");
         check(!RaGameHash::hashedBytes(12, rom, covered, e), "an unsupported console is refused");
+        {
+        // A PlayStation disc, made here: sector 16 names the root folder (sector 20), which holds SYSTEM.CNF (21) and the program (22, 23).
+        std::vector<std::string> sectors(24, std::string(2048, '\0'));
+        auto le = [](std::string &s, size_t at, uint32_t v) { for (int b = 0; b < 4; ++b) s[at + b] = char(v >> (8 * b) & 0xff); };
+        size_t at = 0;
+        auto record = [&](const std::string &name, uint32_t sector, uint32_t size) {
+            std::string &dir = sectors[20];
+            const size_t length = (33 + name.size() + 1) & ~size_t(1);
+            dir[at] = char(length);
+            le(dir, at + 2, sector);
+            le(dir, at + 10, size);
+            dir[at + 32] = char(name.size());
+            dir.replace(at + 33, name.size(), name);
+            at += length;
+        };
+        sectors[16].replace(1, 5, "CD001");
+        le(sectors[16], 156 + 2, 20);
+        le(sectors[16], 156 + 10, 2048);
+        record("SYSTEM.CNF;1", 21, 40);
+        record("SLUS_000.01;1", 22, 4096);
+        sectors[21].replace(0, 33, "BOOT = cdrom:\\SLUS_000.01;1\r\nTCB");
+        sectors[22].replace(0, 8, "PS-X EXE");
+        le(sectors[22], 28, 100);   // 100 bytes of program after the header
+        sectors[23] = std::string(2048, 'x');
+        const std::string wanted = RaGameHash::md5("SLUS_000.01" + sectors[22] + sectors[23].substr(0, 100));
+        const std::string folder = "/tmp/ra-disc-" + std::to_string(getpid());
+        mkdir(folder.c_str(), 0700);
+        {
+            std::ofstream iso(folder + "/game.iso", std::ios::binary), bin(folder + "/Game (Disc 1).bin", std::ios::binary);
+            const std::string sync = std::string(1, '\0') + std::string(10, '\xff') + std::string(1, '\0');
+            for (const std::string &data : sectors) {
+                iso << data;
+                bin << sync << std::string(12, '\0') << data << std::string(280, '\0');   // 2352 bytes, user data from 24
+            }
+            std::ofstream(folder + "/game.cue") << "FILE \"Game (Disc 1).bin\" BINARY\r\n  TRACK 01 MODE2/2352\r\n    INDEX 01 00:00:00\r\n";
+        }
+        std::string hash;
+        check(RaGameHash::consoleFor("PSX", "a.cue") == 12 && RaGameHash::consoleFor("PSX", "a.chd") == 0, "PlayStation: cue images, no chd");
+        check(RaGameHash::hashRom(12, folder + "/game.cue", hash, e) && hash == wanted, "PlayStation: a raw image named by a cue sheet");
+        check(RaGameHash::hashRom(12, folder + "/game.iso", hash, e) && hash == wanted, "PlayStation: a cooked image gives the same hash");
+        for (const char *name : {"/game.iso", "/game.cue", "/Game (Disc 1).bin"}) unlink((folder + name).c_str());
+        rmdir(folder.c_str());
+        }
         check(RaGameHash::consoleFor("SNES", "x.sfc") == 3 && RaGameHash::consoleFor("Gameboy", "a.gbc") == 6 && RaGameHash::consoleFor("Gameboy", "a.gb") == 4, "consoleFor: SNES, GB, GBC");
         check(RaGameHash::consoleFor("SMS", "a.gg") == 15 && RaGameHash::consoleFor("MegaDrive", "a.smd") == 0 && RaGameHash::consoleFor("PSX", "a.cue") == 0, "consoleFor: GG, interleaved SMD and PSX");
 
@@ -205,6 +268,9 @@ int main() {
         check(prof.games.size() == 2 && prof.games[0].gameId == 648 && prof.games[1].gameId == 228, "...the RetroAchievements game id is kept");
         check(RaProfile::imagePath("/Images/../x.png").empty() && RaProfile::imagePath("http://evil/x.png").empty() && RaProfile::imagePath("/Images/1.png") == "Images/1.png", "imagePath: only plain RetroAchievements paths");
         check(RaProfile::badgeName("12345") == "12345" && RaProfile::badgeName("../x").empty(), "badgeName: letters and digits only");
+        patsgui::RaProfile ranked, unranked;
+        check(RaProfile::parseSummary("{\"TotalPoints\":5,\"Rank\":1234}", ranked, perr) && ranked.rank == 1234, "the rank is read");
+        check(RaProfile::parseSummary("{\"TotalPoints\":0,\"Rank\":null}", unranked, perr) && unranked.rank == -1, "no rank: not known");
         patsgui::RaProfile bad;
         check(!RaProfile::parseSummary("{\"Error\":\"Invalid API Key\"}", bad, perr) && perr == "Invalid API Key", "an API error is reported with its words");
         check(!RaProfile::parseSummary("not json", bad, perr), "an unreadable answer is refused");
@@ -322,6 +388,101 @@ int main() {
         std::string out;
         check(RaHttp::escapeForConfig("a\"b\\c", out) && out == "a\\\"b\\\\c", "quotes and backslashes are escaped for curl");
         check(!RaHttp::escapeForConfig("a\nb", out), "a line break is refused (it would end the curl option)");
+    }
+
+    // ---- with the database in use: the login is read from it, the config file is written for the RA Main
+    {
+        const std::string dir = "/tmp/ra_database_" + std::to_string(getpid());
+        mkdir(dir.c_str(), 0755);
+        storage::useDatabaseForTest(dir + "/pats.db");
+        RaFiles::Paths paths;   // the default folder says "the device's", so the database counts
+        paths.config = dir + "/retroachievements.cfg";
+        paths.account = dir + "/account.txt";
+        paths.apiKey = dir + "/api-key.txt";
+        paths.profileCache = dir + "/profile.json";
+        std::ofstream(paths.config) << "username=Old\npassword=pw\nhardcore=1\n";
+        std::ofstream(paths.account) << "user=Old\nscore=12\n";
+        std::ofstream(paths.apiKey) << "abcdefgh12345678\n";
+        std::ofstream(paths.profileCache) << "fetched=5\n{}";
+        RaFiles::Credentials c;
+        RaFiles::AccountRecord record;
+        long long fetched = 0;
+        std::string json, error;
+        check(RaFiles::inDatabase(paths) && RaFiles::loadCredentials(paths, c) && c.user == "Old" && c.password == "pw", "the login is taken over");
+        check(RaFiles::loadAccount(paths, record) && record.score == 12 && RaFiles::loadApiKey(paths) == "abcdefgh12345678" &&
+                  RaFiles::loadProfileCache(paths, fetched, json) && fetched == 5 && json == "{}",
+              "and the account, the key and the saved profile");
+        check(RaFiles::saveCredentials(paths, "New", "pw2", error) && slurp(paths.config).find("username=New\n") != std::string::npos &&
+                  slurp(paths.config).find("hardcore=1") != std::string::npos,
+              "a sign-in also writes the config file");
+        unlink(paths.config.c_str());
+        check(RaFiles::loadCredentials(paths, c) && c.user == "New" && slurp(paths.config).find("password=pw2") != std::string::npos,
+              "a missing config file is written again");
+        std::ofstream(paths.config) << "username=Hand\npassword=pw3\n";
+        check(RaFiles::loadCredentials(paths, c) && c.user == "Hand" && c.password == "pw3", "an edit by hand is taken over");
+        record.user = "Hand";
+        record.score = 7;
+        check(RaFiles::saveAccount(paths, record, error) && slurp(paths.account).find("Old") != std::string::npos, "the old files stay as they were");
+        check(RaFiles::saveApiKey(paths, "", error) && RaFiles::loadApiKey(paths).empty() && !RaFiles::loadProfileCache(paths, fetched, json),
+              "removing the key removes the saved profile, and the old file does not bring it back");
+        RaFiles::forgetAccount(paths);
+        check(!RaFiles::loadAccount(paths, record), "signed out");
+        std::system(("rm -rf '" + dir + "'").c_str());
+    }
+
+    // ---- the API service's own lookup while a game runs (RaLookupService): hash -> game -> set, without a network
+    {
+        system("rm -rf /tmp/ra-lookup-test && mkdir -p /tmp/ra-lookup-test");
+        RaFiles::Paths paths;
+        paths.config = "/tmp/ra-lookup-test/retroachievements.cfg";
+        paths.directory = "/tmp/ra-lookup-test";
+        paths.account = "/tmp/ra-lookup-test/account.txt";
+        paths.apiKey = "/tmp/ra-lookup-test/api-key.txt";
+        const std::string rom = "/tmp/ra-lookup-test/Game.sfc", content(32768, 'x');
+        std::ofstream(rom, std::ios::binary) << content;
+        RaFiles::AccountRecord account;
+        account.user = "blue182";
+        std::string error;
+        RaFiles::saveAccount(paths, account, error);
+        RaFiles::saveApiKey(paths, "abcdefgh12345678", error);
+        std::atomic<int> asked{0};
+        std::atomic<bool> online{false}, on{true};
+        const std::string list = "[{\"ID\":7,\"Hashes\":[\"" + RaGameHash::md5(content) + "\"]}]";
+        apigui::RaLookupService lookup(paths, [&] { return on.load(); }, [&](const std::string &url, size_t, int, const std::atomic<bool> &) {
+            ++asked;
+            RaHttpResult r;
+            if (!online) return r;
+            r.status = 200;
+            r.body = url.find("GetGameList") != std::string::npos ? list : R"({"ID":7,"Title":"Game","Achievements":{"1":{"Title":"First","Points":5}}})";
+            return r;
+        });
+        auto settled = [&](const std::string &file) {
+            std::string body;
+            for (int i = 0; i < 200; ++i) {
+                body = lookup.answer("_Console/SNES", file, false);
+                if (body.find("searching") == std::string::npos && body.find("refreshing") == std::string::npos) break;
+                usleep(10000);
+            }
+            return body;
+        };
+        on = false;
+        check(lookup.answer("_Console/SNES", rom, false).find("unsupported") != std::string::npos && asked == 0, "lookup: switched off, nothing is asked");
+        on = true;
+        check(lookup.answer("", rom, false).find("unsupported") != std::string::npos, "lookup: a system without a core has none");
+        check(lookup.answer("_Console/SNES", rom, false).find("searching") != std::string::npos, "lookup: nothing saved starts one");
+        check(settled(rom).find("could not be reached") != std::string::npos && asked == 1, "lookup: a failure is told and not repeated at once");
+        online = true;
+        lookup.answer("_Console/SNES", rom, true);
+        std::string body = settled(rom);
+        check(body.find("\"saved\":true") != std::string::npos && body.find("First") != std::string::npos && RaFiles::rememberedGame(paths, rom) == 7, "lookup: the set is fetched and saved");
+        const int after = asked;
+        lookup.answer("_Console/SNES", rom, true);
+        check(settled(rom).find("First") != std::string::npos && asked == after, "lookup: a set fetched just now is not asked again");
+        const std::string other = "/tmp/ra-lookup-test/Other.sfc";
+        std::ofstream(other, std::ios::binary) << std::string(32768, 'y');
+        lookup.answer("_Console/SNES", other, false);
+        check(settled(other).find("notFound") != std::string::npos, "lookup: an unknown ROM is notFound");
+        system("rm -rf /tmp/ra-lookup-test");
     }
 
     std::printf("%s\n", failures ? "FAILED" : "all ok");

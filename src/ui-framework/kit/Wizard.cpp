@@ -182,14 +182,14 @@ std::vector<Hint> Wizard::hints() const {
 
 // ---------------------------------------------------------------- drawing
 
-Rect Wizard::panelRect(const Theme &t, const Rect &canvas, WizardFrame frame) {
+Rect Wizard::panelRect(const Theme &t, const Rect &canvas, WizardFrame frame, bool fillCompact) {
     // A compact display draws its bottom bar over the canvas' last lines: the panel stays above it, with a smaller margin.
     const int margin = t.compact() ? t.px(12) : t.px(Space::margin);
     const Rect use{canvas.x, canvas.y, canvas.w, t.compact() ? std::max(0, canvas.h - t.bottomBarHeight()) : canvas.h};
     int w = t.px(1120), h = t.px(760);
     if (frame == WizardFrame::Large) { w = t.px(1812); h = t.px(860); }
     w = std::min(w, canvas.w - 2 * margin);
-    h = std::min(h, use.h - 2 * margin);
+    h = fillCompact && t.compact() ? use.h - 2 * margin : std::min(h, use.h - 2 * margin);
     return {use.x + (use.w - w) / 2, use.y + (use.h - h) / 2, w, h};
 }
 
@@ -200,7 +200,7 @@ int Wizard::reasonStrip(Painter &p, const Theme &t) const {
 }
 
 Rect Wizard::bodyRect(Painter &p, const Theme &t, const Rect &canvas) const {
-    const Rect panel = panelRect(t, canvas, frame_);
+    const Rect panel = panelRect(t, canvas, frame_, fillCompact_);
     const int pad = t.px(Space::pad);
     const int titleH = p.lineHeight(FontRole::Bold, t.size(TextRole::Heading));
     Rect body{panel.x + pad, panel.y + pad + titleH + t.px(Space::titleGap), panel.w - 2 * pad, 0};
@@ -238,7 +238,7 @@ void Wizard::draw(Painter &p, const Theme &t, const Rect &canvas) const {
     WizardPage *pg = current();
     if (!pg) return;
     p.fillRect(canvas, Color{0, 0, 0, uint8_t(Alpha::scrimDialog)});
-    const Rect panel = panelRect(t, canvas, frame_);
+    const Rect panel = panelRect(t, canvas, frame_, fillCompact_);
     const int pad = t.px(Space::pad);
     p.fillRoundedRect(panel, t.px(Radius::panel), t.palette.surfaceHi);
     if (pg->tone() != Tone::Neutral)

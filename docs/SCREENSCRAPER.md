@@ -88,7 +88,7 @@ cannot get one without applying for it. So the release build carries it:
 
 - The repository never contains it. The maintainer keeps it in the git-ignored
   `_build/screenscraper.env` (keys `SCREENSCRAPER_DEVID`, `SCREENSCRAPER_DEVPASSWORD`).
-- `make` runs `tools/embed-dev-login.py`, which writes the two values into the binary scrambled
+- `make` runs `tools/dev/embed-dev-login.py`, which writes the two values into the binary scrambled
   (`build/<flavor>/ScreenScraperDevLogin.cpp`), so `strings` does not show them. Nothing else from
   the env file is read.
 - At run time they are unscrambled into ordinary variables in memory and sent with each request.

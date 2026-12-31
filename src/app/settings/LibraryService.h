@@ -59,6 +59,20 @@ struct DriveSpace {
     uint64_t totalBytes = 0, freeBytes = 0;
 };
 
+// Library -> Game folders: where the games are. A drive or a folder the user added.
+struct GameFolderEntry {
+    std::string path;
+    bool added = false;       // added by the user (it can be removed)
+    bool on = true;           // its games are read
+    bool reachable = true;    // false: not connected, not mounted
+    int systems = 0;          // system folders found in it
+};
+struct GameFolderSettings {
+    bool merge = false;       // a system found in several folders: read all of them
+    std::vector<GameFolderEntry> entries;
+};
+enum class GameFolderAdd { Ok, NotAbsolute, NotFound, AlreadyThere, Covered };
+
 // The box-art job (Classic: MediaScraper, driven by ScanScreen's artwork pages).
 struct ArtworkProgress {
     enum class State { Idle, Preparing, Working, Done, Failed };
@@ -153,6 +167,14 @@ public:
     virtual void setScreenScraperVolume(int percent) = 0;
     virtual std::string screenScraperRegion() const = 0;                   // "eu" "us" "jp"
     virtual void setScreenScraperRegion(const std::string &region) = 0;
+    // The order of the regions ("us,eu,jp" and the other five), the language of descriptions ("en" "de" "fr" "es" "it" "pt") and whether
+    // pictures follow the game file instead of the order.
+    virtual std::string regionOrder() const { return "us,eu,jp"; }
+    virtual void setRegionOrder(const std::string &order) { (void)order; }
+    virtual std::string language() const { return "en"; }
+    virtual void setLanguage(const std::string &language) { (void)language; }
+    virtual bool artRegionFromFile() const { return false; }
+    virtual void setArtRegionFromFile(bool on) { (void)on; }
     virtual int screenScraperDelay() const = 0;                            // seconds
     virtual void setScreenScraperDelay(int seconds) = 0;
     virtual int screenScraperStorageLimitMb() const = 0;                   // 0 = Unlimited
@@ -170,7 +192,18 @@ public:
     // ---- Reload saved game list (Classic: setScanningAllowed(true); App::reloadLibrary(); setScanningAllowed(false))
     virtual void reloadSavedGameList() = 0;
 
+    // ---- Arcade (Settings -> Cores)
+    virtual bool skipArcadeVerification() const { return false; }          // Preferences::skipArcadeVerification(); off by default
+    virtual void setSkipArcadeVerification(bool on) { (void)on; }
+    virtual bool clearMraCache() { return false; }                         // LibraryScan::clearArcadeCache()
+    // What "Core and MRA updates" covers besides the official cores and MRAs (Preferences::setCoreSources); all off by default.
+    enum class CoreSource { Alternatives, JtCores, JtMras };
+    virtual bool coreSource(CoreSource source) const { (void)source; return false; }
+    virtual void setCoreSource(CoreSource source, bool on) { (void)source; (void)on; }
+
     // ---- TheGamesDB
+    virtual bool theGamesDbBoxart() const = 0;                             // Preferences::theGamesDbBoxart(); off by default
+    virtual void setTheGamesDbBoxart(bool on) = 0;
     virtual TheGamesDbStatus theGamesDb() const = 0;
     virtual bool startTheGamesDbCheck() = 0;                               // startApiKeyCheck()
     // Writes the API key into thegamesdb-settings.ini (TheGamesDBClient::saveKey); empty removes it. False: nothing changed.
@@ -239,6 +272,12 @@ public:
     // The other names LaunchBox knows the games by are on the card (Game info with LaunchBox ran after they were added); the box art search uses them.
     // True by default: a service without them has no hint to give.
     virtual bool launchBoxNamesPresent() const { return true; }
+
+    // Game folders. The page edits a copy; nothing changes before saveGameFolders().
+    virtual GameFolderSettings gameFolders() = 0;
+    // Checks a typed folder against the edited list and returns its entry. Nothing is stored.
+    virtual GameFolderAdd checkGameFolder(const GameFolderSettings &edited, const std::string &typed, GameFolderEntry &entry) = 0;
+    virtual void saveGameFolders(const GameFolderSettings &settings) = 0;
     bool gameInfoPresent() const {
         return gameInfoSourcePresent(kGameInfoLibretro) || gameInfoSourcePresent(kGameInfoLaunchBox) || gameInfoSourcePresent(kGameInfoRomm);
     }

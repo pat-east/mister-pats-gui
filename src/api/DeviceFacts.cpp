@@ -1,17 +1,15 @@
-#include <chrono>
 #include <fstream>
 #include <sstream>
-#include <thread>
 
 #include <ifaddrs.h>
 #include <net/if.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
-#include <sys/reboot.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
 #include "api/MisterFacts.h"
+#include "MainBinary.h"
 #include "SystemInfo.h"
 
 namespace api {
@@ -35,6 +33,9 @@ public:
         SystemInfo info;
         info.update(10.0f);
         MisterFacts f;
+        // The stamp the GUI shows next to its version. Read once: a new Main comes with a restart.
+        static const std::string mainStamp = MainBinary::stampOf(MainBinary::Paths().installed());
+        f.mainVersion = mainStamp;
         char host[128] = "";
         if (gethostname(host, sizeof host - 1) == 0) f.hostname = host;
         f.uptimeSeconds = info.uptimeSeconds();
@@ -74,16 +75,6 @@ public:
         g.retroAchievements = exists("/media/fat/retroachievements.cfg");
         g.discDrive = exists("/dev/sr0");
         return g;
-    }
-
-    bool reboot(std::string &error) override {
-        std::thread([] {
-            std::this_thread::sleep_for(std::chrono::seconds(1));   // the answer goes out first
-            ::sync();
-            ::reboot(RB_AUTOBOOT);
-        }).detach();
-        (void)error;
-        return true;
     }
 };
 

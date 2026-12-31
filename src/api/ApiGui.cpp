@@ -271,7 +271,7 @@ bool Api::guiRoute(const Request &request, Response &out) {
         if (!system) { out = problem(404, "not_found", "There is no such game"); return true; }
         const LibGame *found = nullptr;
         const std::vector<LibGame> games = library_->gamesOf(system->name);
-        for (const LibGame &game : games) if (gameIdOf(game.path) == p[3].substr(dot + 1)) { found = &game; break; }
+        for (const LibGame &game : games) if (isGameId(game.path, p[3].substr(dot + 1))) { found = &game; break; }
         if (!found) { out = problem(404, "not_found", "There is no such game"); return true; }
         const auto uploadId = request.query.find("fileId");
         std::string staged = settings_.stageDir + "/boxart-upload.img";
@@ -306,10 +306,20 @@ bool Api::guiRoute(const Request &request, Response &out) {
         if (keep.empty() || out.status == 200) remove(staged.c_str());   // a failed use leaves the file, so the client can try again
         return true;
     }
-    if (p.size() == 6 && p[0] == "api" && p[1] == "v1" && p[2] == "games" && p[5] == "achievements") {
+    if (p.size() == 3 && p[0] == "api" && p[1] == "v1" && p[2] == "profile") {
         if (request.method != "GET") {
             out = problem(405, "invalid_request", "This address only answers GET");
             out.headers.push_back({"Allow", "GET"});
+            return true;
+        }
+        askGui("profile", "{}", out);
+        return true;
+    }
+    if (p.size() == 6 && p[0] == "api" && p[1] == "v1" && p[2] == "games" && p[5] == "achievements") {
+        const bool refresh = request.method == "POST";
+        if (request.method != "GET" && !refresh) {
+            out = problem(405, "invalid_request", "This address answers GET and POST");
+            out.headers.push_back({"Allow", "GET, POST"});
             return true;
         }
         if (!library_) return false;
@@ -318,18 +328,29 @@ bool Api::guiRoute(const Request &request, Response &out) {
         for (const LibSystem &s : systems) if (systemIdOf(s.name) == p[3]) { system = &s; break; }
         if (!system) { out = problem(404, "not_found", "There is no such system"); return true; }
         for (const LibGame &game : library_->gamesOf(system->name)) {
-            if (gameIdOf(game.path) != p[4]) continue;
+            if (!isGameId(game.path, p[4])) continue;
             std::string path = game.path;
             const auto wanted = request.query.find("versionId");
             if (wanted != request.query.end() && !wanted->second.empty()) {
                 path.clear();
-                if (versionIdOf(game.path) == wanted->second) path = game.path;
-                for (const LibVersion &v : game.versions) if (versionIdOf(v.path) == wanted->second) path = v.path;
+                if (isVersionId(game.path, wanted->second)) path = game.path;
+                for (const LibVersion &v : game.versions) if (isVersionId(v.path, wanted->second)) path = v.path;
                 if (path.empty()) { out = problem(404, "not_found", "The game has no such version"); return true; }
             }
-            JsonWriter args;
-            args.beginObject().key("system").value(system->name).key("game").value(game.path).key("version").value(path == game.path ? std::string() : path).endObject();
-            askGui("achievements", args.str(), out);
+            // While a game runs the GUI cannot look anything up: the service does it itself.
+            const StatusSnapshot status = source_ ? source_->read() : StatusSnapshot();
+            if (!status.guiShowing && settings_.achievements) {
+                out = Response();
+                out.body = settings_.achievements->answer(library_->raRom(system->name, path), refresh);
+                out.headers.push_back({"Cache-Control", "no-store"});
+                out.headers.push_back({"X-Content-Type-Options", "nosniff"});
+            } else {
+                JsonWriter args;
+                args.beginObject().key("system").value(system->name).key("game").value(game.path).key("version").value(path == game.path ? std::string() : path)
+                    .key("refresh").value(refresh).endObject();
+                askGui("achievements", args.str(), out);
+            }
+            if (refresh && out.status == 200) out.status = 202;
             return true;
         }
         out = problem(404, "not_found", "There is no such game");
@@ -392,11 +413,11 @@ bool Api::guiRoute(const Request &request, Response &out) {
         out.headers.push_back({"Allow", "GET, POST, DELETE"});
         return true;
     }
-    if (p.size() >= 3 && p.size() <= 4 && p[0] == "api" && p[1] == "v1" && p[2] == "disc" && (p.size() == 3 || p[3] == "start" || p[3] == "backup")) {
+    if (p.size() >= 3 && p[0] == "api" && p[1] == "v1" && p[2] == "disc" && discRoute(p, request, out)) return true;
+    if (p.size() == 4 && p[0] == "api" && p[1] == "v1" && p[2] == "disc" && (p[3] == "start" || p[3] == "backup")) {
         StatusSnapshot status;
-        const std::string sub = p.size() == 3 ? "" : p[3];
+        const std::string sub = p[3];
         auto methodNot = [&](const char *allowed) { out = problem(405, "invalid_request", std::string("This address answers ") + allowed); out.headers.push_back({"Allow", allowed}); };
-        if (sub.empty()) { if (request.method != "GET") methodNot("GET"); else askGui("disc.get", "{}", out); return true; }
         if (sub == "start") {
             if (request.method != "POST") { methodNot("POST"); return true; }
             if (!mayWrite(out, true, status)) return true;
@@ -433,7 +454,7 @@ bool Api::guiRoute(const Request &request, Response &out) {
                 const bool keys = flag("includeKeys");
                 if (keys && !mayWrite(out, true, status)) return true;
                 std::string bytes, error;
-                if (!backupArchive(settings_.backupRoot, keys, bytes, error)) { out = problem(404, "not_found", "There is nothing to back up", error); return true; }
+                if (!backupArchive(settings_.backupRoot, keys, bytes, error, settings_.backupLists ? settings_.backupLists() : std::string())) { out = problem(404, "not_found", "There is nothing to back up", error); return true; }
                 out = Response();
                 out.contentType = "application/gzip";
                 out.body = bytes;
@@ -446,7 +467,7 @@ bool Api::guiRoute(const Request &request, Response &out) {
                 if (!mayWrite(out, true, status)) return true;
                 if (status.discBackupRunning) { out = problem(409, "busy", "A disc backup is under way", "Wait until it has finished."); return true; }
                 std::string path, error;
-                if (!backupToUsb(settings_.backupScript, path, error)) { out = problem(409, "backup_failed", "The settings backup was not made", error); return true; }
+                if (!backupToUsb(settings_.backupScript, path, error, settings_.backupLists ? settings_.backupLists() : std::string())) { out = problem(409, "backup_failed", "The settings backup was not made", error); return true; }
                 JsonWriter j;
                 j.beginObject().key("path").value(path).endObject();
                 out = jsonOk(j);
@@ -483,6 +504,22 @@ bool Api::guiRoute(const Request &request, Response &out) {
         args.endArray().endObject();
         askGui("backup.restore", args.str(), out);
         remove(staged.c_str());
+        return true;
+    }
+    if (p.size() == 4 && p[0] == "api" && p[1] == "v1" && p[2] == "library" && p[3] == "folders") {
+        if (request.method == "GET") { askGui("folders.get", "{}", out); return true; }
+        if (request.method == "PUT") {
+            StatusSnapshot status;
+            if (!mayWrite(out, true, status)) return true;
+            if (request.body.empty() || request.body.size() > 4096) {
+                out = problem(400, "invalid_request", "The request is not valid", "Send a JSON object with the folders.");
+                return true;
+            }
+            askGui("folders.put", request.body, out);
+            return true;
+        }
+        out = problem(405, "invalid_request", "This address answers GET and PUT");
+        out.headers.push_back({"Allow", "GET, PUT"});
         return true;
     }
     if (p.size() == 4 && p[0] == "api" && p[1] == "v1" && p[2] == "gui" && p[3] == "settings") {

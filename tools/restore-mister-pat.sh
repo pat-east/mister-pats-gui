@@ -17,8 +17,8 @@ trap 'exit 1' HUP INT TERM
 
 tar -tzf "$archive" > "$stage/list" 2>/dev/null || fail 'Backup archive is invalid or damaged.'
 awk '
-    BEGIN { allowed["favorites.txt"]=1; allowed["history.txt"]=1; allowed["hidden-systems.txt"]=1; allowed["preferences.txt"]=1; allowed["systems.conf"]=1; allowed["thegamesdb-settings.ini"]=1; allowed["screenscraper-fr-settings.ini"]=1 }
-    { if (!allowed[$0] || seen[$0]++ || $0 ~ /\//) exit 1 }
+    BEGIN { allowed["favorites.txt"]=1; allowed["history.txt"]=1; allowed["hidden-systems.txt"]=1; allowed["preferences.txt"]=1; allowed["systems.conf"]=1; allowed["thegamesdb-settings.ini"]=1; allowed["screenscraper-fr-settings.ini"]=1; allowed["version-choice.txt"]=1; hex="[0-9a-f]"; playlist="^playlists/" hex hex hex hex hex hex hex hex "[.](title|games)[.]txt$" }
+    { if ((!allowed[$0] && $0 !~ playlist) || seen[$0]++) exit 1 }
     END { if (NR==0) exit 1 }
 ' "$stage/list" || fail 'Archive contains unexpected or duplicate files.'
 tar -xzf "$archive" -C "$stage" || fail 'Could not unpack backup archive.'
@@ -29,10 +29,19 @@ while IFS= read -r name; do
     if [ -e "$ROOT/$name" ] || [ -L "$ROOT/$name" ]; then
         [ -f "$ROOT/$name" ] && [ ! -L "$ROOT/$name" ] || fail "Unsafe destination file: $name"
     fi
-    cp "$stage/$name" "$ROOT/.$name.restore-$$" || fail "Could not prepare $name."
-    chmod 600 "$ROOT/.$name.restore-$$" || fail "Could not protect $name."
+    case "$name" in
+        playlists/*)
+            [ ! -L "$ROOT/playlists" ] || fail 'The playlists folder is unsafe.'
+            mkdir -p "$ROOT/playlists" || fail 'Could not create the playlists folder.' ;;
+    esac
+    cp "$stage/$name" "$ROOT/$name.restore-$$" || fail "Could not prepare $name."
+    chmod 600 "$ROOT/$name.restore-$$" || fail "Could not protect $name."
 done < "$stage/list"
 while IFS= read -r name; do
-    mv -f "$ROOT/.$name.restore-$$" "$ROOT/$name" || fail "Could not restore $name."
+    mv -f "$ROOT/$name.restore-$$" "$ROOT/$name" || fail "Could not restore $name."
 done < "$stage/list"
+# With the database in use, the GUI takes the restored files over from these files.
+if [ -d "$ROOT/db" ]; then
+    grep -E '^(favorites|history|preferences|hidden-systems|version-choice)\.txt$|^playlists/|-settings\.ini$' "$stage/list" > "$ROOT/db/restored" || rm -f "$ROOT/db/restored"
+fi
 printf 'Restored GUI settings from %s\n' "$archive"

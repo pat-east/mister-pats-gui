@@ -17,6 +17,7 @@
 #include "Paths.h"
 #include "SafeFileWrite.h"
 #include "DebugLog.h"
+#include "Storage.h"
 
 namespace {
 
@@ -270,6 +271,11 @@ std::string TheGamesDBClient::readKey() const {
         return std::string();
     };
     cachedKey_ = readFromDisk();
+    if (db::Database *d = storage::settings(settingsPath(), settingsPath())) {
+        if (storage::changedByHand(*d, "tgdb", cachedKey_)) db::setValue(*d, db::Store::Secrets, "tgdb.api_key", cachedKey_);
+        std::map<std::string, std::string> stored;
+        if (db::values(*d, db::Store::Secrets, "tgdb.api_key", stored)) cachedKey_ = stored["tgdb.api_key"];
+    }
     keyCacheCheckedAt_ = std::chrono::steady_clock::now();
     keyCacheInitialized_ = true;
     return cachedKey_;
@@ -277,6 +283,18 @@ std::string TheGamesDBClient::readKey() const {
 
 bool TheGamesDBClient::saveKey(const std::string &key) {
     if (!apikeyfile::validKey(key)) return false;
+
+    if (db::Database *d = storage::settings(settingsPath(), settingsPath())) {
+        readKey();   // a hand edit is taken over first, so it does not undo this one later
+        if (db::setValue(*d, db::Store::Secrets, "tgdb.api_key", key)) {
+            {
+                std::lock_guard<std::mutex> lock(keyMutex_);
+                keyCacheInitialized_ = false;
+            }
+            DebugLog::info(key.empty() ? "TheGamesDB: API key removed" : "TheGamesDB: API key saved");
+            return true;
+        }
+    }
 
     ensureSettingsFile();
     std::string contents;

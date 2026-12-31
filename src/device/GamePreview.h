@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <string>
 
-#include "Library.h"
+#include "GameLibrary.h"
 #include "Preferences.h"
 #include "ScreenScraperService.h"
 #include "VideoPlayer.h"
@@ -88,6 +88,8 @@ private:
     std::string key_;            // identifies the game this state belongs to
     std::string systemKey_, titleKey_, searchTitle_, title_;
     int systemId_ = 0;
+    std::string refPath_;        // the file `ref_` was looked up for
+    ScreenScraperService::Reference ref_;   // the user's, of the game in focus
     std::string infoKey_;        // where the game's description and facts are stored (gameScreenshotKey)
     bool infoPending_ = false;   // ScreenScraper's information for this game is not stored yet
     float infoRemaining_ = 0.0f;

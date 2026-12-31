@@ -8,7 +8,7 @@
 #include "api/GameFiles.h"
 #include "api/InstallSource.h"
 #include "GameDatabase.h"
-#include "Library.h"
+#include "GameLibrary.h"
 #include "SystemCatalog.h"
 
 namespace api {
@@ -44,7 +44,7 @@ public:
     }
 
     std::vector<std::string> systemNames() override {
-        Library library;
+        GameLibrary library;
         library.load();
         std::vector<std::string> out;
         for (const GameSystem &s : library.systems()) if (!s.romDirs.empty() && !s.isArcade) out.push_back(s.name);
@@ -52,7 +52,7 @@ public:
     }
 
     std::string gameFolder(const std::string &systemName, const StorageInfo &storage) override {
-        Library library;
+        GameLibrary library;
         library.load();
         const GameSystem *system = library.findSystem(systemName);
         if (!system) return std::string();
@@ -67,7 +67,7 @@ public:
     }
 
     std::vector<std::string> extensions(const std::string &systemName) override {
-        Library library;
+        GameLibrary library;
         library.load();
         const GameSystem *system = library.findSystem(systemName);
         std::vector<std::string> out;
@@ -76,29 +76,31 @@ public:
     }
 
     bool discBased(const std::string &systemName) override {
-        Library library;
+        GameLibrary library;
         library.load();
         const GameSystem *system = library.findSystem(systemName);
         return system && system->discBased;
     }
 
     bool gameAdded(const std::string &systemName, const std::string &path) override {
-        Library library;
+        GameLibrary library;
         library.load();
         const GameSystem *system = library.findSystem(systemName);
         if (!system || system->dbKey.empty()) return true;
-        GameDatabase db;
+        const std::unique_ptr<GameDatabase> list = GameDatabase::open();
+        GameDatabase &db = *list;
         bool listed = false;
         if (!db.exists() || !db.load()) return true;   // no list yet: the first scan finds it
         return db.amendSystem(system->dbKey, path, &listed);
     }
 
     bool gameRemoved(const std::string &systemName, const std::string &path) override {
-        Library library;
+        GameLibrary library;
         library.load();
         const GameSystem *system = library.findSystem(systemName);
         if (!system || system->dbKey.empty()) return true;
-        GameDatabase db;
+        const std::unique_ptr<GameDatabase> list = GameDatabase::open();
+        GameDatabase &db = *list;
         if (!db.exists() || !db.load()) return true;
         return db.removeSystemGame(system->dbKey, path);
     }
@@ -108,10 +110,10 @@ public:
     std::string systemNameFor(const std::string &key) override { return SystemCatalog::displayName(key); }
 
     std::string titleOf(const std::string &systemName, const std::string &path) override {
-        Library library;
+        GameLibrary library;
         library.load();
         const GameSystem *system = library.findSystem(systemName);
-        return system ? Library::nameFor(*system, path) : withoutExtension(baseName(path));
+        return system ? GameLibrary::nameFor(*system, path) : withoutExtension(baseName(path));
     }
 };
 

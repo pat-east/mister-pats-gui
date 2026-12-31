@@ -8,6 +8,8 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include "Storage.h"
+
 namespace {
 
 std::string lower(std::string s) {
@@ -82,9 +84,38 @@ std::string clean(std::string s) {
 
 bool Playlists::isReservedName(const std::string &lowerName) { return lowerName == "favorites" || lowerName == "recently played"; }
 
+bool Playlists::useDatabase() const { return storage::inDatabase(dir_, kDefaultDir); }
+
+bool Playlists::writeToDatabase(db::Database &database, const List &list) {
+    db::List out{list.id, "playlist", list.name, list.icon, {}};
+    for (const FavoriteEntry &e : list.entries) out.entries.push_back({e.system, e.path, e.name});
+    return db::writeList(database, out);
+}
+
+bool Playlists::storeIn(db::Database &database) const {
+    for (const List &list : lists_)
+        if (!writeToDatabase(database, list)) return false;
+    return true;
+}
+
 void Playlists::load() {
     lists_.clear();
     ++generation_;
+    if (useDatabase()) {
+        db::Database *d = storage::database();
+        if (!d) return;
+        for (const db::List &stored : db::lists(*d, "playlist")) {
+            List list;
+            list.id = stored.id;
+            list.name = stored.name;
+            list.icon = stored.icon;
+            for (const db::Entry &e : stored.entries)
+                if (list.paths.insert(e.path).second) list.entries.push_back({e.system, e.path, e.name});
+            lists_.push_back(std::move(list));
+        }
+        sortLists();
+        return;
+    }
     DIR *dir = ::opendir(dir_.c_str());
     if (!dir) return;
     std::vector<std::string> ids;
@@ -171,9 +202,19 @@ Playlists::Result Playlists::checkName(const std::string &name, std::string &cle
     return Result::Ok;
 }
 
-bool Playlists::writeTitle(const List &list) const { return writeAtomic(titlePath(list.id), list.name + "\n" + list.icon + "\n"); }
+bool Playlists::writeTitle(const List &list) const {
+    if (useDatabase()) {
+        db::Database *d = storage::database();
+        return d && writeToDatabase(*d, list);
+    }
+    return writeAtomic(titlePath(list.id), list.name + "\n" + list.icon + "\n");
+}
 
 bool Playlists::writeGames(const List &list) const {
+    if (useDatabase()) {
+        db::Database *d = storage::database();
+        return d && writeToDatabase(*d, list);
+    }
     std::string content;
     for (const FavoriteEntry &e : list.entries) content += entryLine(e);
     return writeAtomic(gamesPath(list.id), content);
@@ -187,7 +228,7 @@ Playlists::Result Playlists::create(const std::string &name, const std::string &
     if (!validIcon(useIcon)) return Result::BadIcon;
 
     // The root exists on the device; only the playlists directory is made here.
-    if (::mkdir(dir_.c_str(), 0755) != 0 && !exists(dir_)) return Result::WriteFailed;
+    if (!useDatabase() && ::mkdir(dir_.c_str(), 0755) != 0 && !exists(dir_)) return Result::WriteFailed;
 
     static std::mt19937 random{std::random_device{}()};
     std::string id;
@@ -246,8 +287,13 @@ Playlists::Result Playlists::remove(const std::string &id) {
     List *l = findMutable(id);
     if (!l) return Result::NotFound;
     // The title first: without it the playlist is gone even if the second removal fails (the games file is then an orphan).
-    if (std::remove(titlePath(id).c_str()) != 0 && exists(titlePath(id))) return Result::WriteFailed;
-    std::remove(gamesPath(id).c_str());
+    if (useDatabase()) {
+        db::Database *d = storage::database();
+        if (!d || !db::removeList(*d, id)) return Result::WriteFailed;
+    } else {
+        if (std::remove(titlePath(id).c_str()) != 0 && exists(titlePath(id))) return Result::WriteFailed;
+        std::remove(gamesPath(id).c_str());
+    }
     lists_.erase(lists_.begin() + (l - lists_.data()));
     ++generation_;
     return Result::Ok;
@@ -260,6 +306,15 @@ Playlists::Result Playlists::add(const std::string &id, const std::string &syste
     if (l->paths.count(path)) return Result::Duplicate;
     FavoriteEntry entry{clean(system), clean(path), clean(name)};
     if (entry.name.empty()) entry.name = entry.path.substr(entry.path.find_last_of('/') == std::string::npos ? 0 : entry.path.find_last_of('/') + 1);
+    if (useDatabase()) {
+        List next = *l;
+        next.entries.push_back(entry);
+        if (!writeGames(next)) return Result::WriteFailed;
+        l->paths.insert(entry.path);
+        l->entries.push_back(std::move(entry));
+        ++generation_;
+        return Result::Ok;
+    }
     // Append one line; no rewrite. A failed append leaves the file as it was (a partial line is skipped when read).
     FILE *f = std::fopen(gamesPath(id).c_str(), "ab");
     if (!f) return Result::WriteFailed;

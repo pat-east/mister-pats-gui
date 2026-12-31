@@ -1,45 +1,17 @@
 # src/app/tests/
 
-## Golden images and layout rules (`tests/golden.sh`)
-
-A visual safety net for the Settings pages and the main tabs, for when nobody can look at every page by hand.
+## Layout rules (`tests/layout.sh`)
 
 ```sh
-make -C src/app golden-check            # = tests/golden.sh: render, compare, layout rules (about 6 s)
-make -C src/app golden-update           # accept the fresh renders as the new golden set
-tests/golden.sh --only wifi             # only the cases whose name contains "wifi"
-tests/golden.sh --layout                # only the layout rules (also runs every page in pseudo-language and at text 130 %)
-tests/golden.sh --determinism           # render everything twice and compare byte-wise
+tools/dev/check.sh layout                 # from the repository root
+tests/layout.sh --only wifi           # only the cases whose name contains "wifi"
+tests/layout.sh --update              # accept the current findings as known
 ```
 
-Needs `build/app-render` (`make -C src/app`). Diff percentages and diff images need ImageMagick (`magick`) and are skipped
-without it; the check itself (a byte comparison of the PNGs) needs only the shell.
-
-**What is rendered** (148 pictures, 1080p, `tests/golden/`, about 12 MB): the seven main tabs; the seven Settings category menus;
-every page id of `app-render --tab settings --list-pages`; the nine pages of the first start (`--list-first-run`, names `first-<page>`) (each id is a sample state: the flows' running, failed, done and
-cancelled pages, wizards, standard pages); two 60-item lists (cores list, Manage Consoles); and a look matrix of twelve
-representative pages (Info, choice, error result, facts, progress, scan working, cores list, Wi-Fi networks, controller wizard,
-updates confirm, disc install failed, viewer) in four looks: pseudo-language (`--pseudo`), the Largest text and hint step
-(`--look text=130,hint=130`), light mode (`dark=0`), high contrast (`contrast=2`). Every render is deterministic (fixed clock and
-sample values); `--determinism` renders all twice and must report 0 differing pictures. Names: `page-<category>_<page>`,
-`menu-<category>`, `tab-<tab>`, `look-<look>-<category>_<page>`, `long-...`.
-
-**Checking** compares the fresh PNG with the stored one byte by byte; a changed page is printed as
-`CHANGED: <name>  <percent> % of the pixels differ`, a diff image (differing pixels in red) goes to the temp folder printed at the end
-(`GOLDEN_TMP=/some/folder` chooses it). Exit code 1 for a changed, new or gone picture, 4 for a new layout finding, 0 otherwise.
-After an intended change look at the changed pictures (the fresh ones are in the same temp folder), then `golden-update` and commit
-`tests/golden/` with the change. A change in the shared font, theme or shell changes many pictures at once: review a few, not all.
-
-**Layout rules** run in the same pass (`app-render --check-layout`; the Painter's optional text recorder in
-`src/ui-framework/render/soft/SoftPainter.h` records every text run with its clip, and later opaque fills hide what is under a dialog).
-Per picture it reports: `offscreen` (text outside the screen), `cut` (text cut by its clip), `overlap` (two visible text runs
-overlapping), `elided` (text shortened with "..."). Every golden case plus every page in pseudo-language and at text 130 % is
-checked. Findings that are known and accepted live in `tests/layout-known.txt` (written by `--update`); anything new fails the
-check. Default-size pictures must have no `elided` finding at all.
-
-Limits: the rules see text, not shapes (a label over an icon, a clipped button or too little contrast are not found: `ui-demo --contrast`
-covers contrast), text drawn as one run with its own manual "..." is not recognised as elided, and a scrolled list that cuts a row
-vertically is not reported.
+Every page is laid out in Full HD (also pseudo-language and text 130 %), CRT 480p and CRT 240p, with the device's font when
+`tools/dev/device.sh font` has fetched it. Findings: `overlap`, `cut`, `elided` (text shortened with "..."). No pictures are stored or
+compared; a finding that is not in `tests/layout-known.txt` fails the run. The known list is not reviewed: it also holds real defects.
+How a page looks is checked on the device (`tools/dev/device.sh shot`).
 
 ## Flow tests (`make -C src/app test`)
 
@@ -103,7 +75,7 @@ next, and A is `Try again` exactly when it has a retry page (else `A/B Done`); a
 non-cancellable Busy page ends by itself, a Capture page that ignores B names its way out (hold Start); B on a Step page moves
 to another page or leaves; after the GUI closes no page is open, no task runs, the pad is not captured, no Wi-Fi test is active.
 
-**What it does not cover**: pixels and layout (that is `golden-check`), the real services (the sample services are fakes: the device
+**What it does not cover**: pixels and layout (that is the layout check and the device), the real services (the sample services are fakes: the device
 adapters in `src/host/bridge/` are not exercised), timing on the device, the toast text (no shell), the first-level rows, flows
 that are not wizards (Info, Manage Consoles, the input test and dead-zone pages are only opened, drawn and left), Classic itself
 (the equivalence of function with Classic is checked by reading the code, see `PARITY-settings.md`).

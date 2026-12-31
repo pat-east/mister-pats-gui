@@ -1,13 +1,15 @@
 #include "api/Backup.h"
 
+#include <algorithm>
 #include <cstdio>
+#include <dirent.h>
 #include <set>
 #include <sys/stat.h>
 
 namespace api {
 namespace {
 
-const char *const kFiles[] = {"favorites.txt", "history.txt", "hidden-systems.txt", "preferences.txt", "systems.conf"};
+const char *const kFiles[] = {"favorites.txt", "history.txt", "hidden-systems.txt", "preferences.txt", "systems.conf", "version-choice.txt"};
 const char *const kKeyFiles[] = {"thegamesdb-settings.ini", "screenscraper-fr-settings.ini"};
 
 bool regularFile(const std::string &path) {
@@ -24,9 +26,19 @@ bool readPipe(const std::string &command, std::string &out) {
     return pclose(p) == 0;
 }
 
+// "playlists/<eight hex digits>.title.txt" or ".games.txt"
+bool playlistName(const std::string &name) {
+    if (name.compare(0, 10, "playlists/") != 0 || name.size() < 18) return false;
+    for (size_t i = 10; i < 18; ++i)
+        if (!((name[i] >= '0' && name[i] <= '9') || (name[i] >= 'a' && name[i] <= 'f'))) return false;
+    const std::string end = name.substr(18);
+    return end == ".title.txt" || end == ".games.txt";
+}
+
 }  // namespace
 
 bool backupNameKnown(const std::string &name) {
+    if (playlistName(name)) return true;
     for (const char *f : kFiles) if (name == f) return true;
     return backupNameHoldsKeys(name);
 }
@@ -36,19 +48,36 @@ bool backupNameHoldsKeys(const std::string &name) {
     return false;
 }
 
-bool backupArchive(const std::string &root, bool includeKeys, std::string &bytes, std::string &error) {
+bool backupArchive(const std::string &root, bool includeKeys, std::string &bytes, std::string &error, const std::string &lists) {
     std::string names;
-    for (const char *f : kFiles) if (regularFile(root + "/" + f)) names += std::string(" ") + f;
-    if (includeKeys) for (const char *f : kKeyFiles) if (regularFile(root + "/" + f)) names += std::string(" ") + f;
+    auto add = [&](const char *f) {
+        // With the database in use, its version choices count, not the file left from before.
+        const bool ofTheDatabase = !lists.empty() && std::string(f) == "version-choice.txt";
+        const std::string &from = !lists.empty() && (ofTheDatabase || regularFile(lists + "/" + f)) ? lists : root;
+        if (regularFile(from + "/" + f)) names += " -C '" + from + "' " + f;
+    };
+    for (const char *f : kFiles) add(f);
+    const std::string &playlistsOf = lists.empty() ? root : lists;
+    std::vector<std::string> playlists;
+    if (DIR *d = opendir((playlistsOf + "/playlists").c_str())) {
+        while (dirent *entry = readdir(d)) {
+            const std::string name = std::string("playlists/") + entry->d_name;
+            if (playlistName(name) && regularFile(playlistsOf + "/" + name)) playlists.push_back(name);
+        }
+        closedir(d);
+    }
+    std::sort(playlists.begin(), playlists.end());
+    for (const std::string &name : playlists) names += " -C '" + playlistsOf + "' " + name;
+    if (includeKeys) for (const char *f : kKeyFiles) add(f);
     if (names.empty()) { error = "No GUI settings files were found."; return false; }
     bytes.clear();
-    if (!readPipe("tar -czf - -C '" + root + "'" + names + " 2>/dev/null", bytes) || bytes.size() < 20) { error = "The settings archive could not be created."; bytes.clear(); return false; }
+    if (!readPipe("tar -czf -" + names + " 2>/dev/null", bytes) || bytes.size() < 20) { error = "The settings archive could not be created."; bytes.clear(); return false; }
     return true;
 }
 
-bool backupToUsb(const std::string &script, std::string &path, std::string &error) {
+bool backupToUsb(const std::string &script, std::string &path, std::string &error, const std::string &lists) {
     std::string out;
-    const bool ok = readPipe("'" + script + "' 2>&1", out);
+    const bool ok = readPipe("'" + script + "'" + (lists.empty() ? std::string() : " '" + lists + "'") + " 2>&1", out);
     const size_t at = out.find("BACKUP_PATH=");
     if (ok && at != std::string::npos) {
         path = out.substr(at + 12);

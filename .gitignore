@@ -44,5 +44,5 @@ _vnext/
 # Local build inputs such as the ScreenScraper developer login (never commit)
 _build/
 
-# Screen recordings of test sessions (tools/fb-record.sh)
+# Screen recordings of test sessions (tools/dev/fb-record.sh)
 /recordings/

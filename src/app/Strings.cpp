@@ -16,7 +16,7 @@ void registerSharedStrings(ui::Catalog &c) {
 
     // ---- Hints: one word per concept (src/ui-framework/docs/components/Hints.md).
     c.set("hint.play", "Play");                       // A on a game
-    c.set("hint.startGame", "Start game");            // the Start button of the Game options and of the Disc page
+    c.set("hint.startGame", "Play");            // the Start button of the Game options and of the Disc page
     c.set("hint.viewShot", "View screenshot");
     c.set("hint.favorite", "Favorite");               // Hold X on a game that is not a favorite
     c.set("hint.unfavorite", "Remove favorite");      // Hold X on a favorite
@@ -47,6 +47,8 @@ void registerSharedStrings(ui::Catalog &c) {
     c.set("detail.players.other", "{2} players");
 
     // ---- Search: the placeholder says what is searched; the keyboard's title is the same words.
+    c.set("search.bar", "Search ({A})");
+    c.set("search.bar.filter", "Search ({A}) or Filter ({X})");
     c.set("search.all", "Search all games");
     c.set("search.system", "Search {1}");
     c.set("search.favorites", "Search favorites");

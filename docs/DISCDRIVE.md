@@ -15,7 +15,7 @@ hat laut Voruntersuchung kein generisches USB-CD-ROM-Backend. Es braucht einen M
 Optical-Drive-Unterstützung sowie dazu passende Physical-Disc-MGLs und FPGA-Cores. Die GUI darf
 für dieses Feature die globale `[MiSTer] main=`-Einstellung nicht umstellen.
 
-Der erste Umfang ist manuell: Disc einlegen, GUI erkennt sie, Nutzer wählt **Start game**.
+Der erste Umfang ist manuell: Disc einlegen, GUI erkennt sie, Nutzer wählt **Play**.
 Automatischer Start beim Einlegen, andere CD-Systeme und ein Auswurf-Befehl in der GUI sind
 zunächst ausgeschlossen. Ein Disc-Wechsel, während die GUI geöffnet ist, wird vom Laufwerks-Polling
 erkannt; ein Disc-Wechsel während eines gestarteten Spiels gehört nicht zum Umfang.
@@ -174,13 +174,13 @@ Die Implementierung sucht alle vier Sekunden nach `/dev/sr*`-Blockgeräten und l
 `/sys/block/sr*/device/model`. Laufwerkserkennung, eingelegte Disc und Lesbarkeit bleiben getrennte
 Zustände. Die Hardwareabfrage läuft in einem separaten Loader-Unterprozess. Nach sieben Sekunden
 ohne Ergebnis sendet die GUI `SIGKILL`, wartet nicht blockierend auf das Prozessende, verwirft den
-alten Titel und sperrt **Start game**.
+alten Titel und sperrt **Play**.
 Framebuffer-, Eingabe- und Konsolen-FDs sowie interne Pipes und Socketpaare sind
 `close-on-exec`. Der Probeprozess wird über eigens angelegte Anfrage- und Antwortkanäle gesteuert.
 Nur der FD der exklusiven Probe-Sperre bleibt absichtlich über `exec` offen, damit eine zweite
 GUI-Instanz einen im Kernel festhängenden Probeprozess erkennen kann.
 Bereits während jeder laufenden Probe zeigt die GUI **Checking disc**, verwirft Titel und
-Kennung des vorherigen Mediums und sperrt **Start game**, damit ein Disc-Wechsel nicht kurzzeitig
+Kennung des vorherigen Mediums und sperrt **Play**, damit ein Disc-Wechsel nicht kurzzeitig
 den alten Datenträger startbar lässt.
 Falls ein Treiber den Prozess in einem nicht unterbrechbaren Kernel-Wartezustand hält, verhindert
 die vererbte Sperre weitere Probeprozesse — auch nach einem GUI-Neustart — bis der alte Prozess
@@ -228,7 +228,7 @@ Metadatenzustände dürfen weder Render-Loop noch Navigation blockieren.
 │  │                                │   inserted correctly.                   │
 │  │                                │                                          │
 │  └────────────────────────────────┘   ┌──────────────────────────────────┐   │
-│                                       │           Start game             │   │
+│                                       │              Play                │   │
 │                                       └──────────────────────────────────┘   │
 │                                         (deaktiviert)                        │
 └──────────────────────────────────────────────────────────────────────────────┘
@@ -237,7 +237,7 @@ Metadatenzustände dürfen weder Render-Loop noch Navigation blockieren.
 #### Kein unterstütztes Spiel erkannt
 
 Zum Beispiel bei einer Film-DVD oder einer unbekannten Daten-Disc. Die GUI zeigt keinen
-erfundenen Titel oder Systemnamen; **Start game** bleibt deaktiviert, solange kein passender
+erfundenen Titel oder Systemnamen; **Play** bleibt deaktiviert, solange kein passender
 Physical-Disc-Core zugeordnet werden kann.
 
 ```text
@@ -250,7 +250,7 @@ Physical-Disc-Core zugeordnet werden kann.
 │  │                                │   unsupported format.                   │
 │  │                                │                                          │
 │  └────────────────────────────────┘   ┌──────────────────────────────────┐   │
-│                                       │           Start game             │   │
+│                                       │              Play                │   │
 │                                       └──────────────────────────────────┘   │
 │                                         (deaktiviert)                        │
 └──────────────────────────────────────────────────────────────────────────────┘
@@ -271,7 +271,7 @@ Physical-Disc-Core zugeordnet werden kann.
 │  │         │            │         │   Year         1996                      │
 │  │         └────────────┘         │                                          │
 │  │                                │   ┌──────────────────────────────────┐   │
-│  │                                │   │            Start game            │   │
+│  │                                │   │               Play               │   │
 │  │                                │   └──────────────────────────────────┘   │
 │  │                                │   ┌───────┐ ┌───────┐ ┌───────┐ ┌─────┐ │
 │  │                                │   │ Shot 1│ │ Shot 2│ │ Shot 3│ │Shot4│ │
@@ -282,7 +282,7 @@ Physical-Disc-Core zugeordnet werden kann.
 #### Kein Boxart; Informationen werden geladen
 
 Der erkannte und startfähige Datenträger bleibt sofort startbar. Das Icon bleibt links als
-Platzhalter; Metadaten und Bilder dürfen nachladen, ohne **Start game** zu sperren.
+Platzhalter; Metadaten und Bilder dürfen nachladen, ohne **Play** zu sperren.
 
 ```text
 ┌──────────────────────────────────────────────────────────────────────────────┐
@@ -293,7 +293,7 @@ Platzhalter; Metadaten und Bilder dürfen nachladen, ohne **Start game** zu sper
 │  │       [großes Disc-Icon]       │   Loading game information…             │
 │  │                                │                                          │
 │  │                                │   ┌──────────────────────────────────┐   │
-│  └────────────────────────────────┘   │            Start game            │   │
+│  └────────────────────────────────┘   │               Play               │   │
 │                                       └──────────────────────────────────┘   │
 │                                         Loading artwork…                     │
 └──────────────────────────────────────────────────────────────────────────────┘
@@ -321,7 +321,7 @@ Disc-Ansicht zurück.
 └──────────────────────────────────────────────────────────────────────────────┘
 ```
 
-**Start game** ist nur deaktiviert, wenn Disc-Lesbarkeit, System/Core-Zuordnung oder kompatible
+**Play** ist nur deaktiviert, wenn Disc-Lesbarkeit, System/Core-Zuordnung oder kompatible
 Physical-Disc-Dateien den Start verhindern. Boxart, Metadaten, Internetverbindung und laufende
 Artwork-Suche sind keine Startvoraussetzungen.
 Beim Auslösen fordert die GUI eine frische Disc-Prüfung im Laufwerks-Worker und eine neue
@@ -490,9 +490,9 @@ Core-Versionen hier ergänzen:
 | --- | --- | --- |
 | Settings → System → Disc drive vor Installation | Laufwerk und fehlende/verifizierte Paketdateien getrennt angezeigt; Installation ändert `[MiSTer] main=` nicht | Offen |
 | Leere Lade, PS1 einlegen | `Please insert disc`, danach PlayStation plus lokale Kennung/Titel und für `SLES-01507` die Region Europe; während des Lesens kein alter Start | Offen |
-| PS1 **Start game** | Passendes PS1-Disc-MGL lädt; Spiel startet vom Medium; Rückkehr in die GUI funktioniert | Offen |
+| PS1 **Play** | Passendes PS1-Disc-MGL lädt; Spiel startet vom Medium; Rückkehr in die GUI funktioniert | Offen |
 | Disc bei geöffneter GUI gegen Saturn tauschen | Kurz `Reading disc…`, danach Saturn plus neue Kennung/Titel und laut IP.BIN-Flag; PS1-Artwork und alter Start verschwinden | Offen |
-| Saturn **Start game** | Passendes Saturn-Disc-MGL lädt; Spiel startet vom Medium; Rückkehr in die GUI funktioniert | Offen |
+| Saturn **Play** | Passendes Saturn-Disc-MGL lädt; Spiel startet vom Medium; Rückkehr in die GUI funktioniert | Offen |
 | Film-DVD oder nicht unterstützte Disc | `No supported game detected`; kein Titel/System wird erfunden und Start bleibt gesperrt | Offen |
 | Passenden PS1- oder Saturn-RBF-Core entfernen (nur wenn gefahrlos möglich) | Start des betroffenen Systems bleibt gesperrt; anderes System bleibt davon unabhängig | Offen |
 | TheGamesDB-Key ungültig/Limit erreicht | Verständlicher Status, kein Key in Dialog, Log oder Prozessargumenten; Disc-Erkennung und Start bleiben verfügbar | Offen |
@@ -515,16 +515,16 @@ danach wiederherstellen lässt.
 - Bei erkanntem Laufwerk ist der Tab links mit dem Disc-Icon verfügbar; ohne Disc steht zentral
   **Please insert disc**.
 - Bei eingelegter Disc steht zunächst das große Disc-Icon links; erkannte Metadaten erscheinen
-  rechts und **Start game** folgt darunter.
+  rechts und **Play** folgt darunter.
 - Mit konfiguriertem TheGamesDB-Key erscheinen gecachte bzw. erfolgreich geladene Boxart und
-  Metadaten; bis zu vier vorhandene Ingame-Bilder stehen unter **Start game** horizontal und
+  Metadaten; bis zu vier vorhandene Ingame-Bilder stehen unter **Play** horizontal und
   ihre Unterkante fluchtet mit der Unterkante des Boxarts.
 - Ohne Key oder bei TheGamesDB-Fehlern wird die bestehende Libretro.com-Artwork-Suche versucht;
   deren Ergebnis wird ebenfalls lokal gespeichert. Wenn beide Quellen kein Bild liefern, bleibt
   das Disc-Icon sichtbar.
 - PS1 und Saturn werden nur bei ausreichenden lokalen Merkmalen erkannt; unbekannte Discs
   erhalten keine erfundene System-/Titelzuordnung.
-- Start game verwendet das passende Physical-Disc-MGL. Die globale `[MiSTer] main=`-Einstellung
+- Play verwendet das passende Physical-Disc-MGL. Die globale `[MiSTer] main=`-Einstellung
   bleibt unverändert.
 - Kein Disc-, API- oder Installationszugriff blockiert Render-Loop oder Navigation.
 - Auf echtem SuperStation Dock wurden Laufwerk und Disc-Metadaten für PS1 und Saturn gelesen.

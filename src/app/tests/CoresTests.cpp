@@ -16,6 +16,13 @@ SystemCore rowOf(const std::vector<SystemCore> &rows, const std::string &id) {
     return SystemCore();
 }
 
+TEST(cores_arcade_rows_reach_the_library_service) {
+    Rig r;
+    CHECK(!r.lib().skipArcade);                                 // off by default
+    r.open("cores", "cores.arcade.clearcache");
+    CHECK_EQ(r.lib().mraCacheClears, 1);
+}
+
 TEST(core_association_lists_the_systems_and_B_leaves) {
     Rig r;
     CHECK(r.openPage("cores/associations"));

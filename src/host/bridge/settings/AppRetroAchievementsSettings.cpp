@@ -22,6 +22,7 @@
 #include "VerifiedDownloader.h"
 #include "bridge/settings/RaGameHash.h"
 #include "bridge/settings/RaHttp.h"
+#include "bridge/settings/RaLookup.h"
 #include "bridge/settings/RaProfile.h"
 
 using patsgui::RaAccount;
@@ -453,8 +454,18 @@ void AppRetroAchievementsSettings::preloadGameSets(const std::vector<long long> 
 void AppRetroAchievementsSettings::refreshGameById(long long gameId) {
     joinFinished();
     std::lock_guard<std::mutex> lock(mutex_);
-    if (apiKey_.empty() || !account_.signedIn || account_.user.empty() || gameId <= 0) return;
-    const auto it = games_.find("ra:" + std::to_string(gameId));
+    if (gameId > 0) forceRefresh("ra:" + std::to_string(gameId));
+}
+
+void AppRetroAchievementsSettings::refreshGame(const std::string &romPath) {
+    joinFinished();
+    std::lock_guard<std::mutex> lock(mutex_);
+    forceRefresh(romPath);
+}
+
+void AppRetroAchievementsSettings::forceRefresh(const std::string &entry) {
+    if (apiKey_.empty() || !account_.signedIn || account_.user.empty()) return;
+    const auto it = games_.find(entry);
     if (it == games_.end() || it->second.queued) return;
     it->second.queued = true;
     it->second.forceFetch = true;
@@ -497,7 +508,6 @@ patsgui::RaGameProgress AppRetroAchievementsSettings::askGame(const std::string 
 }
 
 bool AppRetroAchievementsSettings::gameIdFor(int console, const std::string &hash, const std::string &key, long long &gameId, std::string &message, std::string &detail) {
-    const std::string cachePath = paths_.directory + "/gamelist-" + std::to_string(console) + ".json";
     {
         std::lock_guard<std::mutex> lock(mutex_);
         auto it = gameLists_.find(console);
@@ -508,21 +518,8 @@ bool AppRetroAchievementsSettings::gameIdFor(int console, const std::string &has
         }
     }
     std::unordered_map<std::string, long long> table;
-    std::string why, json;
-    long long fetchedAt = 0;
-    bool loaded = false;
-    // The list of a console changes slowly: it is kept on the card for a week (one request and one write, then nothing).
-    if (RaFiles::loadStamped(cachePath, fetchedAt, json) && time(nullptr) - fetchedAt < 7 * 24 * 3600 && RaProfile::parseGameList(json, table, why)) loaded = true;
-    if (!loaded) {
-        const std::string url = "https://retroachievements.org/API/API_GetGameList.php?y=" + key + "&i=" + std::to_string(console) + "&h=1&f=1";
-        std::atomic<bool> never{false};
-        const RaHttpResult http = RaHttp::request(url, {}, {}, 8 * 1024 * 1024, 90, never);
-        if (http.status == 0) { message = "RetroAchievements could not be reached."; detail = http.error; return false; }
-        if (http.status == 401 || http.status == 403) { message = "RetroAchievements did not accept the Web API key."; detail = "HTTP " + std::to_string(http.status); return false; }
-        if (http.status != 200 || !RaProfile::parseGameList(http.body, table, why)) { message = why.empty() ? "The list of games could not be used." : why; detail = "HTTP " + std::to_string(http.status); return false; }
-        std::string saveError;
-        RaFiles::saveStamped(cachePath, time(nullptr), http.body, saveError);
-    }
+    std::atomic<bool> never{false};
+    if (!RaLookup::gameList(paths_, console, key, RaLookup::defaultHttp(), never, table, message, detail)) return false;
     std::lock_guard<std::mutex> lock(mutex_);
     auto found = table.find(hash);
     gameId = found == table.end() ? 0 : found->second;
@@ -600,6 +597,7 @@ void AppRetroAchievementsSettings::gameWorker(std::string user, std::string key)
             if (!gameIdFor(console, hash, key, gameId, message, detail)) { failed(message, detail); continue; }
             if (gameId == 0) { patsgui::RaGameProgress p; p.phase = patsgui::RaGameProgress::Phase::NoSet; finish(p, 0); continue; }
         }
+        RaFiles::rememberGame(paths_, path, gameId);
         // The saved set of this game: shown at once (also after a restart, also without the network); the network is asked only when it is older than ten minutes.
         const std::string cacheFile = RaFiles::gameCachePath(paths_, user, gameId);
         if (!force) {
@@ -614,18 +612,9 @@ void AppRetroAchievementsSettings::gameWorker(std::string user, std::string key)
             }
         }
         std::atomic<bool> never{false};
-        const std::string url = "https://retroachievements.org/API/API_GetGameInfoAndUserProgress.php?y=" + key + "&u=" + user + "&g=" + std::to_string(gameId);
-        const RaHttpResult http = RaHttp::request(url, {}, {}, 2 * 1024 * 1024, 45, never);
-        if (http.status == 0) { failed("RetroAchievements could not be reached.", http.error); continue; }
-        if (http.status == 401 || http.status == 403) { failed("RetroAchievements did not accept the Web API key.", "HTTP " + std::to_string(http.status)); continue; }
         patsgui::RaGameProgress progress;
-        std::string why;
-        if (http.status != 200 || !RaProfile::parseGameProgress(http.body, progress, why)) { failed(why.empty() ? "The achievements could not be used." : why, "HTTP " + std::to_string(http.status)); continue; }
-        {   // one small write per fetch (a few KB), kept per account; the folder is bounded
-            std::string saveError;
-            RaFiles::saveStamped(cacheFile, time(nullptr), http.body, saveError);
-            RaFiles::pruneGameCache(paths_, 120);
-        }
+        std::string message, detail;
+        if (!RaLookup::fetchProgress(paths_, user, key, gameId, RaLookup::defaultHttp(), never, progress, message, detail)) { failed(message, detail); continue; }
         finish(progress, gameId);
     }
 }
@@ -789,7 +778,7 @@ void AppRetroAchievementsSettings::cancelLogin() {
 bool AppRetroAchievementsSettings::signOut(std::string &error) {
     std::lock_guard<std::mutex> lock(mutex_);
     struct stat info{};
-    if (stat(paths_.config.c_str(), &info) == 0) {          // no file: nothing to remove
+    if (stat(paths_.config.c_str(), &info) == 0 || RaFiles::inDatabase(paths_)) {          // no file and no database: nothing to remove
         if (!RaFiles::saveCredentials(paths_, std::string(), std::string(), error)) return false;
     }
     RaFiles::forgetAccount(paths_);

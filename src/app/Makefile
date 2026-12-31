@@ -20,7 +20,7 @@ DEPS := $(OBJS:.o=.d)
 BIN  := $(BUILD)/app-render
 ARGS ?=
 
-.PHONY: all run clean test golden-check golden-update
+.PHONY: all run clean test layout
 all: $(BIN)
 
 $(BIN): $(OBJS)
@@ -56,11 +56,9 @@ $(TEST_BIN): $(TEST_OBJS)
 test: $(TEST_BIN)
 	$(TEST_BIN) $(TARGS)
 
-# Golden images and layout rules (tests/golden.sh, tests/README.md): GARGS="--update" accepts changes, "--determinism" renders twice.
+# Layout rules of every page, no pictures (tests/layout.sh): GARGS="--update" accepts the current findings.
 GARGS ?=
-golden-check: $(BIN)
-	tests/golden.sh $(GARGS)
-golden-update: $(BIN)
-	tests/golden.sh --update
+layout: $(BIN)
+	tests/layout.sh $(GARGS)
 
 -include $(DEPS) $(TEST_OBJS:.o=.d)

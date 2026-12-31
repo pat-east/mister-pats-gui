@@ -4,9 +4,19 @@
 #include <cstdio>
 #include <fstream>
 
+#include "SettingsText.h"
+#include "Storage.h"
+
 bool HiddenSystems::load(const std::string &file) {
     file_ = file;
     names_.clear();
+
+    std::map<std::string, std::string> options;
+    db::Database *database = storage::settings(file_, kDefaultFile);
+    if (database && db::values(*database, db::Store::Options, settingstext::kHidden, options)) {
+        for (const auto &option : options) names_.push_back(option.first.substr(std::string(settingstext::kHidden).size()));
+        return true;
+    }
 
     std::ifstream in(file_);
     if (!in) return false;
@@ -22,6 +32,9 @@ bool HiddenSystems::load(const std::string &file) {
 }
 
 bool HiddenSystems::save() const {
+    if (db::Database *database = storage::settings(file_, kDefaultFile))
+        if (db::replaceValues(*database, db::Store::Options, settingstext::kHidden, settingstext::hiddenOptions(names_))) return true;
+
     std::ofstream out(file_, std::ios::trunc);
     if (!out) {
         std::printf("hidden-systems: cannot write %s\n", file_.c_str());

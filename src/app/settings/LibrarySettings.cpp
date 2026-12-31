@@ -11,6 +11,27 @@ namespace {
 
 using namespace menu;
 
+// The orders of "Region order" (Game data), as library::regionOrders() lists their codes.
+PATSGUI_OPTIONS(kRegion, {"settings.opt.useujp", "USA, Europe, JP"}, {"settings.opt.usjpeu", "USA, JP, Europe"}, {"settings.opt.euusjp", "Europe, USA, JP"},
+     {"settings.opt.eujpus", "Europe, JP, USA"}, {"settings.opt.jpuseu", "JP, USA, Europe"}, {"settings.opt.jpeuus", "JP, Europe, USA"});
+static_assert(PATSGUI_COUNT(kRegion) == 6, "one label for every order");
+
+const char *regionOrderKey(const LibraryService &s) { return kRegion[library::codeIndex(library::regionOrders(), s.regionOrder())].key; }
+
+// A list to pick from, not a row that steps: every change reads the lists anew, which takes a while.
+void openRegionOrder(LibraryService &s, PageStack &pages) {
+    ChoiceSpec spec;
+    spec.title = ui::Text::key("settings.library.region");
+    for (const MenuOption &option : kRegion) spec.items.push_back({ui::Text::key(option.key), {}});
+    spec.current = library::codeIndex(library::regionOrders(), s.regionOrder());
+    LibraryService *service = &s;
+    spec.onChosen = [service](int index, PageStack &) {
+        const std::string order = library::codeAt(library::regionOrders(), index);
+        if (order != service->regionOrder()) service->setRegionOrder(order);
+    };
+    pages.push(std::unique_ptr<SettingsPage>(new ChoicePage(spec)));
+}
+
 // The Classic rows of this category, in Classic's order (src/legacy/SettingsScreen.cpp buildRows()).
 const MenuCategory &table() {
     static const MenuCategory category = [] {
@@ -19,6 +40,9 @@ const MenuCategory &table() {
             action("library.build", "Build game list",
                    "Search connected drives for games and save a list the menus can load quickly. Run this after adding or removing games.",
                    "Classic: starts the game-list scan (onBuildDatabase)"),
+            action("library.folders", "Game folders",
+                   "Choose where your games are read from: the SD card, USB drives and folders you add, such as a network share.",
+                   "New: the game folders (Library -> Game folders)"),
             action("library.boxart", "Prepare box art",
                    "Download missing covers and make copies sized for each view. Covers already on your drives are kept.",
                    "Classic: starts the artwork job (onFetchArtwork)"),
@@ -51,8 +75,10 @@ const MenuCategory &table() {
 
 void strings(ui::Catalog &c) {
     registerTable(c, table());   // the Game data category (GameDataSettings.cpp) registers its own table
+    registerOptions(c, kRegion, PATSGUI_COUNT(kRegion));
     library::registerPageStrings(c);
     library::registerPlaylistsStrings(c);
+    library::registerGameFoldersStrings(c);
     extragames::registerStrings(c);
     // Notices (Classic: Context::notify in SettingsScreen.cpp, with its seconds)
     c.set("settings.library.reload.working", "Reloading the saved game list\xE2\x80\xA6");
@@ -74,9 +100,11 @@ int LibrarySettings::current(const std::string &rowId) const {
     LibraryService *s = service();
     if (!s) return kNoValue;                                    // no service: the tab keeps the value in memory
     if (rowId == "library.versions") return s->organizeGameVersions() ? 1 : 0;
+    if (rowId == "library.tgdb.boxart") return s->theGamesDbBoxart() ? 1 : 0;
     if (rowId == "library.ss.video") return s->screenScraperEnabled() ? 1 : 0;
     if (rowId == "library.ss.sound") return library::volumeIndex(s->screenScraperVolume());
-    if (rowId == "library.ss.region") return library::regionIndex(s->screenScraperRegion());
+    if (rowId == "library.language") return library::codeIndex(library::languages(), s->language());
+    if (rowId == "library.artregion") return s->artRegionFromFile() ? 1 : 0;
     if (rowId == "library.ss.delay") return library::delayIndex(s->screenScraperDelay());
     if (rowId == "library.ss.storage") return library::storageIndex(s->screenScraperStorageLimitMb());
     return kNoValue;
@@ -88,9 +116,11 @@ void LibrarySettings::changed(const std::string &rowId, int value) {
     LibraryService *s = service();
     if (!s) return;
     if (rowId == "library.versions") s->setOrganizeGameVersions(value != 0);   // + Context::onGameVersionSettingChanged (the adapter)
+    else if (rowId == "library.tgdb.boxart") s->setTheGamesDbBoxart(value != 0);
     else if (rowId == "library.ss.video") s->setScreenScraperEnabled(value != 0);   // on: forgetAccount + checkAccount; off: preview.stop()
     else if (rowId == "library.ss.sound") s->setScreenScraperVolume(library::volumeAt(value));
-    else if (rowId == "library.ss.region") s->setScreenScraperRegion(library::regionAt(value));
+    else if (rowId == "library.language") s->setLanguage(library::codeAt(library::languages(), value));
+    else if (rowId == "library.artregion") s->setArtRegionFromFile(value != 0);
     else if (rowId == "library.ss.delay") s->setScreenScraperDelay(library::delayAt(value));
     else if (rowId == "library.ss.storage") s->setScreenScraperStorageLimitMb(library::storageAt(value));
 }
@@ -127,6 +157,7 @@ bool LibrarySettings::update(float deltaSeconds) {
         else if (romm.state != RommStatus::State::NotChecked) env().pages.toast(ui::Text::data(ui::format("settings.library.romm.failed", {romm.text})), 7.0f);
     }
     previousRomm_ = romm.state;
+    setStatus("library.region", ui::Catalog::get().tr(regionOrderKey(*s)));
     setStatus("library.ss.account", library::accountValueText(s->account()));
     setStatus("library.ss.user", library::userText(s->screenScraperUser()));
     setStatus("library.ss.password", library::passwordText(s->screenScraperPasswordSet()));
@@ -138,6 +169,8 @@ bool LibrarySettings::activate(const std::string &rowId, PageStack &pages) {
     LibraryService *s = service();
     if (!s) return false;   // no service: the plain first level
     if (rowId == "library.build") { library::openScanIntro(*s, pages); return true; }
+    if (rowId == "library.region") { openRegionOrder(*s, pages); return true; }
+    if (rowId == "library.folders") { library::openGameFolders(*s, pages); return true; }
     if (rowId == "library.boxart") { library::openArtworkOffer(*s, pages); return true; }
     if (rowId == "library.info") { library::openGameInfo(*s, pages); return true; }
     if (rowId == "library.reload") {   // SettingsScreen.cpp:292-300; the whole thing blocks, as in Classic

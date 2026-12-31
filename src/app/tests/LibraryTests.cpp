@@ -114,6 +114,24 @@ TEST(scan_with_box_art_to_the_end) {
     CHECK_EQ(r.lib().tasksClosed, 1);
 }
 
+TEST(missing_box_art_refetch_all_by_start_and_by_the_button) {
+    {
+        Rig r;
+        r.openPage("library/missing");
+        CHECK(r.flow() == nullptr);
+        r.keys("start");                                // the quick key: all of them
+        CHECK(r.flow() != nullptr);                     // the box art run's progress page
+    }
+    {
+        Rig r;
+        r.openPage("library/missing");
+        r.keys("up,up");                                // from the first row to "Re-fetch all" in the title row
+        CHECK(r.flow() == nullptr);
+        r.keys("a");                                    // A on the button
+        CHECK(r.flow() != nullptr);
+    }
+}
+
 TEST(scan_done_shows_rows_and_offers_the_missing_box_art_list) {
     Rig r;
     r.open("library", "library.build");
@@ -636,6 +654,33 @@ TEST(cores_back_at_every_step) {
 
 void typeText(Rig &r, const std::string &text) { for (char c : text) r.press(textEvent(c)); }
 
+TEST(tgdb_boxart_source_is_off_by_default_and_switches_with_a) {
+    Rig r;
+    r.tab.focusCategoryForTest("gamedata");         // the cursor is on the first row; the switch is the thirteenth, after the five of RomM
+    r.keys("down,down,down,down,down,down,down,down,down,down,down,down");
+    CHECK(!r.lib().tgdbBoxart);                     // off by default: the box art run does not spend the allowance
+    r.keys("a");
+    CHECK(r.lib().tgdbBoxart);
+    r.keys("a");
+    CHECK(!r.lib().tgdbBoxart);
+}
+
+TEST(region_order_and_what_goes_with_it_are_chosen_under_game_data) {
+    Rig r;
+    r.tab.focusCategoryForTest("gamedata");   // Region order is the third row, then Pictures follow and Description language
+    CHECK_EQ(r.lib().regionOrder(), std::string("us,eu,jp"));
+    r.keys("down,down,a");                    // the list of orders opens, nothing changes yet
+    CHECK_EQ(r.stack().size(), size_t(1));
+    CHECK_EQ(r.lib().regionOrder(), std::string("us,eu,jp"));
+    r.keys("down,a");
+    CHECK_EQ(r.lib().regionOrder(), std::string("us,jp,eu"));
+    CHECK_EQ(r.stack().size(), size_t(0));
+    r.keys("down,a");
+    CHECK(r.lib().artRegionFromFile());
+    r.keys("down,a");
+    CHECK_EQ(r.lib().language(), std::string("de"));
+}
+
 TEST(tgdb_key_is_entered_saved_and_tested_at_once) {
     Rig r;
     r.open("gamedata", "library.tgdb.key");
@@ -777,3 +822,29 @@ TEST(systems_tab_redraws_when_the_bios_answer_changes) {
 
 }  // namespace
 }  // namespace tt
+
+using tt::Rig;
+
+TEST(game_folders_save_switches_and_offers_the_build) {
+    Rig r;
+    r.open("library", "library.folders");
+    r.keys("start");
+    CHECK_EQ(r.lib().folderSaves, 0);   // nothing changed: nothing to save
+    r.keys("right,down,a");             // merge, and the SD card off
+    r.keys("start");
+    CHECK_EQ(r.lib().folderSaves, 1);
+    CHECK(r.lib().folders.merge);
+    CHECK(!r.lib().folders.entries[0].on);
+}
+
+TEST(game_folders_leaving_asks_and_discards) {
+    Rig r;
+    r.open("library", "library.folders");
+    r.keys("down,down,down,x,b");   // remove the added folder, then leave
+    r.keys("a");                    // discard
+    CHECK_EQ(r.lib().folderSaves, 0);
+    CHECK_EQ(r.lib().folders.entries.size(), size_t(3));
+    r.wait(0.3f);
+    CHECK(!r.active());
+}
+

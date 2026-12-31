@@ -117,6 +117,8 @@ public:
 
     WizardFrame frame() const { return frame_; }
     void setFrame(WizardFrame frame) { frame_ = frame; }
+    // CRT: the panel takes the whole height, for a flow that is mostly a long text.
+    void setFillCompact(bool on) { fillCompact_ = on; }
 
     // Registers a page under an id (>= 0). The wizard owns it. Returns the page for further setup.
     template <class T>
@@ -155,7 +157,7 @@ public:
     void draw(Painter &p, const Theme &t, const Rect &canvas) const;
 
     // Geometry (design pixels scale with the theme): the panel in `canvas`, and the body rect handed to a page.
-    static Rect panelRect(const Theme &t, const Rect &canvas, WizardFrame frame);
+    static Rect panelRect(const Theme &t, const Rect &canvas, WizardFrame frame, bool fillCompact = false);
     Rect bodyRect(Painter &p, const Theme &t, const Rect &canvas) const;
 
 private:
@@ -169,6 +171,7 @@ private:
     std::map<PageId, std::unique_ptr<WizardPage>> pages_;
     PageId page_ = kClosed;
     std::vector<PageId> history_;           // depth 8
+    bool fillCompact_ = false;
     bool buttonFocused_ = false;            // the cursor is on the continue button in the title row
 };
 
@@ -194,6 +197,7 @@ public:
     std::function<void(Wizard &)> onCancel;
     std::function<bool()> onRawInput;
     HintKey continueKey_ = HintKey::A;
+    bool reasonStrip_ = true;   // false: the page never gives a reason, so no line is kept for one
 
     Kind kind() const override { return kind_; }
     Text title() const override { return title_; }
@@ -206,6 +210,7 @@ public:
     void handle(WizardEvent e, Wizard &w) override { if (onEvent) onEvent(e, w); }
     std::vector<Hint> hints() const override { return onHints ? onHints() : std::vector<Hint>(); }
     bool canContinue(Text &reason) const override { return onCanContinue ? onCanContinue(reason) : true; }
+    bool reservesReasonStrip() const override { return reasonStrip_; }
     PageId back() const override { return onBack ? onBack() : kPrevious; }
     bool cancellable() const override { return onCancellable ? onCancellable() : true; }
     void cancel(Wizard &w) override { if (onCancel) onCancel(w); else WizardPage::cancel(w); }

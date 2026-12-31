@@ -15,7 +15,7 @@
 
 #include "../src/device/CoreIndex.h"
 #include "../src/device/GameDatabase.h"
-#include "../src/device/Library.h"
+#include "../src/device/GameLibrary.h"
 #include "../src/device/SystemCatalog.h"
 
 namespace {
@@ -148,6 +148,10 @@ int main() {
     check(SystemCatalog::isSystemFile("Macintosh LC", "Disk605.dsk") && !SystemCatalog::isSystemFile("MACLC", "Shufflepuck.dsk"),
           "the Macintosh LC system disk is a support file; a game next to it is not");
 
+    check(SystemCatalog::isSystemFile("MACLC", "/media/fat/games/MACLC/MacLC.nvr") && SystemCatalog::isSystemFile("MacQuadra800", "PRAM Reset.NVR") &&
+              SystemCatalog::isSystemFile("HP9K715", "hp715_default.eep") && SystemCatalog::isSystemFile("Sun-2", "Sun-2_mkidprom.py") &&
+              !SystemCatalog::isSystemFile("IBMRS6K7248", "7248_SMS_v1.07.img"),
+          "save memory and the Sun-2 script are no games");
     check(SystemCatalog::isSystemFile("MegaDrive", "/media/fat/games/MegaDrive/240p Test Suite.bin") &&
               SystemCatalog::isSystemFile("MegaDrive", "Joystick Test Program.bin") &&
               SystemCatalog::isSystemFile("MegaDrive", "SMB4MD.BIN"),
@@ -160,6 +164,9 @@ int main() {
     check(SystemCatalog::isSystemFile("Jaguar", "Joypad-TeamTap Tester by Matthias Domin (2000) (PD) [a1].jag") &&
               SystemCatalog::isSystemFile("Atari2600", "Test Pattern (NA).a26"),
           "Jaguar and Atari 2600 testers are not games");
+    check(SystemCatalog::isSystemFile("AO486", "games/AO486/drv/MFSLFN.INF") && SystemCatalog::isSystemFile("AO486", "games/AO486/drv/MFSLFN.VXD") &&
+              SystemCatalog::isSystemFile("AO486", "games/AO486/drv/sysctl.exe"),
+          "the DOS drivers in AO486/drv are support files");
     check(!SystemCatalog::isSystemFile("MegaDrive", "Test Drive II - The Duel (USA, Europe) (Unl).md") &&
               !SystemCatalog::isSystemFile("MegaDrive", "Toughman Contest (USA, Europe).md") &&
               !SystemCatalog::isSystemFile("NES", "Test Pattern (NA).nes"),
@@ -198,19 +205,19 @@ int main() {
         disc.discBased = true;
         GameSystem cart;
 
-        const Game a = Library::makeGame(disc, "/games/PSX/Capcom vs. SNK - Millennium Fight");
+        const Game a = GameLibrary::makeGame(disc, "/games/PSX/Capcom vs. SNK - Millennium Fight");
         check(a.name == "Capcom vs. SNK - Millennium Fight", "a disc folder keeps its dots");
 
-        const Game b = Library::makeGame(disc, "/games/PSX/Bio F.R.E.A.K.S");
+        const Game b = GameLibrary::makeGame(disc, "/games/PSX/Bio F.R.E.A.K.S");
         check(b.name == "Bio F.R.E.A.K.S", "initials survive in a folder name");
 
-        const Game c = Library::makeGame(disc, "/games/PSX/Wipeout.chd");
+        const Game c = GameLibrary::makeGame(disc, "/games/PSX/Wipeout.chd");
         check(c.name == "Wipeout", "a single disc image still loses its extension");
 
-        const Game d = Library::makeGame(cart, "/games/NES/Bio F.R.E.A.K.S.nes");
+        const Game d = GameLibrary::makeGame(cart, "/games/NES/Bio F.R.E.A.K.S.nes");
         check(d.name == "Bio F.R.E.A.K.S", "a cartridge file loses only its extension");
 
-        const Game e = Library::makeGame(disc, "/games/PSX/Wipeout");
+        const Game e = GameLibrary::makeGame(disc, "/games/PSX/Wipeout");
         // Artwork is not probed on disk here any more: the image worker walks this ordered list.
         check(e.boxartCandidates.size() == 2 && e.boxartCandidates[0] == "/games/PSX/media/Wipeout.jpg" &&
                   e.boxartCandidates[1] == "/games/PSX/media/Wipeout.png",
@@ -233,13 +240,13 @@ int main() {
         GameSystem disc;
         disc.discBased = true;
 
-        const Game withJpeg = Library::makeGame(disc, dir + "-vol-a/games/PSX/Wipeout");
+        const Game withJpeg = GameLibrary::makeGame(disc, dir + "-vol-a/games/PSX/Wipeout");
         check(withJpeg.boxart == media + "/Wipeout.jpg",
               "a scraped .jpg cover is the first candidate, ahead of the .png");
 
         // A cover placed by Console Mode, or by hand, is still a plain .png with nothing
         // beside it — it stays in the candidate list, right behind the .jpg.
-        const Game pngOnly = Library::makeGame(disc, dir + "-vol-a/games/PSX/Tekken 3");
+        const Game pngOnly = GameLibrary::makeGame(disc, dir + "-vol-a/games/PSX/Tekken 3");
         check(pngOnly.boxartCandidates.back() == media + "/Tekken 3.png",
               "a plain .png cover stays a candidate after the .jpg");
     }

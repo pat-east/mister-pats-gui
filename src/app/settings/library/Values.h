@@ -28,9 +28,15 @@ inline int volumeIndex(int percent) { int n; const int *v = volumes(n); return i
 inline int volumeAt(int index) { int n; const int *v = volumes(n); return v[((index % n) + n) % n]; }
 inline int storageIndex(int megabytes) { int n; const int *v = storageLimits(n); return indexIn(v, n, megabytes); }
 inline int storageAt(int index) { int n; const int *v = storageLimits(n); return v[((index % n) + n) % n]; }
-// Classic: region == "eu" ? "us" : region == "us" ? "jp" : "eu"; the displayed text maps anything else to EU.
-inline int regionIndex(const std::string &region) { return region == "us" ? 1 : region == "jp" ? 2 : 0; }
-inline const char *regionAt(int index) { return index == 1 ? "us" : index == 2 ? "jp" : "eu"; }
+// The region orders and description languages, in the order of the rows' options (RegionOrder.h on the device).
+inline const char *const *regionOrders() { static const char *const v[] = {"us,eu,jp", "us,jp,eu", "eu,us,jp", "eu,jp,us", "jp,us,eu", "jp,eu,us"}; return v; }
+inline const char *const *languages() { static const char *const v[] = {"en", "de", "fr", "es", "it", "pt"}; return v; }
+inline int codeIndex(const char *const *codes, const std::string &code) {
+    for (int i = 0; i < 6; ++i)
+        if (code == codes[i]) return i;
+    return 0;
+}
+inline const char *codeAt(const char *const *codes, int index) { return codes[((index % 6) + 6) % 6]; }
 // Classic: delay + 5, above 30 back to 5. Options are 5..30, index 0..5.
 inline int delayIndex(int seconds) { int i = seconds / 5 - 1; return i < 0 ? 0 : i > 5 ? 5 : i; }
 inline int delayAt(int index) { return (((index % 6) + 6) % 6 + 1) * 5; }

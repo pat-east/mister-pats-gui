@@ -7,9 +7,10 @@ namespace patsgui {
 
 // The one mapping from the shell's events to a modal dialog (ui::Modal / ui::ModalStack): the D-pad moves,
 // A confirms, B backs out. Every other event returns false: a modal swallows it, tab switching included.
-// Every tab and view that holds a ModalStack uses this, never its own switch. `startConfirms`: Start acts like A
-// (the Settings pages, as in Classic's Settings dialogs).
-inline bool toModalEvent(Event event, ui::ModalEvent &out, bool startConfirms = false) {
+// Every tab and view that holds a ModalStack uses this, never its own switch. `startConfirms`: Start acts like A, as the
+// quick confirm of every dialog (owner decision, 2026-12-27). Not over a list to choose from (A selects there): pass
+// `!stack.topChooses()`, or use the overload that takes the stack.
+inline bool toModalEvent(Event event, ui::ModalEvent &out, bool startConfirms = true) {
     switch (event) {
         case Event::Up:      out = ui::ModalEvent::Up; return true;
         case Event::Down:    out = ui::ModalEvent::Down; return true;
@@ -24,5 +25,7 @@ inline bool toModalEvent(Event event, ui::ModalEvent &out, bool startConfirms = 
         default: return false;
     }
 }
+
+inline bool toModalEvent(Event event, ui::ModalEvent &out, const ui::ModalStack &stack) { return toModalEvent(event, out, !stack.topChooses()); }
 
 }  // namespace patsgui

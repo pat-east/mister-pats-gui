@@ -41,7 +41,7 @@ Use a spare change you can undo, for example `video_info`. Have the screen in vi
 | 19 | `PATCH` with `video_info` = `99`, with `main`, with an unknown key | `400` each, the file untouched |
 | 20 | `PUT /mister/ini` with the text from 16 and `expectedSha256` from before step 18 | `409 conflict`; with the new hash `200` |
 | 21 | `PUT` a text with another `main` or without `[MiSTer]` | `409 refused`, the file untouched |
-| 22 | `POST /mister/reboot`, then watch the screen | after the restart the keep-or-undo page names the changed key with a countdown; A keeps it; a second try with B (or no key) brings the old file back |
+| 22 | restart the MiSTer at the device, then watch the screen | after the restart the keep-or-undo page names the changed key with a countdown; A keeps it; a second try with B (or no key) brings the old file back |
 | 22b | Change `video_info`, then change it back (API or GUI) before any restart | `pending` is `none` again; no countdown after the next restart |
 | 23 | MCP `get_mister_settings`, `update_mister_settings`, `get_mister_ini`, `set_mister_ini` | the same answers as the HTTP calls |
 

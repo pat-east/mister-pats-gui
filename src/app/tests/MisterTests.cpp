@@ -157,6 +157,18 @@ TEST(mister_all_settings_start_opens_the_review_from_the_lists) {
     CHECK_EQ(r.id(), 100);
 }
 
+TEST(mister_all_settings_review_button_is_reached_with_up_and_a_presses_it) {
+    Rig r;
+    r.openPage("system/mister.all");
+    r.keys("a");                       // the warning
+    r.keys("a,a,a");                   // Global, first group, first option
+    r.keys("down,a");                  // another value: staged, the options page is back
+    r.keys("up,up,up,up,up,up,up,up,up,up,up,up");   // to the top row and one more: the button "Review (1)" in the title row
+    CHECK(r.id() != 100);
+    r.keys("a");                       // A on the button
+    CHECK_EQ(r.id(), 100);
+}
+
 TEST(mister_all_settings_one_core_writes_into_its_section) {
     Rig r;
     r.openPage("system/mister.all");

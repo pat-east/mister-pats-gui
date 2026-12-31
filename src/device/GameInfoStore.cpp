@@ -1,4 +1,5 @@
 #include "GameInfoStore.h"
+#include "RegionOrder.h"
 
 #include <cstdlib>
 #include <fstream>
@@ -68,16 +69,13 @@ std::string byLanguage(const JsonValue &list, const char *preferred) {
         const std::string text = entry["text"].asString();
         if (text.empty()) continue;
         if (entry["langue"].asString() == preferred) return text;
-        if (first.empty()) first = text;
+        if (first.empty() || entry["langue"].asString() == "en") first = text;   // else English, else whatever there is
     }
     return first;
 }
 
 int regionRank(const std::string &region, const std::string &preferred) {
-    if (region == preferred) return 0;
-    if (region == "wor") return 1;
-    if (region == "us" || region == "eu" || region == "jp") return 2;
-    return 3;
+    return region == preferred ? 0 : 1 + regions::rank(region);
 }
 
 }  // namespace
@@ -168,6 +166,7 @@ bool load(const std::string &dir, const std::string &key, Source source, Info &o
         found = true;
         const std::string field = line.name.substr(mine.size());
         if (field == "fetched") { if (fetchedAt) *fetchedAt = std::strtoll(line.value.c_str(), nullptr, 10); continue; }
+        if (field == "reference") out.reference = line.value;
         for (const Field &f : kFields)
             if (field == f.name) out.*(f.member) = plainText(line.value);
     }
@@ -181,6 +180,7 @@ bool save(const std::string &dir, const std::string &key, Source source, const I
     for (const Line &line : readLines(path))
         if (line.name.compare(0, mine.size(), mine) != 0) out << line.name << '=' << escape(line.value) << '\n';
     out << mine << "fetched=" << now << '\n';
+    if (!info.reference.empty()) out << mine << "reference=" << escape(info.reference) << '\n';
     for (const Field &f : kFields)
         if (!(info.*(f.member)).empty()) out << mine << f.name << '=' << escape(info.*(f.member)) << '\n';
     return SafeFileWrite::atomicWrite(path, out.str());
@@ -195,14 +195,14 @@ Info merged(const Info &screenScraper, const Info &theGamesDb) {
 
 Info fromScreenScraper(const JsonValue &game, const std::string &region) {
     Info info;
-    info.overview = clipOverview(plainText(byLanguage(game["synopsis"], "en")));
+    info.overview = clipOverview(plainText(byLanguage(game["synopsis"], regions::language().c_str())));
     info.developer = keep(game["developpeur"]["text"].asString(), 120);
     info.publisher = keep(game["editeur"]["text"].asString(), 120);
     info.players = keep(game["joueurs"]["text"].asString(), 20);
 
     std::vector<std::string> genres;
     for (const JsonValue &genre : game["genres"].items) {
-        const std::string name = byLanguage(genre["noms"], "en");
+        const std::string name = byLanguage(genre["noms"], regions::language().c_str());
         if (name.empty()) continue;
         bool seen = false;
         for (const std::string &g : genres) seen = seen || g == name;

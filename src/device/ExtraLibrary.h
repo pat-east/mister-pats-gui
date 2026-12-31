@@ -18,6 +18,6 @@ struct LibrarySync {
 // `mraPaths`: the absolute paths of the .mra files of the Extra Core games (installed or not). Does nothing when there is no saved game
 // list yet (the first scan will find them) and when every game is listed exactly when it can start. Blocking, but small: a few files
 // read, a few written; call it from a worker.
-LibrarySync syncLibrary(const std::vector<std::string> &mraPaths);
+LibrarySync syncLibrary(const std::vector<std::string> &mraPaths, bool skipVerification = false);
 
 }  // namespace extracores

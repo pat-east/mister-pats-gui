@@ -32,6 +32,15 @@ enum class Tab { Disc, Home, Favorites, Playlists, Systems, Arcade, Games, Setti
 enum class Event { TabPrev, TabNext, Up, Down, Left, Right, Confirm, Back, X, Y, Start,
                    XHold, BHold, LetterPrev, LetterNext, Select, Profile, Search, MenuChord };
 
+// A number key or an F key of a physical keyboard: "go to the n-th tab of the row" (1 = the first tab that is shown, normally Profile).
+// tabNumberEvent() builds one, isTabNumberEvent() reads n (1..9).
+constexpr int kTabNumberEventBase = 1200;
+inline Event tabNumberEvent(int n) { return Event(kTabNumberEventBase + n); }
+inline bool isTabNumberEvent(Event e, int &n) {
+    n = int(e) - kTabNumberEventBase;
+    return n >= 1 && n <= 9;
+}
+
 constexpr int kTextEventBase = 1000;
 inline Event textEvent(char c) { return Event(kTextEventBase + (unsigned char)c); }
 inline bool isTextEvent(Event e, char &c) {

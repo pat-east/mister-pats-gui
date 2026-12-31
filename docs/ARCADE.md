@@ -477,7 +477,7 @@ the server's real listing and the real library's names; the scrape itself runs o
   lists: **418 match exactly**, 230 more only by the loose match (a cover for the right game, not
   necessarily the right revision), **201 find nothing**. Many misses are title differences
   between the .mra and MAME's name, not missing art. Left as is on purpose — the existing
-  `scrape-misses.txt` will list them, and guessing tolerances ahead of real data is what this
+  `logs/scrape-misses.txt` will list them, and guessing tolerances ahead of real data is what this
   project's own precedent says not to do.
 - Run it like any other system: Settings → Prepare box art. Existing covers can also be
   converted to view-sized BMPs; the current format is described in [BOXART.md](BOXART.md).

@@ -33,10 +33,17 @@ void registerStandardPageStrings(ui::Catalog &c) {
 }
 
 ui::Rect drawSettingsPageFrame(ui::Painter &p, const ui::Theme &t, const ui::Rect &content, const ui::Text &title,
-                               const ui::Text &info) {
+                               const ui::Text &info, const FrameAction *action) {
     ui::PageHeaderSpec header;
     header.title = title;
     header.info = info;
+    if (action) {
+        header.hasAction = true;
+        header.actionIcon = action->icon;
+        header.actionLabel = action->label;
+        header.actionKey = action->key;
+        header.actionFocused = action->focused;
+    }
     const ui::Rect body = ui::drawPageHeader(p, t, content, header);
     ui::drawSurface(p, t, body, ui::SurfaceRole::Faint, t.px(ui::Radius::panel));
     return body.inset(t.px(ui::Space::pad));
@@ -127,7 +134,7 @@ bool ChoicePage::handle(Event event, PageStack &stack) {
         return true;
     }
     ui::ModalEvent me;
-    if (!toModalEvent(event, me, true) || spec_.items.empty()) return true;   // nothing else acts while it is open
+    if (!toModalEvent(event, me, false) || spec_.items.empty()) return true;   // nothing else acts while it is open
     const int at = modal_.topSelected();
     const ui::ModalResult r = modal_.handle(me);
     if (r == ui::ModalResult::Stay) { cursor_ = modal_.topSelected(); return true; }
@@ -438,7 +445,8 @@ void InfoPage::draw(ui::Painter &p, const ui::Theme &t, const ui::Rect &content)
     // The text is a reading column centred on the page (the same padding left and right, text left-aligned); its scroll
     // bar sits right next to it, the pair is centred.
     const int bar = ui::scrollbarGutter(t);
-    const int textW = std::min(std::max(0, inner.w - bar), ui::readingWidth(t));
+    // A CRT has no width to spare: the text takes the whole panel there.
+    const int textW = t.compact() ? std::max(0, inner.w - bar) : std::min(std::max(0, inner.w - bar), ui::readingWidth(t));
     const ui::Rect column{inner.x + (inner.w - (textW + bar)) / 2, inner.y, textW, inner.h};
     layoutText(p, t, column.w);
     visibleLines_ = std::max(1, column.h / step);

@@ -1,8 +1,9 @@
 #pragma once
 
 // The library read endpoints: /systems, /systems/{id}, /systems/{id}/games, /games, /games/{uid}, /games/{uid}/artworks/..., /games/{systemId}/{gameId} (docs/openapi.yaml, tag Library).
-// Ids are opaque. A system's id is its name as a lower-case slug, a game's id is "g" and 12 hex digits of a hash of its path, a version's id is
-// "v" and the same of the version's path. No file path leaves the device.
+// Ids are opaque. A system's id is its name as a lower-case slug. While the database is in use a game's id is "g" and the database's id of
+// the game, a version's id "v" and the ROM id of its file (size and CRC32): neither depends on a name or a folder. Without it they are "g"
+// and "v" and 12 hex digits of a hash of the path, which a call still accepts. No file path leaves the device.
 // A game's uid is the one id that names it without a system: its system's id, a dot and its game id ("snes.g1a2b3c4d5e6f").
 
 #include <map>
@@ -20,7 +21,18 @@ namespace api {
 std::string systemIdOf(const std::string &name);
 std::string gameIdOf(const std::string &path);
 std::string versionIdOf(const std::string &path);
+// A ROM version with an MSU-1 patch: it starts before any other version of its game (ApiPlay.cpp).
+bool isMsuVersion(const std::string &text);
 std::string gameUidOf(const std::string &systemName, const std::string &path);
+// Whether a call's id means this path: the id above, or the path's hash.
+bool isGameId(const std::string &path, const std::string &id);
+// The id of the database entry behind a file (the curation routes), empty without the database.
+std::string entryIdOf(const std::string &path);
+bool isVersionId(const std::string &path, const std::string &id);
+// What the database says a file is: its game's id and its ROM id, either empty when not known. Set once by the program that has it.
+// `former`: the ids of games that were merged into the file's game (docs/CURATION.md); they still name it.
+struct FileIds { std::string game, rom; std::vector<std::string> former{}; };
+void setIdSource(std::function<FileIds(const std::string &path)> source);
 
 constexpr long kSearchCap = 500;
 

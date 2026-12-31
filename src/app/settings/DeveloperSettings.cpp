@@ -24,6 +24,7 @@ const MenuCategory &table() {
                    "Switches developer mode off. The Developer category disappears from Settings and the footer stops showing processor and memory use. The Konami code on the controller input test switches it on again.",
                    "New in the new GUI (no Classic counterpart)"),
         };
+        developer.rows[0].show = Cond::FullDisplay;   // Wireframes is drawn for Full HD only
         return developer;
     }();
     return category;

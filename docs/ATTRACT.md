@@ -53,7 +53,7 @@ A running core replaces the GUI: the GUI exits when a game starts. So the GUI st
 `mister-gui --attract` (the same loader and library, a separate mode that is decided in `main.cpp` before anything else is set up). The helper
 reads the list the GUI wrote (`/tmp/mister-attract/queue`), looks at the input devices read-only, and starts each next game by sending
 `load_core` to the MiSTer program's command FIFO, as the GUI does. To go back it loads the menu core. It uses no assets, no GUI code, no
-threads and no network; `tools/check-attract-lean.sh` checks its sources and objects for that.
+threads and no network; `tools/dev/check-attract-lean.sh` checks its sources and objects for that.
 
 While a core runs, the MiSTer program grabs every input device, so no events can be read. The helper looks at the state of each device every
 50 ms instead (`EVIOCGKEY`, `EVIOCGABS`, answered from memory even for a grabbed device) and treats a change as a press. That costs next to

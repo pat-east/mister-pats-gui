@@ -1,5 +1,7 @@
 #include "api/ApiServer.h"
 
+#include <algorithm>
+#include <fstream>
 #include <chrono>
 #include <cstdlib>
 #include <thread>
@@ -17,14 +19,15 @@ struct ApiServer::Impl {
 
 ApiServer::ApiServer(Api &api) : impl_(new Impl), api_(api) {
     httplib::Server &s = impl_->server;
-    // Four workers: at most two of them can be held by event streams, one by an upload, so requests still get answered. No more than four wait.
-    s.new_task_queue = [] { return new httplib::ThreadPool(4, 4, 4); };
+    // Five workers: at most two of them can be held by event streams, one by an upload and one by a download, so requests still get answered.
+    // Connections that wait for a worker are queued (a page of covers asks for many at once); beyond 64 they are closed.
+    s.new_task_queue = [] { return new httplib::ThreadPool(5, 5, 64); };
     // The library's limit is one number for every route. It is set to the largest part of an upload; every other route is held to 64 KB below, before its body is read.
     s.set_payload_max_length(size_t(kMaxChunk) + 1024);
     s.set_read_timeout(10, 0);
     s.set_write_timeout(10, 0);
     s.set_keep_alive_max_count(20);
-    s.set_keep_alive_timeout(5);
+    s.set_keep_alive_timeout(1);   // an idle connection holds a worker, and others wait for it
     s.set_tcp_nodelay(true);
     // One path for every request. The library reads a body only after routing, so a request that carries one (POST, PUT, PATCH) is let through
     // the pre-routing step and answered by the catch-all handlers below, when its body (at most 64 KB) has arrived; everything else is answered here.
@@ -33,6 +36,7 @@ ApiServer::ApiServer(Api &api) : impl_(new Impl), api_(api) {
         in.path = req.path;
         in.host = req.get_header_value("Host");
         in.authorization = req.get_header_value("Authorization");
+        in.ifNoneMatch = req.get_header_value("If-None-Match");
         in.remote = req.remote_addr;
         in.body = req.body;
         for (const auto &p : req.params) in.query.insert({p.first, p.second});
@@ -47,6 +51,18 @@ ApiServer::ApiServer(Api &api) : impl_(new Impl), api_(api) {
                 const std::string block = sub->next(20.0);
                 if (block.empty()) { sink.done(); return true; }
                 return sink.write(block.data(), block.size());
+            });
+            return;
+        }
+        if (!out.filePath.empty()) {   // a game file: httplib answers Range requests from the same provider
+            std::shared_ptr<std::ifstream> in = std::make_shared<std::ifstream>(out.filePath, std::ios::binary);
+            std::shared_ptr<void> hold = out.fileHold;
+            res.set_content_provider(size_t(out.fileSize), out.contentType, [in, hold](size_t offset, size_t length, httplib::DataSink &sink) {
+                char buffer[64 * 1024];
+                in->clear();
+                in->seekg(std::streamoff(offset));
+                in->read(buffer, std::streamsize(std::min(length, sizeof buffer)));
+                return in->gcount() > 0 && sink.write(buffer, size_t(in->gcount()));
             });
             return;
         }

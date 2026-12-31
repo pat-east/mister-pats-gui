@@ -63,6 +63,23 @@ title test is the one above (tags, year, publisher and disk left out). A folder 
 games of their own. This follows the Organize game-versions switch. Names without a disk, side or save marker (a `_a` suffix)
 outside such a folder stay separate games.
 
+### DOS games (PC (486))
+
+A DOS game is a launcher, not a file in `games/AO486`. The DOS collections of [0mhz.net](https://0mhz.net) ship each game as
+a zip with this layout, which is unpacked into the root of the SD card:
+
+```
+_DOS Games/Super Cars International.mgl
+config/AO486.CFG
+games/ao486/media/super cars international/super cars international.vhd
+```
+
+The scan reads every `.mgl` in the menu folders of every drive (`_DOS Games`, and any other folder whose name starts with `_`, such as
+`_Win 3.1 Games`, except `_Arcade`, `_Computer`, `_Console` and `_Utility`) and up to two folders below them. It keeps the ones whose
+`<rbf>` is the ao486 core and that name at least one file. Each is
+one game of **PC (486)**, named like the file. It is started as it is: MiSTer loads the `.mgl`, which names the core, the hard
+disk image and the reset. Other `.mgl` files in the folder and the drivers in `games/AO486/drv` are no games.
+
 ## Disc systems
 
 PlayStation, Saturn, Mega CD, PC Engine CD, 3DO, CD-i, Neo Geo CD and every other system whose

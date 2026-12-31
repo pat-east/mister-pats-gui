@@ -50,7 +50,7 @@ public:
                    patsgui::Works filter = patsgui::Works::All) override;
     patsgui::Art gameArt(const patsgui::GameRef &game, patsgui::ArtSize size, bool priority = false) override;
     patsgui::Art gameOptionsArt(const patsgui::GameRef &game, patsgui::ArtSize size, bool priority = false) override;
-    patsgui::Art gameArtFit(const patsgui::GameRef &game, int width, int height, bool priority = false) override;
+    patsgui::Art gameArtFit(const patsgui::GameRef &game, int width, int height, bool priority = false, bool large = false) override;
     patsgui::Art gameBackground(const patsgui::GameRef &game, int width, int height) override;
 
     std::vector<patsgui::GameInfo> favorites() override;        // the Favorites tab's list (Classic GamesScreen favorites mode)
@@ -94,6 +94,7 @@ public:
     void chooseBoxart(const patsgui::GameRef &game, const std::string &id) override;
     patsgui::BoxartSave boxartSave() override;
     patsgui::RaGameProgress gameAchievements(const patsgui::GameRef &game, const std::string &versionId) override;
+    void refreshGameAchievements(const patsgui::GameRef &game, const std::string &versionId);   // the API's POST: ask RetroAchievements again
     ui::ImagePtr achievementImage(const std::string &path) override { return achievements_ ? achievements_->image(path) : ui::ImagePtr(); }
     // The RetroAchievements service the achievements come from (set by PatsGuiScreen once both exist; null = none).
     void setAchievements(patsgui::RetroAchievementsService *service) { achievements_ = service; }
@@ -123,6 +124,7 @@ public:
     void cancelArcadeScan() override;
 
     patsgui::DiscStatus disc() override;
+    patsgui::DiscStatus discPeek() override;
     patsgui::Art discArt(patsgui::ArtSize size) override;
     patsgui::Art discScreenshot(int index, patsgui::ArtSize size) override;
     void startDisc() override;
@@ -135,6 +137,16 @@ public:
     void cancelBackup() override;
     void clearBackup() override;
     bool standingDown() const override { return context_.standDown; }
+
+    // What a refresh of one game over the API needs to know about it (bridge/GameRefreshJob.h). False when the library does not list the file.
+    struct RefreshTarget {
+        std::string systemKey, gamePath, name, infoKey, screenshotKey, romName;
+        bool hasCover = false;
+    };
+    bool refreshTarget(const std::string &systemName, const std::string &path, RefreshTarget &out);
+    // Makes `files` the game's screenshots and drops the pictures held of the old ones.
+    bool setScreenshotsFromFiles(const RefreshTarget &target, const std::vector<std::string> &files);
+    void gameDataChanged() { ++revision_; }   // information of a game changed on the card: draw it anew
     bool discTabAvailable() override { return discTabAvailable_; }
 
 private:
@@ -178,7 +190,7 @@ private:
     std::vector<patsgui::GameInfo> resolveStored(const std::vector<FavoriteEntry> &entries);
     std::vector<std::string> pathsOfGame(const patsgui::GameRef &ref);
     const std::vector<patsgui::GameInfo> &userListGames(const Playlists::List &list);
-    patsgui::GameInfo homeInfo(const GameSystem &system, const std::string &path, const Game *group);
+    patsgui::GameInfo homeInfo(const GameSystem &system, const std::string &path, const Game *group, const std::string &stored);
 
     // Pictures: a converted copy per request, bounded; Classic's ImageCache does the decoding.
     patsgui::Art artFor(const std::string &key, const std::vector<std::string> &candidates, int w, int h,
@@ -204,6 +216,7 @@ private:
     patsgui::GameRef boxartGame_;
     static std::string coverBase(const GameSystem &sys, const std::string &path);
     void coverChanged(const std::string &systemName, const std::string &path);
+    std::string arcadeRomName(const std::string &mraPath) const;   // the zip ScreenScraper knows an arcade game by
     bool boxartSaving_ = false;
     uint64_t previewSerial_ = 0;
     uint64_t libraryRevision_ = 0;
@@ -268,6 +281,8 @@ private:
 
     // Disc.
     bool discWanted_ = false;
+    patsgui::DiscStatus discStatusOf(const DiscDriveService::Snapshot &drive, const DiscCoreManager::Status &cores,
+                                     const DiscArtworkService::Snapshot &art) const;
     bool installerBusy_ = false;
     std::chrono::steady_clock::time_point artSearchStarted_{};
     bool artTimeoutSeen_ = false;

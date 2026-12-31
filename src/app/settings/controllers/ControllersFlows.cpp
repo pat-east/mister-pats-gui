@@ -104,7 +104,10 @@ void addCapturePage(WizardFlowPage &flow, const MapPtr &d) {
     page->onDraw = [d](ui::Painter &p, const ui::Theme &t, const ui::Rect &body) {
         if (d->wiz.index() >= d->wiz.count()) return;   // one frame before the save
         const WizardStep &step = d->wiz.step();
-        const std::string label = ui::Catalog::get().tr(step.labelKey);
+        std::string label = ui::Catalog::get().tr(step.labelKey);
+        if (compactDisplay() && step.slot < 0) {   // CRT: the three menu steps have long names, cut off in the prompt; short ones say it as well
+            label = ui::Catalog::get().tr(std::string(step.labelKey) + "Short");
+        }
         const ui::Text prompt = ui::Text::data(step.isAxis ? label : ui::format("settings.controllers.wizard.press", {label}));
         const int headH = p.lineHeight(ui::FontRole::Bold, t.size(ui::TextRole::Heading));
         const int bodyH = p.lineHeight(ui::FontRole::Regular, t.size(ui::TextRole::Body));
@@ -118,7 +121,7 @@ void addCapturePage(WizardFlowPage &flow, const MapPtr &d) {
         y += headH + t.px(6);
         const bool first = d->wiz.index() == 0;
         const std::string status = first
-            ? ui::Catalog::get().tr("settings.controllers.wizard.first")
+            ? ui::Catalog::get().tr(compactDisplay() ? "settings.controllers.wizard.firstShort" : "settings.controllers.wizard.first")
             : ui::format("settings.controllers.wizard.waiting", {whole(std::max(0.0f, MappingWizard::kStepIdleSeconds - d->wiz.stepIdle()))});
         ui::drawLabel(p, t, {body.x, y, body.w, bodyH}, status, ui::TextRole::Body, ui::TextTier::Muted, ui::Align::Center);
         y += bodyH + t.px(8);
@@ -132,7 +135,7 @@ void addCapturePage(WizardFlowPage &flow, const MapPtr &d) {
             ui::drawHoldProgress(p, t, {colX, y, colW, holdH}, ui::hint(ui::HintKey::Start, "settings.controllers.hint.cancelSetup", true, true),
                                  std::min(1.0f, d->wiz.startHold() / MappingWizard::kAbortHoldSeconds));
         else if (!first)
-            ui::drawLabel(p, t, {body.x, y, body.w, holdH}, ui::Catalog::get().tr("settings.controllers.wizard.leave"), ui::TextRole::Small,
+            ui::drawLabel(p, t, {body.x, y, body.w, holdH}, ui::Catalog::get().tr(compactDisplay() ? "settings.controllers.wizard.leaveShort" : "settings.controllers.wizard.leave"), ui::TextRole::Small,
                           ui::TextTier::Muted, ui::Align::Center);
         y += holdH + t.px(8);
         // The part to press, lit; not for the menu steps (they are not tied to one spot on the pad).
@@ -447,6 +450,8 @@ void registerFlowStrings(ui::Catalog &c) {
     c.set("settings.controllers.wizard.press", "Press the button for {1}");
     c.set("settings.controllers.wizard.first", "This is also how you cancel later: hold it for 5 seconds.");
     c.set("settings.controllers.wizard.waiting", "No button detected \xE2\x80\x94 skipping in {1}s");
+    c.set("settings.controllers.wizard.firstShort", "Skip mapping: hold Start for 5s");   // CRT: the long text is cut off
+    c.set("settings.controllers.wizard.leaveShort", "Skip mapping: hold Start for 5s");
     c.set("settings.controllers.wizard.leave", "Hold {START} for 5 seconds to cancel.");
     c.set("settings.controllers.wizard.progress", "{1} / {2}");
     c.set("settings.controllers.hint.skip", "Skip");

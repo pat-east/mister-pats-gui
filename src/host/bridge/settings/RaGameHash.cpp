@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include <fstream>
 #include <sstream>
@@ -106,6 +107,157 @@ bool readZipEntry(const std::string &zipPath, const std::string &inner, std::str
     return false;
 }
 
+// ---- PlayStation discs ---------------------------------------------------------------------------------------------------
+// rcheevos' rule (src/rhash/hash_disc.c): SYSTEM.CNF of the data track names the boot executable; the hash is the MD5 of that name followed by
+// the executable. Only the few sectors needed are read from the image, whatever its size.
+
+// The user data (2048 bytes a sector) of a disc image's first track.
+struct DiscImage {
+    std::ifstream in;
+    uint64_t first = 0;          // the track's first sector in the file
+    unsigned size = 0, header = 0;
+
+    bool sector(uint32_t n, uint8_t *out) {
+        in.clear();
+        in.seekg(std::streamoff((first + n) * size + header), std::ios::beg);
+        return bool(in.read(reinterpret_cast<char *>(out), 2048));
+    }
+
+    // Raw (2352 or 2336 bytes a sector, a sync pattern in front) or cooked (2048): the volume descriptor in sector 16 tells.
+    bool probe() {
+        for (unsigned stride : {2352u, 2336u, 2048u}) {
+            uint8_t head[32];
+            in.clear();
+            in.seekg(std::streamoff((first + 16) * stride), std::ios::beg);
+            if (!in.read(reinterpret_cast<char *>(head), sizeof(head))) continue;
+            static const uint8_t sync[12] = {0, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 0};
+            if (stride != 2048 && std::memcmp(head, sync, sizeof(sync)) == 0) header = std::memcmp(head + 25, "CD001", 5) == 0 ? 24 : 16;
+            else if (stride == 2048 && std::memcmp(head + 1, "CD001", 5) == 0) header = 0;
+            else continue;
+            size = stride;
+            return true;
+        }
+        return false;
+    }
+};
+
+// A .cue: the file of its first track and where that track starts (INDEX 01). Any other file is the image itself.
+bool openDisc(const std::string &path, DiscImage &disc, std::string &error) {
+    std::string image = path;
+    if (extensionOf(path) == "cue") {
+        std::ifstream cue(path);
+        if (!cue) { error = "the file cannot be opened"; return false; }
+        const std::string folder = path.substr(0, path.find_last_of('/') + 1);
+        std::string file, line;
+        int track = 0;
+        while (std::getline(cue, line)) {
+            const size_t at = line.find_first_not_of(" \t\xef\xbb\xbf");
+            if (at == std::string::npos) continue;
+            const std::string rest = line.substr(at), word = lower(rest.substr(0, rest.find_first_of(" \t")));
+            if (word == "file") {
+                if (track > 0) break;
+                const size_t open = rest.find('"'), close = rest.rfind('"');
+                if (open != std::string::npos && close > open) file = rest.substr(open + 1, close - open - 1);
+                else { std::istringstream words(rest); std::string skip; words >> skip >> file; }
+            } else if (word == "track") {
+                if (track > 0) break;
+                track = 1;
+            } else if (word == "index" && track > 0) {
+                std::istringstream words(rest);
+                std::string skip, time;
+                int number = -1;
+                words >> skip >> number >> time;
+                unsigned m = 0, s = 0, f = 0;
+                if (number == 1 && std::sscanf(time.c_str(), "%u:%u:%u", &m, &s, &f) == 3) { disc.first = (m * 60 + s) * 75 + f; break; }
+            }
+        }
+        if (file.empty()) { error = "the cue sheet names no file"; return false; }
+        image = folder + file;
+    }
+    disc.in.open(image, std::ios::binary);
+    if (!disc.in) { error = "the disc image cannot be opened"; return false; }
+    if (!disc.probe()) { error = "not a data disc image"; return false; }
+    return true;
+}
+
+// The first sector of a file ("DIR\\NAME" for one in a folder), 0 when the disc has none. Names end in ";<version>" and compare without case.
+uint32_t findFile(DiscImage &disc, const std::string &path, uint32_t *bytes = nullptr) {
+    uint8_t buffer[2048];
+    const auto number = [](const uint8_t *p) { return uint32_t(p[0]) | uint32_t(p[1]) << 8 | uint32_t(p[2]) << 16 | uint32_t(p[3]) << 24; };
+    if (!disc.sector(16, buffer)) return 0;
+    uint32_t at = number(buffer + 156 + 2), length = number(buffer + 156 + 10);   // the root folder, from the volume descriptor
+    for (size_t from = 0;;) {
+        const size_t slash = path.find('\\', from);
+        const std::string name = lower(path.substr(from, slash == std::string::npos ? std::string::npos : slash - from));
+        uint32_t found = 0, size = 0;
+        const uint32_t sectors = std::min<uint32_t>((length + 2047) / 2048, 64);
+        for (uint32_t s = 0; s < sectors && !found; ++s) {
+            if (!disc.sector(at + s, buffer)) return 0;
+            for (size_t r = 0; r + 34 <= sizeof(buffer) && buffer[r] >= 34 && r + buffer[r] <= sizeof(buffer); r += buffer[r]) {
+                const size_t len = buffer[r + 32];
+                if (33 + len > buffer[r]) break;
+                const std::string entry = lower(std::string(reinterpret_cast<const char *>(buffer + r + 33), len));
+                if (entry.substr(0, entry.find(';')) != name) continue;
+                found = number(buffer + r + 2);
+                size = number(buffer + r + 10);
+                break;
+            }
+        }
+        if (!found) return 0;
+        if (slash == std::string::npos) {
+            if (bytes) *bytes = size;
+            return found;
+        }
+        at = found;
+        length = size;
+        from = slash + 1;
+    }
+}
+
+bool hashPlayStation(const std::string &path, std::string &hash, std::string &error) {
+    DiscImage disc;
+    if (!openDisc(path, disc, error)) return false;
+    uint8_t buffer[2048];
+    std::string name;
+    uint32_t at = 0, size = 0;
+    if (const uint32_t cnf = findFile(disc, "SYSTEM.CNF")) {   // "BOOT = cdrom:\SLUS_005.94;1"
+        if (disc.sector(cnf, buffer)) {
+            std::istringstream lines(std::string(reinterpret_cast<const char *>(buffer), strnlen(reinterpret_cast<const char *>(buffer), 2047)));
+            for (std::string line; name.empty() && std::getline(lines, line);) {
+                if (line.compare(0, 4, "BOOT") != 0) continue;
+                size_t p = 4;
+                const auto space = [&]() { while (p < line.size() && std::isspace(static_cast<unsigned char>(line[p]))) ++p; };
+                space();
+                if (p >= line.size() || line[p] != '=') continue;
+                ++p;
+                space();
+                if (line.compare(p, 6, "cdrom:") == 0) p += 6;
+                while (p < line.size() && line[p] == '\\') ++p;
+                const size_t start = p;
+                while (p < line.size() && line[p] != ';' && !std::isspace(static_cast<unsigned char>(line[p]))) ++p;
+                name = line.substr(start, std::min<size_t>(p - start, 63));
+            }
+        }
+    }
+    if (!name.empty()) at = findFile(disc, name, &size);
+    if (!at) {
+        at = findFile(disc, "PSX.EXE", &size);
+        name = "PSX.EXE";
+    }
+    if (!at || !disc.sector(at, buffer)) { error = "the disc has no boot program"; return false; }
+    // The program's header says how long it is, without the header's own 2048 bytes.
+    if (std::memcmp(buffer, "PS-X EXE", 7) == 0)
+        size = (uint32_t(buffer[28]) | uint32_t(buffer[29]) << 8 | uint32_t(buffer[30]) << 16 | uint32_t(buffer[31]) << 24) + 2048;
+    if (size > 16u * 1024u * 1024u) { error = "the boot program is too large"; return false; }   // the console has 2 MB of memory
+    std::string data = name;
+    for (uint32_t done = 0; done < size; done += 2048, ++at) {
+        if (!disc.sector(at, buffer)) break;
+        data.append(reinterpret_cast<const char *>(buffer), std::min<uint32_t>(2048, size - done));
+    }
+    hash = md5(data);
+    return true;
+}
+
 }  // namespace
 
 int consoleFor(const std::string &raCoreName, const std::string &fileName) {
@@ -116,6 +268,7 @@ int consoleFor(const std::string &raCoreName, const std::string &fileName) {
     if (raCoreName == "GBA") return 5;
     if (raCoreName == "Gameboy") return ext == "gbc" ? 6 : 4;
     if (raCoreName == "SMS") return ext == "gg" ? 15 : 11;
+    if (raCoreName == "PSX") return ext == "cue" || ext == "iso" || ext == "bin" ? 12 : 0;   // chd and exe are not read
     return 0;
 }
 
@@ -208,6 +361,7 @@ bool readRom(const std::string &path, std::string &out, std::string &error, size
 }
 
 bool hashRom(int console, const std::string &path, std::string &hash, std::string &error) {
+    if (console == 12) return hashPlayStation(path, hash, error);
     std::string file;
     if (!readRom(path, file, error)) return false;
     size_t skip = 0;

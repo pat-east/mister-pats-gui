@@ -9,10 +9,9 @@ to maintain. Browse and start games, adjust settings, and handle common setup ta
 learning MiSTer's inner workings. When something needs attention, the GUI explains what to do.
 MiSTer still loads and runs the games; this project makes the experience around them easier.
 
-> **CRT support is experimental, in 480p as much as in 240p.** The GUI recognizes by itself whether it runs on a CRT or on a
-> Full HD screen and lays itself out for it. Every function is there on both. I have no CRT and could only
-> try it on a television through the analog output of my MiSTer, which shows the picture in black and white.
-> Help from the community is needed: if you run a MiSTer on a CRT, please try it and tell me how it looks.
+> **CRT is now officially supported and tested, in 480p as much as in 240p.** Thanks to my wife's dad, who had an old CRT lying
+> around, I could get the GUI running on native 240p. Version 0.10.14 brings a lot of UI and UX improvements for CRTs. The GUI
+> recognizes by itself whether it runs on a CRT or on a Full HD screen and lays itself out for it. Every function is there on both.
 
 ---
 
@@ -200,6 +199,7 @@ usual toolkits and calls for careful, measured software rendering — see
 
 - **Everything in one place:** your whole library, by system, by playlist or as one list.
 - **Search and filter:** by name, genre, players, decade or publisher.
+- **Games on a NAS:** add a mounted network share as a game folder, next to the SD card and USB drives.
 - **Looks like a console:** box art, screenshots and preview videos, in four views.
 
 **Play**
@@ -222,7 +222,7 @@ usual toolkits and calls for careful, measured software rendering — see
 - **Missing covers found elsewhere:** TheGamesDB and ScreenScraper fill the gaps libretro leaves, and a list shows what is still missing.
 - **Fresh card to first game** with one installer and a guided start.
 - **BIOS files checked:** Settings → System → BIOS files says which required file is missing or wrong, and the Systems tab marks the consoles that lack one.
-- **An API and an MCP server** (off by default) to browse, start and manage games, edit playlists, check BIOS files, change `MiSTer.ini` and press keys or controller buttons from a phone, a script or an AI assistant. Every game has one id, with its details, box art and screenshots under `/api/v1/games/{uid}`.
+- **An API and an MCP server** (off by default) to browse, start and manage games, edit playlists, check BIOS files, change `MiSTer.ini` and press keys or controller buttons from a phone, a script or an AI assistant. It also corrects the library (rename, merge and split games, choose the version that starts, name the right ScreenScraper game) without touching your files, reads your RetroAchievements profile and changes most GUI settings. Every game has one id, with its details, box art and screenshots under `/api/v1/games/{uid}`.
 
 ## Features in detail
 
@@ -259,12 +259,21 @@ Everything the GUI does, including where to find each setting.
 - **Find games quickly:** search within Home, Favorites, a console, Arcade or Games. With a keyboard, press S to
   search and type; Enter is Done. L2/R2 jump between initial letters in large libraries. In the List and Sliding views the covers of the
   games around the cursor are loaded ahead, so they are there when you get to them.
+- **Choose where your games come from:** Settings → Library → Game folders switches the SD card or a
+  USB drive off and adds folders of your own. A network share on a NAS works this way: mount it as you
+  do today (for example with `cifs_mount.sh`), then add its path. The GUI does not mount or manage
+  shares yet. If a system is in several folders, you choose whether they are merged or only the largest
+  one is read. Box art for added folders is saved on the SD card. See
+  [game-folders.md](docs/help/game-folders.md).
 - **Keep regional and language versions together:** choose a ROM version when needed; the last
   successfully started version is remembered.
+- **Your region first:** Settings → Game data → Region order sets whether Europe, USA or Japan comes first. It decides what
+  the systems are called (Mega Drive or Genesis), which box art is taken and which version is offered first.
+- **Zip sets:** a zip with several games, such as a whole ColecoVision set, lists every game on its own.
 - **Review a game before starting it:** open a detail panel with large box art, sorted ROM
   versions and up to four screenshots fetched from TheGamesDB when an API key is configured (enter it in Settings → Game data → TheGamesDB → API key).
   Without a key or a match, it shows existing local artwork or fetches one Libretro screenshot.
-  The panel starts focused on **Start game**; choose a screenshot to view it larger. With **Settings → Interface → Look and
+  The panel starts focused on **Play**; choose a screenshot to view it larger. With **Settings → Interface → Look and
   feel → Show available descriptions in game options** (off by default) it also shows the description and facts
   that TheGamesDB and ScreenScraper.fr have for the game; **Y** opens a long text in full. **Show screenshots in game
   options** turns the row of screenshots off. Both are always off on the CRT displays.
@@ -341,7 +350,7 @@ In the MiSTer menu, F12 or the menu/guide button of your pad opens its on-screen
 MiSTer itself does that, not the GUI. On an Xbox 360 pad it is normally the Guide button.
 
 **Do I need a keyboard?**
-No. Everything the GUI offers works with a controller.
+No. Everything the GUI offers works with a controller. A keyboard works as well, as the only input: see the key list under Controls, or Settings → Help & Support → Keyboard.
 
 ## Requirements
 
@@ -350,7 +359,7 @@ No. Everything the GUI offers works with a controller.
   adapts
 - SSH access for the existing-installation procedure; a new MiSTer Fusion card can use the
   guided first-install script in [INSTALL.md](docs/INSTALL.md)
-- Your game library on the SD card or one or more USB volumes, wherever the MiSTer finds it
+- Your game library on the SD card, on one or more USB volumes or on a network share you have mounted
 
 ## Installation
 
@@ -370,14 +379,16 @@ For the toolchain, dependencies, build and deployment steps, see
 | Input | Action |
 | --- | --- |
 | D-pad / stick / arrow keys | Move |
-| A / Enter | Open, or start the game |
-| B / Escape | Back |
-| Start | Move the cursor to the search field (on the field: open the keyboard) |
-| Select | Open game actions: Start game, Achievements or Set different box art for the selected game |
-| Hold X / F | Add to…: Favorites, one of your playlists or a new playlist (in a playlist: remove the game from it) |
+| A / Space, key A | Open, or start the game |
+| B / Escape, key B | Back |
+| Start / Return | Move the cursor to the search field (on the field: open the keyboard) |
+| Select / Shift | Open game actions: Play, Achievements or Set different box art for the selected game |
+| Hold X (key X or F) | Add to…: Favorites, one of your playlists or a new playlist (in a playlist: remove the game from it) |
 | X on the search field | Filter games (Games tab, once Game info is downloaded) |
-| Y / V | Cycle view (Grid, Boxart small, List, Sliding view) |
-| LB / RB, Page up/down, Tab | Switch tab |
+| Y (key Y, Z or V) | Cycle view (Grid, Boxart small, List, Sliding view) |
+| LB / RB, Ctrl + Left / Right, Page up/down, Tab | Switch tab |
+| 1 to 9, F1 to F9 | Go to the 1st to 9th tab of the row (only the tabs that are shown count: without the Disc tab, 2 is Home) |
+| Shift + Return | Start + Select together: Return to MiSTer menu? |
 | LT / RT (L2/R2), `,` / `.` | Jump to the previous/next initial letter |
 | Menu button, long press | Leave a running game and return to the GUI |
 | S | Search: the cursor goes to the search field and the keyboard opens (Home, Games, Favorites, a system's game list, Arcade) |
@@ -397,7 +408,7 @@ below; **A** sets or clears a value, **Y** clears every filter. Select the on-sc
 With a physical keyboard, press **S** on any of those tabs: the cursor goes to the search field and the on-screen keyboard
 opens at once. While any on-screen keyboard is open (the search, a Wi-Fi password, a name, the Kiosk PIN), the keyboard
 types into it: letters, digits and symbols go in, **Backspace** deletes, **Enter** is Done and **Esc** cancels; the shortcuts
-(F, V, Q, comma, dot) are typing keys then. The keys are read as a US keyboard, so another layout types the US character of
+(A, B, X, Y, Z, F, V, Q, Space, Return, the number keys, comma, dot) are typing keys then. The keys are read as a US keyboard, so another layout types the US character of
 each key. Search terms match the beginnings of words in game titles; Home, Games and Favorites also match
 system names. All terms must match, in any order. Clear the field and submit to restore the full
 current collection.
@@ -426,6 +437,9 @@ Still to try: PS5 (DualSense) and the Saturn pad wired. See [CONTROLLER.md](docs
 the controller-management feature this is building towards.
 
 ## Configuration
+
+The game list, favorites, playlists, recently played games and settings are kept in the database, `/media/fat/mister-pat/db/pats.db`, with a daily copy in `db/backups/`.
+The text files named below that hold the same are read once, when an older installation moves over (see [the help page](docs/help/library-data.md)).
 
 | File | Purpose |
 | --- | --- |
@@ -468,7 +482,8 @@ src/ui-framework/ the UI framework of the new GUI (components, theme, renderer, 
 src/app/          the new GUI on the framework (tabs, settings, library interface, host runner)
 src/README.md     how the four source trees relate and which may include which
 tests/            host-side checks (damage tracking, letter jump, game database)
-tools/            deploy, screenshot and run helpers
+tools/            scripts for users: install, update, backup and restore, upload over the API
+tools/dev/        build, check, deploy, release and screenshot scripts
 docs/             installation, design and performance documentation
 assets/           console icons, example configuration
 patches/          the patch that makes the MiSTer main binary start this GUI
@@ -519,14 +534,8 @@ dated. Finished work is recorded in [CHANGELOG.md](CHANGELOG.md), not here.
 - [ ] **System updates from the GUI.** Investigate using the official MiSTer updater or Update All;
       show what will change, progress and restart needs, and resolve safe pre-update backup and
       SSH recovery without sourcing or managing ROM or BIOS files.
-- [ ] **Games on a NAS.** Use game collections on a network share (`/media/network`, CIFS/Samba) as
-      library roots, next to the SD card and USB drives.
-- [ ] **Read both folders of one system.** A system found in two places (`games/Genesis` beside
-      `games/MegaDrive`, or the same folder on the SD card and on a USB drive) is read from the folder
-      that holds more games; the other one is left out. An option to merge them instead needs more than
-      a switch: the saved list, the artwork folders and the scrapers work with one folder per system,
-      and the same game on both drives has to be handled. Until then the GUI should at least say that a
-      second folder is not read.
+- [ ] **Set up network shares in the GUI.** Connect an SMB or NFS share from the settings. A share
+      that is already mounted can be added as a game folder today.
 - [ ] **ScreenScraper for the computer systems.** Game information and video previews come from ScreenScraper
       only for systems the GUI knows a ScreenScraper ID for. The computer systems (Amiga, C64, ZX81 and the
       like, whose "games" are often disks) have none yet, and a game with several disks needs a rule for
@@ -553,6 +562,8 @@ dated. Finished work is recorded in [CHANGELOG.md](CHANGELOG.md), not here.
 Not decided yet; each one waits for a decision before it gets a place in the backlog.
 
 - **Arcade ROM validation as a hint, not a filter** ([#10](https://github.com/pat-east/mister-pats-gui/issues/10)).
+  Settings -> Cores -> Skip verification already lists everything; marking the single games is the open part.
+ 
   Today a game whose ROM check fails is left out of the Arcade tab. The idea is to list every `.mra` that Update All maintains,
   including the alternatives, and to mark a missing ROM or core on the game, or to make the check an optional filter. That would
   stop valid games from disappearing silently when the check and Main's loader differ.

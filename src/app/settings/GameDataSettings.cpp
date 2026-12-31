@@ -10,7 +10,9 @@ using namespace menu;
 
 PATSGUI_OPTIONS(kVideoSound, {"settings.opt.soundOff", "Off"}, {"settings.opt.v100", "100%"}, {"settings.opt.v75", "75%"},
      {"settings.opt.v50", "50%"}, {"settings.opt.v25", "25%"}, {"settings.opt.v10", "10%"});
-PATSGUI_OPTIONS(kRegion, {"settings.opt.eu", "EU"}, {"settings.opt.us", "US"}, {"settings.opt.jp", "JP"});
+PATSGUI_OPTIONS(kArtRegion, {"settings.opt.artRegion", "Region order"}, {"settings.opt.artFile", "Game file"});
+PATSGUI_OPTIONS(kLanguage, {"settings.opt.en", "English"}, {"settings.opt.de", "Deutsch"}, {"settings.opt.fr", "Fran\xC3\xA7" "ais"},
+     {"settings.opt.es", "Espa\xC3\xB1ol"}, {"settings.opt.it", "Italiano"}, {"settings.opt.pt", "Portugu\xC3\xAAs"});
 PATSGUI_OPTIONS(kDelay, {"settings.opt.d5", "5 seconds"}, {"settings.opt.d10", "10 seconds"}, {"settings.opt.d15", "15 seconds"},
      {"settings.opt.d20", "20 seconds"}, {"settings.opt.d25", "25 seconds"}, {"settings.opt.d30", "30 seconds"});
 PATSGUI_OPTIONS(kStorage, {"settings.opt.g256", "256 MB"}, {"settings.opt.g512", "512 MB"}, {"settings.opt.g1", "1 GB"},
@@ -28,6 +30,15 @@ const MenuCategory &table() {
                    "New: facts from libretro, LaunchBox and RomM, plus a rating"),
             toggle("library.versions", "Organize game-versions",
                    "Group ROMs with region, revision or language suffixes under one title.", true),
+            status("library.region", "Region order",
+                   "Which region comes first where a game or a system has several: system names, pictures, titles from ScreenScraper.fr and which version is offered first. World comes right after your first region.",
+                   "Opens the list of orders; the one chosen counts at once"),
+            cycle("library.artregion", "Pictures follow",
+                  "Which box art is taken for a game: the one of your first region, or the one of the region its file is from. It counts for pictures fetched from now on and for those already on the card.",
+                  kArtRegion, PATSGUI_COUNT(kArtRegion)),
+            cycle("library.language", "Description language",
+                  "The language of the descriptions from ScreenScraper.fr, where it has them; else English. It counts for texts fetched from now on.",
+                  kLanguage, PATSGUI_COUNT(kLanguage)),
             heading("library.romm.heading", "RomM"),
             status("library.romm", "Status",
                    "Your own RomM server (romm.app). When it is set up it comes before every other source: Game info reads the facts and descriptions of your games from it, and Prepare box art takes its covers first. Games are matched by their file name. Select this row to test the connection.",
@@ -50,6 +61,9 @@ const MenuCategory &table() {
             status("library.tgdb.key", "API key",
                    "Your TheGamesDB API key, free from thegamesdb.net. Select to enter it; it is tested at once and kept in /media/fat/mister-pat/thegamesdb-settings.ini. Leave the entry empty to remove it.",
                    "On-screen keyboard entry; a physical keyboard types into it"),
+            toggle("library.tgdb.boxart", "Use as boxart source",
+                   "When libretro has no cover for a game, ask TheGamesDB for one. Each game costs two requests of your monthly allowance, so a large library can use it up. Off means box art is never requested from TheGamesDB; Game options and the Disc tab still use it.",
+                   false),
             heading("library.ss.heading", "ScreenScraper.fr"),
             toggle("library.ss.video", "Video previews",
                    "Play a short video of the selected game in the List view, taken from ScreenScraper.fr. It needs a free ScreenScraper account. Off means nothing is requested from ScreenScraper.",
@@ -65,9 +79,6 @@ const MenuCategory &table() {
             cycle("library.ss.sound", "Video sound",
                   "The volume of the video previews: Off, 100%, 75%, 50%, 25% or 10%. This lowers the sound itself; the MiSTer's own volume is not changed. It takes effect with the next video you open. Off by default, because sound starting while you browse can be annoying.",
                   kVideoSound, PATSGUI_COUNT(kVideoSound)),
-            cycle("library.ss.region", "Default region",
-                  "The region whose spelling of a game title is shown when ScreenScraper knows several: EU, US or JP.",
-                  kRegion, PATSGUI_COUNT(kRegion)),
             cycle("library.ss.delay", "Preview delay",
                   "How long a game must stay selected before its video is looked up, in steps of 5 seconds up to 30. Nothing is requested while you scroll.",
                   kDelay, PATSGUI_COUNT(kDelay)),

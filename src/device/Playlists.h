@@ -19,6 +19,8 @@
 #include <unordered_set>
 #include <vector>
 
+namespace db { class Database; }
+
 class Playlists {
 public:
     struct List {
@@ -37,6 +39,8 @@ public:
 
     // Reads every playlist of the directory (title file = existence). A missing directory is no playlists. Damaged lines are skipped.
     void load();
+    // Writes the lists held into the database (the take-over of the flat files).
+    bool storeIn(db::Database &database) const;
 
     // The lists, by name (case-insensitive, ties by id). Pointers and references are valid until the next change.
     const std::vector<List> &lists() const { return lists_; }
@@ -69,6 +73,8 @@ private:
     std::string gamesPath(const std::string &id) const { return dir_ + "/" + id + ".games.txt"; }
     bool writeTitle(const List &list) const;
     bool writeGames(const List &list) const;
+    bool useDatabase() const;
+    static bool writeToDatabase(db::Database &database, const List &list);
 
     std::string dir_;
     std::vector<List> lists_;

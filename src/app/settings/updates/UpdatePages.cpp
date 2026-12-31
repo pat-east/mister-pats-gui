@@ -13,6 +13,8 @@
 
 #include "app/settings/StandardPages.h"
 #include "app/settings/WizardFlowPage.h"
+
+#include <algorithm>
 #include "ui-framework/kit/Primitives.h"
 #include "ui-framework/kit/Text.h"
 
@@ -22,10 +24,8 @@ void registerUpdatePageStrings(ui::Catalog &c) {
     c.set("settings.updates.flow.title", "GUI update");
     // Confirm (Classic: renderUpdateConfirmation)
     c.set("settings.updates.confirm.title", "Install v{1}?");
-    c.set("settings.updates.confirm.pinned", "The version pin stays active after download.");
-    c.set("settings.updates.confirm.restart", "Restart MiSTer after installation to use the update.");
+    c.set("settings.updates.confirm.restart", "Restart MiSTer afterwards.");
     c.set("settings.updates.confirm.rebuild", "The game list needs rebuilding after restart.");
-    c.set("settings.updates.confirm.notes", "Release notes");
     c.set("settings.updates.hint.install", "Install");
     // Busy
     c.set("settings.updates.busy.download", "Downloading the update");
@@ -41,7 +41,6 @@ void registerUpdatePageStrings(ui::Catalog &c) {
     c.set("settings.updates.prompt.word", "Done");
     c.set("settings.updates.prompt.title", "v{1} installed");
     c.set("settings.updates.prompt.titleRemoved", "Version pin removed");
-    c.set("settings.updates.prompt.text", "The verified GUI library is ready. Choose what happens next.");
     c.set("settings.updates.prompt.textRemoved", "The newest installed GUI is now selected for the next start.");
     c.set("settings.updates.prompt.restart", "Restart now");
     c.set("settings.updates.prompt.starts", "Starts v{1}.");
@@ -97,6 +96,7 @@ std::vector<ui::WizardParagraph> notesParagraphs(const std::string &notes) {
         std::string line = notes.substr(start, end == std::string::npos ? end : end - start);
         start = end == std::string::npos ? notes.size() + 1 : end + 1;
         for (size_t at; (at = line.find("**")) != std::string::npos;) line.erase(at, 2);
+        line.erase(std::remove(line.begin(), line.end(), '`'), line.end());
         size_t hashes = 0;
         while (hashes < line.size() && line[hashes] == '#') ++hashes;
         const bool heading = hashes > 0 && hashes < line.size() && line[hashes] == ' ';
@@ -115,20 +115,17 @@ std::vector<ui::WizardParagraph> notesParagraphs(const std::string &notes) {
 std::unique_ptr<ui::FnPage> makeConfirm(const StatePtr &st) {
     std::unique_ptr<ui::FnPage> page(new ui::FnPage(ui::WizardPage::Kind::Capture, ui::Text::key("settings.updates.flow.title")));
     auto notes = std::make_shared<ui::WizardScrollText>();
+    page->reasonStrip_ = false;
     page->onEnter = [st, notes](ui::Wizard &) { st->refresh(); notes->set(notesParagraphs(st->info.releaseNotes)); };
     page->onDraw = [st, notes](ui::Painter &p, const ui::Theme &t, const ui::Rect &body) {
         const UpdateInfo &i = st->info;
         std::vector<ui::WizardParagraph> head = {{ui::Text::data(ui::format("settings.updates.confirm.title", {i.targetVersion})),
-                                                  ui::TextTier::Primary, true},
-                                                 {ui::Text::key(i.pinned ? "settings.updates.confirm.pinned" : "settings.updates.confirm.restart"),
-                                                  ui::TextTier::Muted, false}};
+                                                  ui::TextTier::Primary, true}};
+        // A pinned version stays after a restart: the hint to restart would promise the wrong thing there.
+        if (!i.pinned) head.push_back({ui::Text::key("settings.updates.confirm.restart"), ui::TextTier::Muted, false});
         if (i.databaseRebuildHint) head.push_back({ui::Text::key("settings.updates.confirm.rebuild"), ui::TextTier::Muted, false});
-        int y = body.y + ui::drawWizardParagraphs(p, t, body, head);
-        if (i.releaseNotes.empty() || y >= body.bottom()) return;
-        y += t.px(14);
-        const ui::Rect rest{body.x, y, body.w, body.bottom() - y};
-        y += ui::drawWizardParagraphs(p, t, rest, {{ui::Text::key("settings.updates.confirm.notes"), ui::TextTier::Muted, true}}) + t.px(6);
-        if (y < body.bottom()) notes->draw(p, t, {body.x, y, body.w, body.bottom() - y});
+        const int y = body.y + ui::drawWizardParagraphs(p, t, body, head) + t.px(14);
+        if (!i.releaseNotes.empty() && y < body.bottom()) notes->draw(p, t, {body.x, y, body.w, body.bottom() - y});
     };
     page->onHints = [] {
         return std::vector<ui::Hint>{ui::hint(ui::HintKey::UpDown, "hint.scroll"), ui::hint(ui::HintKey::A, "settings.updates.hint.install", true),
@@ -224,6 +221,7 @@ void drawHead(ui::Painter &p, const ui::Theme &t, const ui::Rect &col, int &y, c
     const int hb = hl * (headH + t.px(ui::Space::lineExtra)), lb = ll * (bodyH + t.px(ui::Space::lineExtra));
     ui::drawTextBlock(p, t, {col.x, y, col.w, hb}, headline.str(), ui::TextRole::Heading, ui::TextTier::Primary, true, 2);
     y += hb + t.px(8);
+    if (line.empty()) { y += t.px(12); return; }
     ui::drawTextBlock(p, t, {col.x, y, col.w, lb}, line.str(), ui::TextRole::Body, ui::TextTier::Muted, false, 3);
     y += lb + t.px(20);
 }
@@ -283,7 +281,7 @@ std::unique_ptr<ui::FnPage> makeRestart(const StatePtr &st) {
         drawHead(p, t, col, y,
                  i.pinRemoved ? ui::Text::key("settings.updates.prompt.titleRemoved")
                               : ui::Text::data(ui::format("settings.updates.prompt.title", {i.targetVersion})),
-                 ui::Text::key(i.pinRemoved ? "settings.updates.prompt.textRemoved" : "settings.updates.prompt.text"));
+                 i.pinRemoved ? ui::Text::key("settings.updates.prompt.textRemoved") : ui::Text());
         data->list.draw(p, t, {body.x, y, body.w, std::max(0, body.bottom() - y)});
     };
     page->onHints = [] {
@@ -388,7 +386,9 @@ std::unique_ptr<ui::ResultPage> makeFailed(const StatePtr &st) {
 // The flow page: reads the snapshot afresh every frame (before the pages' update) and tells the category when it is gone.
 class UpdateFlow : public WizardFlowPage {
 public:
-    UpdateFlow(const StatePtr &st) : WizardFlowPage(ui::WizardFrame::Medium), st_(st) {}
+    UpdateFlow(const StatePtr &st) : WizardFlowPage(ui::WizardFrame::Medium), st_(st) {
+        wizard().setFillCompact(true);   // CRT: the release notes need every line
+    }
     bool update(float dt, PageStack &stack) override {
         st_->refresh();
         return WizardFlowPage::update(dt, stack);

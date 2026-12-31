@@ -1,4 +1,5 @@
 #include "Preferences.h"
+#include "RegionOrder.h"
 #include "ThemeNames.h"
 
 #include <cstdio>
@@ -7,11 +8,14 @@
 #include <dirent.h>
 #include <fstream>
 #include <iterator>
+#include <sstream>
 #include <sys/stat.h>
 
 #include <time.h>
 
 #include "SafeFileWrite.h"
+#include "SettingsText.h"
+#include "Storage.h"
 
 namespace {
 
@@ -99,11 +103,13 @@ bool Preferences::load(const std::string &file) {
     showPlaylistsTab_ = true;
     showArcadeInConsoles_ = false;
     organizeGameVersions_ = true;
+    gameFolders_ = gamefolders::Config();
     tabDisplay_ = TabDisplay::Names;
     startTab_ = "home";
     showBoxArt_ = true;
     showDescriptions_ = false;
     showScreenshots_ = true;
+    backupToUsb_ = true;
     autoStartDisks_ = false;
     loadSmallBoxartsInGridView_ = false;
     startSoundEnabled_ = true;
@@ -115,10 +121,15 @@ bool Preferences::load(const std::string &file) {
     highContrastColor_ = ThemeNames::kDefaultHighContrastColor;
     colorTheme_ = ThemeNames::kDefaultColorTheme;
     darkMode_ = true;
+    theGamesDbBoxart_ = false;
+    loadAlternativeMras_ = loadJtCores_ = loadJtMras_ = false;
+    skipArcadeVerification_ = false;
     screenScraperEnabled_ = false;
     screenScraperVolume_ = 0;
     screenScraperDelay_ = 5;
-    screenScraperRegion_ = "eu";
+    regionOrder_ = "us,eu,jp";
+    language_ = "en";
+    artRegionFromFile_ = false;
     screenScraperStorageMb_ = 256;
     screensaverDelay_ = 0;
     screensaverStyle_ = "dimmed";
@@ -135,8 +146,22 @@ bool Preferences::load(const std::string &file) {
     use24HourClock_ = true;
     timeZone_.clear();
 
-    std::ifstream in(file_);
-    if (!in) {
+    // The same lines from either side: the file, or the database's "ui." options.
+    std::stringstream in;
+    bool found = false;
+    std::map<std::string, std::string> options;
+    db::Database *database = storage::settings(file_, kDefaultFile);
+    if (database && db::values(*database, db::Store::Options, settingstext::kPreferences, options)) {
+        found = !options.empty();
+        in << settingstext::preferenceText(options);
+    } else {
+        std::ifstream file(file_);
+        found = bool(file);
+        if (found) in << file.rdbuf();
+    }
+    if (!found) {
+        applyRegions();
+        gamefolders::set(gameFolders_);
         applyTimeZone();
         return false;
     }
@@ -152,6 +177,9 @@ bool Preferences::load(const std::string &file) {
         while (!line.empty() && (line.back() == '\r' || line.back() == '\n')) line.pop_back();
         if (line == "showGamesTab=0") showGamesTab_ = false;
         else if (line == "showArcadeTab=0") showArcadeTab_ = false;
+        else if (line == "gameFoldersMerge=1") gameFolders_.merge = true;
+        else if (line.compare(0, 15, "gameFoldersOff=") == 0) gameFolders_.off = gamefolders::split(line.substr(15));
+        else if (line.compare(0, 12, "gameFolders=") == 0) gameFolders_.custom = gamefolders::split(line.substr(12));
         else if (line == "showFavoritesTab=0") showFavoritesTab_ = false;
         else if (line == "showPlaylistsTab=0") showPlaylistsTab_ = false;
         else if (line == "showArcadeInConsoles=1") showArcadeInConsoles_ = true;
@@ -164,6 +192,7 @@ bool Preferences::load(const std::string &file) {
         else if (line == "showBoxArt=0") showBoxArt_ = false;
         else if (line == "showDescriptions=1") showDescriptions_ = true;
         else if (line == "showScreenshots=0") showScreenshots_ = false;
+        else if (line == "backupToUsb=0") backupToUsb_ = false;
         else if (line == "autoStartDisks=1") autoStartDisks_ = true;
         else if (line == "loadSmallBoxartsInGridView=1") loadSmallBoxartsInGridView_ = true;
         else if (line == "startSound=0") startSoundEnabled_ = false;
@@ -194,6 +223,11 @@ bool Preferences::load(const std::string &file) {
                 value == 1200 || value == 1800 || value == 3600)
                 screensaverDelay_ = value;
         }
+        else if (line == "loadAlternativeMras=1") loadAlternativeMras_ = true;
+        else if (line == "loadJtCores=1") loadJtCores_ = true;
+        else if (line == "loadJtMras=1") loadJtMras_ = true;
+        else if (line == "theGamesDbBoxart=1") theGamesDbBoxart_ = true;
+        else if (line == "skipArcadeVerification=1") skipArcadeVerification_ = true;
         else if (line == "screenScraper=1") screenScraperEnabled_ = true;
         else if (line == "screenScraperSound=1") screenScraperVolume_ = 25;   // the first version's switch
         else if (line.compare(0, 20, "screenScraperVolume=") == 0) {
@@ -205,8 +239,18 @@ bool Preferences::load(const std::string &file) {
             const int value = std::atoi(line.c_str() + 19);
             if (value >= 5 && value <= 30 && value % 5 == 0) screenScraperDelay_ = value;
         }
-        else if (line == "screenScraperRegion=eu" || line == "screenScraperRegion=us" ||
-                 line == "screenScraperRegion=jp") screenScraperRegion_ = line.substr(20);
+        // Before 0.10.20 only the ScreenScraper region was chosen: it becomes the first of the order.
+        else if (line == "screenScraperRegion=us") regionOrder_ = "us,eu,jp";
+        else if (line == "screenScraperRegion=jp") regionOrder_ = "jp,us,eu";
+        else if (line.compare(0, 12, "regionOrder=") == 0) {
+            for (int i = 0; i < regions::kOrderCount; ++i)
+                if (line.compare(12, std::string::npos, regions::orderCode(i)) == 0) regionOrder_ = regions::orderCode(i);
+        }
+        else if (line.compare(0, 9, "language=") == 0) {
+            for (int i = 0; i < regions::kLanguageCount; ++i)
+                if (line.compare(9, std::string::npos, regions::languageCode(i)) == 0) language_ = regions::languageCode(i);
+        }
+        else if (line == "artRegionFromFile=1") artRegionFromFile_ = true;
         else if (line.compare(0, 23, "screenScraperStorageMb=") == 0) {
             const int value = std::atoi(line.c_str() + 23);
             if (value == 0 || value == 256 || value == 512 || value == 1024 || value == 2048 ||
@@ -279,6 +323,8 @@ bool Preferences::load(const std::string &file) {
     if (!hasCheckForUpdates) checkForUpdates_ = false;
 
     applyTimeZone();
+    gamefolders::set(gameFolders_);
+    applyRegions();
     return true;
 }
 
@@ -304,6 +350,12 @@ void Preferences::setShowArcadeTab(bool show) {
 
 void Preferences::setShowArcadeInConsoles(bool show) {
     showArcadeInConsoles_ = show;
+    save();
+}
+
+void Preferences::setGameFolders(const gamefolders::Config &config) {
+    gameFolders_ = config;
+    gamefolders::set(config);
     save();
 }
 
@@ -334,6 +386,11 @@ void Preferences::setAutoStartDisks(bool on) {
 
 void Preferences::setShowScreenshots(bool show) {
     showScreenshots_ = show;
+    save();
+}
+
+void Preferences::setBackupToUsb(bool on) {
+    backupToUsb_ = on;
     save();
 }
 
@@ -396,6 +453,23 @@ void Preferences::setDarkMode(bool enabled) {
     save();
 }
 
+void Preferences::setSkipArcadeVerification(bool skip) {
+    skipArcadeVerification_ = skip;
+    save();
+}
+
+void Preferences::setCoreSources(bool alternatives, bool jtCores, bool jtMras) {
+    loadAlternativeMras_ = alternatives;
+    loadJtCores_ = jtCores;
+    loadJtMras_ = jtMras;
+    save();
+}
+
+void Preferences::setTheGamesDbBoxart(bool enabled) {
+    theGamesDbBoxart_ = enabled;
+    save();
+}
+
 void Preferences::setScreenScraperEnabled(bool enabled) {
     screenScraperEnabled_ = enabled;
     save();
@@ -414,10 +488,33 @@ void Preferences::setScreenScraperDelay(int seconds) {
     save();
 }
 
-void Preferences::setScreenScraperRegion(const std::string &region) {
-    if (region != "eu" && region != "us" && region != "jp") return;
-    screenScraperRegion_ = region;
+void Preferences::applyRegions() const {
+    regions::setOrder(regionOrder_);
+    regions::setLanguage(language_);
+    regions::state().artFromFile = artRegionFromFile_;
+}
+
+void Preferences::setRegionOrder(const std::string &order) {
+    if (!regions::setOrder(order)) return;
+    regionOrder_ = order;
     save();
+}
+
+void Preferences::setLanguage(const std::string &language) {
+    if (!regions::setLanguage(language)) return;
+    language_ = language;
+    save();
+}
+
+void Preferences::setArtRegionFromFile(bool on) {
+    artRegionFromFile_ = on;
+    applyRegions();
+    save();
+}
+
+void Preferences::setScreenScraperRegion(const std::string &region) {
+    applyRegions();
+    setRegionOrder(regions::withFirst(region));
 }
 
 void Preferences::setScreenScraperStorageLimitMb(int megabytes) {
@@ -555,14 +652,13 @@ void Preferences::applyTimeZone() const {
 }
 
 bool Preferences::save() const {
-    std::ofstream out(file_, std::ios::trunc);
-    if (!out) {
-        std::printf("preferences: cannot write %s\n", file_.c_str());
-        return false;
-    }
+    std::ostringstream out;
 
     if (!showGamesTab_) out << "showGamesTab=0\n";
     if (!showArcadeTab_) out << "showArcadeTab=0\n";
+    if (gameFolders_.merge) out << "gameFoldersMerge=1\n";
+    if (!gameFolders_.off.empty()) out << "gameFoldersOff=" << gamefolders::join(gameFolders_.off) << "\n";
+    if (!gameFolders_.custom.empty()) out << "gameFolders=" << gamefolders::join(gameFolders_.custom) << "\n";
     if (!showFavoritesTab_) out << "showFavoritesTab=0\n";
     if (!showPlaylistsTab_) out << "showPlaylistsTab=0\n";
     if (showArcadeInConsoles_) out << "showArcadeInConsoles=1\n";
@@ -573,6 +669,7 @@ bool Preferences::save() const {
     if (!showBoxArt_) out << "showBoxArt=0\n";
     if (showDescriptions_) out << "showDescriptions=1\n";
     if (!showScreenshots_) out << "showScreenshots=0\n";
+    if (!backupToUsb_) out << "backupToUsb=0\n";
     if (autoStartDisks_) out << "autoStartDisks=1\n";
     if (loadSmallBoxartsInGridView_) out << "loadSmallBoxartsInGridView=1\n";
     if (!startSoundEnabled_) out << "startSound=0\n";
@@ -586,10 +683,17 @@ bool Preferences::save() const {
     if (colorTheme_ != ThemeNames::kDefaultColorTheme)
         out << "colorTheme=" << ThemeNames::colorThemeName(colorTheme_) << "\n";
     if (!darkMode_) out << "darkMode=0\n";
+    if (loadAlternativeMras_) out << "loadAlternativeMras=1\n";
+    if (loadJtCores_) out << "loadJtCores=1\n";
+    if (loadJtMras_) out << "loadJtMras=1\n";
+    if (theGamesDbBoxart_) out << "theGamesDbBoxart=1\n";
+    if (skipArcadeVerification_) out << "skipArcadeVerification=1\n";
     if (screenScraperEnabled_) out << "screenScraper=1\n";
     if (screenScraperVolume_ != 0) out << "screenScraperVolume=" << screenScraperVolume_ << "\n";
     if (screenScraperDelay_ != 5) out << "screenScraperDelay=" << screenScraperDelay_ << "\n";
-    if (screenScraperRegion_ != "eu") out << "screenScraperRegion=" << screenScraperRegion_ << "\n";
+    if (regionOrder_ != "us,eu,jp") out << "regionOrder=" << regionOrder_ << "\n";
+    if (language_ != "en") out << "language=" << language_ << "\n";
+    if (artRegionFromFile_) out << "artRegionFromFile=1\n";
     if (screenScraperStorageMb_ != 256) out << "screenScraperStorageMb=" << screenScraperStorageMb_ << "\n";
     if (screensaverDelay_ != 0) out << "screensaverDelay=" << screensaverDelay_ << "\n";
     if (screensaverStyle_ != "dimmed") out << "screensaverStyle=" << screensaverStyle_ << "\n";
@@ -608,5 +712,17 @@ bool Preferences::save() const {
     if (onboardingStarted_) out << "onboardingStarted=1\n";
     if (!use24HourClock_) out << "use24HourClock=0\n";
     if (!timeZone_.empty()) out << "timeZone=" << timeZone_ << "\n";
+
+    if (db::Database *database = storage::settings(file_, kDefaultFile)) {
+        std::vector<std::string> lines;
+        std::istringstream text(out.str());
+        for (std::string line; std::getline(text, line);) lines.push_back(line);
+        if (db::replaceValues(*database, db::Store::Options, settingstext::kPreferences, settingstext::preferenceOptions(lines))) return true;
+    }
+    std::ofstream file(file_, std::ios::trunc);
+    if (!(file << out.str())) {
+        std::printf("preferences: cannot write %s\n", file_.c_str());
+        return false;
+    }
     return true;
 }

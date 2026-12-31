@@ -1,4 +1,5 @@
 #include "app/GamesTab.h"
+#include "app/SystemNames.h"
 
 #include <algorithm>
 
@@ -41,10 +42,10 @@ GamesTab::GamesTab(Services &services) : GameTab(services) {}
 // ---------------------------------------------------------------- data
 
 void GamesTab::readSystem() {
-    systemName_ = system_;
+    systemName_ = getSystemName(system_, true);
     if (!system_.empty())
         for (const SystemInfo &s : library_.systems())
-            if (s.id == system_) { systemName_ = s.name; break; }
+            if (s.id == system_) { systemName_ = getSystemName(s.name, true); break; }   // the CRT displays use the short name
     count_ = std::max(0, library_.gameCount(system_));
     revision_ = library_.revision();
     invalidateWindow();
@@ -319,7 +320,7 @@ ui::PageHeaderSpec GamesTab::headerSpec() {
     h.title = system_.empty() ? Text::key("games.scope.all") : Text::data(systemName_);
     // The placeholder says what is searched (D14): all games, or the system that is open.
     search_.setPlaceholder(system_.empty() ? Text::key("search.all") : Text::data(ui::format("search.system", {systemName_})));
-    search_.fill(h, zone_ == Zone::Search);
+    search_.fill(h, zone_ == Zone::Search, filterAvailable());
     const int n = count();
     if (n > 0) {
         // More matches than the 500 shown: say so ("500+") instead of presenting it as the total.
@@ -359,7 +360,7 @@ void GamesTab::drawGrid(ui::Painter &p, const ui::Theme &t, const ui::Rect &whol
                    GameInfo g;
                    if (!infoAt(i, g)) return false;
                    tile.label = g.title;
-                   tile.sublabel = g.systemName;
+                   tile.sublabel = getSystemName(g.systemName, true);
                    tile.favorite = g.favorite;
                    tile.art = library_.gameArt(g.ref, artSize, onCursor);
                    return true;

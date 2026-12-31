@@ -1,11 +1,13 @@
 #pragma once
 
+#include <functional>
 #include <string>
 #include <vector>
 
 #include "ArcadeScan.h"
 #include "CoreIndex.h"
 #include "GameDatabase.h"
+#include "RomId.h"
 #include "SystemCatalog.h"
 
 // Builds the game database by walking the drives.
@@ -28,7 +30,9 @@ public:
     // The database directory is a parameter so a scan can be run against a scratch folder
     // during testing; the application uses the default.
     explicit LibraryScan(const std::string &databaseDirectory = GameDatabase::kDirectory)
-        : database_(databaseDirectory) {}
+        : databaseOwner_(GameDatabase::open(databaseDirectory)), database_(*databaseOwner_) {}
+    // A scan into a given game list: tests and device checks of the database side.
+    explicit LibraryScan(std::unique_ptr<GameDatabase> database) : databaseOwner_(std::move(database)), database_(*databaseOwner_) {}
 
     // Roots are found automatically when none are given. `systemKeys` (database keys, compared without regard to case; "Arcade" is one of them) limits
     // the scan to those systems: only their folders are read, only their lists are rebuilt, and every other system (and Arcade, unless it is named)
@@ -40,6 +44,11 @@ public:
     // First-use sample with bounded titles per console and working Arcade entries.
     void startJumpStart(const std::vector<std::string> &roots = {},
                         size_t maxTitlesPerSystem = 20, size_t maxArcadeTitles = 20);
+
+    // Settings -> Cores, Arcade: true = list every .mra without the core / ROM check. Asked when a scan reaches Arcade; unset = check.
+    std::function<bool()> skipArcadeVerification;
+    // Settings -> Cores -> Clear MRA cache: forgets what earlier scans found for each .mra. False: the file is there and could not be removed.
+    static bool clearArcadeCache();
 
     // Where Arcade ROM zips are looked for, in order. Left alone, this is MiSTer's own order
     // for the roots being scanned; only a test with scratch folders has a reason to set it.
@@ -83,6 +92,10 @@ private:
     std::vector<std::string> scanOne(const CatalogEntry &system) const;
     void startWithLimits(const std::vector<std::string> &roots, size_t maxTitlesPerSystem,
                          size_t maxArcadeTitles, const std::vector<std::string> &systemKeys = {}, unsigned depth = 1);
+    void finishSystem(size_t titles);
+    std::unique_ptr<romid::Cache> ids_;   // what each ROM is (RomId.h), read as the scan goes
+    std::vector<std::string> identify_;   // the files of the current system
+    size_t identified_ = 0;
     bool carryOverStep();   // one saved list copied into the new database (a partial scan); false once nothing is left
     bool partial() const { return !onlyKeys_.empty(); }
     void fail(std::string message);
@@ -122,7 +135,8 @@ private:
     std::vector<ProgressItem> progressItems_;
 
     State state_ = State::Idle;
-    GameDatabase database_;
+    std::unique_ptr<GameDatabase> databaseOwner_;   // the database, or the flat files while it is not in use
+    GameDatabase &database_;
     CoreIndex cores_;
     std::vector<std::string> roots_;
     std::vector<CatalogEntry> queue_;
@@ -133,6 +147,7 @@ private:
     std::vector<std::string> romSearchOrder_;
     bool arcadeStarted_ = false;
     ArcadeScan arcade_;
+    bool arcadeSkipped_ = false;
     size_t arcadeKept_ = 0;   // working games recorded
     bool writeStarted_ = false;   // whether beginFinish() has been called for this Writing pass
     std::string current_;

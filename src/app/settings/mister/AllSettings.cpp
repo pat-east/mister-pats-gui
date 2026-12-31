@@ -190,8 +190,14 @@ public:
         }
         const std::string title = core ? ui::format("settings.mister.core.titled", {tr("settings.mister.group." + std::to_string(int(group_))), sectionLabel(section_)})
                                        : tr("settings.mister.group." + std::to_string(int(group_)));
+        FrameAction review;   // [check] Review (3) (Start): there is something to save; Up from the first row reaches it, A presses it
+        review.icon = "check2-square";
+        review.label = ui::Text::data(ui::format("settings.mister.review.button", {std::to_string(state_->changeCount())}));
+        if (state_->changeCount() == 0) onButton_ = false;
+        review.focused = onButton_;
         const ui::Rect body = drawSettingsPageFrame(p, t, content, ui::Text::data(title),
-                                                    ui::Text::data(ui::format(list.size() == 1 ? "settings.mister.table.counts.one" : "settings.mister.table.counts", {std::to_string(list.size()), std::to_string(own), std::to_string(pending)})));
+                                                    ui::Text::data(ui::format(list.size() == 1 ? "settings.mister.table.counts.one" : "settings.mister.table.counts", {std::to_string(list.size()), std::to_string(own), std::to_string(pending)})),
+                                                    state_->changeCount() > 0 ? &review : nullptr);
         const int lineH = p.lineHeight(ui::FontRole::Regular, t.size(ui::TextRole::Small)) + t.px(8);
         const ui::Rect table{body.x, body.y, body.w, std::max(0, body.h - lineH)};
         std::vector<ui::TableColumn> cols;
@@ -202,7 +208,7 @@ public:
         // The first row follows the cursor (the page size is the one of the last frame; the first frame guesses).
         if (cursor_ < first_) first_ = cursor_;
         if (cursor_ >= first_ + fit_) first_ = cursor_ - fit_ + 1;
-        fit_ = std::max(1, ui::drawTable(p, t, table, cols, rows, list.empty() ? -1 : cursor_, first_));
+        fit_ = std::max(1, ui::drawTable(p, t, table, cols, rows, list.empty() || onButton_ ? -1 : cursor_, first_));
         if (cursor_ >= first_ + fit_) { first_ = cursor_ - fit_ + 1; }
         // Under the table: where the focused value comes from (the key, then the state in words).
         if (!list.empty()) {
@@ -222,11 +228,18 @@ public:
         const std::vector<const Option *> list = state_->optionsOf(group_);
         const int count = int(list.size());
         switch (event) {
-            case Event::Up: cursor_ = ui::ListLayout::move(cursor_, count, -1); return true;
-            case Event::Down: cursor_ = ui::ListLayout::move(cursor_, count, 1); return true;
-            case Event::Left: cursor_ = ui::ListLayout::move(cursor_, count, -std::max(1, fit_ - 1)); return true;   // a page: the visible rows
-            case Event::Right: cursor_ = ui::ListLayout::move(cursor_, count, std::max(1, fit_ - 1)); return true;
+            case Event::Up:
+                if (state_->changeCount() > 0 && cursor_ == 0 && !onButton_) onButton_ = true;   // from the first row to the button in the header
+                else if (!onButton_) cursor_ = ui::ListLayout::move(cursor_, count, -1);
+                return true;
+            case Event::Down:
+                if (onButton_) onButton_ = false;
+                else cursor_ = ui::ListLayout::move(cursor_, count, 1);
+                return true;
+            case Event::Left: if (!onButton_) cursor_ = ui::ListLayout::move(cursor_, count, -std::max(1, fit_ - 1)); return true;   // a page: the visible rows
+            case Event::Right: if (!onButton_) cursor_ = ui::ListLayout::move(cursor_, count, std::max(1, fit_ - 1)); return true;
             case Event::Confirm:
+                if (onButton_) { if (state_->changeCount() > 0) openReviewFlow(state_, stack); return true; }
                 if (cursor_ >= 0 && cursor_ < count) stack.push(makeValuePage(state_, *list[size_t(cursor_)], cursor_));
                 return true;
             case Event::Start:
@@ -238,9 +251,10 @@ public:
     }
 
     std::vector<ui::Hint> hints() const override {
-        std::vector<ui::Hint> h = {ui::hint(ui::HintKey::UpDown, "hint.move"), ui::hint(ui::HintKey::A, "settings.mister.hint.change", true),
+        std::vector<ui::Hint> h = {ui::hint(ui::HintKey::UpDown, "hint.move"),
+                                   ui::hint(ui::HintKey::A, onButton_ ? "settings.mister.hint.review" : "settings.mister.hint.change", true),
                                    ui::hint(ui::HintKey::B, "hint.back", true)};
-        if (state_->changeCount() > 0) h.push_back(ui::hint(ui::HintKey::Start, "settings.mister.hint.review", true));
+        if (state_->changeCount() > 0 && !onButton_) h.push_back(ui::hint(ui::HintKey::Start, "settings.mister.hint.review", true));
         return h;
     }
 
@@ -249,6 +263,7 @@ private:
     Group group_;
     std::string section_;
     int cursor_ = 0, first_ = 0, fit_ = 8;
+    bool onButton_ = false;
 };
 
 std::unique_ptr<SettingsPage> makeOptionsPage(const StatePtr &state, Group group, const std::string &section, int cursor) {

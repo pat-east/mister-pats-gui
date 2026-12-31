@@ -176,7 +176,7 @@ fetch() {
     fail "verified HTTPS download failed: $fetch_url (check CA bundle and curl options)"
 }
 # The MiSTer Main (MiSTer_gui) of the release: since 0.9.1 every run brings the newest one, whatever library is installed. It boots the
-# MiSTer, so it is checked like tools/package-release.sh checks it: SHA-256 from SHA256SUMS, 32-bit ARM hard-float ELF, a plausible size
+# MiSTer, so it is checked like tools/dev/package-release.sh checks it: SHA-256 from SHA256SUMS, 32-bit ARM hard-float ELF, a plausible size
 # and the loader-error string of the GUI patch. The old file stays as MiSTer_gui.previous; the new one goes in with one rename.
 arm_hardfloat() {
     [ "$(od -An -tx1 -j4 -N2 "$1" | tr -d ' \n')" = 0101 ] || return 1

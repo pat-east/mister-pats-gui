@@ -28,7 +28,7 @@ reachable here, on Home and with Hold X.
 
 A list on the left and a detail panel on the right: for the focused row its icon, name, number of games and its first eight titles, so you see what is in a playlist without leaving Settings.
 
-**New playlist...**, and for each of your playlists **Rename**, **Change icon** and **Delete** (the games stay in your library and in other lists). Favorites and
+**New playlist...**, and for each of your playlists **Rename**, **Change icon** and **Delete** (A, or the **Edit (A)** button at the top right of its detail panel) (the games stay in your library and in other lists). Favorites and
 Recently played say they are built in.
 
 ## Attract mode

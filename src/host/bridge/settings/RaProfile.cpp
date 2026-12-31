@@ -53,6 +53,9 @@ bool parseSummary(const std::string &json, patsgui::RaProfile &out, std::string 
     out.points = root["TotalPoints"].type == JsonValue::Type::Null ? -1 : root["TotalPoints"].asInteger(-1);
     out.softcore = root["TotalSoftcorePoints"].type == JsonValue::Type::Null ? -1 : root["TotalSoftcorePoints"].asInteger(-1);
 
+    out.rank = root["Rank"].type == JsonValue::Type::Null ? -1 : root["Rank"].asInteger(-1);
+    if (out.rank <= 0) out.rank = -1;
+
     out.games.clear();
     const JsonValue &awarded = root["Awarded"];
     const JsonValue &played = root["RecentlyPlayed"];

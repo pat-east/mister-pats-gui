@@ -1,5 +1,6 @@
 #pragma once
 
+#include "GameFolders.h"
 #include <string>
 #include <vector>
 
@@ -30,6 +31,10 @@ public:
 
     bool showArcadeInConsoles() const { return showArcadeInConsoles_; }
     void setShowArcadeInConsoles(bool show);
+    // Settings -> Library -> Game folders (GameFolders.h).
+    const gamefolders::Config &gameFolders() const { return gameFolders_; }
+    void setGameFolders(const gamefolders::Config &config);
+
     bool organizeGameVersions() const { return organizeGameVersions_; }
     void setOrganizeGameVersions(bool enabled);
 
@@ -46,6 +51,9 @@ public:
     bool showDescriptions() const { return showDescriptions_; }
     // The screenshot strip of the game options. Off: the room goes to the rest (the CRT displays have little of it).
     bool showScreenshots() const { return showScreenshots_; }
+    // Settings -> System: the database's backups also go to every USB drive. On by default.
+    bool backupToUsb() const { return backupToUsb_; }
+    void setBackupToUsb(bool on);
     void setShowScreenshots(bool show);
     // A Commodore 64 disk is typed in after the start: LOAD"*",8,1 and RUN, so a game starts without a keyboard. Off by default.
     bool autoStartDisks() const { return autoStartDisks_; }
@@ -83,6 +91,19 @@ public:
     void setColorTheme(int index);
     bool darkMode() const { return darkMode_; }
     void setDarkMode(bool enabled);
+    // TheGamesDB as a source of the box art run (Settings -> Game data -> TheGamesDB). Off by default: each game it is asked about costs two
+    // API calls of a small monthly allowance.
+    // Settings -> Cores -> Skip verification: every Arcade .mra is listed, unchecked. Off by default.
+    bool skipArcadeVerification() const { return skipArcadeVerification_; }
+    void setSkipArcadeVerification(bool skip);
+    // Settings -> Cores, Arcade: what "Core and MRA updates" covers besides the official files. All off by default.
+    bool loadAlternativeMras() const { return loadAlternativeMras_; }
+    bool loadJtCores() const { return loadJtCores_; }
+    bool loadJtMras() const { return loadJtMras_; }
+    void setCoreSources(bool alternatives, bool jtCores, bool jtMras);
+    bool theGamesDbBoxart() const { return theGamesDbBoxart_; }
+    void setTheGamesDbBoxart(bool enabled);
+
     // ScreenScraper.fr video previews (Settings -> ScreenScraper.fr). Off by default.
     bool screenScraperEnabled() const { return screenScraperEnabled_; }
     void setScreenScraperEnabled(bool enabled);
@@ -91,7 +112,14 @@ public:
     void setScreenScraperVolume(int percent);
     int screenScraperDelay() const { return screenScraperDelay_; }          // seconds, 5..30 step 5
     void setScreenScraperDelay(int seconds);
-    const std::string &screenScraperRegion() const { return screenScraperRegion_; }   // eu, us, jp
+    // The order of the regions (RegionOrder.h): "us,eu,jp" and the other five. The ScreenScraper region is its first one.
+    const std::string &regionOrder() const { return regionOrder_; }
+    void setRegionOrder(const std::string &order);
+    const std::string &language() const { return language_; }   // of descriptions: en, de, fr, es, it, pt
+    void setLanguage(const std::string &language);
+    bool artRegionFromFile() const { return artRegionFromFile_; }   // pictures follow the game file instead of the order
+    void setArtRegionFromFile(bool on);
+    std::string screenScraperRegion() const { return regionOrder_.substr(0, 2); }   // eu, us, jp
     void setScreenScraperRegion(const std::string &region);
     int screenScraperStorageLimitMb() const { return screenScraperStorageMb_; }  // 0 = unlimited
     void setScreenScraperStorageLimitMb(int megabytes);
@@ -164,11 +192,13 @@ private:
     bool showPlaylistsTab_ = true;
     bool showArcadeInConsoles_ = false;
     bool organizeGameVersions_ = true;
+    gamefolders::Config gameFolders_;
     TabDisplay tabDisplay_ = TabDisplay::Names;
     std::string startTab_ = "home";
     bool showBoxArt_ = true;
     bool showDescriptions_ = false;
     bool showScreenshots_ = true;
+    bool backupToUsb_ = true;
     bool autoStartDisks_ = false;
     bool loadSmallBoxartsInGridView_ = false;
     bool startSoundEnabled_ = true;
@@ -180,10 +210,15 @@ private:
     int highContrastColor_ = 2; // ThemeNames::kDefaultHighContrastColor (Yellow)
     int colorTheme_ = 0;
     bool darkMode_ = true;
+    bool theGamesDbBoxart_ = false;
+    bool loadAlternativeMras_ = false, loadJtCores_ = false, loadJtMras_ = false;
+    bool skipArcadeVerification_ = false;
     bool screenScraperEnabled_ = false;
     int screenScraperVolume_ = 0;
     int screenScraperDelay_ = 5;
-    std::string screenScraperRegion_ = "eu";
+    std::string regionOrder_ = "us,eu,jp", language_ = "en";
+    bool artRegionFromFile_ = false;
+    void applyRegions() const;
     int screenScraperStorageMb_ = 256;
     int screensaverDelay_ = 0;
     std::string screensaverStyle_ = "dimmed";

@@ -1,4 +1,5 @@
 #include "app/PlaylistView.h"
+#include "app/SystemNames.h"
 
 #include <algorithm>
 #include <cctype>
@@ -240,7 +241,7 @@ void PlaylistView::drawGrid(ui::Painter &p, const ui::Theme &t, const ui::Rect &
                [&](int i, bool onCursor, GridTile &tile) {
                    const GameInfo &g = items_[size_t(i)];
                    tile.label = g.title;
-                   tile.sublabel = g.systemName;
+                   tile.sublabel = getSystemName(g.systemName, true);
                    tile.favorite = g.favorite;
                    tile.art = library_.gameArt(g.ref, artSize, onCursor);
                    return true;

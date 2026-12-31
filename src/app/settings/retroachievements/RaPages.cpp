@@ -340,7 +340,7 @@ void registerRaPageStrings(ui::Catalog &c) {
 
     c.set("settings.retroachievements.signin.working.title", "Signing in");
     c.set("settings.retroachievements.signin.working.status", std::string("Contacting RetroAchievements") + E);
-    c.set("settings.retroachievements.signin.working.detail", "This takes a few seconds");
+    c.set("settings.retroachievements.signin.working.detail", "This takes some time, hang on! Nothing is stuck or broken.");
     c.set("settings.retroachievements.signin.done.status", "Signed in");
     c.set("settings.retroachievements.signin.done.body", "You are signed in as {1}. {2}.");
     c.set("settings.retroachievements.signin.rejected.title", "Sign-in not accepted");

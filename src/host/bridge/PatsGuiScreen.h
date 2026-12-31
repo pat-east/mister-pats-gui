@@ -5,6 +5,7 @@
 #include <memory>
 #include <string>
 
+#include "bridge/GameRefreshJob.h"
 #include "ResourceUsage.h"
 #include "Screen.h"
 #include "app/Library.h"
@@ -29,6 +30,7 @@ public:
     // first-run pages. App::init calls it right after open(true) when the guide is not complete. When it ends the screen opens again
     // (the Jump Start has just built the library the first open did not have).
     void startFirstRun();
+    void startMigration();   // the library update of existing users
 
     void update(float deltaSeconds) override;
     // What the host has to copy to the framebuffer after renderFull().
@@ -84,6 +86,7 @@ private:
     Presentation renderLogical(int width, int height, bool fullRedraw, std::vector<ui::Rect> &regions);
     std::unique_ptr<ui::RetainedFrame> frame_;   // the display list and tile hashes of what canvas_ shows
     std::unique_ptr<ui::Theme> theme_;
+    bool databaseSaid_ = false;           // the toast that the database cannot be opened was shown
     bool sampleHinted_ = false;           // the toast that a game list built under the sample data shows after a restart was shown
     uint64_t noticeSerial_ = 0;           // Context::messageSerial already shown as a toast
     patsgui::LookSettings appliedLook_;   // what theme_ and the fonts show now
@@ -102,10 +105,13 @@ private:
     // The network and the drives are looked at on their own timers, as Classic's TopBar does (10 s and 30 s), not only when the minute changes:
     // after boot the network comes up long after the GUI, and the screen must follow within seconds. While offline it looks every 3 s.
     float networkTimer_ = 0.0f, diskTimer_ = 0.0f;
+    int online_ = -1;             // the link at the last look: -1 not looked yet, 0 offline, 1 connected
     float usageTimer_ = 0.0f;     // developer mode: CPU and RAM every 2 s
     ResourceUsage usage_;
     int lastMinute_ = -1;
     std::string refreshSeen_;      // the last value of the API's refresh signal
+    GameRefreshJob refreshJob_;   // "refresh one game" over the API
+    std::string curationSeq_;      // the last change to the database's games that the lists show
     void answerApiCalls();
     bool apiJobsWatch_ = false;   // a library job was started through the API: the service is stepped until it ends
     float inboxSeconds_ = 0.0f;   // since the API's launch inbox was looked at

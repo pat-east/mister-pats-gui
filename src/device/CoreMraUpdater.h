@@ -31,6 +31,13 @@ struct CoreMraRecent {
     CoreMraStatus status = CoreMraStatus::UpToDate;
 };
 
+// What the check covers besides the official cores and Arcade MRAs (Settings -> Cores, Arcade). All off by default.
+struct CoreMraSources {
+    bool alternatives = false;   // the official _Arcade/_alternatives MRAs
+    bool jtCores = false;        // JTCORES: the Arcade cores
+    bool jtMras = false;         // JTCORES: the MRAs, their alternatives included
+};
+
 struct CoreMraSnapshot {
     CoreMraPhase phase = CoreMraPhase::Idle;
     std::vector<CoreMraEntry> entries;
@@ -56,7 +63,7 @@ public:
     CoreMraUpdater &operator=(const CoreMraUpdater &) = delete;
 
     // `fresh` skips the saved result and asks the official source again.
-    bool startCheck(bool fresh = false);
+    bool startCheck(bool fresh = false, const CoreMraSources &sources = CoreMraSources());
     bool startInstall();
     void cancelCheck();
     void selectAllMissingOrOutdated();
@@ -76,4 +83,5 @@ private:
     std::atomic<bool> cancel_{false};
     bool workerRunning_ = false;
     bool forceFresh_ = false;
+    CoreMraSources sources_;
 };

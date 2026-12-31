@@ -35,6 +35,13 @@ struct LibGame {
     std::string title;
     std::vector<LibVersion> versions;  // empty when there is one file
     LibFacts facts;                    // only with withFacts
+    std::string media{};               // the name its screenshots and information are stored under, when that is not the title
+    std::vector<std::string> former{}; // other titles it has or had (renamed, merged): the search finds them
+};
+
+// What RetroAchievements is asked about: the system's core and the ROM file (an archived one as "<zip>/<inner>"). Empty: it has no sets for this.
+struct RaRom {
+    std::string core, file;
 };
 
 class LibrarySource {
@@ -57,8 +64,13 @@ public:
         (void)systemName;
         return versionPath;
     }
+    // The ROM of a version's file, empty when the system cannot have achievements (arcade, no core).
+    virtual RaRom raRom(const std::string &systemName, const std::string &versionPath) {
+        (void)systemName; (void)versionPath;
+        return RaRom();
+    }
     // A picture file already on the card, as bytes. kind: "cover" (size: small, grid, home or detail) or "screenshot" (index from 0).
-    // False when there is none. Only PNG and JPEG files; nothing is fetched or converted.
+    // False when there is none. Only BMP, PNG and JPEG files; nothing is fetched or converted.
     virtual bool art(const std::string &systemName, const LibGame &game, const std::string &kind, const std::string &size, int index, std::string &bytes, std::string &mime) {
         (void)systemName; (void)game; (void)kind; (void)size; (void)index; (void)bytes; (void)mime;
         return false;
@@ -79,6 +91,17 @@ public:
     // Paths of the favorites and of Recently played (any version of a game counts for the game).
     virtual std::vector<std::string> favoritePaths() = 0;
     virtual std::vector<std::string> recentPaths() = 0;
+    // The description the GUI shows for the game, read from the card (nothing is fetched); empty when none is stored. Whether the GUI
+    // displays descriptions (showDescriptions) does not matter here. Only for the single game, never for lists.
+    virtual std::string overview(const std::string &systemName, const LibGame &game) {
+        (void)systemName; (void)game;
+        return std::string();
+    }
+    // The single game's facts as the GUI's screen shows them: what ScreenScraper told wins over `facts` (libretro, LaunchBox), TheGamesDB
+    // fills a year or player count that is still empty. Never for lists.
+    virtual void sourceFacts(const std::string &systemName, const LibGame &game, LibFacts &facts) {
+        (void)systemName; (void)game; (void)facts;
+    }
     // Size of a game file in bytes, -1 when unknown (a disc game's folder).
     virtual long long fileSize(const std::string &path) = 0;
 };

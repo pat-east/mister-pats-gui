@@ -9,6 +9,14 @@
 namespace patsgui {
 namespace {
 
+bool coreSourceOf(const std::string &rowId, LibraryService::CoreSource &source) {
+    if (rowId == "cores.arcade.alternatives") source = LibraryService::CoreSource::Alternatives;
+    else if (rowId == "cores.arcade.jtcores") source = LibraryService::CoreSource::JtCores;
+    else if (rowId == "cores.arcade.jtmras") source = LibraryService::CoreSource::JtMras;
+    else return false;
+    return true;
+}
+
 using namespace menu;
 
 const MenuCategory &table() {
@@ -37,6 +45,18 @@ const MenuCategory &table() {
             status("system.disccores", "Install/update Disc cores",
                    "Download the newest Physical Disc package, verify its checksums, back up managed files and MiSTer.ini, then configure only [CD-*]. Open it again during a download to see the progress or cancel.",
                    "Classic: confirmation, then download/verify/install; value is the package state"),
+            heading("cores.heading.arcade", "Core - Arcade"),
+            toggle("cores.arcade.alternatives", "Alternative cores",
+                   "Core and MRA updates also loads the official alternative versions (the .mra files in _Arcade/_alternatives).", false),
+            toggle("cores.arcade.jtcores", "JTCORES cores",
+                   "Core and MRA updates also loads the Arcade cores by Jotego (JTCORES).", false),
+            toggle("cores.arcade.jtmras", "JTCORES MRAs",
+                   "Core and MRA updates also loads the .mra files for the JTCORES cores, alternative versions included.", false),
+            toggle("cores.arcade.skipverify", "Skip verification",
+                   "List every Arcade game without checking its core and ROM files. Some may not start. Applies when the game list is next built.", false),
+            action("cores.arcade.clearcache", "Clear MRA cache",
+                   "Forget earlier check results, so the next game list build checks every Arcade game again.",
+                   "New (issue #10)"),
             heading("cores.heading.c64", "Core - Commodore 64"),
             toggle("cores.c64.autostart", "Load and run automatically",
                    "This will input LOAD\"*\",8,1 and RUN automatically after loading a game.", false),
@@ -48,6 +68,8 @@ const MenuCategory &table() {
 
 void strings(ui::Catalog &c) {
     registerTable(c, table());
+    c.set("settings.cores.arcade.cleared", "MRA cache cleared. Build the game list to check every Arcade game again.");
+    c.set("settings.cores.arcade.clearfailed", "The MRA cache could not be cleared.");
     cores::registerStrings(c);
 }
 
@@ -59,10 +81,24 @@ int CoresSettings::current(const std::string &rowId) const {
     if (rowId == "cores.c64.autostart") {
         if (InterfaceService *s = usable(env().services.interfaceService)) return s->autoStartDisks() ? 1 : 0;
     }
+    LibraryService::CoreSource source;
+    if (coreSourceOf(rowId, source)) {
+        if (LibraryService *s = usable(env().services.libraryService)) return s->coreSource(source) ? 1 : 0;
+    }
+    if (rowId == "cores.arcade.skipverify") {
+        if (LibraryService *s = usable(env().services.libraryService)) return s->skipArcadeVerification() ? 1 : 0;
+    }
     return kNoValue;
 }
 
 void CoresSettings::changed(const std::string &rowId, int value) {
+    LibraryService::CoreSource source;
+    if (coreSourceOf(rowId, source)) {
+        if (LibraryService *s = usable(env().services.libraryService)) s->setCoreSource(source, value != 0);
+    }
+    if (rowId == "cores.arcade.skipverify") {
+        if (LibraryService *s = usable(env().services.libraryService)) s->setSkipArcadeVerification(value != 0);
+    }
     if (rowId == "cores.c64.autostart") {
         if (InterfaceService *s = usable(env().services.interfaceService)) s->setAutoStartDisks(value != 0);
     }
@@ -70,6 +106,12 @@ void CoresSettings::changed(const std::string &rowId, int value) {
 
 bool CoresSettings::activate(const std::string &rowId, PageStack &pages) {
     if (rowId == "cores.associations") { cores::openSystemCores(env().library, pages); return true; }   // works on the Library, no service needed
+    if (rowId == "cores.arcade.clearcache") {
+        LibraryService *s = usable(env().services.libraryService);
+        if (!s) return false;
+        pages.toast(ui::Text::key(s->clearMraCache() ? "settings.cores.arcade.cleared" : "settings.cores.arcade.clearfailed"), 6.0f);
+        return true;
+    }
     if (rowId == "library.coreupdates") {
         LibraryService *s = usable(env().services.libraryService);
         if (!s) return false;

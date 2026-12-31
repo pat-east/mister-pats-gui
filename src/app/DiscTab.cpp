@@ -8,6 +8,7 @@
 // Everything comes through Library::disc() / discArt() / discScreenshot(); nothing blocks in draw.
 
 #include <algorithm>
+#include <cctype>
 #include <cstdio>
 #include <string>
 #include <vector>
@@ -27,6 +28,8 @@
 
 namespace patsgui {
 namespace {
+
+bool isTabNumber(Event e) { int n; return isTabNumberEvent(e, n); }
 
 using Media = DiscStatus::Media;
 using Console = DiscStatus::Console;
@@ -65,7 +68,7 @@ public:
         if (backupStep_ != BackupStep::None) return handleBackupStep(e);
         if (viewerOpen_ || infoOpen_) return handleViewer(e);
         // Leaving the tab (or the GUI) abandons a start that is still re-checking, as the Classic screen does.
-        if (disc.launching && (e == Event::TabPrev || e == Event::TabNext || e == Event::Back))
+        if (disc.launching && (e == Event::TabPrev || e == Event::TabNext || isTabNumber(e) || e == Event::Back))
             library_.cancelDiscLaunch();
         if (disc.media == Media::Readable) {
             if (e == Event::Confirm || e == Event::Up || e == Event::Down || e == Event::Left || e == Event::Right) {
@@ -277,7 +280,7 @@ private:
 
     bool handleBackupStep(Event e) {
         ui::ModalEvent me;
-        if (!toModalEvent(e, me)) return true;   // tab switches wait while a question is open
+        if (!toModalEvent(e, me, modals_)) return true;   // tab switches wait while a question is open
         const int selected = modals_.topSelected();
         const ui::ModalResult r = modals_.handle(me);
         const bool left = r == ui::ModalResult::Closed || r == ui::ModalResult::Cancelled;
@@ -306,10 +309,10 @@ private:
     // While a backup runs or its outcome is waiting. The running one lets the tab switches through: it goes on in the background.
     bool handleBackupState(Event e, const DiscBackupState &backup) {
         const bool running = backup.phase == DiscBackupState::Phase::Running;
-        if (running && (e == Event::TabPrev || e == Event::TabNext)) return false;
+        if (running && (e == Event::TabPrev || e == Event::TabNext || isTabNumber(e))) return false;
         ui::ModalEvent me;
         if (backup.phase == DiscBackupState::Phase::Finishing) return true;   // a moment: the library is being updated
-        if (!toModalEvent(e, me)) return true;
+        if (!toModalEvent(e, me, modals_)) return true;
         if (running) {
             if (stopAsk_) {
                 if (me == ui::ModalEvent::Confirm) library_.cancelBackup();
@@ -485,27 +488,37 @@ private:
         s.pictureLoadingText = ui::Text::key("picture.loading");
         s.pictureNoneText = ui::Text::key("picture.none");
         s.title = titleOf(disc);
-        auto add = [&](const char *labelKey, const std::string &value) {
-            DetailFact f;
-            f.label = ui::Text::key(labelKey);
-            f.value = value;
-            s.facts.push_back(f);
-        };
         if (disc.console == Console::PlayStation || disc.console == Console::Saturn) {
-            DetailFact f;
-            f.label = ui::Text::key("disc.field.system");
-            f.valueText = ui::Text::key(disc.console == Console::PlayStation ? "disc.console.psx" : "disc.console.saturn");
-            s.facts.push_back(f);
+            s.sublineIcon = "disc";
+            s.subline = ui::Text::key(disc.console == Console::PlayStation ? "disc.console.psx" : "disc.console.saturn").str();
         }
-        add("disc.field.year", disc.year);
-        add("disc.field.region", disc.region);
-        add("disc.field.id", disc.identifier);
-        add("disc.field.players", disc.players);
-        add("disc.field.coop", disc.coop);
-        add("disc.field.rating", disc.rating);
-        add("disc.field.drive", disc.model);
+        s.sublineRest = ui::joinParts({disc.year, disc.region});
+        if (!disc.players.empty()) {
+            DetailChip c;
+            c.icon = "person-fill";
+            c.text = disc.players;
+            s.chips.push_back(c);
+        }
+        std::string coop = disc.coop;
+        for (char &ch : coop) ch = char(std::tolower((unsigned char)ch));
+        if (coop == "yes") {
+            DetailChip c;
+            c.icon = "people-fill";
+            c.label = ui::Text::key("disc.field.coop");
+            s.chips.push_back(c);
+        }
+        if (!disc.rating.empty()) {
+            DetailChip c;
+            c.icon = "star-fill";
+            c.text = disc.rating;
+            c.warm = true;
+            s.chips.push_back(c);
+        }
+        const std::string idPart = disc.identifier.empty() ? std::string() : ui::Text::key("disc.field.id").str() + " " + disc.identifier;
+        const std::string drivePart = disc.model.empty() ? std::string() : ui::Text::key("disc.field.drive").str() + " " + disc.model;
+        s.techLine = ui::joinParts({idPart, drivePart});
         s.warning = disc.error;
-        // The CRT displays show the disc like the Game options do: neither the description nor the screenshots (little room).
+        // The CRT displays show the disc like the Game options do: no description (little room), but the screenshots as a low strip.
         if (!compactDisplay()) {
             s.overviewLabel = ui::Text::key("disc.field.overview");
             s.overview = disc.overview;
@@ -524,7 +537,6 @@ private:
         }
         s.shotCount = disc.screenshotCount;
         s.shot = [this](int index, ArtSize size) { return library_.discScreenshot(index, size); };
-        if (compactDisplay()) s.shotsPhase = ShotsPhase::None;
         return s;
     }
 
@@ -616,7 +628,7 @@ void strings(ui::Catalog &c) {
     c.set("disc.nodisc.why", "Insert a PlayStation or Sega Saturn disc.");
     c.set("disc.nodisc.next", "The game shows up here as soon as the disc is read.");
     c.set("disc.checking.title", "Reading the disc");
-    c.set("disc.checking.why", "This takes a few seconds.");
+    c.set("disc.checking.why", "This takes some time, hang on! Nothing is stuck or broken.");
     c.set("disc.unsupported.title", "No game found on this disc");
     c.set("disc.unsupported.why", "Only PlayStation and Sega Saturn games can be started from here.");
     c.set("disc.unsupported.next", "Insert another disc.");

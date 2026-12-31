@@ -24,13 +24,30 @@ public:
     bool available() const override;
     void update(float deltaSeconds) override;
     bool organizeGameVersions() const override;
+    patsgui::GameFolderSettings gameFolders() override;
+    patsgui::GameFolderAdd checkGameFolder(const patsgui::GameFolderSettings &edited, const std::string &typed,
+                                           patsgui::GameFolderEntry &entry) override;
+    void saveGameFolders(const patsgui::GameFolderSettings &settings) override;
     void setOrganizeGameVersions(bool on) override;
+    bool skipArcadeVerification() const override;
+    void setSkipArcadeVerification(bool on) override;
+    bool clearMraCache() override;
+    bool coreSource(CoreSource source) const override;
+    void setCoreSource(CoreSource source, bool on) override;
+    bool theGamesDbBoxart() const override;
+    void setTheGamesDbBoxart(bool on) override;
     bool screenScraperEnabled() const override;
     void setScreenScraperEnabled(bool on) override;
     int screenScraperVolume() const override;
     void setScreenScraperVolume(int percent) override;
     std::string screenScraperRegion() const override;
     void setScreenScraperRegion(const std::string &region) override;
+    std::string regionOrder() const override;
+    void setRegionOrder(const std::string &order) override;
+    std::string language() const override;
+    void setLanguage(const std::string &language) override;
+    bool artRegionFromFile() const override;
+    void setArtRegionFromFile(bool on) override;
     int screenScraperDelay() const override;
     void setScreenScraperDelay(int seconds) override;
     int screenScraperStorageLimitMb() const override;
@@ -82,6 +99,7 @@ public:
     const patsgui::CoreMraProgress &cores() const override;
 
 private:
+    void regionsChanged();
     void refreshLogin();                 // ScreenScraperSettings::load(): SettingsScreen::refreshScreenScraperLogin()
     void refreshCores();                 // a copy of CoreMraUpdater::snapshot() into coresCache_
     void refreshTheGamesDb();            // a copy of the client's state into tgdbCache_ (its key file read is cached 1 s inside)

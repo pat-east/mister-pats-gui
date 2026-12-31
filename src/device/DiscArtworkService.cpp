@@ -865,6 +865,8 @@ void DiscArtworkService::reload(const DiscDriveService::Snapshot &disc) {
     DebugLog::info(std::string("disc artwork: manual cache clear and reload queued; game=") + key);
 }
 
+std::string DiscArtworkService::cacheKeyOf(const DiscDriveService::Snapshot &disc) { return safeKey(disc); }
+
 DiscArtworkService::Snapshot DiscArtworkService::snapshot() const {
     std::lock_guard<std::mutex> lock(mutex_);
     return snapshot_;
@@ -1446,8 +1448,6 @@ DiscArtworkService::Snapshot DiscArtworkService::fetch(const Request &request,
     if (fileExists(out.boxart) && !out.screenshots.empty()) out.state = State::Ready;
 
     Downloader downloader;
-    const std::string indexCache = cacheRoot + "/index";
-    const bool indexCacheReady = ensureDirectory(indexCache);
     const bool tgdbChecked = theGamesDbCheckedRecently(metadata, metadataPath);
     const bool hasApiKey = client_.configured();
     if (!cancel.load() && hasApiKey && !tgdbChecked) {
@@ -1483,17 +1483,8 @@ DiscArtworkService::Snapshot DiscArtworkService::fetch(const Request &request,
         pruneDiscCache(cacheRoot, gameDir);
         return out;
     }
-    if (!indexCacheReady) {
-        DebugLog::warn("disc artwork: Libretro lookup skipped because its cache directory is unavailable");
-        out.state = out.screenshots.empty() && !fileExists(out.boxart) ? State::Missing : State::Ready;
-        const std::string saved = recordArtworkMetadata(metadata, request.title,
-            request.identifier, fileExists(out.boxart), !out.screenshots.empty(),
-            boxartProvider, screenshotProvider);
-        if (writeTextAtomically(metadataPath, saved)) metadata = saved;
-        return out;
-    }
     LibretroIndex index;
-    if (!index.open(LibretroIndex::platformFor(platformKey), downloader, indexCache,
+    if (!index.open(LibretroIndex::platformFor(platformKey), downloader,
                     "Named_Boxarts", &cancel, true)) {
         if (cancel.load()) return out;
         DebugLog::warn(std::string("disc artwork: could not open the Libretro artwork index; reason=") +
@@ -1517,6 +1508,7 @@ DiscArtworkService::Snapshot DiscArtworkService::fetch(const Request &request,
     for (const std::string &name : libretroNames) {
         imageName = index.match(name);
         if (imageName.empty()) imageName = index.matchExact(name);
+        imageName = index.preferred(imageName);
         if (!imageName.empty()) { matchedName = name; break; }
     }
     DebugLog::info(std::string("disc artwork: Libretro boxart index match=") +
@@ -1547,7 +1539,7 @@ DiscArtworkService::Snapshot DiscArtworkService::fetch(const Request &request,
         LibretroIndex snaps;
         std::string snapName = imageName;
         const bool hasScreenshotIndex = snaps.open(LibretroIndex::platformFor(platformKey),
-            downloader, indexCache, "Named_Snaps", &cancel, true);
+            downloader, "Named_Snaps", &cancel, true);
         if (hasScreenshotIndex && !cancel.load()) {
             std::string match = snaps.match(matchedName);
             if (match.empty()) match = snaps.matchExact(matchedName);
@@ -1588,17 +1580,6 @@ DiscArtworkService::Snapshot DiscArtworkService::fetch(const Request &request,
     if (writeTextAtomically(metadataPath, saved)) metadata = saved;
     pruneDiscCache(cacheRoot, gameDir);
     return out;
-}
-
-std::string gameScreenshotKey(const std::string &system, const std::string &title) {
-    uint64_t hash = 14695981039346656037ull;
-    for (unsigned char ch : system + ":" + title) {
-        hash ^= ch;
-        hash *= 1099511628211ull;
-    }
-    char value[19];
-    std::snprintf(value, sizeof(value), "g-%016llx", static_cast<unsigned long long>(hash));
-    return value;
 }
 
 namespace {
@@ -1650,6 +1631,26 @@ void GameScreenshotService::request(const std::string &systemKey, const std::str
     }
     wake_.notify_one();
     DebugLog::info("game screenshots: lookup queued; system=" + systemKey + "; title=" + title);
+}
+
+void GameScreenshotService::forget() {
+    std::lock_guard<std::mutex> lock(mutex_);
+    cancel_.store(true);
+    hasPending_ = false;
+    snapshot_ = Snapshot();
+    retryAt_ = {};
+}
+
+bool GameScreenshotService::store(const std::string &key, const std::vector<std::string> &files) {
+    const std::string root = std::string(MISTER_PAT_ROOT) + "/game-screenshots";
+    const std::string directory = root + "/" + key;
+    if (key.empty() || !ensureDirectory(MISTER_PAT_ROOT) || !ensureDirectory(root) || !ensureDirectory(directory)) return false;
+    int saved = 0;
+    for (const std::string &file : files)
+        if (saved < 4 && saveJpeg(Image::load(file), directory + "/screenshot-" + std::to_string(saved + 1) + ".jpg")) ++saved;
+    if (!saved) return false;
+    for (int i = saved + 1; i <= 4; ++i) unlink((directory + "/screenshot-" + std::to_string(i) + ".jpg").c_str());
+    return true;
 }
 
 GameScreenshotService::Snapshot GameScreenshotService::snapshot() const {
@@ -1746,11 +1747,9 @@ GameScreenshotService::Snapshot GameScreenshotService::fetch(const Request &requ
             const long long now = static_cast<long long>(time(nullptr));
             if (then > 0 && (then > now || now - then < 30LL * 24 * 60 * 60)) return out;
         }
-        const std::string indexCache = std::string(MISTER_PAT_ROOT) + "/scrape-index";
-        if (!ensureDirectory(indexCache)) return out;
         Downloader downloader;
         LibretroIndex index;
-        if (!index.open(platform, downloader, indexCache, "Named_Snaps", &cancel_, true)) return out;
+        if (!index.open(platform, downloader, "Named_Snaps", &cancel_, true)) return out;
         std::string imageName = request.systemKey == "Arcade"
             ? index.matchExact(request.title) : index.match(request.title);
         if (imageName.empty()) imageName = request.systemKey == "Arcade"

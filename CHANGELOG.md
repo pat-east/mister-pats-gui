@@ -5,21 +5,130 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.10.13] - 2026-12-23
+## [0.11.0] - Unreleased
 
 ### Added
 
-- **PC (486) games from the game packs.** The 0MHz DOS collection and the Windows 3.1 and 95 sets keep their disk images in `games/AO486/media/<game>/` and start each game with an MGL in a menu folder (`_DOS Games/Blockout.mgl`, `_Win 3.1 Games`, `_Win 95 Games`). The game list now reads those MGLs as the games of PC (486), named after the file; starting one hands the MGL to MiSTer as it is, so its disks mount in the pack's slots. Covers go to `games/AO486/media`. Nothing else in `games/AO486` (images, drivers, boot ROMs) is listed. PC (486) also gets the DOS icon. Run Build game list once to see them.
+- **Your library is kept in a database** on the SD card: the game list, favorites, playlists, recently played games, settings and keys. At the first start after the update the GUI offers to move your library over. It reads every game file once, which takes a few minutes with a large collection. The old text files and your box art stay on the card. If you skip it, the GUI stays on the old files and asks again at the next start. The help page **Your library data** has the details.
+- **Moved and renamed game files keep their favorite, playlist places and chosen version.** Scan the library after moving them. The GUI recognizes a game by its content, and when a file could be one of several it does not guess.
+- **Database backups.** A copy a day, the last 7 days and 4 weeks, and the newest sound one takes over if the database is damaged. The newest copy also goes to each USB drive, so a broken SD card does not take it with it. **Settings -> System -> Database backups on USB** turns that off. The copies contain your saved keys and passwords.
+- **Rename, merge and split games over the API and MCP.** Give a game another title, join two entries of one game or take a ROM hack out into its own. The GUI shows the change at once, your game files are not touched and every change can be undone. There are also suggestions for games that look like one, or like several. Writing needs **Allow control** and is refused in Kiosk mode.
+- **Choose the version that starts, over the API and MCP.** Say which file of a game a plain start takes, or take the choice away again. It is the same choice as on the MiSTer, so the one made last counts. An MSU-1 version still starts first.
+- **Point the GUI to a lost file, over the API and MCP.** When it cannot tell for sure where a moved file went, list the lost games and say which file it is. Favorites, playlists and the chosen version stay with the game. Needs **Allow control**.
+- **Name the right game yourself.** When ScreenScraper found the wrong game or none, give the address of the game's page (or its platform and game number) over the API or MCP, also for a game listed under another platform. The GUI keeps it through later scans and fetches. Information and video come from that game the next time you look at it on the MiSTer, or at once with the next point. A cover that is already there stays until you choose another one.
+- **Fetch one game's data now over the API and MCP.** Information, video, cover and screenshots of one game come from ScreenScraper at once, so a corrected match shows without touching the MiSTer. The cover is only replaced when you ask for it.
 - **RomM as a source for game info and covers.** Settings → Game data has a RomM section for your own [RomM](https://github.com/rommapp/romm) server: its address, a Client API Token or a user name and password, and a Status row that tests the connection ("RomM 5.5.2 · alice"). Game info gets RomM as a third source: developer, publisher, genre, year, players, rating and the description of every game the server has, matched by file name. As your own server, RomM has priority over every other source when it is set up: its facts and description come before ScreenScraper's, libretro's and LaunchBox's, and Prepare box art asks it for a cover before libretro; its result counts the covers RomM supplied separately ("2 from RomM · 1 from TheGamesDB or ScreenScraper"). Plain http:// is accepted only for a home-network address; the login goes to curl on its standard input and never follows a redirect. See [docs/ROMM.md](docs/ROMM.md).
+- **PC (486): Windows 3.1 and 95 game packs.** Besides `_DOS Games`, the game list now reads the launchers (`.mgl`) in every other menu folder that starts with `_`, such as `_Win 3.1 Games` and `_Win 95 Games`, and in the folders below them.
 
+### Changed
+
+- **The API answers much faster.** It keeps the library in memory until something changes. A search over 17,500 games took 5 to 8 seconds and now takes about half a second. The first one after a change still takes a few seconds.
+- **Covers over the API** in the sizes `small`, `grid` and `home` are now the GUI's prepared pictures, as `image/bmp`, and much smaller than a large PNG. `detail` is as before. Without `size` you get `grid`. Clients should take the picture type from `Content-Type`.
+- **Many requests at once** now wait their turn over the API. Before, some were closed without an answer.
+- **Forgot the Kiosk PIN?** Over SSH it is now `echo > /media/fat/mister-pat/kiosk.txt`.
+- **Text files after the move.** `kiosk.txt`, `api.txt`, `api-port.txt` and `systems.conf` still count when you edit them by hand. The other old files are no longer read, so an older version of the GUI would not see what you changed afterwards.
+
+## [0.10.20] - 2026-12-30
+
+### Added
+
+- **Zip files with several games.** Every ROM in such a zip is listed and started on its own, for example a whole ColecoVision set in one file. A zip with a single game, a pack with MSU-1 tracks or the disks of one game stay one entry.
+- **Settings -> System -> Clear cache.** Forgets what the GUI saved to be faster: cover lists, what it read of your game files and earlier check results. These are now kept in one small database instead of many text files. The GUI works with it in memory and writes it to the SD card only now and then. Because of the move they are built once more after the update, so the first game list build and cover download take longer, and Missing box art is empty until the next cover download.
+- **Region order.** Settings -> Game data -> Region order: which of Europe, USA and JP comes first, picked from a list. Systems are then called as they were sold there (Mega Drive or Genesis, PC Engine or TurboGrafx-16, SNES or Super Famicom), box art is taken for that region and versions are offered in that order. Two more settings decide whether pictures follow this order or the game file, and the language of ScreenScraper descriptions.
+- **Settings -> Help & Support.** Two new pages with a QR code: **Support this project** and **Found a bug or a feature is missing?**
+
+### Changed
+
+- **The default region order is USA, Europe, JP** (a game file marked World counts right after your first region). With it, Mega Drive is listed as Genesis and Mega CD as Sega CD. A ScreenScraper region chosen before is now the first region of the order.
+- **Games with the same name are one entry** with versions, also without tags such as `(USA)` in the name, for example a game you have as a disc folder and as a CHD.
+- **Back up GUI settings** now includes your playlists and version choices.
+- **Waiting screens** now say "This takes some time, hang on! Nothing is stuck or broken."
+- **Updates: more of the release notes on a screen**, above all on the CRT displays.
+
+### Removed
+
+- **Restarting the MiSTer over the API and MCP** (`POST /mister/reboot`, `reboot_mister`). The restart could leave the MiSTer hanging, so that only switching it off helped. Restart it at the device.
+
+### Fixed
+
+- **A button pressed while the GUI is still starting** is ignored. It used to act on the first screen as soon as that appeared.
+- **Home shows the title** of a recently played game or favorite whose file is gone or lies outside the game folders, instead of its file name.
+- **Files over 2 GB,** such as large MSU-1 zips, are now read like any other.
+- **Disks with TOSEC names** such as `[cr PDY](Disk 1 of 3)` are now recognized as the disks of one game.
+- **A system folder written with other capitals** (such as `Neogeo`) now counts as that system, with its name, box art and game data.
+- **Zip files made on a Mac** no longer offer the Mac's hidden helper files as the game.
+- **Save memory files are no longer listed as games** (`.nvr`, `.eep`, such as `MacLC.nvr`). A system that holds nothing else, as several Macs did, no longer appears until you add games for it. Build the game list once more to see the change.
+
+## [0.10.18] - 2026-12-29
+
+### Added
+
+- **Games on a NAS, through game folders.** Settings -> Library -> Game folders: add your own folders such as a mounted network share, switch the SD card or a USB drive off, and choose whether a system found in several folders is merged. Box art for added folders is saved on the SD card. The share is mounted as before (for example with `cifs_mount.sh`); setting up shares in the GUI is not part of this yet.
+- **API: game folders.** `GET` and `PUT /api/v1/library/folders` read and change them (MCP: `get_game_folders`, `set_game_folders`). Changing needs **Allow control**.
+- **More than the official cores.** Settings -> Cores -> Core - Arcade: **Alternative cores** (the official `_alternatives` MRAs), **JTCORES cores** and **JTCORES MRAs**. All off by default; Core and MRA updates then covers them too.
+- **API: the MiSTer Main version.** `GET /api/v1/mister` now returns `mainVersion`, the build stamp the GUI shows next to its version.
+- **API: cover and game data of the inserted disc.** `GET /api/v1/disc` returns what the Disc tab has stored (year, players, co-op, rating, overview, pictures), and `/api/v1/disc/artworks/...` serves cover and screenshots. Reading the disc through the API no longer starts an online lookup.
+- **RetroAchievements for PlayStation games.** The Game options and the API now show the achievements of `.cue`, `.iso` and `.bin` games. `.chd` images have none yet.
+- **API: achievements while a game runs.** `GET /api/v1/games/{system}/{game}/achievements` now works for the game you just started, also one never opened in the GUI, and `POST` fetches what you unlocked since (MCP: `refresh_achievements`).
+- **API: download your game files.** With **Allow managing games**, `GET /api/v1/games/{system}/{game}/files` lists a game's files and `.../files/content?name=` sends one, with resume.
+- **Settings -> Cores -> Core - Arcade.** **Skip verification** (off by default) lists every Arcade game without checking its core and ROM files; it applies when the game list is next built. **Clear MRA cache** forgets earlier check results.
+
+### Fixed
+
+- **API: a disc game got the achievements of another game.** While it ran, the answer was the set of the game looked up last.
+- **Disc drive status showed "v verified" (#18).** The version was missing until the GUI had reached GitHub. The lines now show the installed version.
+- **Game Boy Advance games did not start (#7).** The core stayed on its start screen. The ROM now goes to the slot of the chosen GBA core.
+- **RetroAchievements: no achievements for a system whose core is named with a date** (on such a list SNES games showed none, in the GUI and in the API).
+- **Arcade: more games pass the check (#10).** ROM archives named from the games folder (`/hbmame/...`, `/sound/...`) are found, and games without any ROM archive (such as Pong or Breakout) are listed.
+
+### Changed
+
+- **CRT: notice when the network is up.** A short "Network connected" appears at the bottom right when the connection is established after the GUI started.
+- **CRT: larger marks and icons.** The round marks and icons in selection lists and the icon of the button at the top right are bigger on the CRT displays.
+- **Icon for TurboGrafx-16 CD.** It now shows a disc under the pad, as Sega CD does. On an existing installation, run Settings -> System -> Download missing icons once.
+- **CRT: more of the changelog on a screen.** Settings -> Updates -> Read full changelog starts with the newest version right under the heading, and on a CRT the text uses the whole width.
+
+## [0.10.16] - 2026-12-28
+
+### Added
+
+- **API: your RetroAchievements profile.** `GET /api/v1/profile` (MCP: `get_profile`) tells who is signed in and returns points, rank, recently played games and the latest achievements. The profile and the achievements of a game come with picture links.
+- **API: most GUI settings.** `/api/v1/gui/settings` now also reads and changes the Library, RetroAchievements, Controllers, Interface and Accessibility options and the hidden systems.
+- **Keyboard as an input.** A physical keyboard now stands for the whole controller: arrow keys, **A** or **Space** (A), **B** or **Esc** (B), **Return** (Start), **X**, **Y** or **Z** (Y), **Ctrl + Left / Right** (L1 / R1, switch tab), **Shift** pressed on its own (Select) and **Shift + Return** (Start + Select: Return to MiSTer menu). The number keys **1 to 9** and **F1 to F9** go to the 1st to 9th tab of the row; only the tabs that are shown count, so without the Disc tab 2 is Home. While an on-screen keyboard is open the keys type, as before. Return was A and is now Start, as on a pad. The key list is in Settings -> Help -> Keyboard.
+- **CRT: short system names.** On the CRT displays the long names no longer run off a tile or the header: Commodore 64 is C64, Game Boy Advance GBA, TurboGrafx-16 TGFX-16, Master System SMS (and a few more, such as GBC, N64, Jaguar, Coleco). They are used on the Systems tab, in the header and the tiles of a game list and in the line under a game's title. Settings, search and Full HD keep the full names.
+- **TheGamesDB as a box art source (switch).** Settings -> Game data -> TheGamesDB has a new switch, **Use as boxart source**, off by default. When libretro has no cover for a game, Prepare box art and Missing box art ask TheGamesDB only if it is on. Each game costs two requests of TheGamesDB's monthly allowance, so a large library could use it up; with the switch off, the API key is still used for the Game options, the Disc tab and the box art picker.
+
+### Fixed
+
+- **API: the game list is in title order.** `GET /api/v1/games` listed the games system by system; it now sorts over all systems before paging, and takes `sort=title`, `year` or `rating`.
+- **The GUI no longer freezes or stops while idle** after it reloaded the library (for example after building the game list).
+- **API: playlists and favorites answer much faster,** and a game whose favorite is one of its other versions is reported as a favorite.
+- **CRT 240p: labels in result rows** are no longer cut off.
+- **Crash screen on a CRT.** The screen shown after the GUI stopped is now laid out for Full HD, 480p and 240p like every other screen.
+
+## [0.10.14] - 2026-12-27
+
+### Added
+
+- **DOS games (PC (486)).** The DOS collections of 0mhz.net come as one launcher per game in `_DOS Games` (with the hard disk image under `games/ao486/media`). The scan finds these launchers on every drive and lists them as games of PC (486); a start loads the launcher as it is. The drivers in `games/AO486/drv` (MFSLFN) are no longer listed as games. How the files are laid out is in docs/LIBRARY.md.
 - **A continue button in every wizard and flow (#11).** The title row of a step has a button at the right: **Next (A)** where A continues, **Begin (Start)** where A is taken for selecting several rows and only Start continued before (build the game list, box art download, game info sources, the core list). Press Up from the top of the page to reach it, and A to press it in both forms; Down returns to the page. It is greyed while the step cannot continue. A page that only says "Continue" gets the button's own word.
 
 - **Search depth for the game list (#7).** Build the game list has a last step, "How deep should folders be searched?", with 1, 2, 3, 5, 8 or 13 folder levels below a system's folder, the cursor on 3. A collection sorted into folders within folders (genre, then letter range) is found now. Depth 1 is what the scan read before. The disc systems read at least three levels. The folders are walked only during this scan, never while browsing; a scan started by the API or the first-start guide still reads one level.
 
 ### Changed
 
+- **Details: one layout, and "Play".** The Disc tab, the Game options and the Sliding view show the same parts: the title, a line with the system, genre and year (or year and region on a disc), chips for players, co-op and rating (a star and the value), and a small line below with the rest (disc ID and drive, developer and publisher; the arcade core file in the Sliding view). The Start button is called **Play** everywhere, also in the hints and in the messages about a disc; "Start game" did not fit on the CRT displays.
+- **CRT displays: details.** The screenshots are back as a low strip in the Game options and on the Disc tab. The list of ROMs, floppies or discs is left out there (the Play button names the chosen one, Left / Right step it), and so is the hint about the video preview ("Video plays in ...", "No video preview for this system"), which did not fit and ran over the list.
+- **CRT displays: Sliding view.** The focused cover is as large as the video and sits at the bottom left like it. It is the large cover scaled down (the small one was never enlarged and stayed small); landscape covers (SNES, N64) are still smaller than portrait ones.
 - **Build the game list and Prepare box art: shorter pages.** The explanations under "Which drives should be searched?", "Which systems should be searched?" and "Which systems should get box art?" are gone, so the list starts right under the question and more rows fit, on the CRT displays most of all.
-- **CRT: Arcade game status.** The table keeps the status mark (without a label), the name and the three checks Core, ROM and CRC. Year, manufacturer and ROM file are left out.
+- **Headings in lists.** A heading (Device, MiSTer, Clock, Network ...) has more room above it, so a group is set apart from the rows before it; the line under it stays. On the CRT displays the rows leave less room, so the gap is smaller there.
+- **CRT 240p: more room at the bottom.** The safe area keeps 28 lines at the top and only 8 at the bottom (of the 480 line picture; it was 28 at both), so the content reaches further down.
+- **CRT: small dialogs are wider.** Small dialogs ("Return to MiSTer menu?", questions, results, progress) take four fifths of the screen width on the CRT displays, so their titles and lines are not cut ("Return to MiSTer Me...").
+- **Search field.** The field in the page header says what its buttons do: "Search (A) or Filter (X)" on the game lists that have a filter, "Search (A)" elsewhere. The button names follow the button layout. What is searched ("Search all games") is still the title of the keyboard. On the CRT displays the field is wider.
+- **Scraped videos.** The list uses the whole width, so titles and sizes can be read on the CRT displays. The top right has a button **[trash] Delete all (Start)**; Up from the first row reaches it, and A presses it.
+- **Game info: shorter source list.** The descriptions under Libretro and LaunchBox are gone. On the CRT displays they ran over the list cursor.
+- **CRT: Arcade game status.** The table keeps the status mark (without a label), the name and the three checks Core, ROM and CRC. Year, manufacturer and ROM file are left out. The header says only "3042 of 7246".
+- **CRT: Game playlists.** The list of playlists takes the whole screen. A opens the details of the focused playlist (its games) in a window, B closes it, and A in the window goes on to Rename, Change icon and Delete.
 - **CRT: check and cross marks in tables.** The marks are much larger with a heavier stroke on the CRT displays, in every table (Arcade game status, Extra games, BIOS).
 - **CRT: type sizes.** On the CRT displays Font size has its own steps: Standard 115 %, Larger 130 %, Largest 140 % (Full HD stays 100, 115, 130). Standard on a CRT is now as large as Larger was.
 - **CRT: Disc tab like Game options.** The Disc tab no longer shows the description and the screenshots on the CRT displays, the same as Game options.
@@ -32,6 +141,11 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **ColecoVision games started on the BIOS screen (#13).** Main_MiSTer takes the last matching file slot of a core for a game that is started with a launcher file (since its change #1443), and ColecoVision has two unnumbered file lines, the cartridge and SG-1000. The Main that ships with the GUI takes the first match now (`patches/0002-mgl-first-matching-file-entry.patch`, also sent upstream as Main_MiSTer#1495), and ColecoVision games are handed to file slot 0.
+- **PlayStation pads: Square and Triangle were swapped (#14).** A DualShock or DualSense reports the top button (Triangle) and the left one (Square) the other way round than an Xbox pad. The GUI now follows the position: Square is the left button, Triangle the top one, in the menus and in the input test. The button mapping is not affected, it stores what the pad reports.
+- **A DualSense over Bluetooth showed up as three controllers.** The touchpad and the motion sensors are devices of their own. Only the one with the buttons counts as a controller now, so the button mapping after pairing listens to the right device.
+- **CRT displays: the button mapping.** The pad drawing is smaller and cuts nothing off, the texts of the last steps and the hint to cancel are shorter, and the pairing entry reads "Pair via BT".
+- **Arcade game status had two scroll bars.** The table drew its own and the screen added a second one beside it. There is one now, at the right edge.
 - **Boxart screensaver on 240 lines.** The covers had the wrong proportions on a 240 line screen, where a pixel is twice as high as wide. They keep their proportions now.
 - **Arcade games and alternatives that were left out (#10).** The ROM check looked for the parts of a game only in the first zip of the list (`dino.zip|qsound.zip` found `dino.zip` and never looked into `qsound.zip`), and only by file name. Main looks into every zip of the list and finds a part by its CRC first, so files in a folder of a merged set count, too. The check follows that now, so games and alternatives that start fine are no longer hidden. Rebuild the arcade list to pick it up.
 - **A core whose name begins another one (#7).** With `GBA_20261024_512d970_DB9.rbf` and `GBA_accuracy_20261024_8d3c74d_DB9.rbf` side by side, Main loads the file that sorts last when a core is named by its short name, so GBA started GBA_accuracy. The generated MGL now names the file itself whenever another file of the folder would win the short name.

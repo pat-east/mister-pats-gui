@@ -50,13 +50,14 @@ public:
         std::string path;        // the game's file (to take it off the list of games without a cover)
         bool arcade = false;
         std::string romName;     // Arcade: the ROM's zip name for ScreenScraper
+        int refPlatformId = 0;   // the user's reference to a game of ScreenScraper (looked up by the caller: the picker runs on its own thread)
+        long long refGameId = 0;
     };
     struct Sources {
         TheGamesDBClient *theGamesDb = nullptr;
         ScreenScraperService *screenScraper = nullptr;
         std::function<bool()> screenScraperEnabled;
         std::function<std::string()> screenScraperRegion;
-        std::string indexCacheDir;   // where libretro's cover lists are kept (MediaScraper::kIndexCache)
     };
 
     explicit BoxartChooser(Sources sources);

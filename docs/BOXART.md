@@ -22,8 +22,8 @@ Advance and four are for Arcade. The largest remaining groups are Game Boy Advan
 ## How the scraper works
 
 For each supported system, the scraper downloads the `Named_Boxarts` directory index
-from `thumbnails.libretro.com` and stores it on the MiSTer at
-`/media/fat/mister-pat/scrape-index/`. It matches local game titles against the image
+from `thumbnails.libretro.com` and keeps the names in the cache database on the MiSTer
+(`mister-pat/db/cache.db`, [DATABASE.md](DATABASE.md), section 3). It matches local game titles against the image
 names listed in that index. Arcade titles are first checked for an exact match,
 including their revision.
 
@@ -58,8 +58,7 @@ JPEG/PNG. Arcade still fetches covers only, without background screenshots.
 `thumbnails.libretro.com` stopped listing and serving its files on 2026-11-22 (404 for every
 platform path). libretro keeps the same sets as GitHub repositories (`libretro-thumbnails/<platform>`,
 spaces as `_`). When the thumbnail server cannot give a platform's list, the scraper fetches the
-repository's file list with one GitHub API call, saves it as `<platform>-Named_Boxarts-github.html`
-in `scrape-index/`, and downloads the covers from `raw.githubusercontent.com`. After the first
+repository's file list with one GitHub API call, keeps the names in the cache database, and downloads the covers from `raw.githubusercontent.com`. After the first
 failure in a run, the remaining systems skip the thumbnail server. Without a GitHub login the API
 allows 60 calls an hour; one per platform, cached, is well within that. A repository too large for
 one API answer would give a partial list. When no source can be reached for a system, the result
@@ -120,8 +119,8 @@ The **result** of a box art run is a short list of rows: covers downloaded (and 
 
 **Missing box art** (Settings -> Library) lists the games none of the sources had a cover for, with their system. **A** tries one game again, **Start**
 tries all of them again; that is the box art job over just those games (the same progress and result pages), and it asks the other sources again even
-inside the 30 days. A game that got its cover leaves the list. The list is kept in `/media/fat/mister-pat/boxart-misses.tsv` (system, title, path, and
-when each source was asked); `scrape-misses.txt` is still written as before.
+inside the 30 days. A game that got its cover leaves the list. The list is kept in the cache database (system, title, path, and
+when each source was asked); `logs/scrape-misses.txt` lists those of the last run.
 
 Not checked against the live services (they need your own key and account): the ScreenScraper system id of Arcade (75) and the `box-2D` /
 `mediaJeu.php` request. The TheGamesDB answers are read as in the disc and screenshot lookups, and the parts that need no network are tested
@@ -129,7 +128,7 @@ Not checked against the live services (they need your own key and account): the 
 
 ## Choosing a different box art (0.10.6)
 
-The detail panel of a game (Select) has a row **Set different box art**, the topmost of the rows above Start game (Achievements sits between it and Start game). It is shown when at least one source can
+The detail panel of a game (Select) has a row **Set different box art**, the topmost of the rows above Play (Achievements sits between it and Play). It is shown when at least one source can
 be asked for the game's system: libretro has a cover set for it, or TheGamesDB has a key and a platform for it, or the ScreenScraper.fr switch is on with an
 account. A opens the picker in place of the panel: a spinner and the names of the sources while they answer, then the covers side by side, each with its
 source and what tells it apart (the region, the revision, the entry's title). Left / Right / Up / Down move, A saves the focused cover, B goes back and
@@ -166,19 +165,18 @@ Game Boy Advance `media` folder (about 17,000 files) and about 17 ms in the Nint
 
 To avoid it, the GUI reads the file names of every system's box-art folders into memory once
 (`ArtworkIndex`) and asks that list before it touches the file system. A versioned copy is also
-stored at `/media/fat/mister-pat/boxart-index.tsv`:
+kept in the cache database:
 
 - **At startup:** the GUI reads the saved index. If it is missing, malformed, too large, or from
   an unsupported format, the GUI uses the existing directory scan while the splash screen is up
   and saves the resulting index for the next launch.
 - **After a library reload:** **Settings → Reload saved game list** rebuilds the index in the
-  background and atomically saves it for the next launch. This reloads the saved game database;
+  background and saves it for the next launch. This reloads the saved game database;
   it does not search drives for games. Run it after adding or removing box-art files outside the
   GUI, or after preparing artwork, to refresh the saved index.
 - **Gentle on storage:** a rebuild reads directories one after another with a 50 ms pause after
-  each; only names are read, not image contents. The index file is written once after the rebuild
-  completes, using a temporary file and rename so an interrupted write leaves the previous index
-  intact. Playing or browsing causes no further directory scans for names the index answers.
+  each; only names are read, not image contents. The index is written once after the rebuild
+  completes, in one transaction, so an interrupted write leaves the previous index intact. Playing or browsing causes no further directory scans for names the index answers.
 - **How it is used:** a name that is in the list is opened directly; a name that is not is
   skipped without asking the file system. A folder that is not in the list, or a name with
   non-ASCII characters, is asked the old way, so nothing becomes unavailable because of the
@@ -211,7 +209,7 @@ only its games are checked, which is what makes a targeted run for a single cons
 
 The scraper processes one game per frame. Stopping it leaves completed artwork in place;
 another run fills gaps. System files and BIOS entries are excluded. Unmatched titles are
-written to `/media/fat/mister-pat/scrape-misses.txt`.
+written to `/media/fat/mister-pat/logs/scrape-misses.txt`.
 
 Its ETA is an approximate completion **clock time**: elapsed time since the run began,
 multiplied by `(total games - processed games) / processed games`. It includes download,
@@ -229,6 +227,6 @@ For titles with
 multiple regional versions, the current index often prefers a US cover even when the
 ROM is from another region.
 
-The local audit tool is at [tools/scrape_misses_audit.cpp](../tools/scrape_misses_audit.cpp).
+The local audit tool is at [tools/dev/scrape_misses_audit.cpp](../tools/dev/scrape_misses_audit.cpp).
 It reads a `scrape-misses.txt` file from the MiSTer and writes its detailed results to a
 local report directory, which is excluded from version control.

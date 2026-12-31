@@ -15,6 +15,7 @@
 #include <utility>
 
 #include "app/EmptyPages.h"
+#include "app/SystemNames.h"
 #include "app/GameTab.h"
 #include "app/GridPage.h"
 #include "app/Hints.h"
@@ -342,7 +343,7 @@ private:
         return [this, &list, size](int i, bool onCursor, GridTile &tile) {
             const GameInfo &g = list[size_t(i)];
             tile.label = g.title;
-            tile.sublabel = g.systemName;
+            tile.sublabel = getSystemName(g.systemName, true);
             tile.favorite = g.favorite;
             tile.art = library_.gameArt(g.ref, size, onCursor);
             return true;
@@ -366,7 +367,7 @@ private:
         const int count = int(recent ? recents_.size() : favorites_.size());
         if (count == 0) return;
         const int pos = (recent ? recentCursor_ : favoriteCursor_) + 1;
-        const std::string text = active ? ui::position(pos, count) : std::to_string(count);
+        const std::string text = active && !compactDisplay() ? ui::position(pos, count) : std::to_string(count);   // CRT: the count only, no position
         // The title has the room first; the count only where it fits beside it (a narrow column in large type).
         const ui::TextRole titleRole = compactDisplay() ? ui::TextRole::Body : ui::TextRole::Heading;
         if (compactDisplay() && p.measure(ui::FontRole::Bold, t.size(titleRole), ui::Text::key(titleKey).str()) +

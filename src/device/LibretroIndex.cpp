@@ -1,4 +1,5 @@
 #include "LibretroIndex.h"
+#include "RegionOrder.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -6,12 +7,28 @@
 #include <cstring>
 #include <fstream>
 #include <iterator>
-#include <sys/stat.h>
+#include <sstream>
 #include <unistd.h>
 
 #include "Downloader.h"
+#include "db/Cache.h"
 
 namespace {
+
+constexpr const char *kLists = "cover-list";   // in the cache database
+
+struct TemporaryFile {
+    std::string path;
+    TemporaryFile() {
+        char name[] = "/tmp/mister-pat-index-XXXXXX";
+        const int fd = mkstemp(name);
+        if (fd < 0) return;
+        close(fd);
+        path = name;
+    }
+    ~TemporaryFile() { if (!path.empty()) unlink(path.c_str()); }
+    TemporaryFile(const TemporaryFile &) = delete;
+};
 
 struct Platform {
     const char *key;        // the MiSTer game directory
@@ -129,11 +146,6 @@ std::string decodeHref(const std::string &text) {
         out.push_back(text[i]);
     }
     return out;
-}
-
-bool nonEmptyFile(const std::string &path) {
-    struct stat st {};
-    return lstat(path.c_str(), &st) == 0 && S_ISREG(st.st_mode) && st.st_size > 0;
 }
 
 std::string digitsOf(const std::string &key) {
@@ -310,25 +322,56 @@ std::string LibretroIndex::exactKey(const std::string &title) {
     return out;
 }
 
-int LibretroIndex::regionRank(const std::string &filename) {
-    static const char *kTags[] = {"(USA", "(World", "(Europe", "(Japan"};
-    for (int i = 0; i < 4; ++i)
-        if (filename.find(kTags[i]) != std::string::npos) return i;
-    return 4;
+int LibretroIndex::regionRank(const std::string &filename) { return regions::rankOfName(filename); }
+
+std::string LibretroIndex::preferred(const std::string &match) const {
+    if (match.empty() || regions::artFromFile()) return match;
+    std::string best = match;
+    const auto range = allByKey_.equal_range(normalise(match));
+    for (auto it = range.first; it != range.second; ++it)
+        if (!specialEdition(it->second) && regionRank(it->second) < regionRank(best)) best = it->second;
+    return best;
 }
 
-bool LibretroIndex::parse(const std::string &htmlPath) {
+void LibretroIndex::forget() {
+    byKey_.clear();
+    byExact_.clear();
+    allByKey_.clear();
+    loose_.clear();
+    looseBuilt_ = false;
+}
+
+void LibretroIndex::add(const std::string &name) {
+    byExact_.emplace(exactKey(name), name);
+
+    const std::string key = normalise(name);
+    if (key.empty()) return;
+    allByKey_.emplace(key, name);
+
+    auto existing = byKey_.find(key);
+    if (existing == byKey_.end()) byKey_[key] = name;
+    else if (std::make_pair(specialEdition(name), regionRank(name)) < std::make_pair(specialEdition(existing->second), regionRank(existing->second)))
+        existing->second = name;   // a plain release before a store edition or a beta, then the region
+}
+
+bool LibretroIndex::load(const std::string &list) {
+    db::cache::Item item;
+    if (!db::cache::get(kLists, list, item)) return false;
+    forget();
+    std::istringstream in(item.value);
+    for (std::string name; std::getline(in, name);) add(name);
+    return !byKey_.empty();
+}
+
+bool LibretroIndex::parse(const std::string &htmlPath, std::string *names) {
     std::ifstream in(htmlPath);
     if (!in) {
         error_ = "cannot read the downloaded index";
         return false;
     }
 
-    byKey_.clear();
-    byExact_.clear();
-    allByKey_.clear();
-    loose_.clear();
-    looseBuilt_ = false;
+    forget();
+    if (names) names->clear();
 
     std::string line;
     while (std::getline(in, line)) {
@@ -344,18 +387,8 @@ bool LibretroIndex::parse(const std::string &htmlPath) {
             if (href.size() < 5 || href.compare(href.size() - 4, 4, ".png") != 0) continue;
 
             const std::string name = decodeHref(href.substr(0, href.size() - 4));
-            byExact_.emplace(exactKey(name), name);
-
-            const std::string key = normalise(name);
-            if (key.empty()) continue;
-            allByKey_.emplace(key, name);
-
-            auto existing = byKey_.find(key);
-            if (existing == byKey_.end()) byKey_[key] = name;
-            else if (regionRank(name) < regionRank(existing->second) ||
-                     (regionRank(name) == regionRank(existing->second) &&
-                      specialEdition(existing->second) && !specialEdition(name)))
-                existing->second = name;
+            add(name);
+            if (names && name.find('\n') == std::string::npos) *names += name + '\n';
         }
     }
 
@@ -456,7 +489,7 @@ std::string LibretroIndex::imageUrl(const std::string &folder, const std::string
 }
 
 bool LibretroIndex::open(const std::string &platform, Downloader &downloader,
-                         const std::string &cacheDir, const std::string &mediaFolder,
+                         const std::string &mediaFolder,
                          const std::atomic<bool> *cancel, bool requireVerifiedTls,
                          bool allowGithubFallback) {
     error_.clear();
@@ -472,15 +505,31 @@ bool LibretroIndex::open(const std::string &platform, Downloader &downloader,
         return false;
     }
 
-    mkdir(cacheDir.c_str(), 0777);
+    // One saved list per platform and folder. Re-using it is what makes a second scrape run
+    // cost nothing but the images that are missing.
+    const std::string list = platform + "/" + mediaFolder + (requireVerifiedTls ? "/verified" : "");
+    const std::string githubList = platform + "/" + mediaFolder + "/github";
+    if (load(list)) return true;
+    if (allowGithubFallback && load(githubList)) {
+        github_ = true;
+        return true;
+    }
 
-    // The cache is a file per platform, kept on the card rather than the game drive. Re-using
-    // it is what makes a second scrape run cost nothing but the images that are missing.
-    std::string cacheName;
-    for (char c : platform) cacheName.push_back((c == '/' || c == ' ') ? '_' : c);
-    const std::string cached = cacheDir + "/" + cacheName + "-" + mediaFolder +
-                               (requireVerifiedTls ? "-verified" : "") + ".html";
-    const std::string cachedGithub = cacheDir + "/" + cacheName + "-" + mediaFolder + "-github.html";
+    // The listing is downloaded into memory, its names are saved and the file goes again.
+    const TemporaryFile listing;
+    if (listing.path.empty()) {
+        error_ = "no temporary file for the index";
+        return false;
+    }
+    const auto take = [&](const std::string &key) {
+        std::string names;
+        if (!parse(listing.path, &names)) {
+            error_ = "the index could not be read";
+            return false;
+        }
+        db::cache::put(kLists, {key, "", names});
+        return true;
+    };
 
     const auto fetchIndex = [&]() {
         const std::string url = std::string(kHost) + "/" +
@@ -488,7 +537,7 @@ bool LibretroIndex::open(const std::string &platform, Downloader &downloader,
         // Generous: this is 2.5 MB of directory listing for a big platform, once.
         if (requireVerifiedTls) {
             int httpStatus = 0;
-            if (downloader.fetchWithStatus(url, cached, httpStatus, 120, cancel,
+            if (downloader.fetchWithStatus(url, listing.path, httpStatus, 120, cancel,
                                            8u * 1024u * 1024u, true) && httpStatus == 200)
                 return true;
             error_ = cancel && cancel->load() ? "cancelled" :
@@ -497,7 +546,7 @@ bool LibretroIndex::open(const std::string &platform, Downloader &downloader,
                       "; reason=" + downloader.lastError());
             return false;
         }
-        if (downloader.fetch(url, cached, 120)) return true;
+        if (downloader.fetch(url, listing.path, 120)) return true;
         error_ = "could not fetch the index: " + downloader.lastError();
         return false;
     };
@@ -511,41 +560,20 @@ bool LibretroIndex::open(const std::string &platform, Downloader &downloader,
                                 "/git/trees/master?recursive=1";
         unlink(tree);
         const bool ok = downloader.fetch(url, tree, 120) &&
-                        writeListingFromTree(tree, mediaFolder, cachedGithub);
+                        writeListingFromTree(tree, mediaFolder, listing.path);
         unlink(tree);
         if (!ok) {
-            unlink(cachedGithub.c_str());
             error_ = "the cover list could not be fetched (thumbnail server and GitHub)";
             return false;
         }
         return true;
     };
 
-    if (nonEmptyFile(cached) && parse(cached)) return true;
-    if (allowGithubFallback && nonEmptyFile(cachedGithub) && parse(cachedGithub)) {
-        github_ = true;
-        return true;
-    }
-
-    // A truncated or obsolete listing must not poison the local cache indefinitely. Drop
-    // it and retry once from the source; network failures still leave the scrape usable via
-    // other metadata providers.
-    unlink(cached.c_str());
-    if (!(allowGithubFallback && g_libretroServerFailed.load()) && fetchIndex()) {
-        if (!parse(cached)) {
-            error_ = "the index could not be read";
-            return false;
-        }
-        return true;
-    }
+    if (!(allowGithubFallback && g_libretroServerFailed.load()) && fetchIndex()) return take(list);
     if (!allowGithubFallback) return false;
 
     g_libretroServerFailed = true;
-    if (!fetchFromGithub()) return false;
-    if (!parse(cachedGithub)) {
-        error_ = "the index could not be read";
-        return false;
-    }
+    if (!fetchFromGithub() || !take(githubList)) return false;
     github_ = true;
     error_.clear();
     return true;

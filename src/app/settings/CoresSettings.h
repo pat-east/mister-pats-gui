@@ -1,7 +1,7 @@
 #pragma once
 
 // Cores category: what concerns the cores themselves. General (Core and MRA updates), Disc (Disc drive status, Install/update Disc cores) and one
-// group per core that has a setting of its own (Core - Commodore 64: start a disk automatically).
+// group per core that has a setting of its own (Core - Arcade: the three extra sources of the updates, Skip verification, Clear MRA cache; Core - Commodore 64: start a disk automatically).
 // The rows moved here from Library (Core and MRA updates) and System (the two Disc rows); their pages and flows stay where they were
 // (library/CoreFlow.cpp, SystemSettings::openDiscPage, system/DiscInstallFlow.cpp), and the services are the same ones (library, system,
 // interface). The Disc cores row's status text is kept up to date by SystemSettings::refresh in MenuState.

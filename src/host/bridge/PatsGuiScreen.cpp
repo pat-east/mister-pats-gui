@@ -1,3 +1,5 @@
+#include "bridge/RaAnswer.h"
+#include "RegionOrder.h"
 #include "MainBinary.h"
 #include "bridge/PatsGuiScreen.h"
 #include "bridge/LineSqueeze.h"
@@ -5,6 +7,7 @@
 #include "Image.h"
 #include "bridge/ImageConvert.h"
 #include "DebugLog.h"
+#include "Storage.h"
 #include "Version.h"
 #include "bridge/AppLibraryAdapter.h"
 #include "bridge/LookBridge.h"
@@ -121,6 +124,9 @@ PatsGuiScreen::PatsGuiScreen(Context &context, std::function<void()> onClose)
     : context_(context), onClose_(std::move(onClose)) {}
 
 void PatsGuiScreen::open(bool atStart) {
+    // The adapters made below register what they run (Context::busyProbes). Those of the adapters they replace would point at
+    // deleted objects, and the screensaver asks every one of them once the GUI has been idle for a while.
+    context_.busyProbes.clear();
     // Fall back to generic sample data when the real library is not ready (nothing scanned yet).
     if (AppLibraryAdapter::ready(context_)) library_.reset(new AppLibraryAdapter(context_));
     else library_.reset(new patsgui::SampleLibrary());
@@ -151,6 +157,11 @@ void PatsGuiScreen::open(bool atStart) {
 
 void PatsGuiScreen::startFirstRun() {
     firstRunSeen_ = patsgui::startFirstRun(state_);
+    dirty_ = true;
+}
+
+void PatsGuiScreen::startMigration() {
+    firstRunSeen_ = patsgui::startMigration(state_);
     dirty_ = true;
 }
 
@@ -193,7 +204,7 @@ void PatsGuiScreen::ensureResources(int width, int height) {
         // A 15 kHz screen: the GUI is laid out for twice the lines and squeezed afterwards, inside a safe area (a CRT hides some of its edges).
         designHeight = height * 2;
         width -= 2 * lines240::kSafeX;
-        height = designHeight - 2 * lines240::kSafeY;
+        height = designHeight - lines240::kSafeY;
     }
     if (canvas_ && canvas_->width() == width && canvas_->height() == height) return;
     registerStrings();
@@ -246,24 +257,13 @@ void PatsGuiScreen::answerApiCalls() {
             patsgui::GameRef ref;
             ref.system = args["system"].asString();
             ref.id = args["game"].asString();
+            if (args["refresh"].boolean) adapter->refreshGameAchievements(ref, args["version"].asString());
             const patsgui::RaGameProgress progress = adapter->gameAchievements(ref, args["version"].asString());
             using Phase = patsgui::RaGameProgress::Phase;
             api::JsonWriter j;
             j.beginObject().key("phase").value(progress.phase == Phase::Working ? "searching" : progress.phase == Phase::Ready ? "ready"
                                                   : progress.phase == Phase::NoSet ? "notFound" : progress.phase == Phase::Failed ? "failed" : "unsupported");
-            if (progress.phase == Phase::Ready) {
-                j.key("title").value(progress.title).key("earned").value(long(progress.earned)).key("total").value(long(progress.total))
-                    .key("pointsEarned").value(long(progress.pointsEarned)).key("pointsTotal").value(long(progress.pointsTotal)).key("items").beginArray();
-                auto item = [&](const patsgui::RaGameAchievement &a, bool earned) {
-                    j.beginObject().key("title").value(a.title).key("description").value(a.description).key("points").value(long(a.points)).key("earned").value(earned);
-                    if (earned && !a.earned.empty()) j.key("earnedOn").value(a.earned);
-                    if (earned) j.key("hardcore").value(a.hardcore);
-                    j.endObject();
-                };
-                for (const auto &a : progress.achieved) item(a, true);
-                for (const auto &a : progress.notAchieved) item(a, false);
-                j.endArray();
-            }
+            if (progress.phase == Phase::Ready) apigui::writeAchievements(j, progress);
             j.endObject();
             status = 200;
             body = j.str();
@@ -287,6 +287,9 @@ void PatsGuiScreen::answerApiCalls() {
                 }
             }
         }
+        else if (call.op == "profile") {
+            status = apigui::profileGet(settingsAdapters_ ? settingsAdapters_->services().retroAchievementsService : nullptr, body);
+        }
         else if (call.op.compare(0, 11, "credentials") == 0 && parsed) {
             patsgui::RetroAchievementsService *ra = settingsAdapters_ ? settingsAdapters_->services().retroAchievementsService : nullptr;
             const std::string provider = args["provider"].asString();
@@ -300,8 +303,19 @@ void PatsGuiScreen::answerApiCalls() {
             patsgui::LibraryService *service = settingsAdapters_ ? settingsAdapters_->services().libraryService : nullptr;
             const std::string job = args["job"].asString();
             if (call.op == "job.get") status = apigui::jobGet(service, job, body);
+            else if (call.op == "job.start" && refreshJob_.running())
+                body = "{\"type\":\"about:blank\",\"title\":\"A game is being refreshed\",\"status\":409,\"code\":\"busy\"}", status = 409;
             else if (call.op == "job.start") { status = apigui::jobStart(service, job, call.args, body); apiJobsWatch_ = true; }
             else if (call.op == "job.cancel") status = apigui::jobCancel(service, job, body);
+        }
+        else if (call.op.compare(0, 8, "folders.") == 0 && parsed) {
+            patsgui::LibraryService *service = settingsAdapters_ ? settingsAdapters_->services().libraryService : nullptr;
+            if (call.op == "folders.get") status = apigui::gameFoldersGet(service, body);
+            else if (call.op == "folders.put") status = apigui::gameFoldersPut(service, call.args, body);
+        }
+        else if (call.op == "refresh.start" && adapter && parsed) {
+            patsgui::LibraryService *service = settingsAdapters_ ? settingsAdapters_->services().libraryService : nullptr;
+            status = refreshJob_.start(context_, *adapter, apigui::jobsRunning(service), args, body);
         }
         else if (call.op == "arcade.verdicts") status = apigui::arcadeVerdicts(library_.get(), body);
         else if (call.op.compare(0, 5, "disc.") == 0 && parsed) {
@@ -315,7 +329,7 @@ void PatsGuiScreen::answerApiCalls() {
         else if (call.op == "update.check") status = apigui::updateCheck(context_, body);
         else if (call.op == "update.install") status = apigui::updateInstall(context_, body);
         else if (call.op == "update.cancel") status = apigui::updateCancel(context_, body);
-        else if (call.op == "settings.get") status = apigui::settingsGet(context_, body);
+        else if (call.op == "settings.get") status = apigui::settingsGet(context_, settingsAdapters_ ? &settingsAdapters_->services() : nullptr, body);
         else if (call.op == "backup.restore") {
             bool changed = false;
             status = apigui::backupRestore(context_, call.args, body, changed);
@@ -323,7 +337,7 @@ void PatsGuiScreen::answerApiCalls() {
         }
         else if (call.op == "settings.patch" && parsed) {
             bool changed = false;
-            status = apigui::settingsPatch(context_, call.args, body, changed);
+            status = apigui::settingsPatch(context_, settingsAdapters_ ? &settingsAdapters_->services() : nullptr, call.args, body, changed);
             if (changed) dirty_ = true;
         }
         api::writeGuiReply(api::kInboxDir, call.id, status, body);
@@ -342,10 +356,21 @@ void PatsGuiScreen::update(float deltaSeconds) {
             context_.favorites.load();
             context_.history.load();
             context_.playlists.load();
+            // Games renamed, merged or split (docs/CURATION.md): the lists are built anew.
+            db::Database *database = context_.library.usingSqlite() ? storage::database() : nullptr;
+            if (database && db::curationSeq(*database) != curationSeq_) {
+                curationSeq_ = db::curationSeq(*database);
+                context_.library.dropGames();
+                ++context_.libraryRevision;
+            }
             if (library_) library_->refresh();
             dirty_ = true;
         }
         if (api::hasGuiCalls(api::kInboxDir)) answerApiCalls();
+        if (refreshJob_.running()) {
+            auto *adapter = dynamic_cast<AppLibraryAdapter *>(library_.get());
+            if (adapter && refreshJob_.step(context_, *adapter)) dirty_ = true;
+        }
         if (apiJobsWatch_ && settingsAdapters_) {
             // The end of a scan or a job is handled in the service's update() (it reloads the game list); nobody calls it while another tab is shown.
             patsgui::LibraryService *service = settingsAdapters_->services().libraryService;
@@ -375,6 +400,11 @@ void PatsGuiScreen::update(float deltaSeconds) {
     if (firstRunSeen_ && !patsgui::firstRunActive(state_)) {
         firstRunSeen_ = false;
         open(true);
+    }
+    if (!databaseSaid_ && !splash_ && storage::databaseUnavailable()) {
+        databaseSaid_ = true;
+        state_.notice.toast(ui::Text::data("Database cannot be opened. Showing your files."), ui::Tone::Warning, 15.0f);
+        dirty_ = true;
     }
     // The screen was opened with sample data (nothing scanned yet) and a scan has built the library since: the real games show after the next start.
     if (!sampleHinted_ && !splash_ && library_ && !dynamic_cast<AppLibraryAdapter *>(library_.get()) && AppLibraryAdapter::ready(context_)) {
@@ -457,16 +487,26 @@ void PatsGuiScreen::update(float deltaSeconds) {
         patsgui::NetworkLink link;
         networkState(address, link);
         if (address != values_.address || link != values_.link) {
-            // The network came up after the GUI (half a minute after power-on): a profile that failed for lack of it is asked for once now,
-            // not on a timer. refreshProfile does nothing without a key, while a request is out, or when the saved answer is fresh.
-            if (values_.link == patsgui::NetworkLink::Offline && link != patsgui::NetworkLink::Offline && settingsAdapters_)
-                if (patsgui::RetroAchievementsService *ra = settingsAdapters_->services().retroAchievementsService) ra->refreshProfile(false);
             values_.address = address;
             values_.link = link;
             dirty_ = true;
         }
         networkTimer_ = link == patsgui::NetworkLink::Offline ? 3.0f : 10.0f;
     }
+    // The network came up after the GUI (half a minute after power-on). Seen here, whichever of the two looks above found it.
+    const int online = values_.link != patsgui::NetworkLink::Offline ? 1 : 0;
+    if (online == 1 && online_ == 0) {
+        // A profile that failed for lack of the network is asked for once now, not on a timer. refreshProfile does nothing without a key,
+        // while a request is out, or when the saved answer is fresh.
+        if (settingsAdapters_)
+            if (patsgui::RetroAchievementsService *ra = settingsAdapters_->services().retroAchievementsService) ra->refreshProfile(false);
+        // A CRT shows no network line (240p) or a small one: say it (bottom right).
+        if (state_.compact) {
+            state_.notice.toast(ui::Text::key("nav.network.connected"));
+            dirty_ = true;
+        }
+    }
+    online_ = online;
     // Developer mode (hidden): CPU and RAM use in the footer, sampled every 2 s from /proc (no storage access).
     patsgui::DeveloperService *dev = settingsAdapters_ ? patsgui::usable(settingsAdapters_->services().developerService) : nullptr;
     if (dev && dev->developerMode()) {
@@ -611,6 +651,11 @@ PatsGuiScreen::Presentation PatsGuiScreen::renderFull(int width, int height, boo
 PatsGuiScreen::Presentation PatsGuiScreen::renderLogical(int width, int height, bool fullRedraw,
                                                          std::vector<ui::Rect> &regions) {
     regions.clear();
+    if (patsgui::systemRegion() != regions::primary()) {   // the systems are called by the first region of the settings
+        patsgui::systemRegion() = regions::primary();
+        dirty_ = true;
+        fullRedraw = true;
+    }
     {   // Compact display (CRT.md prototype): chosen by the framebuffer, the way Auto will: a screen of 600 lines or less.
         // Before ensureResources(): the tab icons are made at a size that depends on it.
         const bool compact = height <= 600;
@@ -670,6 +715,26 @@ PatsGuiScreen::Presentation PatsGuiScreen::renderLogical(int width, int height, 
     return fullRedraw ? Presentation::Whole : Presentation::Regions;
 }
 
+namespace {
+// For the developer mode's log. A typed character is only "text": passwords and keys are typed with the same actions.
+const char *actionName(Action action) {
+    static const char *const names[] = {"None", "Up", "Down", "Left", "Right", "Confirm", "Start", "Back", "Select", "MenuChord", "X",
+                                        "ToggleFavorite", "RemoveRecent", "CycleView", "TabPrev", "TabNext", "JumpPrev", "JumpNext",
+                                        "Profile", "Quit", "Search", "Delete"};
+    static_assert(sizeof(names) / sizeof(names[0]) == size_t(Action::Delete) + 1, "a name for every action");
+    char typed;
+    int tab;
+    if (isTextAction(action, typed)) return "text";
+    if (isTabAction(action, tab)) return "tab number";
+    return size_t(action) < sizeof(names) / sizeof(names[0]) ? names[size_t(action)] : "?";
+}
+const char *tabName(patsgui::Tab tab) {
+    static const char *const names[] = {"Disc", "Home", "Favorites", "Playlists", "Systems", "Arcade", "Games", "Settings", "Profile"};
+    static_assert(sizeof(names) / sizeof(names[0]) == size_t(patsgui::Tab::Count), "a name for every tab");
+    return names[size_t(tab)];
+}
+}  // namespace
+
 void PatsGuiScreen::handle(Action action) {
     if (splash_) return;   // the splash is not interactive; Back works once the shell is up
     {   // latency probe: stamped here, closed in notePresent() when the frame that shows the result is on the framebuffer
@@ -677,6 +742,13 @@ void PatsGuiScreen::handle(Action action) {
         ++input_.keys;
         if (keyStamps_.size() < 16) keyStamps_.push_back(nowSeconds());
     }
+    // Developer mode: every input with where it went, so that a crash can be told from what was done before it.
+    patsgui::DeveloperService *dev = settingsAdapters_ ? patsgui::usable(settingsAdapters_->services().developerService) : nullptr;
+    const bool trace = dev && dev->developerMode();
+    const patsgui::Tab tabBefore = state_.tab;
+    if (trace)
+        DebugLog::info(std::string("dev: input ") + actionName(action) + " on " + tabName(tabBefore) +
+                       (patsgui::firstRunActive(state_) ? " (first run or library update)" : ""));
     patsgui::Event event;
     switch (action) {
         case Action::TabPrev: event = patsgui::Event::TabPrev; break;
@@ -705,12 +777,16 @@ void PatsGuiScreen::handle(Action action) {
         case Action::Search:  event = patsgui::Event::Search; break;
         case Action::Delete:  event = patsgui::Event::X; break;   // Backspace in a keyboard: the delete key of the dialog
         default: {
+            int tab;
+            if (isTabAction(action, tab)) { event = patsgui::tabNumberEvent(tab); break; }
             char typed;
             if (!isTextAction(action, typed)) return;
             event = patsgui::textEvent(typed);
         }
     }
-    if (patsgui::handle(state_, event)) {
+    const bool close = patsgui::handle(state_, event);
+    if (trace && state_.tab != tabBefore) DebugLog::info(std::string("dev: tab ") + tabName(state_.tab));
+    if (close) {
         if (onClose_) onClose_();
         return;
     }

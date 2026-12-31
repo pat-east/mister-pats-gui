@@ -5,7 +5,8 @@
 //
 // Supported, because their rule is "the file, minus a known header": SNES (3, copier header of 512 bytes when size % 1024 == 512), NES (7, 16-byte iNES
 // header and a 512-byte trainer), Mega Drive (1), Game Boy (4), Game Boy Color (6), Game Boy Advance (5), Master System (11), Game Gear (15), all by
-// the whole file. Disc systems, N64, Arcade and the rest are not supported here (they need rcheevos' own rules).
+// the whole file. PlayStation (12) from a .cue, .iso or .bin image: the boot program named in SYSTEM.CNF. Other disc systems, chd images, N64,
+// Arcade and the rest are not supported here (they need rcheevos' own rules).
 
 #include <string>
 

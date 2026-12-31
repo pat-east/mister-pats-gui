@@ -3,14 +3,24 @@
 #include <fstream>
 #include <sstream>
 
+#include "Paths.h"
 #include "SafeFileWrite.h"
+#include "SettingsText.h"
+#include "Storage.h"
 
 namespace {
 const char *kHeader = "mister-pat core-associations 1";
+constexpr const char *kDeviceFile = MISTER_PAT_ROOT "/core-associations.txt";
 }
 
 void CoreAssociations::load() {
     choices_.clear();
+    std::map<std::string, std::string> options;
+    db::Database *database = storage::settings(file_, kDeviceFile);
+    if (database && db::values(*database, db::Store::Options, settingstext::kCores, options)) {
+        for (const auto &option : options) choices_[option.first.substr(std::string(settingstext::kCores).size())] = option.second;
+        return;
+    }
     std::ifstream in(file_);
     std::string line;
     if (!in || !std::getline(in, line) || line != kHeader) return;
@@ -46,6 +56,11 @@ std::string CoreAssociations::coreFor(const std::string &systemKey, const std::s
 }
 
 bool CoreAssociations::save() const {
+    if (db::Database *database = storage::settings(file_, kDeviceFile)) {
+        std::map<std::string, std::string> options;
+        for (const auto &choice : choices_) options[settingstext::kCores + choice.first] = choice.second;
+        if (db::replaceValues(*database, db::Store::Options, settingstext::kCores, options)) return true;
+    }
     std::ostringstream out;
     out << kHeader << "\n";
     for (const auto &choice : choices_) out << choice.first << "\t" << choice.second << "\n";

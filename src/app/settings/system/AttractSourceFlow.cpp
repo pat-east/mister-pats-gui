@@ -3,6 +3,7 @@
 // The choice is stored as "all", "favorites", "recent" or "system:<NAME>" (Preferences::attractSource).
 
 #include "app/settings/SystemService.h"
+#include "app/SystemNames.h"
 #include "app/settings/system/SystemFlows.h"
 
 namespace patsgui {
@@ -82,7 +83,7 @@ std::string attractSourceLabel(const std::string &source, const SystemService *s
     }
     if (source == "favorites") return c.tr("settings.system.attract.src.favorites");
     if (source == "recent") return c.tr("settings.system.attract.src.recent");
-    if (source.compare(0, 7, "system:") == 0 && source.size() > 7) return source.substr(7);
+    if (source.compare(0, 7, "system:") == 0 && source.size() > 7) return getSystemName(source.substr(7));
     return c.tr("settings.system.attract.src.all");
 }
 

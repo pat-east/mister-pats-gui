@@ -11,7 +11,7 @@ Kiosk mode locks the **Settings** tab behind a 4-digit PIN. Browsing, starting g
 ## What you need
 
 1. A 4-digit PIN you choose (digits only).
-2. An SD card that can be written to. The PIN is kept in the file `kiosk.txt` in the `mister-pat` folder. The file is the switch: it exists, Kiosk mode is on.
+2. An SD card that can be written to. The PIN is kept there, with your settings.
 
 ## Turn it on
 
@@ -40,7 +40,7 @@ Kiosk mode locks the **Settings** tab behind a 4-digit PIN. Browsing, starting g
 
 ## Forgot the PIN?
 
-Delete the file over SSH: `rm /media/fat/mister-pat/kiosk.txt`. The GUI notices within a few seconds and Settings open without a PIN. A file that holds no valid 4-digit PIN counts as off, so a broken file never locks you out.
+Over SSH: `echo > /media/fat/mister-pat/kiosk.txt`. The GUI notices within a few seconds and Settings open without a PIN. A file that holds no valid 4-digit PIN counts as off, so a broken file never locks you out.
 
 ## Good to know
 

@@ -716,7 +716,7 @@ MiSTer_ConsoleMode           (main binary, FIFO)
 If you terminate the renderer, the script session ends and the main binary switches the overlay
 **off** — your own application keeps running but is invisible. The right move is to only
 **suspend** the renderer (`kill -STOP`) and resume it later. That is exactly what
-[`tools/run-gui.sh`](../tools/run-gui.sh) does.
+[`tools/dev/run-gui.sh`](../tools/dev/run-gui.sh) does.
 
 **2. The console has to go into graphics mode.** Otherwise the kernel draws the cursor and
 terminal output into the same framebuffer. `KDSETMODE`/`KD_GRAPHICS` on `/dev/tty0`.

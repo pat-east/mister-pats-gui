@@ -163,7 +163,7 @@ const SystemFile kSystemFiles[] = {
     {"AO486", "boot0"}, {"AO486", "boot1"}, {"AO486", "boot1_opensource"},
     {"AO486", "imgset"}, {"AO486", "MISTERFB"}, {"AO486", "misterfs"},
     {"AO486", "modem9x"}, {"AO486", "mpuctl"}, {"AO486", "sbctl"},
-    {"AO486", "sysctl"},
+    {"AO486", "sysctl"}, {"AO486", "MFSLFN"},   // the long file name driver (drv/MFSLFN.INF and .VXD) that MiSTer added in December 2026
     {"X68000", "BLANK_disk_X68000"}, {"ZXNext", "boot"},
     {"Jaguar", "boot"}, {"Jaguar", "boot1"}, {"Jaguar", "boot2"},
     {"Intellivision", "boot0"}, {"Intellivision", "boot1"},
@@ -181,7 +181,7 @@ const SystemFile kSystemFiles[] = {
     {"MACPLUS", "Disk605"}, {"MACLC", "Disk605"}, {"MACLC", "341-0740_AppleLCTwistedPair"}, {"MACLC", "BlueSCSI Toolkit for MiSTer"}, {"NEOGEO", "uni-bios"}, {"NeoGeo-CD", "neocd"}, {"NeoGeo-CD", "top-sp1"},
     {"NeoGeo-CD", "uni-bioscd"}, {"N64", "N64-database"}, {"SNES", "bsx_bios"}, {"QL", "minerva+qlsd_ql"},
     {"SGB", "Super Game Boy"}, {"SGB", "Super Game Boy 2"}, {"TGFX16-CD", "cd_bios"}, {"TSConf", "SDCard"},
-    {"TSConf", "alt_roms"}, {"Spectrum", "dsdd720k.dsk"}, {"TI-99_4A", "NVRAM"},
+    {"TSConf", "alt_roms"}, {"Spectrum", "dsdd720k.dsk"}, {"TI-99_4A", "NVRAM"}, {"Sun-2", "Sun-2_mkidprom"},
     // Test and diagnostic ROMs (owner request 2026-12-12): hardware testers, controller tests and service cartridges are tools, not
     // games, and a list of games has no use for them. The ones found on the owner's card; "240p Test Suite" is matched on every
     // system by isSupportFilePattern().
@@ -214,7 +214,8 @@ std::string extensionOf(const std::string &filename) {
 // Support files of the cores that are never games, whatever the system (the owner's rule, built from the
 // systems of a real card): boot ROMs ("boot", "boot0", "boot1_opensource", "boot.rom_rc196", "BOOT.ROM"),
 // blank media ("Empty.d64", "empty_hdd.zip", "empty.rom", "blank.zip", "BLANK_disk_X68000", "BlankTape-4K"),
-// core bitstreams in a games folder (any ".rbf", "NeXT_*"), helper scripts (".sh") and the 240p Test Suite. A game that merely
+// core bitstreams in a games folder (any ".rbf", "NeXT_*"), helper scripts (".sh"), the save memory a core writes there
+// (".nvr": a Mac's PRAM and the like, ".eep": an EEPROM) and the 240p Test Suite. A game that merely
 // starts with these letters ("Bootleg", "Emptiness") is not matched: the name must end or continue with
 // a separator after the prefix.
 bool isSupportFilePattern(const std::string &base) {
@@ -231,7 +232,7 @@ bool isSupportFilePattern(const std::string &base) {
     // The "240p Test Suite" exists for many systems under slightly different names ("240p Test Suite", "240pTestSuite-NES").
     if (name.compare(0, 15, "240p test suite") == 0 || name.compare(0, 13, "240ptestsuite") == 0) return true;
     const std::string ext = extensionOf(name);
-    if (ext == "rbf" || ext == "sh") return true;
+    if (ext == "rbf" || ext == "sh" || ext == "nvr" || ext == "eep") return true;
     return name.compare(0, 5, "next_") == 0;
 }
 
@@ -291,6 +292,16 @@ std::string SystemCatalog::keyFor(const std::string &directoryName) {
     const std::string name = CoreIndex::normalise(directoryName);
     for (const FolderAlias &alias : kFolderAliases)
         if (name == CoreIndex::normalise(alias.dir)) return alias.key;
+    // A folder that differs from a system only in how it is written (games/Neogeo) is that system, spelled as the catalog does. One
+    // the catalog has in this very spelling stays ("snes" beside "SNES").
+    for (const Alias &alias : kNames)
+        if (directoryName == alias.dir) return directoryName;
+    for (const Extensions &e : kExtensions)
+        if (directoryName == e.dir) return directoryName;
+    for (const Alias &alias : kNames)
+        if (name == CoreIndex::normalise(alias.dir)) return alias.dir;
+    for (const Extensions &e : kExtensions)
+        if (name == CoreIndex::normalise(e.dir)) return e.dir;
     return directoryName;
 }
 

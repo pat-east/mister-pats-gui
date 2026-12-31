@@ -9,6 +9,7 @@
 #include <chrono>
 #include <random>
 #include <set>
+#include <strings.h>
 
 #include "GameFacts.h"
 #include "GameSearch.h"
@@ -86,20 +87,57 @@ void writeSystem(JsonWriter &j, const LibSystem &s) {
         .key("gameCount").value(s.gameCount).key("hidden").value(s.hidden).key("arcade").value(s.arcade).key("hasCore").value(s.hasCore).endObject();
 }
 
-void writeGame(JsonWriter &j, const LibSystem &system, const LibGame &g, const std::set<std::string> &favorites) {
-    bool favorite = favorites.count(g.path) > 0;
-    for (const LibVersion &v : g.versions) favorite = favorite || favorites.count(v.path) > 0;
-    j.beginObject().key("uid").value(gameUidOf(system.name, g.path)).key("systemId").value(systemIdOf(system.name)).key("gameId").value(gameIdOf(g.path)).key("title").value(g.title)
-        .key("systemName").value(system.name).key("favorite").value(favorite)
-        .key("versionCount").value(long(g.versions.empty() ? 1 : g.versions.size()));
-    if (!g.facts.year.empty()) j.key("year").value(g.facts.year);
-    j.endObject();
-}
-
 bool hasAny(const LibGame &g, const std::set<std::string> &paths) {
     if (paths.count(g.path)) return true;
     for (const LibVersion &v : g.versions) if (paths.count(v.path)) return true;
     return false;
+}
+
+// What a list shows of one game. A search over every system holds these instead of the whole LibGame.
+struct GameRow {
+    const LibSystem *system;
+    std::string path, title, year;
+    long versionCount;
+    bool favorite;
+    double rank;   // sort=year or sort=rating; 0 in title order
+    long seq;      // position in the walk over the systems, so equal titles keep one order from page to page
+};
+
+GameRow rowOf(const LibSystem &system, const LibGame &g, const std::set<std::string> &favorites) {
+    return {&system, g.path, g.title, g.facts.year, long(g.versions.empty() ? 1 : g.versions.size()), hasAny(g, favorites), 0, 0};
+}
+
+void writeRow(JsonWriter &j, const GameRow &g) {
+    j.beginObject().key("uid").value(gameUidOf(g.system->name, g.path)).key("systemId").value(systemIdOf(g.system->name)).key("gameId").value(gameIdOf(g.path)).key("title").value(g.title)
+        .key("systemName").value(g.system->name).key("favorite").value(g.favorite)
+        .key("versionCount").value(g.versionCount);
+    if (!g.year.empty()) j.key("year").value(g.year);
+    const std::string entry = entryIdOf(g.path);
+    if (!entry.empty()) j.key("entryId").value(entry);
+    j.endObject();
+}
+
+void writeGame(JsonWriter &j, const LibSystem &system, const LibGame &g, const std::set<std::string> &favorites) {
+    writeRow(j, rowOf(system, g, favorites));
+}
+
+enum class Sort { Title, Year, Rating };
+
+// Oldest year first, best rating first; games without the fact come last.
+double rankOf(Sort sort, const LibFacts &f) {
+    if (sort == Sort::Year) {
+        const int year = gamefacts::firstNumber(f.year);
+        return year > 0 ? year : 1e9;
+    }
+    if (sort == Sort::Rating) return f.rating.empty() ? 1e9 : -std::atof(f.rating.c_str());
+    return 0;
+}
+
+// Titles compare as in the GUI: without case.
+bool rowLess(const GameRow &a, const GameRow &b) {
+    if (a.rank != b.rank) return a.rank < b.rank;
+    const int c = strcasecmp(a.title.c_str(), b.title.c_str());
+    return c != 0 ? c < 0 : a.seq < b.seq;
 }
 
 const LibSystem *findSystem(const std::vector<LibSystem> &all, const std::string &id) {
@@ -109,15 +147,13 @@ const LibSystem *findSystem(const std::vector<LibSystem> &all, const std::string
 
 Response notFound(const char *what) { return Api::problem(404, "not_found", what); }
 
-Response page(const LibSystem *only, const std::vector<std::pair<const LibSystem *, LibGame>> &items, long total, long offset, long limit, bool more,
-              const std::set<std::string> &favorites, bool withMore) {
+Response page(const std::vector<GameRow> &items, long total, long offset, long limit, bool more, bool withMore) {
     JsonWriter j;
     j.beginObject().key("items").beginArray();
-    for (const auto &item : items) writeGame(j, *item.first, item.second, favorites);
+    for (const GameRow &item : items) writeRow(j, item);
     j.endArray().key("total").value(total).key("offset").value(offset).key("limit").value(limit);
     if (withMore) j.key("more").value(more);
     j.endObject();
-    (void)only;
     return json(j);
 }
 
@@ -178,16 +214,16 @@ Response systemGames(LibrarySource &source, const LibSystem &system, const Reque
     const std::vector<LibGame> games = source.gamesOf(system.name);
     const std::vector<std::string> fav = source.favoritePaths();
     const std::set<std::string> favorites(fav.begin(), fav.end());
-    std::vector<std::pair<const LibSystem *, LibGame>> items;
+    std::vector<GameRow> items;
     long total = 0;
     for (const LibGame &game : games) {
         // "Broken" is what the check saw and found wanting; a game the check has not seen is neither.
         if (works == 1 && !hasAny(game, good)) continue;
         if (works == 2 && !hasAny(game, bad)) continue;
-        if (total >= offset && long(items.size()) < limit) items.push_back({&system, game});
+        if (total >= offset && long(items.size()) < limit) items.push_back(rowOf(system, game, favorites));
         ++total;
     }
-    return page(&system, items, total, offset, limit, false, favorites, false);
+    return page(items, total, offset, limit, false, false);
 }
 
 // Accents folded to plain letters (UTF-8 Latin-1 range), so "Pokémon" finds "Pokemon".
@@ -256,6 +292,12 @@ Response search(LibrarySource &source, const Request &request) {
         if (value) return badRequest("recent=true is not offered; use false to leave out the recently played games.");
         leaveOutRecent = true;
     }
+    Sort sort = Sort::Title;
+    if (const std::string *s = param(request, "sort")) {
+        if (*s == "year") sort = Sort::Year;
+        else if (*s == "rating") sort = Sort::Rating;
+        else if (*s != "title") return badRequest("sort must be title, year or rating.");
+    }
 
     const std::vector<LibSystem> systems = source.systems();
     std::vector<const LibSystem *> chosen;
@@ -270,23 +312,39 @@ Response search(LibrarySource &source, const Request &request) {
     const std::set<std::string> favorites(fav.begin(), fav.end()), recent(rec.begin(), rec.end());
 
     const bool searching = !query.empty();
-    std::vector<std::pair<const LibSystem *, LibGame>> items;
+    // The page is cut after sorting, over all systems. Only the games up to the end of the page are held (at most twice that while
+    // walking), so the first pages of a big library stay small. A search ends at its cap: the first kSearchCap in the chosen order.
+    const long keep = searching ? std::min(offset + limit, kSearchCap) : offset + limit;
+    std::vector<GameRow> rows;
+    auto trim = [&]() {
+        if (long(rows.size()) <= keep) return;
+        std::nth_element(rows.begin(), rows.begin() + keep, rows.end(), rowLess);
+        rows.erase(rows.begin() + keep, rows.end());
+    };
     long total = 0;
-    bool more = false;
     for (const LibSystem *system : chosen) {
-        if (searching && more) break;
-        for (LibGame &game : source.gamesOf(system->name, facts.active())) {
-            if (searching && !GameSearch::matches(foldAccents(game.title), system->name, foldAccents(query), true) && !compactAtWordStart(game.title, query)) continue;
+        for (const LibGame &game : source.gamesOf(system->name, facts.active() || sort != Sort::Title)) {
+            const auto found = [&](const std::string &title) {
+                return GameSearch::matches(foldAccents(title), system->name, foldAccents(query), true) || compactAtWordStart(title, query);
+            };
+            if (searching && !found(game.title) && std::none_of(game.former.begin(), game.former.end(), found)) continue;
             if (!facts.passes(game.facts)) continue;
             if (onlyFavorites && !hasAny(game, favorites)) continue;
             if (leaveOutFavorites && hasAny(game, favorites)) continue;
             if (leaveOutRecent && hasAny(game, recent)) continue;
-            if (searching && total >= kSearchCap) { more = true; break; }
-            if (total >= offset && long(items.size()) < limit) items.push_back({system, std::move(game)});
-            ++total;
+            GameRow row = rowOf(*system, game, favorites);
+            row.rank = rankOf(sort, game.facts);
+            row.seq = total++;
+            rows.push_back(std::move(row));
+            if (long(rows.size()) >= 2 * keep) trim();
         }
     }
-    return page(nullptr, items, total, offset, limit, more, favorites, searching);
+    trim();
+    std::sort(rows.begin(), rows.end(), rowLess);
+    rows.erase(rows.begin(), rows.begin() + std::min(offset, long(rows.size())));
+    const bool more = searching && total > kSearchCap;
+    if (more) total = kSearchCap;
+    return page(rows, total, offset, limit, more, searching);
 }
 
 Response randomGame(LibrarySource &source, const Request &request, const LibraryHooks *hooks) {
@@ -550,7 +608,7 @@ constexpr int kMaxScreenshots = 4;
 // Everything about one game: facts, its system, the pictures that exist on the card (as links), every ROM or disc.
 Response gameDetail(LibrarySource &source, const LibSystem &system, const std::string &gameId) {
     for (const LibGame &game : source.gamesOf(system.name, true)) {
-        if (gameIdOf(game.path) != gameId) continue;
+        if (!isGameId(game.path, gameId)) continue;
         const std::vector<std::string> fav = source.favoritePaths();
         const std::set<std::string> favorites(fav.begin(), fav.end());
         bool favorite = favorites.count(game.path) > 0;
@@ -561,16 +619,22 @@ Response gameDetail(LibrarySource &source, const LibSystem &system, const std::s
         j.beginObject().key("uid").value(uid).key("systemId").value(systemIdOf(system.name)).key("gameId").value(gameId).key("title").value(game.title)
             .key("systemName").value(system.name).key("favorite").value(favorite)
             .key("versionCount").value(long(game.versions.empty() ? 1 : game.versions.size()));
+        const std::string entry = entryIdOf(game.path);
+        if (!entry.empty()) j.key("entryId").value(entry);
         j.key("system");
         writeSystem(j, system);
         j.key("discBased").value(false);
-        const LibFacts &facts = game.facts;
+        LibFacts facts = game.facts;
+        source.sourceFacts(system.name, game, facts);
         if (!facts.year.empty()) j.key("year").value(facts.year);
         if (!facts.players.empty()) j.key("players").value(facts.players);
-        if (!facts.rating.empty()) j.key("rating").value(facts.rating).key("ratingVotes").value(facts.ratingVotes);
+        if (!facts.rating.empty()) j.key("rating").value(facts.rating);
+        if (!facts.rating.empty() && !facts.ratingVotes.empty()) j.key("ratingVotes").value(facts.ratingVotes);
         if (!facts.developer.empty()) j.key("developer").value(facts.developer);
         if (!facts.publisher.empty()) j.key("publisher").value(facts.publisher);
         if (!facts.genre.empty()) j.key("genre").value(facts.genre);
+        const std::string overview = source.overview(system.name, game);
+        if (!overview.empty()) j.key("overview").value(overview);
         std::vector<int> have;
         for (int n = 1; n <= kMaxScreenshots; ++n)
             if (source.hasArt(system.name, game, "screenshot", n - 1)) have.push_back(n);
@@ -601,7 +665,7 @@ Response gameDetail(LibrarySource &source, const LibSystem &system, const std::s
 // A picture of a game as the answer. kind: "cover" or "screenshot".
 Response picture(LibrarySource &source, const LibSystem &system, const std::string &gameId, const std::string &kind, const std::string &size, int index) {
     for (const LibGame &game : source.gamesOf(system.name, false)) {
-        if (gameIdOf(game.path) != gameId) continue;
+        if (!isGameId(game.path, gameId)) continue;
         std::string bytes, mime;
         Response out;
         if (!source.art(system.name, game, kind, size, index, bytes, mime))
@@ -628,9 +692,29 @@ std::string systemIdOf(const std::string &name) {
     return id.empty() ? std::string("system") : id;
 }
 
-std::string gameIdOf(const std::string &path) { return hashId('g', path); }
+namespace {
+std::function<FileIds(const std::string &)> idSource;
+}
+
+void setIdSource(std::function<FileIds(const std::string &path)> source) { idSource = std::move(source); }
+std::string gameIdOf(const std::string &path) {
+    const std::string known = idSource ? idSource(path).game : std::string();
+    return known.empty() ? hashId('g', path) : "g" + known;
+}
 std::string gameUidOf(const std::string &systemName, const std::string &path) { return systemIdOf(systemName) + "." + gameIdOf(path); }
-std::string versionIdOf(const std::string &path) { return hashId('v', path); }
+std::string versionIdOf(const std::string &path) {
+    const std::string known = idSource ? idSource(path).rom : std::string();
+    return known.empty() ? hashId('v', path) : "v" + known;
+}
+bool isGameId(const std::string &path, const std::string &id) {
+    if (gameIdOf(path) == id || hashId('g', path) == id) return true;
+    if (!idSource) return false;
+    for (const std::string &former : idSource(path).former)
+        if ("g" + former == id) return true;
+    return false;
+}
+std::string entryIdOf(const std::string &path) { return idSource ? idSource(path).game : std::string(); }
+bool isVersionId(const std::string &path, const std::string &id) { return versionIdOf(path) == id || hashId('v', path) == id; }
 
 void writeGameJson(JsonWriter &j, const LibSystem &system, const LibGame &game, const std::set<std::string> &favorites) { writeGame(j, system, game, favorites); }
 

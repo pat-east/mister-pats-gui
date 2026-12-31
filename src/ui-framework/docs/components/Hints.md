@@ -208,7 +208,6 @@ Notes for the New GUI (strings that must change; application wording, not framew
 Building hints (implemented): `ui::hint(HintKey, "catalog.key", essential = false, hold = false)` in `src/ui-framework/kit/Components.h`
 returns one `Hint`; nothing builds a `Hint` field by field. The application keeps the standard hint sets of its own
 contexts (a game list, the search field) in `src/app/Hints.h`, so the same situation shows the same words everywhere. The
-owner's wording decision for the application: A on a game is "Play" ("Start game" stays on the Game options and
-Disc Start buttons).
+owner's wording decision for the application: A on a game is "Play", and so is the Start button of the Game options, the Disc tab and the Sliding view (it was "Start game").
 
 Used by: the wizard (`Wizard::hints()`, `docs/components/Wizard.md`) and every dialog; Settings flows through `WizardFlowPage`.

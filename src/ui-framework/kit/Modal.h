@@ -85,6 +85,7 @@ public:
     void push(const Modal &modal) { stack_.push_back(modal); }
     bool empty() const { return stack_.empty(); }
     void replaceTop(const Modal &modal) { if (!stack_.empty()) stack_.back() = modal; }
+    bool topChooses() const { return !stack_.empty() && stack_.back().kind() == ModalKind::Choose; }   // a list to select from: A selects, so Start must not
     int topSelected() const { return stack_.empty() ? 0 : stack_.back().selected(); }
     void selectTop(int index) { if (!stack_.empty()) stack_.back().setSelected(index); }
     size_t size() const { return stack_.size(); }

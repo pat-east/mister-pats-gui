@@ -3,6 +3,7 @@
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
+#include <functional>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -11,6 +12,8 @@
 
 #include "ScreenScraperCache.h"
 #include "ScreenScraperSettings.h"
+
+class JsonValue;
 
 // Finds and fetches the preview video of one game from ScreenScraper.fr, on one worker thread.
 // Nothing here runs on the render or input path.
@@ -58,6 +61,8 @@ public:
         NotAvailable, // no such game or no video; the answer is stored
         Failed,       // could not finish; nothing stored; `message` says why
     };
+    // What a refresh found for one kind of data.
+    enum class Result { NotAsked, Pending, Found, NoMatch, Refused, AllowanceUsedUp, Unavailable };
     struct Snapshot {
         unsigned id = 0;            // changes with every request, so a screen can tell its own
         Phase phase = Phase::Idle;
@@ -68,12 +73,23 @@ public:
         std::string title;          // the game's name as ScreenScraper knows it
         bool fromStore = false;     // NotAvailable: the answer was already stored
         std::string message;        // Failed
+        // Refresh: what became of each kind of data; `shots` are the screenshot files downloaded.
+        Result info = Result::NotAsked, video = Result::NotAsked, cover = Result::NotAsked, screenshots = Result::NotAsked;
+        std::vector<std::string> shots;
     };
+
+    // The user's reference of a game (docs/CURATION.md, U9, U17): which game of ScreenScraper it is, on which platform. gameId 0: none.
+    struct Reference { int platformId = 0; long long gameId = 0; };
+    // What a game's stored answer is kept under: its title, or the id the user gave.
+    static std::string storeKey(const std::string &titleKey, long long refGameId) { return refGameId > 0 ? "#" + std::to_string(refGameId) : titleKey; }
 
     struct Request {
         // BoxartRegions: finds the game like Boxart and lists the regions that have a front cover, downloads nothing (the picker asks one region
         // after the other with BoxartMedia, `gameId` and `mediaRegion`, so each picture is its own request at the service's pace).
-        enum class Kind { Video, Boxart, BoxartRegions, BoxartMedia, Info };
+        // Refresh: asks ScreenScraper again, whatever is stored, and fetches what is wanted: information (`wantInfo`, under `infoKey`), the video
+        // (`wantVideo`), the front cover (to `outPath`, empty: not wanted) and screenshots (to `shotBase` + "1", "2"; empty: not wanted). A failure
+        // or "not found" changes nothing that is stored. Only through requestKept().
+        enum class Kind { Video, Boxart, BoxartRegions, BoxartMedia, Info, Refresh };
         Kind kind = Kind::Video;
         // Info: the description and facts of the game, from the same search a video needs (so a video asked for afterwards finds the answer in the
         // cache). Written to the game info store under `infoKey` (gameScreenshotKey of the system and title), for a Video request too.
@@ -85,12 +101,20 @@ public:
         int gameId = 0;             // BoxartMedia
         std::string mediaRegion;    // BoxartMedia
         std::string outPath;
+        std::string shotBase;
+        bool wantInfo = false, wantVideo = false;
         std::string systemKey;      // the GUI's key for the system, for the stored results
         int systemId = 0;           // ScreenScraper's system id
         std::string searchTitle;    // what to search for
         std::string titleKey;       // the comparison key of the title
         std::string region;         // "eu", "us" or "jp": preferred spelling of the title
         long long storageLimitBytes = 0;   // 0 = no limit
+        long long refGameId = 0;    // the user's: ask for this game, not by title or ROM name
+        void use(const Reference &ref) {
+            if (ref.gameId <= 0) return;
+            refGameId = ref.gameId;
+            systemId = ref.platformId;
+        }
     };
 
     explicit ScreenScraperService(ScreenScraperCache &cache);
@@ -103,10 +127,18 @@ public:
     void forgetAccount();   // after the user changed the login: check again next time
     Account account() const;
 
+    // Looks up the reference of a game's file; the host, which has the database, says how.
+    void setReferenceLookup(std::function<Reference(const std::string &path)> lookup) { lookup_ = std::move(lookup); }
+    Reference reference(const std::string &path) const { return lookup_ ? lookup_(path) : Reference(); }
+
     // A new request replaces and cancels the one in progress.
     void request(const Request &request);
     void cancel();
     Snapshot snapshot() const;
+
+    // A request nothing replaces or cancels, with a snapshot of its own; the screens' requests wait until it is done. One at a time.
+    void requestKept(const Request &request);
+    Snapshot keptSnapshot() const;
 
     // Stored-result answers need no network, so a screen can ask at once.
     ScreenScraperCache &cache() { return cache_; }
@@ -119,6 +151,14 @@ private:
     void runRequest(const Request &request, unsigned id);
     void runBoxart(const Request &request, unsigned id);
     void runBoxartMedia(const Request &request, unsigned id);
+    void runRefresh(const Request &request, unsigned id);
+    // Asks for the game of a request (by the user's id, the ROM's name or the title). `match` points into `json`. NotAsked: cancelled.
+    Result lookUp(const Request &request, unsigned id, JsonValue &json, const JsonValue *&match, std::string &message);
+    // Downloads one picture of a game to `outPath`. NotAsked: cancelled.
+    Result fetchPicture(const Request &request, unsigned id, long long gameId, const std::string &mediaName, const std::string &outPath, std::string &message);
+    // The video of `result` on the card: there already, or downloaded and checked. NotAsked: cancelled.
+    Result fetchVideo(const Request &request, unsigned id, const ScreenScraperResult &result, std::string &message);
+    Result blockedResult() const;   // why no request may go out (worker only)
     void finish(unsigned id, Snapshot snapshot);
     void setPhase(unsigned id, Phase phase);
     bool gate(unsigned id, std::string &message);          // may a request go out now?
@@ -131,6 +171,7 @@ private:
     Params withLogin(const Params &params) const;
 
     ScreenScraperCache &cache_;
+    std::function<Reference(const std::string &)> lookup_;
     mutable std::mutex mutex_;
     std::condition_variable wake_;
     std::thread worker_;
@@ -141,6 +182,10 @@ private:
     bool hasRequest_ = false;
     Request pending_;
     unsigned requestId_ = 0;
+    static constexpr unsigned kKeptId = ~0u;   // never reached by requestId_
+    bool hasKept_ = false;
+    Request kept_;
+    Snapshot keptSnapshot_;
     bool accountPending_ = false;
 
     ScreenScraperCredentials credentials_;   // read afresh at the start of each job
@@ -155,4 +200,5 @@ private:
     std::atomic<bool> blockedForSession_{false};
     std::atomic<bool> loginBlocked_{false};   // the session block is a rejected login
     std::string blockReason_;                 // worker only
+    Result blockResult_ = Result::Unavailable;   // worker only: what the session block means
 };

@@ -1,4 +1,5 @@
 #include "api/ApiControl.h"
+#include "KeptFile.h"
 
 #include <chrono>
 #include <cstdio>
@@ -41,6 +42,14 @@ bool writeSmallFile(const std::string &file, const std::string &text) {
     close(fd);
     if (!ok || std::rename(temporary.c_str(), file.c_str()) != 0) { unlink(temporary.c_str()); return false; }
     return true;
+}
+
+bool savePort(const std::string &file, const std::string &text) { return keptfile::write(file, text) || writeSmallFile(file, text); }
+
+// Switched off: gone from the database and from the card.
+void removeConfig(const std::string &file) {
+    keptfile::remove(file);
+    unlink(file.c_str());
 }
 
 bool isRunningState(const std::string &line, int port) {
@@ -87,7 +96,10 @@ bool spawnSelf() {
 ApiControl::ApiControl(const ControlPaths &paths, std::function<bool()> spawn) : paths_(paths), spawn_(spawn ? spawn : std::function<bool()>(spawnSelf)) {}
 
 int ApiControl::storedPort() const {
-    const std::string line = firstLine(paths_.portFile);
+    std::string line, kept;
+    bool exists = false;
+    if (keptfile::read(paths_.portFile, exists, kept)) line = kept.substr(0, kept.find('\n'));
+    else line = firstLine(paths_.portFile);
     const int port = std::atoi(line.c_str());
     return validPort(port) ? port : kDefaultPort;
 }
@@ -172,23 +184,23 @@ bool ApiControl::enable(std::string &error) {
     if (!saveConfig(paths_.configFile, config)) { error = "The settings file could not be written."; return false; }
     mkdir(paths_.stateDir.c_str(), 0755);
     unlink((paths_.stateDir + "/state").c_str());   // what is read below comes from this start
-    if (!spawn_()) { unlink(paths_.configFile.c_str()); error = "The API service could not be started."; return false; }
+    if (!spawn_()) { removeConfig(paths_.configFile); error = "The API service could not be started."; return false; }
     std::string state;
     if (!waitForState(state, 4000)) {
         stopService(1000);
-        unlink(paths_.configFile.c_str());
+        removeConfig(paths_.configFile);
         error = "The API service did not answer in time.";
         return false;
     }
     if (isRunningState(state, config.port)) return true;
-    unlink(paths_.configFile.c_str());
+    removeConfig(paths_.configFile);
     stopService(1000);
     error = sentenceFor(state, config.port);
     return false;
 }
 
 void ApiControl::disable() {
-    unlink(paths_.configFile.c_str());
+    removeConfig(paths_.configFile);
     stopService(2000);
 }
 
@@ -217,7 +229,7 @@ bool ApiControl::setPort(int port, std::string &error) {
     ApiConfig old;
     const bool on = loadConfig(paths_.configFile, old) == LoadResult::Ok;
     if (!on) {
-        if (!writeSmallFile(paths_.portFile, std::to_string(port) + "\n")) { error = "The port could not be saved."; return false; }
+        if (!savePort(paths_.portFile, std::to_string(port) + "\n")) { error = "The port could not be saved."; return false; }
         return true;
     }
     if (old.port == port) return true;
@@ -231,7 +243,7 @@ bool ApiControl::setPort(int port, std::string &error) {
         sleepMs(50);
     }
     if (isRunningState(state, port)) {
-        writeSmallFile(paths_.portFile, std::to_string(port) + "\n");
+        savePort(paths_.portFile, std::to_string(port) + "\n");
         return true;
     }
     // It did not move (the port is taken): back to the old one, which has to run again.

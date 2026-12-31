@@ -625,7 +625,7 @@ component's **Used by** entry is updated.
 
 - Standard row radius: 8 (most common today, 68 uses) is the proposal; confirm in the inventory.
 - Should `Choose` modals and Settings option lists share one `List` implementation? Proposal: yes.
-- Does the Disc "Start game" action become a `ListItem::Action` variant or its own `Button`
+- Does the Disc "Play" action become a `ListItem::Action` variant or its own `Button`
   primitive? DESIGN.md currently treats it as a separate component.
 - Where does the text-entry flow (on-screen keyboard) fit: a `Modal` variant (`Input`) or a
   `WizardPage` body? Proposal: a modal variant.

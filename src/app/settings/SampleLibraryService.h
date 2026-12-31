@@ -43,6 +43,7 @@ public:
     std::string rommResult = "ok";       // what a started RomM check turns into: ok | rejected | unreachable
     int rommSaves = 0, rommChecks = 0;
     int tgdbKeySaves = 0;
+    bool tgdbBoxart = false;
     // Counters of what the category called (a test compares them with what Classic would have called).
     int reloads = 0, tasksClosed = 0, accountChecks = 0, tgdbChecks = 0, scanStarts = 0, artworkStarts = 0, coreChecks = 0,
         coreFreshChecks = 0, coreInstalls = 0, loginSaves = 0, jumpStarts = 0, jumpArtworkStarts = 0;
@@ -189,16 +190,46 @@ public:
 
     // ---- Preferences (Classic's setters validate: Preferences.cpp:331-355)
     bool organizeGameVersions() const override { return versions; }
+    GameFolderSettings folders{false, {{"/media/fat", false, true, true, 14}, {"/media/usb0", false, true, true, 6}, {"/media/cifs", true, true, true, 9}}};
+    int folderSaves = 0;
+    GameFolderSettings gameFolders() override { return folders; }
+    GameFolderAdd checkGameFolder(const GameFolderSettings &edited, const std::string &typed, GameFolderEntry &entry) override {
+        if (typed.empty() || typed[0] != '/') return GameFolderAdd::NotAbsolute;
+        for (const GameFolderEntry &e : edited.entries)
+            if (e.path == typed) return GameFolderAdd::AlreadyThere;
+        if (typed.compare(0, 7, "/media/") != 0) return GameFolderAdd::NotFound;
+        entry = {typed, true, true, true, 3};
+        return GameFolderAdd::Ok;
+    }
+    void saveGameFolders(const GameFolderSettings &settings) override { folders = settings; ++folderSaves; }
     void setOrganizeGameVersions(bool on) override { versions = on; }
     bool screenScraperEnabled() const override { return ssEnabled; }
     void setScreenScraperEnabled(bool on) override {
         ssEnabled = on;
         if (on) { forget(); checkAccount(); }
     }
+    bool skipArcadeVerification() const override { return skipArcade; }
+    void setSkipArcadeVerification(bool on) override { skipArcade = on; }
+    bool clearMraCache() override { ++mraCacheClears; return true; }
+    bool skipArcade = false;
+    int mraCacheClears = 0;
+    bool coreSource(CoreSource source) const override { return coreSources[int(source)]; }
+    void setCoreSource(CoreSource source, bool on) override { coreSources[int(source)] = on; }
+    bool coreSources[3] = {false, false, false};
+    bool theGamesDbBoxart() const override { return tgdbBoxart; }
+    void setTheGamesDbBoxart(bool on) override { tgdbBoxart = on; }
     int screenScraperVolume() const override { return ssVolume; }
     void setScreenScraperVolume(int v) override {
         if (v == 0 || v == 100 || v == 75 || v == 50 || v == 25 || v == 10) ssVolume = v;
     }
+    std::string order = "us,eu,jp", lang = "en";
+    bool artFromFile = false;
+    std::string regionOrder() const override { return order; }
+    void setRegionOrder(const std::string &o) override { order = o; }
+    std::string language() const override { return lang; }
+    void setLanguage(const std::string &l) override { lang = l; }
+    bool artRegionFromFile() const override { return artFromFile; }
+    void setArtRegionFromFile(bool on) override { artFromFile = on; }
     std::string screenScraperRegion() const override { return ssRegion; }
     void setScreenScraperRegion(const std::string &r) override {
         if (r == "eu" || r == "us" || r == "jp") ssRegion = r;
@@ -389,7 +420,7 @@ public:
         for (const std::string &k : keys) lastArtworkKey += (lastArtworkKey.empty() ? "" : ",") + k;
         artState = ArtworkProgress();
         artState.totalGames = libraryGameCount();
-        artState.missesFile = "/media/fat/mister-pat/scrape-misses.txt";
+        artState.missesFile = "/media/fat/mister-pat/logs/scrape-misses.txt";
         if (artEnds == "nomatch") {
             artState.state = ArtworkProgress::State::Failed;
             artState.error = "No matching covers were found in the online artwork library.";
@@ -500,7 +531,7 @@ public:
             artState.progress = v == "done" ? 1.0f : 0.3f;
             artState.etaSeconds = v == "working" ? 95 : v == "done" ? 0 : -1;
             artState.totalGames = libraryGameCount();
-            artState.missesFile = "/media/fat/mister-pat/scrape-misses.txt";
+            artState.missesFile = "/media/fat/mister-pat/logs/scrape-misses.txt";
             if (v == "failed") artState.error = "Cover search stopped. Covers already saved were kept.";
             return true;
         }

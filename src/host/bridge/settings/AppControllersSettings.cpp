@@ -200,6 +200,7 @@ void AppControllersSettings::refreshControllers() {
     if (in) {
         for (const Input::DeviceInfo &d : in->listDevices()) {
             if (d.name.find("pico_ir_keyboard") != std::string::npos) continue;   // an IR receiver that shows up as a pad: not a controller (owner, 2026-12-21)
+            if (!d.hasPadButtons) continue;   // a DualSense's Touchpad and Motion Sensors nodes: a controller is the node with the buttons
             patsgui::ControllerInfo c = infoOf(d);
             int32_t lo = 0, hi = 0;
             c.hasAnalogStick = in->absInfo(in->findSlot(d.eventNumber), ABS_X, lo, hi);
@@ -241,7 +242,8 @@ bool AppControllersSettings::bluetoothAvailable() const { return Bluetooth::adap
 std::vector<patsgui::ControllerInfo> AppControllersSettings::listDevices() {
     std::vector<patsgui::ControllerInfo> out;
     if (Input *in = input())
-        for (const Input::DeviceInfo &d : in->listDevices()) out.push_back(infoOf(d));
+        for (const Input::DeviceInfo &d : in->listDevices())
+            if (d.hasPadButtons) out.push_back(infoOf(d));   // the new-pad search compares these lists: the gamepad node, never Touchpad or Motion Sensors
     return out;
 }
 

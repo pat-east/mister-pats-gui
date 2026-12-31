@@ -92,7 +92,8 @@ patsgui::DiscDriveInfo AppSystemSettings::disc() const {
         lastLookup = now;
         env_.context.discInstaller.lookupLatest();
     }
-    out.installedVersion = cores.alternateMainInstalled ? cores.installedVersion : std::string();
+    const bool anyFile = cores.alternateMainInstalled || cores.psxMglInstalled || cores.saturnMglInstalled;
+    out.installedVersion = anyFile ? cores.installedVersion : std::string();
     out.packageVersion = latest;   // empty while the newest release is unknown
     out.updateAvailable = !latest.empty() && !out.installedVersion.empty() && latest != out.installedVersion;
     out.projectUrl = DiscCoreManager::projectUrl();

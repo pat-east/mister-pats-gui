@@ -227,8 +227,10 @@ void PlaylistEditor::draw(ui::Painter &p, const ui::Theme &t, const ui::Rect &ca
         ui::drawScrollbar(p, t, {gx, y, gridW + t.px(14), gridH}, kPlaylistIconCount / kPlaylistIconColumns, rows, iconScroll_);   // rows, not icons
         y += gridH + gap;
     }
+    ui::ActionButtonExtra extra;
+    extra.icon = spec_.buttonIcon;   // [+] Create (A): the icon says what the button does, the key at its right end how
     drawActionButton(p, t, {innerX, y, innerW, buttonH}, spec_.button.str(),
-                     nameOk() ? ui::ButtonState::Ready : ui::ButtonState::Unavailable, zone_ == Zone::Button && !typing_);
+                     nameOk() ? ui::ButtonState::Ready : ui::ButtonState::Unavailable, zone_ == Zone::Button && !typing_, extra);
 
     if (typing_) entry_.draw(p, t, canvas);
 }

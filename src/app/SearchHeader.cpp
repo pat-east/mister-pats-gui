@@ -71,9 +71,9 @@ bool SearchHeader::handle(Event event, bool fieldFocused, Out &out) {
     return false;
 }
 
-void SearchHeader::fill(ui::PageHeaderSpec &header, bool fieldFocused) const {
+void SearchHeader::fill(ui::PageHeaderSpec &header, bool fieldFocused, bool filter) const {
     header.hasSearch = true;
-    header.search.placeholder = placeholder_;
+    header.search.placeholder = ui::Text::key(filter ? "search.bar.filter" : "search.bar");   // {A} and {X} follow the button layout
     header.search.value = query_;
     header.search.focused = fieldFocused && !typing_;
 }

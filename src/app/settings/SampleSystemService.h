@@ -126,6 +126,11 @@ public:
 
     // ---- Clock, time zone, screensaver
     bool use24HourClock() const override { return hour24; }
+    bool usbCopies = true;
+    bool databaseBackupToUsb() const override { return usbCopies; }
+    bool database = true;
+    bool databaseInUse() const override { return database; }
+    void setDatabaseBackupToUsb(bool on) override { usbCopies = on; calls.push_back(on ? "usbcopies.on" : "usbcopies.off"); }
     void setUse24HourClock(bool on) override { hour24 = on; calls.push_back(on ? "clock.24" : "clock.12"); }
     std::string timeZone() const override { return zone; }
     bool setTimeZone(const std::string &z) override {
@@ -310,6 +315,7 @@ public:
 
     // ---- Leaving
     void returnToMisterMenu() override { calls.push_back("leave"); leftToMenu = true; }
+    bool clearCache() override { calls.push_back("cache.clear"); return true; }
     bool reboot(std::string &error) override {
         calls.push_back("reboot");
         if (rebootFails) { error = "Operation not permitted"; return false; }

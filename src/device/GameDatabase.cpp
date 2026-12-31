@@ -1,4 +1,6 @@
 #include "GameDatabase.h"
+
+#include "GameFolders.h"
 #include <strings.h>
 
 #include <cerrno>
@@ -13,6 +15,8 @@
 #include <unistd.h>
 
 #include "ArcadeGroups.h"
+#include "DbGameDatabase.h"
+#include "Storage.h"
 #include "DebugLog.h"
 #include "SafeFileWrite.h"
 #include "Version.h"
@@ -213,7 +217,8 @@ void GameDatabase::resolveRoots(const std::vector<Root> &recorded) {
         const Root &root = recorded[i];
         if (root.path.empty()) continue;
 
-        if (root.probe.empty()) {
+        // An added folder never moves and is not waited for: a share that is not mounted keeps its games in the list.
+        if (root.probe.empty() || gamefolders::contains(gamefolders::current().custom, root.path)) {
             roots_[i] = root.path;
             continue;
         }
@@ -365,7 +370,7 @@ int GameDatabase::rootIdFor(const std::string &absolutePath) const {
 
     for (size_t i = 0; i < writing_.size(); ++i) {
         const std::string &root = writing_[i].path;
-        if (root.empty() || absolutePath.compare(0, root.size(), root) != 0) continue;
+        if (root.empty() || !gamefolders::below(absolutePath, root)) continue;
         if (root.size() > bestLength) { best = int(i); bestLength = root.size(); }
     }
 
@@ -977,4 +982,10 @@ void GameDatabase::pruneOldGenerationStep() {
     closedir(d);
     pruneHandle_ = nullptr;
     rmdir(oldGeneration.c_str());
+}
+
+std::unique_ptr<GameDatabase> GameDatabase::open(const std::string &directory) {
+    if (directory == kDirectory && storage::useSqlite())
+        return std::unique_ptr<GameDatabase>(new DbGameDatabase(storage::kDatabaseFile, "/tmp/mister-pat-gamelist", true));
+    return std::unique_ptr<GameDatabase>(new GameDatabase(directory));
 }

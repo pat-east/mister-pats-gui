@@ -50,6 +50,14 @@ inline bool isTextAction(Action a, char &c) {
     return true;
 }
 
+// The number keys and F1..F9 of a physical keyboard: the n-th tab (1..9), Action::TabNumber1 plus n - 1. tabAction() builds one, isTabAction() reads n.
+constexpr int kTabActionBase = 1200;
+inline Action tabAction(int n) { return Action(kTabActionBase + n); }
+inline bool isTabAction(Action a, int &n) {
+    n = int(a) - kTabActionBase;
+    return n >= 1 && n <= 9;
+}
+
 // evdev reader. Devices are grabbed exclusively while the GUI owns input, and rescanned
 // periodically because wireless pads reappear as new nodes.
 class Input {
@@ -85,6 +93,9 @@ public:
     float removeHoldProgress() const;
     void cancelRemoveHold();
 
+    // Drops everything that waits to be read and forgets what is held, without acting on any of it.
+    void discardPending();
+
     // Hands the devices back, so a launched core receives input instead of us.
     void releaseAll();
 
@@ -99,6 +110,9 @@ public:
         uint16_t vendor = 0;
         uint16_t product = 0;
         bool hasHat = false;
+        // Reports at least one gamepad or joystick button (BTN_JOYSTICK .. BTN_THUMBR, 0x120 .. 0x13e). A DualSense over Bluetooth is three
+        // nodes with one name: the gamepad, "Touchpad" and "Motion Sensors"; only the first has them.
+        bool hasPadButtons = false;
         // The kernel's `Phys=` (for a USB pad the port path, e.g. "usb-ffb40000.usb-1.6/input0") and `Uniq=` of the node, as
         // `/proc/bus/input/devices` prints them: what MiSTer's own controller id is built from (ControllerId).
         std::string phys;
@@ -177,6 +191,11 @@ private:
         // moved to where an Xbox pad reports them (see shiftedXboxCode).
         bool shiftedXbox = false;
 
+        // A Sony pad (vendor 054c: DualShock 4, DualSense, over hid-playstation). Its kernel codes follow the compass: BTN_NORTH (0x133) is
+        // the top button (Triangle) and BTN_WEST (0x134) the left one (Square). An Xbox pad (xpad) reports the left button (X) as 0x133 and
+        // the top one (Y) as 0x134, which is what the GUI expects: for a Sony pad the two are swapped (issue #14).
+        bool sonyLayout = false;
+
         // The keys the device advertises (EVIOCGBIT(EV_KEY)), probed once when it is opened.
         std::bitset<768> keyCaps;
 
@@ -199,6 +218,7 @@ private:
     static bool isShiftedXbox(const std::bitset<768> &caps);
     static uint16_t shiftedXboxCode(uint16_t code);
     static uint16_t shiftedXboxRaw(uint16_t code);
+    static uint16_t sonyCode(uint16_t code);   // BTN_NORTH <-> BTN_WEST, the rest as it is (the swap is its own inverse)
     static uint16_t joystickCode(uint16_t code);
     static bool probeHat(int fd);
     void emitDirection(Action action, bool pressed, std::vector<Action> &out);
@@ -217,6 +237,7 @@ private:
     bool confirmOnRight_ = false;
     bool textMode_ = false;
     bool shiftHeld_ = false;
+    bool ctrlHeld_ = false;
 
     Action heldDirection_ = Action::None;
     int64_t heldSince_ = 0;

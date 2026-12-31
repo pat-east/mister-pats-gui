@@ -140,6 +140,6 @@ void drawDetailPanel(Painter&, Theme&, const Rect& area, const DetailContent&);
 
 Derived from: the list view's detail panel, the options panel's art and screenshot side, the Disc
 screen's art and thumbnail strip, `PreviewDisplay` status line (inventory C10c; tile report). Game-specific
-content (ROM rows, "Start game") is application composition around this panel.
+content (ROM rows, "Play") is application composition around this panel.
 
 Used by: *none yet.*

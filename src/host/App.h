@@ -7,6 +7,8 @@
 
 #include "BackupTask.h"
 #include "CoreAssociations.h"
+#include "DatabaseBackupJob.h"
+#include "HashJob.h"
 #include "ui-framework/render/soft/Canvas.h"
 #include "Console.h"
 #include "DiscArtworkService.h"
@@ -42,7 +44,7 @@
 class App {
 public:
     // Lets the GUI be driven from the command line, which makes it possible to capture and review a screen without a
-    // controller in hand (tools/shot.sh).
+    // controller in hand (tools/dev/shot.sh).
     struct Options {
         int exitAfterFrames = 0; // 0 runs until stopped
         bool readInput = true;   // open the input devices at all
@@ -50,7 +52,7 @@ public:
         std::string dumpPath;    // writes the finished canvas here before exiting
         std::string shotsDir;    // --shots DIR: a screenshot session. The --press list may hold "shot:NAME" (write DIR/NAME.raw from the
                                  // screen as it is then) and "reset" (back to the start tab, as after a fresh start); the GUI exits when the list
-                                 // is done. One run takes many pictures, tools/screenshot.sh --session. Off by default.
+                                 // is done. One run takes many pictures, tools/dev/screenshot.sh --session. Off by default.
         int virtualWidth = 0, virtualHeight = 0;   // --size WxH: draw for this screen size, copy nothing to the framebuffer (screenshots of other screens)
         bool dryRun = false;     // builds the MGL and prints it instead of loading the core
         bool incremental = true; // redraw and transfer only what changed
@@ -116,8 +118,8 @@ private:
     ConsoleGuard console_;
     Framebuffer framebuffer_;
 
-    Library library_;
-    CoreAssociations coreAssociations_{MISTER_PAT_ROOT "/core-associations.txt"};   // which core plays which system, where the user chose (Library::applyCoreAssociations)
+    GameLibrary library_;
+    CoreAssociations coreAssociations_{MISTER_PAT_ROOT "/core-associations.txt"};   // which core plays which system, where the user chose (GameLibrary::applyCoreAssociations)
     Favorites favorites_;
     Launcher launcher_;
     DiscDriveService discDrive_;
@@ -145,6 +147,9 @@ private:
     HiddenSystems hiddenSystems_;
     Preferences preferences_;
     BackupTask backupTask_;
+    DatabaseBackupJob databaseBackup_;
+    HashJob hashJob_;
+    float databaseBackupWait_ = 0.0f;   // seconds until it is looked at again
     BackupTask::State backupStateReported_ = BackupTask::State::Idle;
     std::unique_ptr<Context> context_;
 

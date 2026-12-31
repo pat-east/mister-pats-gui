@@ -46,7 +46,7 @@ The token changes every time the API is switched on. After that, remove the old 
 
 - **Look at your collection** (always): list systems and games, search, show a game with its year, genre, players, rating, its ROMs or discs and the links to its box art and screenshots, show favorites, recent games, playlists, the disc drive state and the BIOS check, and say what is running.
 - **Make suggestions** from what you own, for example "What Saturn games do I have for two players?"
-- **With Allow control:** start a game, return to the menu, create and edit playlists, change GUI and MiSTer settings, check for and install a GUI update, restart the MiSTer, rebuild the game list, fetch box art and game info, back up the GUI settings, and press keys on a virtual keyboard or buttons on a connected controller (for example Space to skip a button while you map a controller in a core, when no keyboard is connected).
+- **With Allow control:** start a game, return to the menu, create and edit playlists, change GUI settings (tabs, look, accessibility, video previews, RetroAchievements, controller buttons and more) and MiSTer settings, show your RetroAchievements profile, check for and install a GUI update, rebuild the game list, fetch box art and game info, back up the GUI settings, and press keys on a virtual keyboard or buttons on a connected controller (for example Space to skip a button while you map a controller in a core, when no keyboard is connected).
 - **With Allow managing games:** rename and delete games and BIOS files, and open an upload for a file you send from your computer.
 - **Help with setup:** the assistant can read the guides that ship with the GUI (the tools `list_help_topics` and `get_help`) and lead you through them.
 

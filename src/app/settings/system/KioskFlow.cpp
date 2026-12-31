@@ -169,7 +169,7 @@ void registerKioskStrings(ui::Catalog &c) {
     c.set("settings.system.kiosk.hint.turnOff", "Turn off");
     c.set("settings.system.kiosk.offfailed.headline", "Could not turn off kiosk mode");
     c.set("settings.system.kiosk.offfailed.changed", "Kiosk mode is still on.");
-    c.set("settings.system.kiosk.offfailed.next", "Check that the card can be written to, then try again. The PIN file is kiosk.txt in the mister-pat folder.");
+    c.set("settings.system.kiosk.offfailed.next", "Check that the card can be written to, then try again.");
 }
 
 }  // namespace patsgui

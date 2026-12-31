@@ -33,6 +33,11 @@ public:
     void request(const std::string &systemKey, const std::string &title,
                  const std::vector<std::string> &localCandidates);
     Snapshot snapshot() const;
+    // Forgets what the last lookup found, so the next request() reads the card again.
+    void forget();
+    // Makes the pictures in `files` the screenshots of a game (`key` as gameScreenshotKey), in place of the ones stored. False, with nothing
+    // removed, when the first cannot be saved.
+    static bool store(const std::string &key, const std::vector<std::string> &files);
 
 private:
     struct Request {

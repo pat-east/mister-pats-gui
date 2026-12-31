@@ -1,12 +1,14 @@
 #include "ScreenScraperSettings.h"
 
 #include <fstream>
+#include <map>
 #include <sstream>
 #include <vector>
 
 #include "Paths.h"
 #include "SafeFileWrite.h"
 #include "ScreenScraperDevLogin.h"
+#include "Storage.h"
 
 namespace ScreenScraperSettings {
 namespace {
@@ -61,12 +63,45 @@ bool parseLine(const std::string &rawLine, std::string &key, std::string &value)
     return true;
 }
 
-ScreenScraperCredentials load(const std::string &path) {
-    ScreenScraperCredentials c;
+namespace {
+constexpr const char *kPrefix = "screenscraper.";
+
+std::map<std::string, std::string> fileValues(const std::string &path) {
+    std::map<std::string, std::string> out;
     std::ifstream in(path);
     std::string line, key, value;
-    while (std::getline(in, line)) {
-        if (!parseLine(line, key, value)) continue;
+    while (std::getline(in, line))
+        if (parseLine(line, key, value) && knownKey(key)) out[key] = value;
+    return out;
+}
+
+// The database's logins, after a hand edit of the file was taken over. Null: the file is what counts.
+db::Database *kept(const std::string &path) {
+    const std::string device = defaultPath();
+    db::Database *d = storage::settings(path, device.c_str());
+    if (!d) return nullptr;
+    const std::map<std::string, std::string> file = fileValues(path);
+    std::string seen;
+    for (const auto &entry : file) seen += entry.first + "=" + entry.second + "\n";
+    if (storage::changedByHand(*d, "screenscraper", seen)) {
+        std::map<std::string, std::string> entries;
+        for (const auto &entry : file) if (!entry.second.empty()) entries[kPrefix + entry.first] = entry.second;
+        db::replaceValues(*d, db::Store::Secrets, kPrefix, entries);
+    }
+    return d;
+}
+}  // namespace
+
+ScreenScraperCredentials load(const std::string &path) {
+    ScreenScraperCredentials c;
+    std::map<std::string, std::string> values, stored;
+    db::Database *d = kept(path);
+    if (d && db::values(*d, db::Store::Secrets, kPrefix, stored))
+        for (const auto &entry : stored) values[entry.first.substr(std::string(kPrefix).size())] = entry.second;
+    else
+        values = fileValues(path);
+    for (const auto &entry : values) {
+        const std::string &key = entry.first, &value = entry.second;
         if (key == "SCREENSCRAPER_DEVID") c.devId = value;
         else if (key == "SCREENSCRAPER_DEVPASSWORD") c.devPassword = value;
         else if (key == "SCREENSCRAPER_SOFTNAME") c.softName = value;
@@ -87,6 +122,8 @@ ScreenScraperCredentials load(const std::string &path) {
 bool save(const std::string &key, const std::string &value, const std::string &path) {
     if (!knownKey(key)) return false;
     if (value.find_first_of("\r\n") != std::string::npos) return false;
+    if (db::Database *d = kept(path))
+        if (db::setValue(*d, db::Store::Secrets, kPrefix + key, value)) return true;
 
     std::vector<std::string> lines;
     {

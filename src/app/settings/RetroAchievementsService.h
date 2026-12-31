@@ -117,6 +117,7 @@ struct RaProfile {
     };
     State state = State::NeedsKey;
     long long points = -1, softcore = -1;   // from the answer; -1 = not known
+    long long rank = -1;                    // place in the hardcore ranking; -1 = not ranked or not known
     std::string userPic;                    // the profile picture, for image(): "UserPic/<name>.png" (empty = none)
     std::vector<RaRecentGame> games;                  // newest first
     std::vector<RaRecentAchievement> achievements;    // newest first
@@ -218,6 +219,8 @@ public:
     // The same for a RetroAchievements game id (a game of the Profile tab's list): no ROM, no hash rule, so every system works. Same rules: cheap to
     // call every frame, the first call asks in the background, the answer is kept in memory and asked again after ten minutes.
     virtual RaGameProgress gameProgressById(long long gameId) = 0;
+    // A set gameProgress() already knows is asked again (the API's "refresh").
+    virtual void refreshGame(const std::string &romPath) { (void)romPath; }
     // Asks the network for the set of this game again even when the saved one is fresh (Refresh on the Profile page). What is shown stays until the
     // new answer is there. Does nothing for a game that was not asked for before, or while a request for it is out.
     virtual void refreshGameById(long long gameId) { (void)gameId; }

@@ -57,6 +57,16 @@ Official documentation:
 - [Downloader_MiSTer: filter behavior](https://github.com/MiSTer-devel/Downloader_MiSTer/blob/main/docs/download-filters.md)
 - [Downloader_MiSTer](https://github.com/MiSTer-devel/Downloader_MiSTer)
 
+## Extra sources (Settings -> Cores, Core - Arcade)
+
+Three switches, all off by default, add files to the check and the installation; each file is verified like the official ones.
+
+- **Alternative cores:** the official `_Arcade/_alternatives` MRAs, listed by `mra_alternatives_summary.json.zip` (named in the official
+  manifest's `archives`) and fetched one by one. The archive is not unpacked.
+- **JTCORES cores** and **JTCORES MRAs:** `jtbindb.json.zip` of `jotego/jtcores_mister`, only files below `_Arcade`.
+
+A file two lists name is taken from the official one. Saved lists: `cache/core-alternatives.zip`, `cache/core-jtcores.zip`.
+
 ## How this relates to the official update scripts
 
 `Scripts/update.sh` launches the official MiSTer Downloader. A normal run follows the existing
@@ -220,10 +230,9 @@ scroll bar show the position. **A** installs, **B** goes back to the selection.
 ### Saved result (15 minutes, survives a restart)
 
 A completed check is saved so that reopening the updater is fast, also after the MiSTer was
-restarted. Two small files in the GUI's own `cache/` directory (`core-manifest.zip`, the official
-list as downloaded, and `core-check.tsv`, the time of the check plus size, modification time and
-MD5 of each installed file that was hashed) are written once per completed check, never while it
-runs and not at all when nothing changed.
+restarted. The official list as downloaded (`cache/core-manifest.zip`), and in the cache database
+the time of the check plus size, modification time and MD5 of each installed file that was hashed,
+are written once per completed check, never while it runs and not at all when nothing changed.
 
 - For 15 minutes after a check, the next check uses the saved list and does not download it.
 - Even then, every installed file is compared by size and modification time with the saved record

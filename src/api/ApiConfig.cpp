@@ -1,4 +1,5 @@
 #include "api/ApiConfig.h"
+#include "KeptFile.h"
 
 #include <cstdlib>
 #include <fstream>
@@ -66,15 +67,23 @@ std::string formatConfig(const ApiConfig &c) {
 }
 
 LoadResult loadConfig(const std::string &file, ApiConfig &out) {
-    std::ifstream in(file);
-    if (!in) return LoadResult::Missing;
-    std::ostringstream text;
-    text << in.rdbuf();
-    return parseConfig(text.str(), out) ? LoadResult::Ok : LoadResult::Broken;
+    std::string kept;
+    bool exists = false;
+    if (keptfile::read(file, exists, kept)) {
+        if (!exists) return LoadResult::Missing;
+    } else {
+        std::ifstream in(file);
+        if (!in) return LoadResult::Missing;
+        std::ostringstream text;
+        text << in.rdbuf();
+        kept = text.str();
+    }
+    return parseConfig(kept, out) ? LoadResult::Ok : LoadResult::Broken;
 }
 
 bool saveConfig(const std::string &file, const ApiConfig &config) {
     if (!validToken(config.token) || !validPort(config.port)) return false;
+    if (keptfile::write(file, formatConfig(config))) return true;
     const std::string temporary = file + ".new";
     const int fd = open(temporary.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
     if (fd < 0) return false;

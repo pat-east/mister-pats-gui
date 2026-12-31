@@ -5,6 +5,8 @@
 //
 // Order of checks for every request: Host header (421), route (404, 405), token (401, 429), then the handler.
 
+#include "api/LibrarySource.h"
+#include <atomic>
 #include <functional>
 #include <map>
 #include <memory>
@@ -41,6 +43,7 @@ struct Request {
     // Only for the body of an upload part, which is read block by block while the handler runs (it is not in `body`).
     long long contentLength = -1;
     std::string uploadOffset;                   // the Upload-Offset header
+    std::string ifNoneMatch;                    // the If-None-Match header
     std::function<bool(const std::function<bool(const char *, size_t)> &)> stream;
 };
 
@@ -50,6 +53,10 @@ struct Response {
     std::string body;
     std::vector<std::pair<std::string, std::string>> headers;
     int delayMs = 0;
+    // A file of the card as the body, read in blocks while it is sent (never into memory); `fileHold` lives as long as the transfer does.
+    std::string filePath;
+    long long fileSize = 0;
+    std::shared_ptr<void> fileHold;
     std::shared_ptr<EventSubscription> events;   // GET /events: the server keeps the connection open and writes what this yields             // the server waits this long before it sends (a wrong token while many are guessed)
 };
 
@@ -87,23 +94,35 @@ public:
     virtual bool returnToMenu(std::string &error) = 0;
 };
 
+// The service's own achievement lookup, for while the menu GUI is away (DeviceAchievements.cpp).
+class AchievementSource {
+public:
+    virtual ~AchievementSource() = default;
+    // The body of …/achievements; never waits for the network. `refresh`: ask RetroAchievements again.
+    virtual std::string answer(const RaRom &rom, bool refresh) = 0;
+};
+
 struct ApiSettings {
     std::string version;                      // the GUI release, "0.10.3"
     std::string openApi;                      // docs/openapi.yaml as built in
     std::vector<HelpTopic> help;              // docs/help/*.md as built in
+    std::shared_ptr<AchievementSource> achievements;   // empty in the development build and in tests that do not set it
     std::function<void()> onDataChanged;      // called after the API changed data the GUI shows (the refresh signal); empty in tests
     std::vector<std::string> hostNames;       // accepted Host names besides IP addresses and mister.local
     std::function<double()> now;              // seconds; default: a steady clock
     std::string uploadDir;                    // where open uploads keep their state; empty: none is kept
+    std::string discCacheDir;                 // the disc artwork of the Disc tab (/media/fat/mister-pat/disc-cache); empty: none is read
     std::string biosCatalog;                  // the BIOS catalog text (BiosCatalogData.h)
     std::string biosBackupDir;                // where a replaced or deleted BIOS file is copied first
     std::string backupRoot;                   // the folder with the GUI's settings files (/media/fat/mister-pat); empty: no settings backup
     std::string backupScript;                 // the script that saves them to a USB drive (Settings -> System)
-    std::string stageDir;                     // where an uploaded settings archive waits for the GUI (/tmp/mister-api)
+    std::function<std::string()> backupLists;   // lists that are not in their files (storage::backupLists()); unset: the files are current
+    std::string stageDir;                     // the state directory shared with the GUI (/tmp/mister-api): uploads wait there, refresh states are read
 };
 
 class LibrarySource;
 class PlaylistStore;
+class CurationStore;
 class MisterFactsSource;
 class GuiLink;
 class IconSource;
@@ -120,6 +139,7 @@ public:
     // The config can change while the service runs (Allow control, Allow managing games, the token at a new switch-on).
     void setFacts(std::shared_ptr<MisterFactsSource> facts) { facts_ = std::move(facts); }
     void setGui(std::shared_ptr<GuiLink> gui) { gui_ = std::move(gui); }
+    void setCuration(std::shared_ptr<CurationStore> curation) { curation_ = std::move(curation); }
     void setInstall(std::shared_ptr<InstallSource> install);
     void setIni(std::shared_ptr<IniSource> ini) { ini_ = std::move(ini); }
     void setKeys(std::shared_ptr<KeyInput> keys) { keys_ = std::move(keys); }
@@ -137,14 +157,18 @@ private:
     Response status() const;
     bool playRoute(const Request &request, Response &out);
     bool playlistRoute(const Request &request, Response &out);
+    bool curationRoute(const Request &request, Response &out);
     bool misterRoute(const Request &request, Response &out);
     bool iniRoute(const Request &request, Response &out);
     bool controllerRoute(const Request &request, Response &out);
     bool guiRoute(const Request &request, Response &out);
     bool iconsRoute(const Request &request, Response &out);
+    bool discRoute(const std::vector<std::string> &p, const Request &request, Response &out);
     bool installRoute(const Request &request, Response &out);
     bool biosRoute(const std::vector<std::string> &p, const Request &request, Response &out);
     bool gameFilesRoute(const std::vector<std::string> &p, const Request &request, Response &out);
+    bool gameDownloadRoute(const std::vector<std::string> &p, const Request &request, Response &out);
+    std::shared_ptr<std::atomic<bool>> downloading_ = std::make_shared<std::atomic<bool>>(false);
     bool mayManage(Response &out, bool refuseInKiosk, StatusSnapshot &status);
     bool playlistIconKnown(const std::string &icon) const;
     bool credentialsRoute(const Request &request, const std::vector<std::string> &parts, Response &out);
@@ -167,6 +191,7 @@ private:
     std::shared_ptr<LibrarySource> library_;
     std::shared_ptr<PlayControl> play_;
     std::shared_ptr<PlaylistStore> playlists_;
+    std::shared_ptr<CurationStore> curation_;
     std::shared_ptr<MisterFactsSource> facts_;
     std::shared_ptr<GuiLink> gui_;
     std::shared_ptr<IconSource> icons_;

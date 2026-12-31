@@ -339,7 +339,7 @@ int main(int argc, char **argv) {
             const Rect inner{x + pad, y + pad, cw - 2 * pad, ch - 2 * pad};
             drawLabel(painter, theme, {inner.x, inner.y, inner.w, theme.px(26)}, c.name, TextRole::Small, TextTier::Primary, Align::Left, true);
             int yy = inner.y + theme.px(30);
-            drawActionButton(painter, theme, {inner.x, yy, inner.w, theme.px(48)}, "Start game", ButtonState::Ready, true);
+            drawActionButton(painter, theme, {inner.x, yy, inner.w, theme.px(48)}, "Play", ButtonState::Ready, true);
             yy += theme.px(56);
             drawActionButton(painter, theme, {inner.x, yy, inner.w, theme.px(48)}, "Not ready", ButtonState::Unavailable, true);
             yy += theme.px(56);

@@ -49,7 +49,8 @@ void WizardScrollText::draw(Painter &p, const Theme &t, const Rect &area) {
         const std::vector<std::string> wrapped =
             wrapText(p, t, source_[i].text.str(), TextRole::Body, source_[i].bold, col.w);
         for (const std::string &line : wrapped) lines_.push_back({line, source_[i].tier, source_[i].bold});
-        if (i + 1 < source_.size()) lines_.push_back({std::string(), TextTier::Primary, false});   // the paragraph gap
+        // The paragraph gap. On a CRT only before a heading: the lines there are too few for empty ones.
+        if (i + 1 < source_.size() && (!t.compact() || source_[i + 1].bold)) lines_.push_back({std::string(), TextTier::Primary, false});
     }
     const int step = paragraphStep(p, t);
     total_ = int(lines_.size());
@@ -453,6 +454,8 @@ void BusyPage::draw(Painter &p, const Theme &t, const Rect &body) {
     const Rect col = wide ? readingColumn(t, body) : wizardTextColumn(t, body);
     const Align align = wide ? Align::Center : Align::Left;
     const Text note = waitNoteVisible() ? (waitNote.empty() ? Text::key("wizard.longWait") : waitNote) : Text();
+    const std::string aside = processNote();   // takes the note's place while there is one
+    const int noteLines = hasProcessNote() ? kProcessNoteLines : 2;
     std::string meta;
     if (showElapsed) meta = elapsedText();
     if (!facts.empty()) meta += (meta.empty() ? "" : "  \xC2\xB7  ") + facts.str();
@@ -462,7 +465,7 @@ void BusyPage::draw(Painter &p, const Theme &t, const Rect &body) {
     const int smallH = p.lineHeight(FontRole::Regular, t.size(TextRole::Small));
     const int bar = t.px(12), gap = t.px(32);
     const int bodyStep = stepOf(p, t, TextRole::Body, false);
-    const int total = 2 * headStep + gap + bar + t.px(20) + bodyH + (std::max(1, detailLines) - 1) * bodyStep + t.px(12) + smallH + t.px(16) + 2 * smallStep;
+    const int total = 2 * headStep + gap + bar + t.px(20) + bodyH + (std::max(1, detailLines) - 1) * bodyStep + t.px(12) + smallH + t.px(16) + noteLines * smallStep;
     int y = body.y + (wide ? std::max(0, (body.h - total) / 2) : 0);
     const std::vector<std::string> head = wrapped(p, t, status.empty() ? Text::data(std::string()) : status, TextRole::Heading, true, col.w, 2);
     y += (2 - int(head.size())) * headStep;
@@ -499,7 +502,9 @@ void BusyPage::draw(Painter &p, const Theme &t, const Rect &body) {
     y += bodyH + (shownLines - 1) * bodyStep + t.px(12);
     if (!meta.empty()) drawLabel(p, t, {col.x, y, col.w, smallH}, meta, TextRole::Small, TextTier::Muted, align);
     y += smallH + t.px(16);
-    if (!note.empty()) {
+    if (!aside.empty()) {
+        drawProcessNote(p, t, {col.x, y, col.w, body.bottom() - y}, aside, align);
+    } else if (!note.empty()) {
         const std::vector<std::string> lines = wrapped(p, t, note, TextRole::Small, false, col.w, 2);
         for (const std::string &l : lines) {
             drawLabel(p, t, {col.x, y, col.w, smallH}, l, TextRole::Small, TextTier::Muted, align);

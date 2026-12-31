@@ -11,7 +11,7 @@ class Favorites;
 class Playlists;
 class History;
 class Launcher;
-class Library;
+class GameLibrary;
 
 class AttractStarter {
 public:
@@ -23,7 +23,7 @@ public:
 
     static constexpr size_t kQueueSize = 120;   // about ten hours at five minutes a game; the helper reshuffles when it runs out
 
-    AttractStarter(Library &library, const Favorites &favorites, const Playlists &playlists, const History &history, Launcher &launcher)
+    AttractStarter(GameLibrary &library, const Favorites &favorites, const Playlists &playlists, const History &history, Launcher &launcher)
         : library_(library), favorites_(favorites), playlists_(playlists), history_(history), launcher_(launcher) {}
 
     // Builds the queue and starts the helper. False (with error()) when there is nothing to play or the helper cannot be started.
@@ -32,7 +32,7 @@ public:
 
     // Hands over what the player kept with Start: the helper leaves /tmp/mister-attract/played, which goes into the history here.
     // Called when the GUI starts (the file is gone afterwards).
-    static void importPlayed(History &history, const Library &library);
+    static void importPlayed(History &history, const GameLibrary &library);
 
     // The first version plays cartridge systems, handhelds and arcade (not computers, disc systems, utilities).
     static bool isEligible(const struct GameSystem &system);
@@ -41,7 +41,7 @@ private:
     bool stopOldHelper();
     bool spawnHelper(const std::string &queuePath);
 
-    Library &library_;
+    GameLibrary &library_;
     const Favorites &favorites_;
     const Playlists &playlists_;
     const History &history_;

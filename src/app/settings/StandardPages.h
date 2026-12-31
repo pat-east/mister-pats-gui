@@ -40,8 +40,15 @@ void registerStandardPageStrings(ui::Catalog &c);
 
 // The standard frame of a Content page: the page header (title left, optional info right) and the faint panel
 // the three panes use. Returns the inner rectangle to draw the page's content in.
+// `action`: a button at the right end of the title row ("[icon] Review (3) (Start)"); Up from the first row reaches it, A presses it.
+struct FrameAction {
+    std::string icon;                          // a Bootstrap icon name
+    ui::Text label;
+    ui::HintKey key = ui::HintKey::Start;      // the quick key shown in the brackets
+    bool focused = false;                      // the cursor is on it
+};
 ui::Rect drawSettingsPageFrame(ui::Painter &p, const ui::Theme &t, const ui::Rect &content, const ui::Text &title,
-                               const ui::Text &info = ui::Text());
+                               const ui::Text &info = ui::Text(), const FrameAction *action = nullptr);
 
 // ---- ChoicePage: a list of options with the current one marked and under the cursor.
 //   ChoiceSpec spec;

@@ -123,7 +123,7 @@ open ignore it; Start is its own event.
 
 `GameOptionsView` (`src/app/GameOptionsView.h`) is the one panel for every tab: the picture (box art, or the video
 preview in its place) with the preview's status line, the title, the available versions ("Selected" marks the one
-Start launches; the game's own file is preselected), Start game, four screenshots and the picture viewer. It is
+Start launches; the game's own file is preselected), Play, four screenshots and the picture viewer. It is
 what Classic's panel contains (the Classic panel has no favorites, metadata or per-game settings). Start calls
 `Library::launch(ref, versionId)`; a failed start shows the host's error dialog and the panel stays. A launch that
 returns `NeedsVersion` is answered by opening the same panel for that game.
@@ -331,9 +331,7 @@ framework demo.
 `SampleLibrary` has test hooks (`setDisc`, `setFavorite`); add more there as tabs need states
 (empty library, a failing launch).
 
-Golden images and layout rules: `make -C src/app golden-check` renders every Settings page and the main tabs (plus a matrix of
-pseudo-language, Largest text, light and high contrast), compares them pixel by pixel with `tests/golden/` and checks the text
-layout (overlap, cut, elided); `make -C src/app golden-update` accepts intended changes. Details in `tests/README.md`.
+Layout rules: `tools/dev/check.sh layout` lays out every page in Full HD, CRT 480p and CRT 240p and reports overlapping, cut and shortened text. Details in `tests/README.md`.
 
 Flow tests (behaviour, no pixels): `make -C src/app test` drives every converted Settings flow with scripted key sequences against the
 sample services and asserts what happens (which page, which hints, which service call, how often), plus generic rules over every
@@ -355,7 +353,7 @@ rectangles and replays every call that touches them, clipped to the rectangle (s
 exactly once per pixel). The rectangles are the damage: `PatsGuiScreen` copies only them onto App's canvas (`blitRect`), so App
 presents only them to the framebuffer. This is the retained layer for free: a dialog, the keyboard or the Input test changing does
 not repaint the page behind or the scrim (their calls are unchanged), and a list cursor move repaints only the two rows.
-Pixels are identical to a full repaint (`golden-check` and `tests/DamageTests.cpp` guard that).
+Pixels are identical to a full repaint (`tests/DamageTests.cpp` guards that).
 
 **What invalidates what.**
 - Any change in a call's parameters (position, colour, text, size, clip, image) changes the hash of the tiles it touches: those tiles
@@ -465,7 +463,7 @@ and the failed Done page) is a wizard flow of one Medium frame in the new GUI: `
 - **Seams.** `LibraryService::startJumpStart / startJumpStartArtwork` (additive), `OnboardingService` (`complete()`, `setComplete()`; bridge
   `AppOnboardingSettings`, sample `SampleOnboardingService`, `--set onboarding.complete=0|1`). App still marks the guide *started* before it opens.
 - **Host runner / tests.** `app-render --first-run PAGE` (`--list-first-run`): welcome, offer, working, covers, failed, stopped, overview,
-  overview.nogames, overview.nocovers, overview.noassets, assets (the font), assets.icons (golden: `first-*`; sample states in `tests/golden.sh`). `tests/FirstRunTests.cpp` (full path, skips, B at
+  overview.nogames, overview.nocovers, overview.noassets, assets (the font), assets.icons (sample states in `tests/layout.sh`). `tests/FirstRunTests.cpp` (full path, skips, B at
   every step, no games, failure and retry, covers failing, GUI closing, nothing underneath reacts, every page) and the flow `first.run` in
   `Flows.cpp` (generic invariants and the random walk; the `Rig::openFirstRun()` rig drives the shell's `State`).
 

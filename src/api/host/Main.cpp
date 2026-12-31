@@ -5,6 +5,7 @@
 
 #include <fstream>
 #include <unistd.h>
+#include "api/ApiCore.h"
 #include "api/ApiMain.h"
 #include "api/DirInstall.h"
 #include "api/FileIni.h"
@@ -12,6 +13,7 @@
 #include "api/IniSource.h"
 #include "api/InstallSource.h"
 #include <cstdio>
+#include "api/CurationStore.h"
 #include "api/LibrarySource.h"
 #include "api/KeyInput.h"
 #include "api/MemoryPlaylists.h"
@@ -43,6 +45,9 @@ public:
         if (system == "PSX") return {{"/g/PSX/Metal Gear Solid", "Metal Gear Solid", {}}};
         return {};
     }
+    std::string overview(const std::string &, const LibGame &game) override {
+        return game.title.find("Sonic") == 0 ? "A made-up description for the development service." : std::string();
+    }
     std::vector<std::string> favoritePaths() override { return {"/g/NES/Super Mario Bros.nes"}; }
     std::vector<std::string> recentPaths() override { return {"/g/Genesis/Sonic The Hedgehog.md"}; }
     long long fileSize(const std::string &) override { return 524288; }
@@ -57,6 +62,7 @@ public:
     MisterFacts mister() override {
         MisterFacts f;
         f.hostname = "mister-sample";
+        f.mainVersion = "261227";
         f.addresses = {"192.168.1.20"};
         f.uptimeSeconds = 3600;
         f.memoryTotal = 503ull << 20;
@@ -66,9 +72,46 @@ public:
         return f;
     }
     GuiFeatures features() override { return GuiFeatures(); }
-    bool reboot(std::string &) override { return true; }   // the development build never reboots
 };
 }  // namespace
+
+// One lost game, so the curation calls can be tried too.
+class SampleCuration : public CurationStore {
+public:
+    bool state(CurationState &out) override {
+        CurationItem item;
+        item.entryId = "0123456789abcdef";
+        item.fileId = 1;
+        item.system = "SNES";
+        item.title = "Sample";
+        item.path = "/media/fat/games/SNES/Sample.sfc";
+        item.state = "proposal";
+        item.userData = true;
+        item.candidates = {{"/media/fat/games/SNES/RPG/Sample.sfc", "looks alike"}};
+        out.fingerprints = out.files = 1;
+        out.items = {item};
+        return true;
+    }
+    bool targets(const std::string &entryId, const std::string &, long, std::vector<CurationTarget> &out) override {
+        out = {{"/media/fat/games/SNES/RPG/Sample.sfc", "Sample", false}};
+        return entryId == "0123456789abcdef";
+    }
+    LocateResult locate(const std::string &entryId, long long fileId, const std::string &, bool) override {
+        return entryId == "0123456789abcdef" && fileId == 1 ? LocateResult::Done : LocateResult::NoSuchFile;
+    }
+    // The development service has no database: it has no entries to read or change.
+    CurationResult entry(const std::string &, CurationEntry &) override { return CurationResult::NoSuchEntry; }
+    CurationResult rename(const std::string &, const std::string &, const CurationChange &, CurationOutcome &) override { return CurationResult::NoSuchEntry; }
+    CurationResult reference(const std::string &, const std::string &, long, long, const CurationChange &, CurationOutcome &) override { return CurationResult::NoSuchEntry; }
+    CurationResult prefer(const std::string &, long long, const CurationChange &, CurationOutcome &) override { return CurationResult::NoSuchEntry; }
+    CurationResult merge(const std::string &, const std::string &, const CurationChange &, CurationOutcome &) override { return CurationResult::NoSuchEntry; }
+    CurationResult split(const std::string &, const std::vector<long long> &, const std::string &, const CurationChange &, CurationOutcome &) override { return CurationResult::NoSuchEntry; }
+    CurationResult edits(const std::string &, long, long, std::vector<CurationEdit> &, long &total) override { total = 0; return CurationResult::NoSuchEntry; }
+    CurationResult undo(const std::string &, const CurationChange &, CurationOutcome &) override { return CurationResult::NoSuchEdit; }
+    CurationResult suggestions(std::vector<CurationSuggestion> &) override { return CurationResult::Done; }
+    CurationResult dismiss(const std::string &, bool) override { return CurationResult::NoSuchEntry; }
+};
+std::shared_ptr<CurationStore> makeCurationStore() { return std::make_shared<SampleCuration>(); }
 
 std::shared_ptr<MisterFactsSource> makeMisterFacts() { return std::make_shared<SampleFacts>(); }
 
@@ -101,7 +144,9 @@ public:
 }  // namespace
 
 std::shared_ptr<KeyInput> makeKeyInput() { return std::make_shared<SampleKeys>(); }
+std::function<std::string()> makeBackupLists() { return {}; }
 
+std::shared_ptr<AchievementSource> makeAchievementSource() { return nullptr; }
 std::shared_ptr<IconSource> makeIconSource() { return std::make_shared<SampleIcons>(); }
 
 std::shared_ptr<InstallSource> makeInstallSource() {
