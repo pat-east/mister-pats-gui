@@ -4,6 +4,7 @@
 #include <fstream>
 #include <iterator>
 #include <map>
+#include <set>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -21,11 +22,6 @@ constexpr size_t kMaxRomsPerPlatform = 100000;
 std::string readFile(const std::string &path) {
     std::ifstream in(path.c_str(), std::ios::binary);
     return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-}
-
-std::string lastPart(const std::string &path) {
-    const size_t slash = path.find_last_of('/');
-    return slash == std::string::npos ? path : path.substr(slash + 1);
 }
 
 // The answer of one GET as JSON. False with a reason in plain words.
@@ -91,21 +87,11 @@ std::string RommImport::statusLine() const {
 }
 
 void RommImport::run(RommCredentials login, std::vector<System> systems, std::string directory) {
-    // The file names of the game list, each to the systems that have a game of that name (and the same without the extension).
-    std::unordered_map<std::string, std::vector<size_t>> byName, byStem;
-    auto add = [](std::unordered_map<std::string, std::vector<size_t>> &map, const std::string &key, size_t system) {
-        std::vector<size_t> &list = map[key];
-        if (std::find(list.begin(), list.end(), system) == list.end()) list.push_back(system);
-    };
+    RommGameList games;   // reads the MGLs among them
     for (size_t s = 0; s < systems.size(); ++s) {
         for (const std::string &path : systems[s].paths) {
-            std::vector<std::string> names{lastPart(path)};
-            const size_t zip = RommIndex::nameKey(path).find(".zip/");
-            if (zip != std::string::npos) names.push_back(lastPart(path.substr(0, zip + 4)));
-            for (const std::string &name : names) {
-                add(byName, RommIndex::nameKey(name), s);
-                add(byStem, RommIndex::stemKey(name), s);
-            }
+            if (cancel_.load()) break;
+            games.add(s, path);
         }
         systems[s].paths.clear();
         systems[s].paths.shrink_to_fit();
@@ -135,7 +121,7 @@ void RommImport::run(RommCredentials login, std::vector<System> systems, std::st
                 current_ = name;
             }
             // Every ROM of the platform, with the systems its file name matches.
-            std::vector<std::pair<RommIndex::Entry, std::vector<size_t>>> roms;
+            std::vector<std::vector<RommGameList::Match>> roms;
             std::map<size_t, size_t> hits;   // system -> matching ROMs
             const std::string id = std::to_string((*p)["id"].asInteger());
             for (size_t offset = 0; offset < kMaxRomsPerPlatform; offset += kPage) {
@@ -149,16 +135,10 @@ void RommImport::run(RommCredentials login, std::vector<System> systems, std::st
                 for (const JsonValue &rom : items.items) {
                     RommIndex::Entry e;
                     if (!RommIndex::fromJson(rom, e)) continue;
-                    const std::vector<size_t> *match = nullptr;
-                    const auto exact = byName.find(RommIndex::nameKey(e.fileName));
-                    if (exact != byName.end()) match = &exact->second;
-                    else {
-                        const auto stem = byStem.find(RommIndex::stemKey(e.fileName));
-                        if (stem != byStem.end()) match = &stem->second;
-                    }
-                    if (!match) continue;
-                    for (size_t s : *match) ++hits[s];
-                    roms.push_back({std::move(e), *match});
+                    std::vector<RommGameList::Match> match = games.match(e);
+                    if (match.empty()) continue;
+                    for (const RommGameList::Match &m : match) ++hits[m.system];
+                    roms.push_back(std::move(match));
                 }
                 if (page.isArray() || items.items.size() < kPage) break;
             }
@@ -167,7 +147,9 @@ void RommImport::run(RommCredentials login, std::vector<System> systems, std::st
                 size_t best = hits.begin()->first;
                 for (const auto &h : hits) if (h.second > hits[best]) best = h.first;
                 for (auto &rom : roms)
-                    if (std::find(rom.second.begin(), rom.second.end(), best) != rom.second.end()) found[best].push_back(std::move(rom.first));
+                    for (RommGameList::Match &m : rom)
+                        if (m.system == best)
+                            for (RommIndex::Entry &e : m.entries) found[best].push_back(std::move(e));
                 DebugLog::info("RomM: " + name + ": " + std::to_string(hits[best]) + " of " + std::to_string(roms.size()) +
                                " matched games go to " + systems[best].key);
             }
@@ -179,7 +161,7 @@ void RommImport::run(RommCredentials login, std::vector<System> systems, std::st
     // run a system with nothing on the server loses an old file.
     {
         mkdir(directory.c_str(), 0755);
-        size_t written = 0, games = 0, rated = 0;
+        size_t written = 0, matched = 0, rated = 0;
         bool writeFailed = false;
         for (size_t s = 0; s < systems.size(); ++s) {
             const std::string file = RommIndex::cacheFile(directory, systems[s].key);
@@ -189,12 +171,16 @@ void RommImport::run(RommCredentials login, std::vector<System> systems, std::st
             }
             if (!RommIndex::write(file, found[s])) { writeFailed = true; continue; }
             ++written;
-            games += found[s].size();
-            for (const RommIndex::Entry &e : found[s]) rated += e.meta.rating.empty() ? 0 : 1;
+            std::set<long long> counted;   // a ROM stored under several names is one game
+            for (const RommIndex::Entry &e : found[s]) {
+                if (!counted.insert(e.id).second) continue;
+                ++matched;
+                rated += e.meta.rating.empty() ? 0 : 1;
+            }
         }
         std::lock_guard<std::mutex> lock(mutex_);
         systemsWritten_ = written;
-        games_ = games;
+        games_ = matched;
         rated_ = rated;
         if (writeFailed && why.empty()) why = "Could not save the RomM information on the card.";
         if (!failed && written == 0 && why.empty()) why = "None of the games on your RomM server has the file name of one of your games.";

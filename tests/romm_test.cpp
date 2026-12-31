@@ -5,6 +5,7 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <fstream>
 #include <string>
 #include <unistd.h>
 
@@ -122,6 +123,42 @@ int main() {
     check(found && found->id == 7, "a file inside a zip: by the zip's name or its own");
     check(loaded.find("/media/fat/games/SNES/Super Mario World (Europe).sfc") == nullptr, "another region's file is another game");
     check(RommIndex::stemKey("Dr. Mario") == "dr. mario", "a dot inside a title is no extension");
+
+    // ---- PC (486): RomM knows the folder the MGL mounts, not the MGL
+    using Folders = std::vector<std::string>;
+    check(RommIndex::mountedFolders("<file index=\"2\" path=\"media/dune 2/dune 2.vhd\"/><file path=\"media/dune 2/dune 2.chd\"/>") == Folders{"dune 2"},
+          "the folder of an MGL's files, once");
+    check(RommIndex::mountedFolders("path=\"media/joe &amp; mac/a.vhd\" path='/media/fat/games/AO486/Media/Orpheo&apos;s/b.chd'") ==
+          (Folders{"joe & mac", "Orpheo's"}), "entities, single quotes and a full path");
+    check(RommIndex::mountedFolders("path=\"media/a.vhd\" path=\"drv/x/a.vhd\" path=\"media/cut").empty(), "no folder: none");
+    const std::string dune = dir + "/Dune II.mgl", keen = dir + "/Lemmings.mgl", more = dir + "/Lemmings - Oh No More!.mgl";
+    std::ofstream(dune) << "<file path=\"media/dune 2/dune 2.vhd\"/>";
+    std::ofstream(keen) << "<file path=\"media/lemmings 1/l.vhd\"/>";
+    std::ofstream(more) << "<file path=\"media/lemmings 1/l.vhd\"/>";
+    RommGameList games;
+    games.add(0, "/media/fat/games/SNES/Lemmings 1.sfc");
+    for (const std::string &path : {dune, keen, more}) games.add(1, path);
+    RommIndex::Entry rom;
+    rom.fileName = "Dune 2";
+    rom.id = 5;
+    std::vector<RommGameList::Match> matches = games.match(rom);
+    check(matches.size() == 1 && matches[0].system == 1, "a folder on the server finds the MGL's system");
+    std::vector<RommIndex::Entry> pc;
+    for (const auto &m : matches) pc.insert(pc.end(), m.entries.begin(), m.entries.end());
+    rom.fileName = "lemmings 1";
+    rom.id = 6;
+    matches = games.match(rom);
+    check(matches.size() == 2, "a name another system has too matches both");
+    for (const auto &m : matches) if (m.system == 1) pc.insert(pc.end(), m.entries.begin(), m.entries.end());
+    rom.fileName = "unknown";
+    check(games.match(rom).empty(), "a folder no MGL mounts: no match");
+    RommIndex pcIndex;
+    check(RommIndex::write(index, pc) && pcIndex.load(index), "the PC (486) index is written and read");
+    found = pcIndex.find(dune);
+    check(found && found->id == 5, "Dune II.mgl is found as the server's dune 2");
+    found = pcIndex.find(more);
+    check(found && found->id == 6 && pcIndex.find(keen) && pcIndex.find(keen)->id == 6, "two MGLs on one folder: both found");
+    for (const std::string &path : {dune, keen, more}) unlink(path.c_str());
 
     // ---- RomM's facts before libretro's and LaunchBox's
     GameMeta merged;

@@ -175,6 +175,7 @@ private:
     int rommFailures_ = 0;
     RommCredentials rommLogin_;
     RommIndex rommIndex_;                          // of the system being worked on; empty without a Game info run with RomM
+    long long rommIndexTime_ = 0;                  // when its file was written: a miss noted before that is out of date
     int theGamesDbFailures_ = 0;   // answers in a row that were neither a cover nor "no such game"
     static constexpr long long kRetryAfterSeconds = 12 * 3600;   // a retry leaves out what a source answered less than this ago
     bool theGamesDbStopped_ = false, screenScraperStopped_ = false;   // a limit or an error ended it for this run

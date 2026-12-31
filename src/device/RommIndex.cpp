@@ -1,5 +1,6 @@
 #include "RommIndex.h"
 
+#include <algorithm>
 #include <cctype>
 #include <cstdio>
 #include <ctime>
@@ -189,4 +190,81 @@ const RommIndex::Entry *RommIndex::find(const std::string &gamePath) const {
         if (stem != byStem_.end()) return &entries_[stem->second];
     }
     return nullptr;
+}
+
+std::vector<std::string> RommIndex::mountedFolders(const std::string &mglText) {
+    std::vector<std::string> folders;
+    const std::string low = nameKey(mglText);
+    for (size_t at = low.find("path="); at != std::string::npos; at = low.find("path=", at + 5)) {
+        const size_t open = at + 5;
+        if (open >= low.size() || (low[open] != '"' && low[open] != '\'')) continue;
+        const size_t close = mglText.find(mglText[open], open + 1);
+        if (close == std::string::npos) break;
+        std::string path = mglText.substr(open + 1, close - open - 1);
+        static const char *const kEntities[][2] = {{"&apos;", "'"}, {"&quot;", "\""}, {"&lt;", "<"}, {"&gt;", ">"}, {"&amp;", "&"}};
+        for (const auto &entity : kEntities) {
+            const std::string from = entity[0];
+            for (size_t p = path.find(from); p != std::string::npos; p = path.find(from, p + 1)) path.replace(p, from.size(), entity[1]);
+        }
+        // The last "media" folder of the path: a full path starts with one too ("/media/fat/games/AO486/media/dune 2/...").
+        const std::string key = "/" + nameKey(path);
+        const size_t media = key.rfind("/media/");
+        if (media == std::string::npos) continue;
+        const size_t from = media + 6;   // in `path`, which lacks the added slash
+        const size_t end = path.find('/', from);
+        if (end == std::string::npos || end == from) continue;   // a file in media itself
+        const std::string folder = path.substr(from, end - from);
+        if (std::find(folders.begin(), folders.end(), folder) == folders.end()) folders.push_back(folder);
+    }
+    return folders;
+}
+
+void RommGameList::add(size_t system, const std::string &path) {
+    auto note = [system](std::unordered_map<std::string, std::vector<size_t>> &map, const std::string &key) {
+        std::vector<size_t> &list = map[key];
+        if (std::find(list.begin(), list.end(), system) == list.end()) list.push_back(system);
+    };
+    std::vector<std::string> names{lastPart(path)};
+    const std::string key = RommIndex::nameKey(path);
+    const size_t zip = key.find(".zip/");
+    if (zip != std::string::npos) names.push_back(lastPart(path.substr(0, zip + 4)));
+    for (const std::string &name : names) {
+        note(byName_, RommIndex::nameKey(name));
+        note(byStem_, RommIndex::stemKey(name));
+    }
+    if (key.size() <= 4 || key.compare(key.size() - 4, 4, ".mgl") != 0) return;
+    std::ifstream in(path, std::ios::binary);
+    std::string text(16384, '\0');
+    in.read(&text[0], std::streamsize(text.size()));
+    text.resize(size_t(in.gcount()));
+    for (const std::string &folder : RommIndex::mountedFolders(text)) {
+        auto &list = byFolder_[RommIndex::nameKey(folder)];
+        const std::pair<size_t, std::string> game{system, names.front()};
+        if (std::find(list.begin(), list.end(), game) == list.end()) list.push_back(game);
+    }
+}
+
+std::vector<RommGameList::Match> RommGameList::match(const RommIndex::Entry &rom) const {
+    std::vector<Match> out;
+    auto of = [&out](size_t system) -> Match & {
+        for (Match &m : out) if (m.system == system) return m;
+        out.push_back(Match());
+        out.back().system = system;
+        return out.back();
+    };
+    const auto folder = byFolder_.find(RommIndex::nameKey(rom.fileName));
+    if (folder != byFolder_.end()) {
+        for (const auto &game : folder->second) {
+            RommIndex::Entry e = rom;
+            e.fileName = game.second;
+            of(game.first).entries.push_back(std::move(e));
+        }
+    }
+    auto named = byName_.find(RommIndex::nameKey(rom.fileName));
+    if (named == byName_.end()) {
+        named = byStem_.find(RommIndex::stemKey(rom.fileName));
+        if (named == byStem_.end()) return out;
+    }
+    for (size_t system : named->second) of(system).entries.push_back(rom);
+    return out;
 }

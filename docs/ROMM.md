@@ -47,6 +47,9 @@ and `ROMM_PASSWORD`. The file is read when the GUI starts, so restart the GUI (o
 
 1. **Match by file name.** A game is matched by its file name, which is how RomM knows it: first the full name, then the name without its
    extension, so RomM's `Game (USA).zip` matches `Game (USA).sfc` on the card. Case does not matter. There is no title guessing.
+   A **PC (486)** game is an MGL in a menu folder, which RomM does not see: it scans `games/AO486/media`. So it is matched by the folder
+   its MGL mounts: `Dune II.mgl` with `path="media/dune 2/dune 2.vhd"` matches RomM's `dune 2`. MGLs that mount the same folder share its
+   entry. The MGLs are read during Game info.
 2. **Game info.** `GET /api/platforms`, then `GET /api/roms?platform_ids=<id>` page by page (250 at a time). Each RomM platform goes to the
    MiSTer system most of its matched files belong to, so a platform called `genesis` lands on MegaDrive. The results are stored per
    system (see Files). A run that stops part way keeps the platforms it read completely.
@@ -59,7 +62,8 @@ and `ROMM_PASSWORD`. The file is read when the GUI starts, so restart the GUI (o
 - **Facts:** RomM, then ScreenScraper, then libretro and LaunchBox, then TheGamesDB. RomM's rating replaces the others' when it has one.
 - **Description:** RomM, then ScreenScraper, then TheGamesDB.
 - **Covers:** RomM, then libretro, then TheGamesDB, then ScreenScraper.fr. A cover already on the card is kept. A game RomM had no cover
-  for is not asked again for 30 days (`boxart-misses.tsv`, source `romm`); Settings → Library → Missing box art asks again.
+  for is not asked again for 30 days (`boxart-misses.tsv`, source `romm`); a new Game info run with RomM makes it
+  ask again, and so does Settings → Library → Missing box art when the last answer is more than 12 hours old.
 
 ## Request rules
 

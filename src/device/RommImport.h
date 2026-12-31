@@ -12,7 +12,7 @@
 #include "RommSettings.h"
 
 // The RomM part of Settings -> Game data -> Game info: reads every platform of the user's RomM server (GET /api/platforms) and its
-// ROMs page by page (GET /api/roms), keeps the ones that are games of the game list (by file name, RommIndex), and writes one
+// ROMs page by page (GET /api/roms), keeps the ones that are games of the game list (by file name or the folder an MGL mounts, RommGameList), and writes one
 // RommIndex file per system. All of it runs on a worker thread; the frame loop only polls.
 //
 // Which system a RomM platform is, is not guessed from its name: it is the system most of its files belong to. So a platform

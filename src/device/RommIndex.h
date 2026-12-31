@@ -2,6 +2,7 @@
 
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include "GameMeta.h"
@@ -15,7 +16,7 @@ class JsonValue;
 //
 // A game is found by its file name, which is how RomM itself knows it: the name on the card first ("Super Mario World (USA).sfc"),
 // else the same name without its extension (RomM may hold the .zip of a game the MiSTer has unpacked). Both are compared without
-// case. No title guessing: a game RomM does not have under its file name is not one of its games.
+// case. A PC (486) game is found by the folder its MGL mounts (RommGameList). No title guessing: a game RomM does not have under its file name is not one of its games.
 class RommIndex {
 public:
     static constexpr const char *kDirectory = MISTER_PAT_ROOT "/game-info-romm";
@@ -45,7 +46,29 @@ public:
     static std::string nameKey(const std::string &fileName);
     static std::string stemKey(const std::string &fileName);
 
+    // The game folders an MGL mounts its files from: "dune 2" for path="media/dune 2/dune 2.vhd". No repeats, the first one first.
+    static std::vector<std::string> mountedFolders(const std::string &mglText);
+
 private:
     std::vector<Entry> entries_;
     std::unordered_map<std::string, size_t> byName_, byStem_;
+};
+
+// The games of the game list, to be matched with the ROMs of the server (RommImport). By file name as in RommIndex, and a game that is
+// an MGL (PC (486)) also by the folder it mounts: RomM looks at games/AO486/media and knows "Dune II.mgl" only as the folder "dune 2".
+// The MGLs are read here, once. A match by folder is stored under the MGL's own name, so RommIndex::find() needs no MGL.
+class RommGameList {
+public:
+    void add(size_t system, const std::string &path);
+
+    struct Match {
+        size_t system = 0;
+        std::vector<RommIndex::Entry> entries;   // what to store for the system: one per MGL that mounts the folder, and the ROM itself
+    };
+    // One Match per system that has the ROM; empty when none has.
+    std::vector<Match> match(const RommIndex::Entry &rom) const;
+
+private:
+    std::unordered_map<std::string, std::vector<size_t>> byName_, byStem_;
+    std::unordered_map<std::string, std::vector<std::pair<size_t, std::string>>> byFolder_;   // folder -> system, the MGL's file name
 };

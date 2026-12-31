@@ -381,7 +381,10 @@ bool MediaScraper::prepareNextSystem() {
         noLibretro_ = LibretroIndex::platformFor(system.key).empty();
         fallbackTried_ = false;
         fallbackAvailable_ = false;
-        if (!rommOn_ || !rommIndex_.load(RommIndex::cacheFile(fallbacks_.rommDirectory, system.key))) rommIndex_ = RommIndex();
+        const std::string rommFile = RommIndex::cacheFile(fallbacks_.rommDirectory, system.key);
+        if (!rommOn_ || !rommIndex_.load(rommFile)) rommIndex_ = RommIndex();
+        struct stat rommInfo {};
+        rommIndexTime_ = stat(rommFile.c_str(), &rommInfo) == 0 ? static_cast<long long>(rommInfo.st_mtime) : 0;
         if (options_.launchBoxDir.empty() || !launchBoxNames_.load(LaunchBoxMetadata::namesFile(options_.launchBoxDir, system.key))) launchBoxNames_ = LaunchBoxMetadata::Names();
         indexAvailable_ = !noLibretro_ && index_.open(LibretroIndex::platformFor(system.key), downloader_,
                                       "Named_Boxarts", nullptr, false,
@@ -624,7 +627,10 @@ void MediaScraper::step() {
 // cover is the one the user chose. Asked only for the systems a Game info run with RomM has read. Found: the cover is stored.
 MediaScraper::FallbackStart MediaScraper::tryRommCover(const Job &job, const std::string &base) {
     const long long now = static_cast<long long>(std::time(nullptr));
-    const long long maxAge = options_.retry ? kRetryAfterSeconds : 0;
+    long long maxAge = options_.retry ? kRetryAfterSeconds : 0;
+    // A Game info run since the last miss may have brought a cover: only a miss noted after it counts.
+    const long long indexAge = now - rommIndexTime_;
+    if (rommIndexTime_ > 0 && indexAge >= 0) maxAge = std::max<long long>(1, maxAge > 0 ? std::min(maxAge, indexAge) : indexAge);
     bool tried = false;
     if (rommOn_ && !rommStopped_ && rommIndex_.size() != 0 && !misses_.askedRecently(job.path, "romm", now, maxAge)) {
         const RommIndex::Entry *entry = rommIndex_.find(job.path);
