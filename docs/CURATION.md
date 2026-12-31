@@ -61,7 +61,7 @@ State on 2026-12-31: GUI 0.10.21 (to be released as 0.11.0), companion 1.0.0 (no
 | U20: another cover or screenshot | ◐ box art picker | ◐ box art upload; no candidates, no screenshots | ◐ `set_game_boxart` | ◐ covers | a chosen picture is never replaced by a run |
 | U21: not a game, hidden | ◐ the scan leaves out save memory | ☐ `kind`, `hidden` | ☐ `set_game_visibility` | ☐ | the file is never touched |
 | U22: blacklist of folders, per system (Issue #20) | ☐ only the result; no choice of its own for now | ☐ first | ☐ | ☐ | 12.2; nothing on the card changes |
-| U23: playlists of a system, import, own order (Issue #19) | ☐ | ☐ | ☐ | ☐ | 12.2; proposed, the requester has not agreed yet |
+| U23: playlists of a system, import (Issue #19) | ☐ | ☐ | ☐ | ☐ | 12.2; agreed with the requester, not designed |
 | S9: the same game on several systems (link, no merge) | – | ☐ `PUT/DELETE …/{entryId}/work` | ☐ `link_games` | ☐ | never linked by name alone (3.2, W4) |
 | S10: duplicates, reported only | – | ☐ `GET /library/duplicates` | ☐ `list_games_needing_attention` | ☐ | H9; nothing is deleted |
 | Suggestions for merging and splitting (dismissible) | – | ✅ `GET /library/curation/suggestions`, `POST …/{suggestionId}/dismiss` | ✅ `list_suggestions`, `dismiss_suggestion` | ✅ list, merge, split, dismiss, bring back | from titles and file names only; same content (H9) is still S10; `src/device/db/Suggestions.cpp` |
@@ -686,7 +686,7 @@ CREATE TABLE IF NOT EXISTS tbl_game_file (
     gfl_revision   INTEGER,             -- from the file name (Rev 2: 2, v1.2: 1002); NULL: none
     gfl_sort       INTEGER,             -- the file's place in the system's list
     gfl_size_bytes INTEGER,
-    gfl_state      TEXT                 -- 'ok', 'offline', 'missing', 'ambiguous', 'proposal'
+    gfl_state      TEXT                 -- 'ok', 'offline', 'missing', 'ambiguous', 'proposal', 'unlisted'
 );
 
 -- Hashes of a file. fhs_algo is a string, so new kinds need no migration: 'rom', 'fp1', 'crc32', 'arc1', 'dir1', later 'md5', 'sha1'.
@@ -815,7 +815,7 @@ Strings, open sets. The code knows the names it uses; it keeps and ignores the r
 | **Fields** (`tbl_game_field.gfd_field`, `tbl_source_field.sfl_field`) | `name`, `overview`, `developer`, `publisher`, `genre`, `year`, `players`, `rating`; from the scan: `manufacturer`, `category`, `mra_name`. New fields are new strings |
 | **Name sources** (`tbl_game_title.gtt_source`) | `scan`, `user`, `catalog`, `screenscraper`, `launchbox`, `thegamesdb` |
 | **Sources** (`source`) | `scan`, `override` (only in API answers, the user's layer), `screenscraper`, `thegamesdb`, `launchbox`, `libretro`, `catalog` (Neo Geo `romsets.xml`) |
-| **File state** | `ok`, `offline`, `missing`, `ambiguous`, `proposal` |
+| **File state** | `ok`, `offline`, `missing`, `ambiguous`, `proposal`, `unlisted` |
 | **Hash algorithms** | `fp1`, `crc32`, `arc1`, `dir1` |
 | **Actors** | `gui`, `api`, `mcp`, `import` |
 | `tbl_prop` scope `game` | `uid_seed` (what the API uid was built from), `created_by` (`scan`, `import`), `preferred_file` (the file that starts, replacing `version-choice.txt`), `work.source` (`user`, `ref`: why the game is in its work), `rev` (raised by every user change), `media.written.<kind>` (a file the GUI wrote itself), `note`, `tag.<name>` |
@@ -1010,8 +1010,10 @@ Every item is answered in this document, then again in the review of the migrati
 - Every game has an id from its first sight. The scan reconciles before it creates.
 - A move is recognized by `arc1`, by `fp1` (and `crc32` for games with user data), and only when exactly one candidate matches. Otherwise the game is `ambiguous` or has a `proposal`, and the API lists the candidates.
 - A confirmed move updates `tbl_game_file`, keeps the old path in `tbl_file_path_history`, and the following **follow without a rewrite of any list**: list entries find the game through `gam_id`; the API `uid` stays because it is built from `uid_seed`; the cover is copied to the new file name when the old name had one and the new has none (the old file stays).
-- States as the API reports them for a file: `ok`, `offline`, `missing`, `ambiguous`, `proposal`; and for a move that just happened, `moved` until acknowledged (a `tbl_prop` row).
-- The user resolves `ambiguous` and `proposal` with `locate` (choose a candidate), `missing` by leaving it, restoring the file, locating it elsewhere or forgetting the entry. The missing games are one list (`GET /library/curation?state=missing`).
+- A file that the new list leaves out but that is still where it was is `unlisted`, not lost: it is no game, lies deeper than the scan reads, or the list is a jump start's (Issue #12, 2026-12-31). A case-only rename is still a move.
+- A known path that holds another ROM, while the ROM it held is at a new path, is two events: the known file moved, and the old path holds a new file. The ROM id cache takes a file of the same size and time for unchanged, so a known file is read again when a new path holds its ROM (Issue #12, 2026-12-31). Not handled: two files that only swap their names; the entries stay with the paths.
+- States as the API reports them for a file: `ok`, `offline`, `missing`, `ambiguous`, `proposal`, `unlisted`; and for a move that just happened, `moved` until acknowledged (a `tbl_prop` row).
+- The user resolves `ambiguous` and `proposal` with `locate` (choose a candidate), `missing` by leaving it, restoring the file, locating it elsewhere or forgetting the entry (`POST …/forget`). A restored file is found when the lost games are read, without a scan (2026-12-31). The missing games are one list (`GET /library/curation?state=missing`).
 - **Present is not the same as startable.** A game can be there while its core or a ROM set it needs is not (after `update_all`). That comes from the Arcade and core checks, is shown as its own state in the API, and never marks a file `missing` or touches user data. Hidden by the user is a third, separate thing.
 - **The first read.** The first release with the database has no inventory in it. At the first start the GUI reads the library once, with the progress page (part 7, stage 1; as long as "Build game list" takes today). Existing favorites, playlists and source data keep their old files until the wizard release, and
   find their games by path and key.
@@ -1400,7 +1402,7 @@ Not part of the project: contributing corrections to the external databases. A r
 | U20 | another cover or screenshot | the screenshot of QS Defenda | choose among the candidates of the sources or upload an own picture; a chosen one is never replaced by a run | designed | screenshot upload is new |
 | U21 | "Not a game" out of the lists | `MacLC.nvr` (the save memory of a Mac core), `hp715.eep`, a script, a BIOS dump | what an entry is (game, hack, demo, not a game) is game metadata like the genre: the field `kind`, which the scan may fill from the name and the user's value overrides. `not_a_game` leaves lists, counts, search, random and attract mode; the file stays untouched, the user's value can be taken back and a scan keeps it. A game the user only does not want to see is `hidden`, not `not_a_game`. Files that are never a game are left out by the scan itself (`SystemCatalog`), so nobody has to mark them | designed; the scan's list exists and leaves out save memory (`.nvr`, `.eep`; owner, 2026-12-30) | where a hidden entry is shown again; a system left without entries |
 | U22 | chosen folders left out of the GUI, per system | other-region releases, `.nsf` music (`6 NSF-Music` under NES), betas, translations | a blacklist of folders per system, over the API first (owner, 2026-12-31; below) | decided, not designed | see below |
-| U23 | many curated lists per system, at hand where the system is | Racketboy, Retro-Sanctuary Top 100 | a playlist assigned to a system, import from files, the list's own order (below) | proposed, not designed | the requester's agreement; see below |
+| U23 | many curated lists per system, at hand where the system is | Racketboy, Retro-Sanctuary Top 100 | playlists assigned to a system, import from files (below) | agreed, not designed | see below |
 
 **U22, requirements** (Issue #20, davidonabus, 2026-12-31, on v0.10.16):
 
@@ -1424,15 +1426,16 @@ Open: hidden or left out by the scan; top folders only or deeper ones; the API c
 **U23, requirements** (Issue #19, davidonabus, 2026-12-31, on v0.10.16):
 
 1. Playlists of one system are reachable from that system, not only on the Playlists tab: dozens of lists across 30 and more systems crowd one flat tab.
-2. Optional: a playlist keeps its own order, so that a ranked list ("Top 100") does not lose its ranking to the alphabetical sort.
+2. Several playlists can be assigned to one system (a couple dozen ranked lists for NES, for example).
 
-Proposed way (owner, 2026-12-31; put to the requester, not agreed yet, nothing to be built so far):
+The order of a list (a ranked "Top 100" against the alphabetical sort) is not part of curation (owner, 2026-12-31): it is "Order by" in the backlog of the README.
 
-- **Assign a playlist to a system.** It is shown up front on Systems tab, then the system.
-- **Import playlists** from `.lpl`, `.xml` or `.mgl` files. Every game of the file is looked up in the library: is it there, and under which title? The lookup goes by the game, not the exact file name: an MGL naming `../../SNES/Super Metroid (Europe).sfc` also finds `Super Metroid (USA).sfc`.
-- **Order of an imported list**, one of two: (a) asked at the import, "Keep ordering?" yes or no; (b) switched while viewing the list in the GUI, "Ordering: alphabetical / by playlist".
+Proposed way (owner, 2026-12-31; the requester agreed, nothing to be built so far):
 
-Open: a or b; where on the system's page the lists appear (in all display modes); whether an assigned list stays on the Playlists tab; which `.xml` format; an `.mgl` usually names one game, so what makes up a list of them; what happens to games that are not found; where the import runs (API first, as for curation).
+- **Assign playlists to a system.** They are shown up front on Systems tab, then the system.
+- **Import playlists** from `.lpl`, `.xml` or `.mgl` files. Every game of the file is looked up in the library: is it there, and under which title? The lookup goes by the game, not the exact file name: an MGL naming `../../SNES/Super Metroid (Europe).sfc` also finds `Super Metroid (USA).sfc`. The import keeps the order of the file, so that "Order by" can use it.
+
+Open: where on the system's page the lists appear (in all display modes); whether an assigned list stays on the Playlists tab; which `.xml` format; an `.mgl` usually names one game, so what makes up a list of them; what happens to games that are not found; where the import runs (API first, as for curation).
 
 ### 12.3 U13: the sources and their order
 

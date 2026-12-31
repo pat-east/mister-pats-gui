@@ -17,6 +17,7 @@ public:
     bool state(CurationState &out) override {
         db::Database *d = database();
         if (!d) return false;
+        out.recovered = db::recoverFiles(*d);
         db::hashProgress(*d, out.fingerprints, out.files);
         std::map<std::string, std::string> names;
         for (const db::System &s : db::systems(*d)) names[s.key] = s.name;
@@ -41,6 +42,22 @@ public:
         if (!d || !db::locateTargets(*d, entryId, query, size_t(limit), found)) return false;
         for (const db::Target &t : found) out.push_back({t.path, t.title, t.userData});
         return true;
+    }
+
+    ForgetResult forget(const std::string &entryId, long long fileId, bool dryRun, CurationForgotten &out) override {
+        db::Database *d = database();
+        if (!d) return ForgetResult::Unavailable;
+        db::Forgotten done;
+        switch (db::forget(*d, entryId, fileId, dryRun, done)) {
+            case db::Forget::Done: break;
+            case db::Forget::NoSuchFile: return ForgetResult::NoSuchFile;
+            case db::Forget::NotLost: return ForgetResult::NotLost;
+            case db::Forget::Failed: return ForgetResult::Failed;
+        }
+        out.gameRemoved = done.gameRemoved;
+        out.userData = done.userData;
+        out.listEntries = done.listEntries;
+        return ForgetResult::Done;
     }
 
     LocateResult locate(const std::string &entryId, long long fileId, const std::string &path, bool dryRun) override {

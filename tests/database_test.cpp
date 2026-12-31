@@ -21,6 +21,7 @@
 #include "DbImport.h"
 #include "Version.h"
 #include "GameNames.h"
+#include "RomId.h"
 #include "Fingerprint.h"
 #include "HashJob.h"
 #include "sqlite3.h"
@@ -124,7 +125,31 @@ db::LostFile lost(db::Database &d, const std::string &path) {
     return db::LostFile();
 }
 
+// Saving a list that did not change must not grow with the square of the library: it took minutes on the device (Issue #12).
+void unchangedIsQuick(const std::string &dir) {
+    db::Database *d = db::open(dir + "/quick.db");
+    db::GameList list;
+    list.roots = {{dir, "games/SNES"}};
+    db::System s;
+    s.key = s.name = "SNES";
+    s.dir = "games/SNES";
+    s.count = 16000;
+    list.systems = {s};
+    for (int i = 0; i < 16000; ++i) {
+        db::FileRow row;
+        row.path = "Game " + std::to_string(i) + ".sfc";
+        row.title = row.titleKey = row.group = "Game " + std::to_string(i);
+        row.romId = "3000-" + std::to_string(i);
+        list.lists["SNES"].push_back(row);
+    }
+    check(d && db::replaceGameList(*d, list), "speed: a large list is stored");
+    const auto from = std::chrono::steady_clock::now();
+    check(db::replaceGameList(*d, list), "speed: and stored again");
+    check(std::chrono::steady_clock::now() - from < std::chrono::seconds(5), "speed: an unchanged list takes seconds at most");
+}
+
 void tests(const std::string &dir) {
+    unchangedIsQuick(dir);
     db::Database *d = db::open(dir + "/moves.db");
     first = dir + "/r0";
     ::mkdir(first.c_str(), 0755);
@@ -208,11 +233,61 @@ void tests(const std::string &dir) {
         row.title = row.titleKey = path;
         twice.lists["SNES"].push_back(row);
     }
+    std::remove(real.c_str());   // gone from the card, not only from the list
     db::replaceGameList(*d, twice);
     check(lost(*d, real).state == "ambiguous" && lost(*d, real).candidates.size() == 2, "moves: two copies make it ambiguous");
     db::replaceGameList(*d, twice);
     check(lost(*d, real).state == "ambiguous", "moves: and it stays so at the next scan");
     check(db::entries(*d, "favorites")[0].path == real, "moves: the favorite is not moved on a guess");
+
+    // Left out of the list while the file is still there (no game, deeper than the scan reads, a jump start): not lost.
+    std::ofstream(first + "/Kept.nvr") << std::string(64, 'k');
+    const std::string kept = first + "/Kept.nvr";
+    db::GameList withKept = twice;
+    row.path = "Kept.nvr";
+    row.title = row.titleKey = "Kept";
+    withKept.lists["SNES"].push_back(row);
+    db::replaceGameList(*d, withKept);
+    const size_t lostBefore = db::lostFiles(*d).size(), listedBefore = db::files(*d, "SNES").size();
+    db::replaceGameList(*d, twice);
+    check(db::lostFiles(*d).size() == lostBefore && lost(*d, kept).path.empty(), "moves: a file that is still there is not lost");
+    check(db::files(*d, "SNES").size() == listedBefore - 1, "moves: and it is not listed");
+    db::replaceGameList(*d, withKept);
+    check(db::files(*d, "SNES").size() == listedBefore, "moves: listed again, it is back");
+    db::replaceGameList(*d, twice);
+
+    // Put back where it was, it is found when the lost games are read: no scan. The same content only, where it is known.
+    const std::string back = first + "/Back.sfc";
+    std::ofstream(back) << std::string(300, 'b');
+    db::GameList withBack = twice;
+    row.path = "Back.sfc";
+    row.title = row.titleKey = "Back";
+    row.romId = romid::of(back, {"sfc"});
+    withBack.lists["SNES"].push_back(row);
+    db::replaceGameList(*d, withBack);
+    db::writeList(*d, {"p4", "playlist", "Back", "", {{"SNES", back, "Back"}}});
+    const size_t withIt = db::files(*d, "SNES").size();
+    std::remove(back.c_str());
+    db::replaceGameList(*d, twice);
+    db::LostFile gone4 = lost(*d, back);
+    check(gone4.state == "missing" && db::recoverFiles(*d) == 0, "back: a file that is away stays lost");
+    std::ofstream(back) << std::string(300, 'z');
+    check(db::recoverFiles(*d) == 0 && lost(*d, back).state == "missing", "back: another file under its name is not it");
+    std::ofstream(back) << std::string(300, 'b');
+    check(db::recoverFiles(*d) == 1 && lost(*d, back).path.empty() && db::files(*d, "SNES").size() == withIt, "back: the file is listed again without a scan");
+
+    // Forget.
+    db::Forgotten forgotten;
+    check(db::forget(*d, gone4.game, gone4.file, false, forgotten) == db::Forget::NotLost, "forget: a file that is there is kept");
+    std::remove(back.c_str());
+    db::replaceGameList(*d, twice);
+    gone4 = lost(*d, back);
+    check(db::forget(*d, gone4.game, gone4.file, true, forgotten) == db::Forget::Done && forgotten.gameRemoved && forgotten.userData &&
+          forgotten.listEntries == 1 && !lost(*d, back).path.empty() && db::entries(*d, "p4").size() == 1, "forget: a dry run says what goes and changes nothing");
+    check(db::forget(*d, gone4.game, gone4.file, false, forgotten) == db::Forget::Done && lost(*d, back).path.empty() && db::entries(*d, "p4").empty(),
+          "forget: the entry and its playlist entry are gone");
+    check(db::forget(*d, gone4.game, gone4.file, false, forgotten) == db::Forget::NoSuchFile, "forget: once");
+    row.romId.clear();
 
     // The job that takes the fingerprints.
     std::ofstream(first + "/Job.sfc") << std::string(1000, 'j');

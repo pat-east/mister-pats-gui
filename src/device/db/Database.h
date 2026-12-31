@@ -119,6 +119,17 @@ enum class Locate { Done, NoSuchFile, NotLost, NoSuchTarget, OtherSystem, Target
 // The lost file `file` of game `game` is the listed file `path` (full path): the game, with what the user did, takes that place, and
 // the entry the last scan had made for that path is dropped. `dryRun`: only says whether it would.
 Locate locate(Database &database, const std::string &game, long long file, const std::string &path, bool dryRun);
+// Lost files that are back where they were, with the same ROM, are listed again without a scan. Returns how many.
+long recoverFiles(Database &database);
+enum class Forget { Done, NoSuchFile, NotLost, Failed };
+struct Forgotten {
+    bool gameRemoved = false;   // it was the game's only file: the game and what the user did with it are gone
+    bool userData = false;      // the game had some
+    long listEntries = 0;       // favorite, playlist and recently played entries that are dropped
+};
+// The user's "forget": the lost file `file` of game `game` leaves the database. No file on the card is touched and it cannot be
+// undone. `dryRun`: only says what it would do.
+Forget forget(Database &database, const std::string &game, long long file, bool dryRun, Forgotten &out);
 
 // ---- the user's lists (favorites, recently played, playlists) and version choices
 

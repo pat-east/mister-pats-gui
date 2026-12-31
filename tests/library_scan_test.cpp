@@ -29,6 +29,7 @@
 #include "../src/device/LibraryScan.h"
 #include "../src/device/SystemCatalog.h"
 
+#include <utime.h>
 #include <zlib.h>
 #include <set>
 #include <map>
@@ -379,6 +380,62 @@ void tests(const std::string &base) {
           "id: what was read is kept, with what sampling would give");
     db::cache::setFile("");
     wipe("'" + base + "'");
+}
+
+// Issue #12: a path that is used again for another file of the same size and time, and the scan after the library update.
+void reused(const std::string &base) {
+    const std::string card = base + "/card", nes = card + "/games/NES", castle = nes + "/Castle.nes", renamed = nes + "/Castle Renamed.nes", mega = nes + "/Mega.nes";
+    wipe("'" + base + "'");
+    touch(card + "/_Console/NES_20260101.rbf");
+    put(castle, std::string(3000, 'c'));
+    put(mega, std::string(3000, 'm'));
+    const auto old = [](const std::string &file) {
+        const struct utimbuf times = {1000000000, 1000000000};
+        check(utime(file.c_str(), &times) == 0, "reuse: the time is set");
+    };
+    old(castle);
+    old(mega);
+    touch(base + "/memory/.keep");
+    db::cache::setFile(base + "/cache.db");
+
+    // The library update happens while the GUI runs: the scan made at its start must write where the game list is by then.
+    bool updated = false;
+    LibraryScan run([&] {
+        return std::unique_ptr<GameDatabase>(updated ? static_cast<GameDatabase *>(new DbGameDatabase(base + "/pats.db", base + "/memory/list", false))
+                                                     : new GameDatabase(base + "/flat"));
+    });
+    const auto scanAll = [&] {
+        run.start({card}, {}, 1);
+        for (int guard = 0; run.running() && guard < 100000; ++guard) run.step();
+        if (run.state() != LibraryScan::State::Done) std::printf("scan: %s\n", run.error().c_str());
+        return run.state() == LibraryScan::State::Done;
+    };
+    check(scanAll(), "reuse: scanned before the library update");
+    updated = true;
+    check(scanAll(), "reuse: scanned after it");
+    db::Database *d = db::open(base + "/pats.db");
+    check(d && games(*d, card).size() == 2, "reuse: the scan after the library update writes into the database");
+    if (!d) return;
+    const std::map<std::string, std::string> before = games(*d, card), roms = games(*d, card, true);
+    db::writeList(*d, {"favorites", "favorites", "", "", {{"NES", castle, "Castle"}}});
+
+    check(std::rename(castle.c_str(), renamed.c_str()) == 0, "reuse: renamed");
+    put(castle, std::string(3000, 'm'));
+    old(castle);
+    check(scanAll(), "reuse: scanned again");
+    const std::map<std::string, std::string> after = games(*d, card), romsAfter = games(*d, card, true);
+    check(after.at("games/NES/Castle Renamed.nes") == before.at("games/NES/Castle.nes"), "reuse: the renamed file keeps its game");
+    check(after.at("games/NES/Castle.nes") == before.at("games/NES/Mega.nes") && romsAfter.at("games/NES/Castle.nes") == roms.at("games/NES/Mega.nes"),
+          "reuse: the file at the old path is what it holds");
+    const std::vector<db::Entry> favorites = db::entries(*d, "favorites");
+    check(favorites.size() == 1 && favorites[0].path == renamed, "reuse: the favorite follows the file, not the path");
+    check(db::lostFiles(*d).empty(), "reuse: nothing is lost");
+
+    // Replaced where it lies (an update), the old content nowhere: the entry stays.
+    put(mega, std::string(3100, 'u'));
+    check(scanAll(), "reuse: scanned after an update");
+    check(games(*d, card).at("games/NES/Mega.nes") == after.at("games/NES/Mega.nes"), "reuse: a file replaced in place keeps its game");
+    db::cache::setFile("");
 }
 
 }  // namespace identity
@@ -1111,6 +1168,7 @@ int main() {
     }
 
     identity::tests(base + "-identity");
+    identity::reused(base + "-reused");
     wipe(clean);
     std::printf("\n%s\n", failures ? "FAILURES" : "all good");
     return failures ? 1 : 0;
