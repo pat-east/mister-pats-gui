@@ -28,6 +28,7 @@
 #include "KeptFile.h"
 #include "KioskLock.h"
 #include "api/ApiConfig.h"
+#include "FolderTabs.h"
 #include "HiddenSystems.h"
 #include "Preferences.h"
 #include "ScreenScraperSettings.h"
@@ -789,6 +790,7 @@ int main() {
     };
     put("preferences.txt", "showGamesTab=0\r\nuse24HourClock=0\ncolorTheme=Neon Night\n");
     put("hidden-systems.txt", "SNES\nMega Drive\n");
+    put("folder-tabs.txt", "chosen\tSNES\tJapan\r\nhidden\tSNES\t/\nhidden\tNES\tA/B=C\nnonsense\nhidden\tSNES\t\n");
     put("core-associations.txt", "mister-pat core-associations 1\ngba\t_Console/GBA (DB9)\n");
     db::Database *d = db::open(dir + "/settings.db");
     check(d && !dbimport::settingsTakenOver(*d) && dbimport::settings(*d, flat) && dbimport::settingsTakenOver(*d), "the settings are taken over");
@@ -797,6 +799,9 @@ int main() {
               found["ui.color_theme"] == "Neon Night" && found["ui.check_for_updates"] == "0",
           "one option per line, an old file's update check stays off");
     check(db::values(*d, db::Store::Options, "hidden_system.", found) && found.size() == 2 && found.count("hidden_system.Mega Drive"), "hidden systems");
+    check(db::values(*d, db::Store::Options, "folder_tab.", found) && found.size() == 3 && found["folder_tab.chosen.SNES"] == "Japan" &&
+              found.count("folder_tab.hidden.SNES//") && found.count("folder_tab.hidden.NES/A/B=C"),
+          "folder tabs");
     check(db::values(*d, db::Store::Options, "core.", found) && found["core.gba"] == "_Console/GBA (DB9)", "core choices");
     put("preferences.txt", "darkMode=0\n");
     check(dbimport::settings(*d, flat) && db::values(*d, db::Store::Options, "ui.dark_mode", found) && found.empty(), "only once");
@@ -804,6 +809,7 @@ int main() {
     mkdir(out.c_str(), 0755);
     check(db::setValue(*d, db::Store::Secrets, "tgdb.api_key", "abc") && dbimport::exportSettings(*d, out), "exported for the backup");
     check(slurp(out + "/preferences.txt").find("use24HourClock=0\n") != std::string::npos && slurp(out + "/hidden-systems.txt") == "Mega Drive\nSNES\n" &&
+              slurp(out + "/folder-tabs.txt") == "chosen\tSNES\tJapan\nhidden\tNES\tA/B=C\nhidden\tSNES\t/\n" &&
               slurp(out + "/thegamesdb-settings.ini") == "apikey=\"abc\"\n" && slurp(out + "/screenscraper-fr-settings.ini").empty(),
           "in the files' form");
     std::ofstream(dir + "/restored") << "preferences.txt\nhidden-systems.txt\n";
@@ -818,6 +824,20 @@ int main() {
     storage::useDatabaseForTest(dir);   // a folder, so no database
     check(db::open(dir) == nullptr && db::open(dir) == nullptr, "a folder is not a database");
     storage::useDatabaseForTest(dir + "/stores.db");
+    for (const std::string &file : {std::string(FolderTabs::kDefaultFile), dir + "/folder-tabs.txt"}) {   // the database, then a flat file
+        FolderTabs tabs;
+        tabs.load(file);
+        tabs.choose("SNES", "Japan");
+        tabs.setHidden("SNES", "/", true);
+        tabs.setHidden("SNES", "Hacks", true);
+        tabs.setHidden("SNES", "Hacks", false);
+        FolderTabs again;
+        again.load(file);
+        check(again.chosen("SNES") == "Japan" && again.hidden("SNES", "/") && !again.hidden("SNES", "Hacks") && !again.hidden("NES", "/"), "folder tabs are kept");
+        again.choose("SNES", "");
+        tabs.load(file);
+        check(tabs.chosen("SNES").empty() && tabs.hidden("SNES", "/"), "all games again");
+    }
     {
         Preferences preferences;
         preferences.load();

@@ -360,6 +360,15 @@ Two columns: the list on the left, a large presentation of the focused game on t
   at once), Y clears every filter, LT/RT jump by letter in long lists, B or Start closes. A set filter shows in the list header
   ("Filter: Action"). The filter applies to the Games tab only and is cleared when it is left; a search ignores it. Details:
   `src/app/GameFilterView.*`.
+- **The folder row.** A system whose games are sorted into folders has a tab row above its games: All, Main (the games
+  directly in the system's folder), then the folders by name, without signs in front (`_Japan`, `@Mods`, `#disk`). It is a stop between the search field and the first row of games (Up from the games, Down from the field);
+  Left/Right change the folder at once and wrap around, A lists the folders with their number of games, X opens "Show or hide folders"
+  with a switch for each (`src/app/FolderList.*`). A hidden folder is gone from the row and its games stay under All; the row itself
+  stays, even with every folder hidden. The
+  folders come from the paths of the game list (`src/device/SubFolders.*`), no drive is read: only the first level counts, deeper ones
+  belong to it; a folder with one game of the same name is that game; a game with versions in several folders is in each of them. Without a choice (no folder, or a single one that holds everything) there is no
+  row, nor for All games, for Arcade and while a search shows its results: a search covers the whole system. The last folder and the hidden
+  ones of each system are kept with the settings (`src/device/FolderTabs.*`). As with the filter, the library narrows its list only while the Games tab is shown.
 - **Boxart fade-in:** newly loaded, unfocused covers in Home and the Games grid appear through
   three fixed pixel-reveal phases: 50%, then 25%, then the final 25%, with 20 ms between phases.
   The focused cover appears immediately. See [BOXART.md](BOXART.md#boxart-fade-in-and-cache).
@@ -526,6 +535,7 @@ interpolated together.
 | B | Back; no effect at the topmost level |
 | Start | Move the cursor to the search field (on the field: open the keyboard) |
 | X on the search field | Filter games (Games tab, with game information on the card) |
+| Left / Right on the folder row | Change folder (a system whose games are in folders; Up from the first row of games); A lists all folders, X shows or hides them |
 | (swap) | Settings → Controllers → Confirm button: the right button confirms and the bottom one goes back; see [CONTROLLER.md](CONTROLLER.md) |
 | Select | Open the selected game's actions: play it or find/prepare its cover art |
 | Hold X for 2 seconds | Opens **Add to…** for the selected game (Favorites, your playlists, a new playlist); inside a playlist it removes the game from that list; a progress bar fills while held |

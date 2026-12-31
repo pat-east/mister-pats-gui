@@ -42,7 +42,7 @@ fail() { printf '[ERROR] %s\n' "$1" >&2; exit 1; }
 [ -d "$ROOT" ] && [ ! -L "$ROOT" ] || fail "$ROOT is not a directory (nothing to reset)."
 
 # Settings and personal data (always).
-FILES="favorites.txt history.txt hidden-systems.txt preferences.txt systems.conf"
+FILES="favorites.txt folder-tabs.txt history.txt hidden-systems.txt preferences.txt systems.conf"
 [ "$KEEP_LOGINS" -eq 1 ] || FILES="$FILES screenscraper-fr-settings.ini thegamesdb-settings.ini"
 # Everything the GUI generates or downloads itself, so that the first start shows the whole first-run path
 # again: caches, logs, the Space Grotesk font, the system icons and all tab icons (disc.bmp too). This is NOT the

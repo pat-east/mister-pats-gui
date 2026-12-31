@@ -127,7 +127,7 @@ void SampleLibrary::setArcadeScan(ArcadeScanState::Phase phase, float progress) 
 
 const std::vector<SampleLibrary::Item> &SampleLibrary::list(const SystemId &scope, Works filter) {
     const std::string k = scope + "|" + std::to_string(int(filter)) + "|" + std::to_string(int(scan_.phase)) + "|" + filter_.genre +
-                          "|" + filter_.players + "|" + filter_.rating;
+                          "|" + filter_.players + "|" + filter_.rating + "|" + (scope == folderSystem_ ? folder_ : std::string());
     auto found = lists_.find(k);
     if (found != lists_.end()) return found->second;
     std::vector<Item> items;
@@ -139,6 +139,7 @@ const std::vector<SampleLibrary::Item> &SampleLibrary::list(const SystemId &scop
                 const GameInfo g = make(s, i);
                 if (!g.checked || (filter == Works::Working) != g.works) continue;
             }
+            if (!scope.empty() && !inFolder(s.id, i)) continue;
             if (!filter_.genre.empty() && filter_.genre != genreOf(i)) continue;
             if (!filter_.players.empty() && (filter_.players == "1" ? i % 2 == 0 : i % 2 != 0)) continue;
             if (!filter_.rating.empty() && (i + 1) % 3 == 0) continue;   // every third sample game has no rating
@@ -285,9 +286,29 @@ Art SampleLibrary::systemArt(const SystemId &system, ArtSize size) {
     return a;
 }
 
+std::vector<GameFolder> SampleLibrary::gameFolders(const SystemId &system) {
+    static const char *names[] = {"Action", "Puzzle", "Role-playing"};
+    std::vector<GameFolder> out;
+    const Sys *s = find(system);
+    if (!s || folderCount_ <= 0) return out;
+    for (int f = 0; f <= folderCount_; ++f) {
+        GameFolder folder;
+        folder.key = std::to_string(f);
+        folder.label = f == folderCount_ ? std::string() : f < 3 ? names[f] : "Folder " + number(f + 1, 2);
+        for (int i = f; i < s->count; i += folderCount_ + 1) ++folder.games;
+        folder.hidden = hiddenFolders_.count(system + "/" + folder.key) > 0;
+        out.insert(f == folderCount_ ? out.begin() : out.end(), folder);   // the games in no folder come first
+    }
+    return out;
+}
+
+bool SampleLibrary::inFolder(const SystemId &system, int index) const {
+    return system != folderSystem_ || folder_.empty() || std::to_string(index % (folderCount_ + 1)) == folder_;
+}
+
 int SampleLibrary::gameCount(const SystemId &system, Works filter) {
     if (!system.empty() && !find(system)) return 0;
-    if (!system.empty() && filter == Works::All && !filter_.active()) return find(system)->count;
+    if (!system.empty() && filter == Works::All && !filter_.active() && (system != folderSystem_ || folder_.empty())) return find(system)->count;
     return int(list(system, filter).size());
 }
 

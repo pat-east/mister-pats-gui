@@ -20,6 +20,7 @@
 #include "app/settings/SettingsServices.h"
 #include "app/settings/RetroAchievementsService.h"
 #include "bridge/settings/RaFiles.h"
+#include "FolderTabs.h"
 #include "GameLibrary.h"
 #include "MiniJson.h"
 #include "Paths.h"
@@ -902,6 +903,7 @@ int backupRestore(Context &context, const std::string &args, std::string &body, 
         else if (n == "history.txt") context.history.load();
         else if (n.compare(0, 10, "playlists/") == 0) context.playlists.load();
         else if (n == "hidden-systems.txt") context.hiddenSystems.load();
+        else if (n == "folder-tabs.txt") FolderTabs::shared().load();
         else if (n == "preferences.txt") { context.preferences.load(); restart = true; }
         else if (n == "systems.conf") restart = true;
     }

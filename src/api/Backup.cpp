@@ -9,7 +9,7 @@
 namespace api {
 namespace {
 
-const char *const kFiles[] = {"favorites.txt", "history.txt", "hidden-systems.txt", "preferences.txt", "systems.conf", "version-choice.txt"};
+const char *const kFiles[] = {"favorites.txt", "folder-tabs.txt", "history.txt", "hidden-systems.txt", "preferences.txt", "systems.conf", "version-choice.txt"};
 const char *const kKeyFiles[] = {"thegamesdb-settings.ini", "screenscraper-fr-settings.ini"};
 
 bool regularFile(const std::string &path) {

@@ -14,6 +14,7 @@
 #include <string>
 #include <vector>
 
+#include "app/FolderList.h"
 #include "app/GameFilterView.h"
 #include "app/GameTab.h"
 #include "app/GridPage.h"
@@ -35,9 +36,9 @@ public:
     bool update(float deltaSeconds) override;
     void onShow() override;
     void onHide() override;
-    bool locked() const override { return GameTab::locked() || filter_.isOpen(); }
+    bool locked() const override { return GameTab::locked() || filter_.isOpen() || folderList_.isOpen(); }
     // The video repaints itself over the tab; with the filter dialog open that would paint over the dialog.
-    bool redrawPreview(ui::Painter &p, const ui::Theme &t, ui::Rect &damage) override { return !filter_.isOpen() && GameTab::redrawPreview(p, t, damage); }
+    bool redrawPreview(ui::Painter &p, const ui::Theme &t, ui::Rect &damage) override { return !filter_.isOpen() && !folderList_.isOpen() && GameTab::redrawPreview(p, t, damage); }
     void draw(ui::Painter &p, const ui::Theme &t, const ui::Rect &content) override;
     bool handle(Event event) override;
     std::vector<ui::Hint> hints() const override;
@@ -51,7 +52,7 @@ public:
     void setArcade(bool arcade) { arcade_ = arcade; }
 
 private:
-    enum class Zone { Search, Games };
+    enum class Zone { Search, Folders, Games };
 
     bool focusedGame(GameInfo &out) const override;
     void libraryChanged(const GameRef &ref, bool favorite) override;
@@ -105,6 +106,18 @@ private:
     GameFilter keptFilter_;
     bool filterAvailable() const { return !arcade_ && library_.gameInfoAvailable(); }
     void filterChanged();
+
+    // The folder row (docs/GUI.md, 5.2): above the games of one system that are sorted into folders. Left/Right on it changes the folder at
+    // once, A opens them as a list, X the list to show or hide them. The library narrows the list only while this tab is shown, as with the filter.
+    std::vector<GameFolder> allFolders_, folders_;   // every one, and those the user has not hidden
+    int folder_ = 0;                 // 0 all games, then folders_
+    FolderList folderList_;
+    bool foldersShown() const { return !allFolders_.empty() && !searching(); }
+    std::string folderKey() const { return folder_ > 0 && folder_ <= int(folders_.size()) ? folders_[size_t(folder_) - 1].key : std::string(); }
+    void readFolders(const std::string &key);
+    void chooseFolder(int index);
+    void folderSwitched();
+    void rememberFolder() { if (!allFolders_.empty()) library_.rememberFolder(system_, folderKey()); }
 
     bool focusResults_ = false;      // after a search: move to the games when the first results arrive
 };

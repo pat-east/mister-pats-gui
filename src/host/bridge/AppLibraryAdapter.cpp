@@ -22,6 +22,7 @@
 #include "Archive.h"
 #include "DebugLog.h"
 #include "DiscBackup.h"
+#include "FolderTabs.h"
 #include "GameDatabase.h"
 #include "MediaScraper.h"
 #include "MraFile.h"
@@ -240,8 +241,9 @@ bool AppLibraryAdapter::matches(const GameSystem &sys, const Game &game, const F
 bool AppLibraryAdapter::passesFilter(const GameSystem &sys, const Game &game) const { return matches(sys, game, nullptr); }
 
 const std::vector<AppLibraryAdapter::Item> *AppLibraryAdapter::itemsFor(const SystemId &scope, Works filter) {
-    if (!scope.empty() && filter == Works::All && !context_.onlyWithBoxart && !filter_.active()) return nullptr;
-    const std::string key = scope + '\x1f' + std::to_string(int(filter));
+    const bool narrowed = !scope.empty() && filter == Works::All && scope == folderSystem_ && !folder_.empty();
+    if (!scope.empty() && filter == Works::All && !context_.onlyWithBoxart && !filter_.active() && !narrowed) return nullptr;
+    const std::string key = scope + '\x1f' + std::to_string(int(filter)) + (narrowed ? '\x1f' + folder_ : std::string());
     const auto have = lists_.find(key);
     if (have != lists_.end()) return &have->second;
     // Built in one go: like the Classic "all games" list, the first call takes a moment on the device.
@@ -255,6 +257,7 @@ const std::vector<AppLibraryAdapter::Item> *AppLibraryAdapter::itemsFor(const Sy
                 const ArcadeEntry *entry = arcadeFor(games[gi]);
                 if (!entry || (filter == Works::Working) != entry->mightWork()) continue;
             }
+            if (narrowed && !foldersFor(systems[si]).contains(folder_, games[gi])) continue;
             if (!passesFilter(systems[si], games[gi])) continue;
             if (context_.onlyWithBoxart) {   // --boxart-only: a cover file must exist (any of the candidates)
                 // The list holds stubs; the candidates come from makeGame (the same ones the tiles ask for).
@@ -294,12 +297,51 @@ void AppLibraryAdapter::setGameFilter(const GameFilter &filter) {
     ++revision_;
 }
 
+// ---- The folder row of the Games tab
+
+const SubFolders &AppLibraryAdapter::foldersFor(const GameSystem &sys) {
+    const auto have = folders_.find(sys.name);
+    if (have != folders_.end()) return have->second;
+    // The arcade list is sorted by the check and by its own groups, and its folders are MiSTer's.
+    return folders_.emplace(sys.name, sys.isArcade ? SubFolders() : SubFolders(sys, context_.library.gamesOf(sys, organize()))).first->second;
+}
+
+std::vector<GameFolder> AppLibraryAdapter::gameFolders(const SystemId &id) {
+    std::vector<GameFolder> out;
+    if (const GameSystem *sys = id.empty() ? nullptr : system(id))
+        for (const SubFolders::Folder &f : foldersFor(*sys).list()) out.push_back({f.key, f.label, f.games, FolderTabs::shared().hidden(sys->dbKey, f.key)});
+    return out;
+}
+
+void AppLibraryAdapter::setGameFolder(const SystemId &id, const std::string &key) {
+    if (key == folder_ && (id == folderSystem_ || key.empty())) return;
+    folderSystem_ = id;
+    folder_ = key;
+    ++revision_;
+}
+
+std::string AppLibraryAdapter::rememberedFolder(const SystemId &id) {
+    const GameSystem *sys = id.empty() ? nullptr : system(id);
+    return sys && !sys->dbKey.empty() ? FolderTabs::shared().chosen(sys->dbKey) : std::string();
+}
+
+void AppLibraryAdapter::rememberFolder(const SystemId &id, const std::string &key) {
+    const GameSystem *sys = id.empty() ? nullptr : system(id);
+    if (sys && !sys->dbKey.empty()) FolderTabs::shared().choose(sys->dbKey, key);
+}
+
+void AppLibraryAdapter::setFolderHidden(const SystemId &id, const std::string &key, bool hidden) {
+    const GameSystem *sys = id.empty() ? nullptr : system(id);
+    if (sys && !sys->dbKey.empty()) FolderTabs::shared().setHidden(sys->dbKey, key, hidden);
+}
+
 std::vector<FilterChoice> AppLibraryAdapter::filterChoices(FilterField field, const SystemId &scope) {
     std::map<std::string, int> counts;
     for (const GameSystem &sys : context_.library.systems()) {
         if (!scope.empty() && sys.name != scope) continue;   // the games of the list the filter is for
         if (sys.dbKey.empty() || metaFor(sys).size() == 0) continue;
         for (const Game &game : context_.library.gamesOf(sys, organize())) {
+            if (!scope.empty() && scope == folderSystem_ && !folder_.empty() && !foldersFor(sys).contains(folder_, game)) continue;
             if (!matches(sys, game, &field)) continue;       // the other filters apply: each count is what choosing that value would leave
             GameMeta m;
             if (!metaOf(sys, game, m)) continue;
@@ -336,6 +378,7 @@ std::vector<FilterChoice> AppLibraryAdapter::filterChoices(FilterField field, co
 void AppLibraryAdapter::dropCaches() {
     counts_.clear();
     lists_.clear();
+    folders_.clear();
     meta_.clear();
     gameInfoPresent_ = -1;
     groupIndex_.clear();

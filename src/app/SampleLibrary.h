@@ -44,6 +44,15 @@ public:
     std::vector<FilterChoice> filterChoices(FilterField field, const SystemId &scope) override;
     GameFilter gameFilter() override { return filter_; }
     void setGameFilter(const GameFilter &filter) override { if (filter != filter_) { filter_ = filter; ++revision_; } }
+    // Folders: none until a test or the renderer turns them on. The games go round "Action", "Puzzle", "Role-playing" and no folder;
+    // more than three folders: "Folder 04" and so on.
+    void setFolders(int count) { folderCount_ = count; lists_.clear(); ++revision_; }
+    std::vector<GameFolder> gameFolders(const SystemId &system) override;
+    void setGameFolder(const SystemId &system, const std::string &key) override { if (system != folderSystem_ || key != folder_) { folderSystem_ = system; folder_ = key; ++revision_; } }
+    std::string gameFolder() const { return folder_; }
+    std::string rememberedFolder(const SystemId &system) override { return remembered_[system]; }
+    void rememberFolder(const SystemId &system, const std::string &key) override { remembered_[system] = key; }
+    void setFolderHidden(const SystemId &system, const std::string &key, bool hidden) override { if (hidden) hiddenFolders_.insert(system + "/" + key); else hiddenFolders_.erase(system + "/" + key); }
     Art gameArt(const GameRef &game, ArtSize size, bool priority = false) override;
     Art gameOptionsArt(const GameRef &game, ArtSize size, bool priority = false) override;
     Art gameArtFit(const GameRef &game, int width, int height, bool priority = false, bool large = false) override;
@@ -179,6 +188,11 @@ private:
     ArcadeScanState scan_;
     bool gameInfo_ = true;
     GameFilter filter_;
+    int folderCount_ = 0;
+    std::string folderSystem_, folder_;
+    std::map<std::string, std::string> remembered_;
+    std::set<std::string> hiddenFolders_;
+    bool inFolder(const SystemId &system, int index) const;
     static const char *genreOf(int index) { return index % 3 == 0 ? "Platform" : index % 3 == 1 ? "Puzzle" : "Sports"; }
     std::map<std::string, std::vector<Item>> lists_;
 };

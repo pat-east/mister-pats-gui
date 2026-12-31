@@ -13,6 +13,7 @@
 #include "LaunchBoxMetadata.h"
 #include "LibretroMetadata.h"
 #include "Screen.h"
+#include "SubFolders.h"
 #include "app/Library.h"
 
 // Implements the new GUI's library interface (src/app/Library.h) on top of the Classic GUI's Library,
@@ -114,6 +115,11 @@ public:
     std::vector<patsgui::FilterChoice> filterChoices(patsgui::FilterField field, const patsgui::SystemId &scope) override;
     patsgui::GameFilter gameFilter() override { return filter_; }
     void setGameFilter(const patsgui::GameFilter &filter) override;
+    std::vector<patsgui::GameFolder> gameFolders(const patsgui::SystemId &system) override;
+    void setGameFolder(const patsgui::SystemId &system, const std::string &key) override;
+    std::string rememberedFolder(const patsgui::SystemId &system) override;
+    void rememberFolder(const patsgui::SystemId &system, const std::string &key) override;
+    void setFolderHidden(const patsgui::SystemId &system, const std::string &key, bool hidden) override;
 
     patsgui::GameDetail detail(const patsgui::GameRef &game) override;
     patsgui::LaunchResult launch(const patsgui::GameRef &game, const std::string &versionId = std::string()) override;
@@ -243,6 +249,10 @@ private:
     uint64_t gameInfoRevision_ = 0;
     int gameInfoPresent_ = -1;                               // -1 unknown, 0 no, 1 yes (read again when the files change)
     patsgui::GameFilter filter_;
+    // The folder row: the folders of the systems asked for, and the one the list is narrowed to.
+    std::map<std::string, SubFolders> folders_;
+    const SubFolders &foldersFor(const GameSystem &sys);
+    std::string folderSystem_, folder_;
     std::map<std::string, std::unordered_map<std::string, size_t>> groupIndex_;   // system -> path (or version path) -> index in gamesOf(system, true)
 
     // Search work in progress: one slot per caller (owner), so Home, Games and the Arcade list never replace

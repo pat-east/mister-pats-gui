@@ -64,7 +64,7 @@ $(SQLITE_HOST): ../third_party/sqlite/sqlite3.c ../third_party/sqlite/sqlite3.h
 	cc -O1 -DSQLITE_THREADSAFE=1 -DSQLITE_OMIT_LOAD_EXTENSION -DSQLITE_DQS=0 -c $< -o $@
 STORAGE_SRCS := $(addprefix ../src/device/,db/Database.cpp db/Curation.cpp db/Suggestions.cpp db/Migrations.cpp db/Backup.cpp db/Cache.cpp Fingerprint.cpp GameNames.cpp Storage.cpp DbImport.cpp DbGameDatabase.cpp GameDatabase.cpp SystemCatalog.cpp CoreIndex.cpp \
                   Favorites.cpp History.cpp Playlists.cpp VersionChoice.cpp MraFile.cpp Archive.cpp SafeFileWrite.cpp DebugLog.cpp GameGrouping.cpp RomId.cpp \
-                  Preferences.cpp HiddenSystems.cpp CoreAssociations.cpp ScreenScraperSettings.cpp) ../tests/ScreenScraperDevLoginStub.cpp
+                  Preferences.cpp HiddenSystems.cpp FolderTabs.cpp CoreAssociations.cpp ScreenScraperSettings.cpp) ../tests/ScreenScraperDevLoginStub.cpp
 STORAGE_LIB := $(BUILDDIR)/libstorage.a
 $(STORAGE_LIB): $(STORAGE_SRCS) $(wildcard ../src/device/*.h ../src/device/db/*.h) $(SQLITE_HOST) $(CONFIG_HEADER)
 	@mkdir -p $(BUILDDIR)/storage
@@ -158,12 +158,12 @@ $(CORECHOICE): $(STORAGE_LIB) core_choice_test.cpp ../src/device/CoreIndex.cpp .
 	@mkdir -p $(dir $@)
 	$(CXX) $(CXXFLAGS) core_choice_test.cpp ../src/device/CoreIndex.cpp ../src/device/CoreAssociations.cpp ../src/device/SafeFileWrite.cpp $(STORAGE_LIB) -lz -o $@
 
-$(LIBRARYSCAN): $(STORAGE_LIB) library_scan_test.cpp ../src/device/LibraryScan.cpp ../src/device/ArcadeScan.cpp ../src/device/ArcadeCheckCache.cpp ../src/device/MraFile.cpp \
+$(LIBRARYSCAN): $(STORAGE_LIB) library_scan_test.cpp ../src/device/LibraryScan.cpp ../src/device/SubFolders.cpp ../src/device/ArcadeScan.cpp ../src/device/ArcadeCheckCache.cpp ../src/device/MraFile.cpp \
                 ../src/device/Archive.cpp ../src/device/GameDatabase.cpp ../src/device/SafeFileWrite.cpp \
                 ../src/device/SystemCatalog.cpp ../src/device/CoreIndex.cpp ../src/device/DebugLog.cpp ../src/device/GameLibrary.cpp ../src/device/LegacyGameLibrary.cpp ../src/device/GameNames.cpp ../src/device/DbGameLibrary.cpp ../src/device/Launcher.cpp \
-                ../src/device/LibraryScan.h ../src/device/DiscFolders.h ../src/device/GameDatabase.h ../src/device/SystemCatalog.h ../src/device/GameLibrary.h ../src/device/BaseGameLibrary.h ../src/device/Launcher.h ../src/device/Archive.h
+                ../src/device/LibraryScan.h ../src/device/SubFolders.h ../src/device/DiscFolders.h ../src/device/GameDatabase.h ../src/device/SystemCatalog.h ../src/device/GameLibrary.h ../src/device/BaseGameLibrary.h ../src/device/Launcher.h ../src/device/Archive.h
 	@mkdir -p $(BUILDDIR)
-	$(CXX) $(CXXFLAGS) library_scan_test.cpp ../src/device/LibraryScan.cpp ../src/device/ArcadeScan.cpp ../src/device/ArcadeCheckCache.cpp \
+	$(CXX) $(CXXFLAGS) library_scan_test.cpp ../src/device/LibraryScan.cpp ../src/device/SubFolders.cpp ../src/device/ArcadeScan.cpp ../src/device/ArcadeCheckCache.cpp \
 	    ../src/device/MraFile.cpp ../src/device/Archive.cpp ../src/device/GameDatabase.cpp ../src/device/SafeFileWrite.cpp \
 	    ../src/device/SystemCatalog.cpp ../src/device/CoreIndex.cpp ../src/device/DebugLog.cpp ../src/device/GameLibrary.cpp ../src/device/LegacyGameLibrary.cpp ../src/device/GameNames.cpp ../src/device/DbGameLibrary.cpp ../src/device/CoreAssociations.cpp ../src/device/Launcher.cpp $(STORAGE_LIB) -lz -o $@
 

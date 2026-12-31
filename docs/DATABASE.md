@@ -476,6 +476,7 @@ The inventory of what `mister-pat/` holds today, and where it goes. Items marked
 |---|---|
 | `preferences.txt` | options `ui.<name>`, the file's names in snake case (`showGamesTab` is `ui.show_games_tab`) |
 | `hidden-systems.txt` | options `hidden_system.<name>` |
+| `folder-tabs.txt` (the folder row of the Games tab) | options `folder_tab.chosen.<system>`, `folder_tab.hidden.<system>/<folder>` |
 | `core-associations.txt` | options `core.<system>` |
 | `thegamesdb-settings.ini`, `screenscraper-fr-settings.ini` | secrets `tgdb.api_key`, `screenscraper.<KEY>` |
 | `api.txt` | secret `api.token`, options `api.port`, `api.control`, `api.manage`, `api.mcp` |

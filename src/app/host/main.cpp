@@ -228,6 +228,7 @@ int main(int argc, char **argv) {
     services.settings = &sampleSettings.services();
     if (listSamples) {
         for (const std::string &line : sampleSettings.help()) std::printf("%s\n", line.c_str());
+        std::printf("folders=N   the Games tab: N folders in every system\n");
         return 0;
     }
     // The Accessibility sample starts from --look and drives the look afterwards (the device's look bridge does the same
@@ -255,8 +256,10 @@ int main(int argc, char **argv) {
             if (builtin) { regular.load({}); bold.load({}); } else loadFonts(regular, bold);
         }
     };
-    for (const auto &kv : sets)
+    for (const auto &kv : sets) {
+        if (kv.first == "folders") { library.setFolders(std::atoi(kv.second.c_str())); continue; }   // the folder row of the Games tab
         if (!sampleSettings.set(kv.first, kv.second)) { std::fprintf(stderr, "unknown sample state: %s=%s (see --list-samples)\n", kv.first.c_str(), kv.second.c_str()); return 2; }
+    }
     patsgui::SystemValues values;
     values.clock = "10:42"; values.date = "Monday, 30. November"; values.disks = {{"fat", 7, "128GB", false}, {"usb0", 80, "512GB", false}, {"usb1", 97, "64GB", true}}; values.address = "192.168.1.20"; values.link = patsgui::NetworkLink::Wifi; values.version = "0.9.1";
     if (sampleSettings.developer.developerMode()) { values.cpuPercent = 37; values.ramPercent = 41; values.ramUsedMb = 412; values.ramTotalMb = 1004; }   // developer mode: the footer shows them

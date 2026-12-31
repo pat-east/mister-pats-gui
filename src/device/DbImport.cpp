@@ -215,6 +215,7 @@ bool importSettingsFile(db::Database &database, const std::string &directory, co
     if (!exists) return true;
     if (name == "preferences.txt") return db::replaceValues(database, db::Store::Options, settingstext::kPreferences, settingstext::preferenceOptions(lines));
     if (name == "hidden-systems.txt") return db::replaceValues(database, db::Store::Options, settingstext::kHidden, settingstext::hiddenOptions(lines));
+    if (name == "folder-tabs.txt") return db::replaceValues(database, db::Store::Options, settingstext::kFolderTabs, settingstext::folderTabOptions(lines));
     if (name == "core-associations.txt") return db::replaceValues(database, db::Store::Options, settingstext::kCores, settingstext::coreOptions(lines));
     return true;
 }
@@ -228,7 +229,7 @@ bool settings(db::Database &database, const std::string &directory) {
     db::Transaction transaction(database);
     if (!transaction.ok()) return false;
     if (settingsTakenOver(database)) return true;   // the other process did it while we waited
-    for (const char *name : {"preferences.txt", "hidden-systems.txt", "core-associations.txt"})
+    for (const char *name : {"preferences.txt", "hidden-systems.txt", "folder-tabs.txt", "core-associations.txt"})
         if (!importSettingsFile(database, directory, name)) return false;
     if (!db::setMeta(database, kSettingsDone, "done") || !transaction.commit()) return false;
     DebugLog::info("database: took over the settings");
@@ -236,9 +237,10 @@ bool settings(db::Database &database, const std::string &directory) {
 }
 
 bool exportSettings(db::Database &database, const std::string &directory) {
-    std::map<std::string, std::string> preferences, hidden, tgdb, screenScraper, seenTgdb, seenScreenScraper;
+    std::map<std::string, std::string> preferences, hidden, folderTabs, tgdb, screenScraper, seenTgdb, seenScreenScraper;
     if (!db::values(database, db::Store::Options, settingstext::kPreferences, preferences) ||
         !db::values(database, db::Store::Options, settingstext::kHidden, hidden) ||
+        !db::values(database, db::Store::Options, settingstext::kFolderTabs, folderTabs) ||
         !db::values(database, db::Store::Secrets, "tgdb.", tgdb) || !db::values(database, db::Store::Secrets, "screenscraper.", screenScraper) ||
         !db::values(database, db::Store::Secrets, "seen.tgdb", seenTgdb) || !db::values(database, db::Store::Secrets, "seen.screenscraper", seenScreenScraper))
         return false;
@@ -248,7 +250,8 @@ bool exportSettings(db::Database &database, const std::string &directory) {
         out.flush();
         return bool(out);
     };
-    bool ok = write("preferences.txt", settingstext::preferenceText(preferences)) && write("hidden-systems.txt", settingstext::hiddenText(hidden));
+    bool ok = write("preferences.txt", settingstext::preferenceText(preferences)) && write("hidden-systems.txt", settingstext::hiddenText(hidden)) &&
+              write("folder-tabs.txt", settingstext::folderTabText(folderTabs));
     std::map<std::string, std::string> cores;
     ok = ok && db::values(database, db::Store::Options, settingstext::kCores, cores);
     if (ok && (!cores.empty() || access((directory + "/core-associations.txt").c_str(), F_OK) == 0)) {

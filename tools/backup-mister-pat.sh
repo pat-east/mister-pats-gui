@@ -12,7 +12,7 @@ command -v date >/dev/null 2>&1 || fail 'date is unavailable.'
 lists=${1:-}
 
 set --
-for name in favorites.txt history.txt hidden-systems.txt preferences.txt systems.conf thegamesdb-settings.ini screenscraper-fr-settings.ini; do
+for name in favorites.txt folder-tabs.txt history.txt hidden-systems.txt preferences.txt systems.conf thegamesdb-settings.ini screenscraper-fr-settings.ini; do
     from=$ROOT
     if [ -n "$lists" ] && [ -f "$lists/$name" ]; then from=$lists; fi
     if [ -e "$from/$name" ] || [ -L "$from/$name" ]; then

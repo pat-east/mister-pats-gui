@@ -8,6 +8,7 @@
 #include "app/Hints.h"
 #include "app/LetterJump.h"
 #include "ui-framework/kit/PageHeader.h"
+#include "ui-framework/kit/TabRow.h"
 #include "ui-framework/kit/Text.h"
 
 namespace patsgui {
@@ -19,6 +20,7 @@ using ui::Text;
 void strings(ui::Catalog &c) {
     c.set("games.scope.all", "All games");
     GameFilterView::registerStrings(c);
+    FolderList::registerStrings(c);
     c.set("filter.mark", "Filter: {1}");
     c.set("games.empty.filter.title", "No games match");
     c.set("games.empty.filter.why", "No game has all the values of the filter.");
@@ -56,13 +58,50 @@ void GamesTab::setSystem(const SystemId &id) {
     const bool scopeChanged = id.empty() != system_.empty();
     if (id != system_) {
         if (searching()) applySearch(std::string());
+        rememberFolder();
         system_ = id;
+        readFolders(arcade_ ? std::string() : library_.rememberedFolder(id));
         cursor_ = 0;
         grid_.reset();
         list_.reset();
     }
     if (scopeChanged || arcade_) view_ = viewFromInt(startView(!id.empty()));
     zone_ = Zone::Games;
+    readSystem();
+}
+
+// The folders of the system, with the one named `key` chosen (all games when it is gone or hidden).
+void GamesTab::readFolders(const std::string &key) {
+    allFolders_ = arcade_ ? std::vector<GameFolder>() : library_.gameFolders(system_);
+    folders_.clear();
+    for (const GameFolder &f : allFolders_) if (!f.hidden) folders_.push_back(f);
+    folder_ = 0;
+    for (size_t i = 0; i < folders_.size(); ++i)
+        if (!key.empty() && folders_[i].key == key) folder_ = int(i) + 1;
+    if (!arcade_) library_.setGameFolder(system_, folderKey());
+}
+
+void GamesTab::chooseFolder(int index) {
+    if (index == folder_) return;
+    folder_ = index;
+    library_.setGameFolder(system_, folderKey());
+    cursor_ = 0;
+    grid_.reset();
+    list_.reset();
+    readSystem();
+}
+
+// A switch of "Show or hide folders". Hiding the folder that is shown goes back to all games.
+void GamesTab::folderSwitched() {
+    const GameFolder &changed = folderList_.toggled();
+    const std::string before = folderKey();
+    library_.setFolderHidden(system_, changed.key, changed.hidden);
+    readFolders(before);
+    if (folderKey() == before) return;
+    rememberFolder();
+    cursor_ = 0;
+    grid_.reset();
+    list_.reset();
     readSystem();
 }
 
@@ -81,6 +120,7 @@ void GamesTab::filterChanged() {
 void GamesTab::onShow() {
     GameTab::onShow();
     if (!arcade_) library_.setGameFilter(keptFilter_);
+    readFolders(allFolders_.empty() ? library_.rememberedFolder(system_) : folderKey());
     view_ = viewFromInt(startView(!system_.empty()));
     readSystem();
     search_.close();
@@ -91,7 +131,10 @@ void GamesTab::onShow() {
 void GamesTab::onHide() {
     GameTab::onHide();
     filter_.close();
+    folderList_.close();
     if (!arcade_) {
+        rememberFolder();
+        library_.setGameFolder(system_, std::string());
         keptFilter_ = library_.gameFilter();
         library_.setGameFilter(GameFilter());
     }
@@ -108,7 +151,7 @@ void GamesTab::ensureZone() {
 
 bool GamesTab::update(float dt) {
     GameInfo focused;
-    const bool wantPreview = !filter_.isOpen() && listLike(view_) && count() > 0 && infoAt(cursor_, focused);   // no video behind the filter dialog
+    const bool wantPreview = !filter_.isOpen() && !folderList_.isOpen() && listLike(view_) && count() > 0 && infoAt(cursor_, focused);   // no video behind the filter dialog
     bool changed = updateGlue(dt, wantPreview ? focused.ref : GameRef());
     if (searching() && !searchDone_) {
         const size_t before = results_.size();
@@ -116,6 +159,10 @@ bool GamesTab::update(float dt) {
         changed = results_.size() != before || searchDone_;
     }
     if (library_.revision() != revision_) {
+        if (!arcade_ && !system_.empty()) {   // the game list may have been built again
+            readFolders(allFolders_.empty() ? library_.rememberedFolder(system_) : folderKey());
+            if (allFolders_.empty() && zone_ == Zone::Folders) zone_ = Zone::Games;
+        }
         revision_ = library_.revision();
         const int n = std::max(0, library_.gameCount(system_));
         if (n != count_) { count_ = n; invalidateWindow(); }
@@ -205,10 +252,10 @@ void GamesTab::jumpTo(int index) {
 
 void GamesTab::handleCursorMove(int dx, int dy) {
     if (listLike(view_)) {
-        if (dy < 0 && list_.onTop(cursor_)) { zone_ = Zone::Search; return; }
+        if (dy < 0 && list_.onTop(cursor_)) { zone_ = foldersShown() ? Zone::Folders : Zone::Search; return; }
         cursor_ = list_.move(cursor_, count(), dx, dy);   // a page: the visible rows (D10)
     } else {
-        if (dy < 0 && grid_.onTopRow(cursor_)) { zone_ = Zone::Search; return; }
+        if (dy < 0 && grid_.onTopRow(cursor_)) { zone_ = foldersShown() ? Zone::Folders : Zone::Search; return; }
         cursor_ = grid_.move(cursor_, count(), dx, dy);
     }
 }
@@ -216,6 +263,14 @@ void GamesTab::handleCursorMove(int dx, int dy) {
 bool GamesTab::handle(Event event) {
     if (filter_.isOpen()) {
         if (filter_.handle(event)) filterChanged();
+        return true;
+    }
+    if (folderList_.isOpen()) {
+        switch (folderList_.handle(event)) {
+            case FolderList::Out::Chosen: chooseFolder(folderList_.chosen()); break;
+            case FolderList::Out::Toggled: folderSwitched(); break;
+            case FolderList::Out::None: break;
+        }
         return true;
     }
     ConfirmRemove::Result removal;
@@ -237,12 +292,31 @@ bool GamesTab::handle(Event event) {
             return true;
         }
     }
+    if (zone_ == Zone::Folders && !foldersShown()) zone_ = count() > 0 ? Zone::Games : Zone::Search;
+    if (zone_ == Zone::Folders) {
+        const int n = int(folders_.size()) + 1;
+        switch (event) {
+            case Event::Left: chooseFolder((folder_ + n - 1) % n); return true;
+            case Event::Right: chooseFolder((folder_ + 1) % n); return true;
+            case Event::Up: rememberFolder(); zone_ = Zone::Search; return true;
+            case Event::Down: rememberFolder(); if (count() > 0) zone_ = Zone::Games; return true;
+            case Event::Confirm: {
+                int total = -1;   // like the counts of the folders: whatever filter is on
+                for (const SystemInfo &info : library_.systems()) if (info.id == system_) total = info.gameCount;
+                folderList_.open(folders_, std::max(0, total), folder_);
+                return true;
+            }
+            case Event::X: folderList_.openManage(allFolders_, folderKey()); return true;
+            default: break;
+        }
+    }
     switch (event) {
         case Event::Up:
             if (zone_ == Zone::Games) handleCursorMove(0, -1);
             return true;
         case Event::Down:
-            if (zone_ != Zone::Games) { if (count() > 0) zone_ = Zone::Games; }
+            if (zone_ == Zone::Search && foldersShown()) zone_ = Zone::Folders;
+            else if (zone_ != Zone::Games) { if (count() > 0) zone_ = Zone::Games; }
             else handleCursorMove(0, 1);
             return true;
         case Event::Left:
@@ -296,7 +370,11 @@ bool GamesTab::handle(Event event) {
 std::vector<ui::Hint> GamesTab::hints() const {
     std::vector<ui::Hint> overlay;
     if (filter_.isOpen()) return filter_.hints();
+    if (folderList_.isOpen()) return folderList_.hints();
     if (overlayHints(overlay)) return overlay;
+    if (zone_ == Zone::Folders && foldersShown())
+        return {ui::hint(ui::HintKey::LeftRight, "folders.hint.change"), ui::hint(ui::HintKey::A, "folders.hint.list", true),
+                ui::hint(ui::HintKey::X, "folders.hint.manage", true), ui::hint(ui::HintKey::Start, "hint.search"), ui::hint(ui::HintKey::Y, "hint.view", true)};
     const bool any = count() > 0;
     if (zone_ == Zone::Games && any) {
         GameInfo g;
@@ -379,7 +457,16 @@ void GamesTab::drawListView(ui::Painter &p, const ui::Theme &t, const ui::Rect &
 
 void GamesTab::draw(ui::Painter &p, const ui::Theme &t, const ui::Rect &c) {
     normalizeView(view_);
-    const ui::Rect body = ui::drawPageHeader(p, t, c, headerSpec());
+    ui::Rect body = ui::drawPageHeader(p, t, c, headerSpec());
+    if (foldersShown()) {
+        ui::TabRowSpec row;
+        for (int i = 0; i <= int(folders_.size()); ++i) row.labels.push_back(Text::data(FolderList::label(folders_, i)));
+        row.active = folder_;
+        row.focused = zone_ == Zone::Folders;
+        const int used = ui::drawTabRow(p, t, body, row) + t.px(16);
+        body.y += used;
+        body.h -= used;
+    }
     if (count() == 0) {
         drawEmpty(p, t, body);
     } else if (listLike(view_)) {
@@ -389,6 +476,7 @@ void GamesTab::draw(ui::Painter &p, const ui::Theme &t, const ui::Rect &c) {
     }
     drawOverlays(p, t);
     filter_.draw(p, t, p.bounds());
+    folderList_.draw(p, t, p.bounds());
 }
 
 PATSGUI_REGISTER_TAB(Tab::Games, GamesTab, strings);

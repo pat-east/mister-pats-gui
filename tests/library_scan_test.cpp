@@ -27,6 +27,7 @@
 #include "../src/device/Launcher.h"
 #include "../src/device/GameLibrary.h"
 #include "../src/device/LibraryScan.h"
+#include "../src/device/SubFolders.h"
 #include "../src/device/SystemCatalog.h"
 
 #include <utime.h>
@@ -909,6 +910,43 @@ int main() {
         check(nes && nes->fileIndex == 0 && nes->fileType == 'f', "slots: NES loads its ROM in slot 0");
         check(snes && snes->fileIndex == 1 && snes->fileType == 'f', "slots: SNES stays in slot 1");
         check(coleco && coleco->fileIndex == 0 && coleco->fileType == 'f', "slots: ColecoVision loads its cartridge in slot 0 (#13)");
+    }
+
+    // ---- The folders of a system's games, for the folder row of the Games tab.
+    {
+        GameSystem snes;
+        snes.name = "SNES";
+        snes.dbKey = "SNES";
+        snes.romDirs = {"/g/SNES"};
+        auto game = [](const std::string &name, std::vector<std::string> paths) {
+            Game g;
+            g.name = name;
+            g.path = paths[0];
+            if (paths.size() > 1) for (const std::string &p : paths) g.versions.push_back({p, ""});
+            return g;
+        };
+        const Game contra = game("Contra III", {"/g/SNES/USA/Contra III (USA).sfc", "/g/SNES/europe/Contra III (Europe).sfc"});
+        const Game zelda = game("Zelda", {"/g/SNES/USA/RPG/Zelda.sfc"});
+        const Game loose = game("Axelay", {"/g/SNES/Axelay.sfc"});
+        const Game zipped = game("Gradius III", {"/g/SNES/Pack.zip/Gradius III.sfc"});
+        const Game own = game("Star Fox", {"/g/SNES/Star Fox (USA)/Star Fox (USA).sfc"});
+        const SubFolders f(snes, {contra, zelda, loose, zipped, own});
+        check(f.list().size() == 3, "folders: two folders and the loose games");
+        if (f.list().size() == 3) {
+            check(f.list()[0].key == SubFolders::kLoose && f.list()[0].games == 3, "folders: loose, zipped and one-game folders are the main ones");
+            check(f.list()[1].key == "europe" && f.list()[1].games == 1 && f.list()[2].key == "USA" && f.list()[2].games == 2,
+                  "folders: by name, what is deeper counts for the first level, versions count in each folder");
+        }
+        check(f.contains("USA", contra) && f.contains("europe", contra) && !f.contains("europe", zelda), "folders: contains");
+        check(f.contains(SubFolders::kLoose, own) && !f.contains(SubFolders::kLoose, zelda), "folders: contains, the rest");
+        check(SubFolders(snes, {contra, zelda}).list().size() == 2, "folders: no rest without loose games");
+        check(SubFolders(snes, {zelda, game("Mario", {"/g/SNES/USA/Mario.sfc"})}).list().empty(), "folders: every game in one folder is no choice");
+        const Game disk1 = game("Akira", {"/g/SNES/#disk/Akira.sfc"}), disk2 = game("Zanac", {"/g/SNES/disk/Zanac.sfc"}), mod = game("Super Demo World", {"/g/SNES/@Mods/Super Demo World.sfc"});
+        const SubFolders signs(snes, {disk1, disk2, mod, loose});
+        check(signs.list().size() == 3 && signs.list()[1].label == "disk" && signs.list()[1].games == 2 && signs.contains("disk", disk1) &&
+                  signs.contains("disk", disk2) && signs.list()[2].label == "Mods",
+              "folders: signs in front are not shown, #disk and disk are one");
+        check(SubFolders(snes, {loose, zipped, own}).list().empty(), "folders: none without folders");
     }
 
     // ---- games/Genesis only, with the MegaDrive core: the folder MiSTer's older Genesis core used, kept by many libraries.

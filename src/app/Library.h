@@ -184,6 +184,14 @@ struct FilterChoice {
     int games = 0;
 };
 
+// A folder the user sorted a system's games into (the folder row of the Games tab).
+struct GameFolder {
+    std::string key;     // names it to the library
+    std::string label;   // what is shown; empty: the games directly in the system's folder
+    int games = 0;
+    bool hidden = false; // the user took it out of the row; its games are still among all games
+};
+
 // The arcade check: a walk over the drives' .mra files. It never runs on its own (it touches the drives);
 // the Arcade tab starts it when the user asks.
 struct ArcadeScanState {
@@ -490,6 +498,17 @@ public:
     // sets it, and clears it when it is left, so no other list is ever narrowed by it. Changes revision().
     virtual GameFilter gameFilter() { return GameFilter(); }
     virtual void setGameFilter(const GameFilter &filter) { (void)filter; }
+
+    // ---- Folders. The folders of a system's games, those directly in the system's folder first; empty when there is nothing to choose.
+    virtual std::vector<GameFolder> gameFolders(const SystemId &system) { (void)system; return {}; }
+    // Narrows the lists of this one system (gameCount(), games(), jumpLetter(), filterChoices()) to a folder; an empty key: all its games.
+    // As with the filter, only the Games tab sets it and clears it when it is left, and a search ignores it. Changes revision().
+    virtual void setGameFolder(const SystemId &system, const std::string &key) { (void)system; (void)key; }
+    // The folder the user chose last for a system, kept over a restart. Remembering the same one again costs nothing.
+    virtual std::string rememberedFolder(const SystemId &system) { (void)system; return std::string(); }
+    virtual void rememberFolder(const SystemId &system, const std::string &key) { (void)system; (void)key; }
+    // Takes a folder out of the row or puts it back (GameFolder::hidden); kept over a restart.
+    virtual void setFolderHidden(const SystemId &system, const std::string &key, bool hidden) { (void)system; (void)key; (void)hidden; }
 
     // ---- one game
     virtual GameDetail detail(const GameRef &game) = 0;
