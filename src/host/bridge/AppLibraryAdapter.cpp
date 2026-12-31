@@ -616,12 +616,8 @@ std::vector<SystemInfo> AppLibraryAdapter::systems() {
     const auto byShownName = [](const SystemInfo &a, const SystemInfo &b) {
         return strcasecmp(patsgui::regionalSystemName(a.name).c_str(), patsgui::regionalSystemName(b.name).c_str()) < 0;
     };
-    std::sort(out.begin(), out.end(), [&](const SystemInfo &a, const SystemInfo &b) {
-        if (a.group != b.group) return a.group < b.group;
-        return byShownName(a, b);
-    });
-    for (size_t i = 0; i < out.size(); ++i) out[i].order = int(i);   // Systems tab: by group, then name
     std::sort(out.begin(), out.end(), byShownName);
+    for (size_t i = 0; i < out.size(); ++i) out[i].order = int(i);   // Systems tab: by name too (by group it looked unsorted, as no headings show the groups)
     return out;
 }
 

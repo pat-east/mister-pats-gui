@@ -597,10 +597,11 @@ bool replaceSystemFiles(Database &d, Context &context, const std::string &system
         }
     }
     // Games none of whose files was ever read: their id is made of the title, until a scan can read one.
+    // CROSS JOIN keeps SQLite on the game's own files first; left to choose, it goes through every ROM id for each game (minutes on the device).
     std::vector<std::string> unread;
     {
         Statement s(d, "SELECT g.gam_id FROM tbl_game g WHERE g.gam_sys_key = ? AND NOT EXISTS (SELECT 1 FROM tbl_game_file f "
-                       "JOIN tbl_file_hash h ON h.fhs_gfl_id = f.gfl_id AND h.fhs_algo = 'rom' WHERE f.gfl_gam_id = g.gam_id)");
+                       "CROSS JOIN tbl_file_hash h ON h.fhs_gfl_id = f.gfl_id AND h.fhs_algo = 'rom' WHERE f.gfl_gam_id = g.gam_id)");
         s.text(system);
         while (s.row()) unread.push_back(s.textAt(0));
     }
@@ -756,7 +757,7 @@ bool replaceSystemFiles(Database &d, Context &context, const std::string &system
     for (const std::string &old : unread) {
         std::string smallest;
         {
-            Statement s(d, "SELECT ifnull(MIN(h.fhs_value), '') FROM tbl_game_file f JOIN tbl_file_hash h ON h.fhs_gfl_id = f.gfl_id AND h.fhs_algo = 'rom' "
+            Statement s(d, "SELECT ifnull(MIN(h.fhs_value), '') FROM tbl_game_file f CROSS JOIN tbl_file_hash h ON h.fhs_gfl_id = f.gfl_id AND h.fhs_algo = 'rom' "
                            "WHERE f.gfl_gam_id = ?");
             s.text(old);
             if (s.row()) smallest = s.textAt(0);

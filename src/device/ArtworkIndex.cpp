@@ -184,6 +184,33 @@ void ArtworkIndex::scan(const std::vector<std::string> &directories, unsigned ge
     }
 }
 
+void ArtworkIndex::refresh(const std::vector<std::string> &directories) {
+    for (const std::string &raw : directories) {
+        if (scanning_) return;
+        const unsigned generation = generation_.load();
+        const std::string directory = stripTrailingSlashes(raw);
+        std::unordered_set<std::string> names;
+        DIR *handle = opendir(directory.c_str());
+        if (handle) {
+            while (dirent *entry = readdir(handle)) {
+                std::string folded;
+                if (foldName(entry->d_name, folded) && folded != "." && folded != "..") names.insert(std::move(folded));
+            }
+            closedir(handle);
+        }
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (generation_.load() != generation) return;
+        const auto found = directories_.find(directory);
+        if (found != directories_.end()) {
+            names_ -= found->second.size();
+            directories_.erase(found);
+        }
+        if (!handle || names_ + names.size() > kMaxNames) continue;
+        names_ += names.size();
+        directories_[directory] = std::move(names);
+    }
+}
+
 ArtworkIndex::Presence ArtworkIndex::lookup(const std::string &filePath) const {
     const size_t slash = filePath.find_last_of('/');
     if (slash == std::string::npos || slash + 1 >= filePath.size()) return Presence::Unknown;

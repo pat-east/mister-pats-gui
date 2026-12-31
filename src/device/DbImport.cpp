@@ -137,7 +137,8 @@ void identify(std::vector<db::FileRow> &rows, const db::System &system, const st
 
 // `ids`: reads what each file is (RomId.h); `read` is told of every file.
 bool readList(const std::string &directory, const std::string &key, db::GameList &list, const db::System *system = nullptr,
-              romid::Cache *ids = nullptr, const std::function<void()> &read = std::function<void()>()) {
+              romid::Cache *ids = nullptr, const std::function<void()> &read = std::function<void()>(),
+              const std::map<std::string, std::string> *known = nullptr) {
     std::vector<db::FileRow> &rows = list.lists[key];
     for (const auto &row : rowsOf(directory + "/" + key + ".tsv", 2)) {
         db::FileRow file;
@@ -148,8 +149,11 @@ bool readList(const std::string &directory, const std::string &key, db::GameList
     if (system && ids) {
         const std::vector<std::string> extensions = SystemCatalog::extensionsFor(system->key);
         for (db::FileRow &file : rows) {
-            if (file.rootId >= 0 && size_t(file.rootId) < list.roots.size())
-                file.romId = ids->of(list.roots[file.rootId].path + "/" + file.path, extensions);
+            if (file.rootId >= 0 && size_t(file.rootId) < list.roots.size()) {
+                const std::string full = list.roots[file.rootId].path + "/" + file.path;
+                const auto have = known ? known->find(full) : std::map<std::string, std::string>::const_iterator();
+                file.romId = known && have != known->end() ? have->second : ids->of(full, extensions);
+            }
             if (read) read();
         }
     }
@@ -253,7 +257,8 @@ bool exportSettings(db::Database &database, const std::string &directory) {
     return ok;
 }
 
-bool importGameList(db::Database &database, const std::string &directory, const db::Progress &progress) {
+bool importGameList(db::Database &database, const std::string &directory, const db::Progress &progress,
+                    const std::map<std::string, std::string> *known) {
     std::ifstream catalog(directory + "/catalog.tsv");
     std::string header;
     if (!catalog || !std::getline(catalog, header) || header != kGamesDbHeader) return true;   // no game list here (or an older layout): nothing to take over
@@ -284,7 +289,7 @@ bool importGameList(db::Database &database, const std::string &directory, const 
         system.rootId = std::atoi(row[6].c_str());
         system.dir = row[7];
         list.systems.push_back(system);
-        readList(directory, system.key, list, &system, &ids, read);
+        readList(directory, system.key, list, &system, &ids, read, known);
     }
     ids.save();
     db::cache::persist();   // what was read of the files is worth minutes

@@ -2,6 +2,8 @@
 
 #include <cstdint>
 #include <functional>
+#include <atomic>
+#include <thread>
 #include <set>
 #include <string>
 #include <vector>
@@ -33,6 +35,11 @@ class RommClient;
 class MediaScraper {
 public:
     enum class State { Idle, Preparing, Working, Done, Failed };
+
+    MediaScraper() = default;
+    ~MediaScraper() { if (reader_.joinable()) reader_.join(); }
+    MediaScraper(const MediaScraper &) = delete;
+    MediaScraper &operator=(const MediaScraper &) = delete;
 
     struct Options {
         bool boxart = true;
@@ -184,6 +191,8 @@ private:
     std::string currentKey_;        // its database key
     size_t fromOthers_ = 0;
     size_t fromRomm_ = 0;
+    std::thread reader_;                           // the media folders of the system being worked on, read again (ArtworkIndex::refresh)
+    std::atomic<bool> reading_{false};             // it is still at it
     size_t coversFetched_ = 0, backgroundsFetched_ = 0;
     // A ScreenScraper request in flight (the job is finished when it answers; the run goes on polling meanwhile).
     bool ssPending_ = false;

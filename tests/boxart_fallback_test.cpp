@@ -6,6 +6,7 @@
 #include <string>
 #include <unistd.h>
 
+#include "ArtworkIndex.h"
 #include "BoxartMisses.h"
 #include "db/Cache.h"
 #include "MiniJson.h"
@@ -57,6 +58,22 @@ int main() {
         check(!BoxartMisses::parseLine("", e) && !BoxartMisses::parseLine("only\ttwo", e), "empty and short entries are dropped");
         db::cache::setFile("");
         std::system(("rm -f " + file + "*").c_str());
+    }
+
+    // ---- covers moved away since the list was made
+    {
+        const std::string dir = "/tmp/artwork-refresh-test";
+        std::system(("rm -rf " + dir + " && mkdir -p " + dir + "/a " + dir + "/b && touch " + dir + "/a/One.jpg " + dir + "/a/Two.jpg " + dir + "/b/Three.jpg").c_str());
+        ArtworkIndex &index = ArtworkIndex::instance();
+        using P = ArtworkIndex::Presence;
+        index.build({dir + "/a", dir + "/b"});
+        std::system(("rm " + dir + "/a/One.jpg && rm -r " + dir + "/b").c_str());
+        check(index.lookup(dir + "/a/One.jpg") == P::Present, "the list goes by what was there");
+        index.refresh({dir + "/a", dir + "/b"});
+        check(index.lookup(dir + "/a/One.jpg") == P::Absent && index.lookup(dir + "/a/Two.jpg") == P::Present, "read again, a deleted cover is gone");
+        check(index.lookup(dir + "/b/Three.jpg") == P::Unknown, "a folder that is gone is asked for at the file system");
+        index.clear();
+        std::system(("rm -rf " + dir).c_str());
     }
 
     // ---- TheGamesDB: which entry is the game

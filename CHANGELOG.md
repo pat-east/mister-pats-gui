@@ -51,6 +51,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Building the game list no longer seems to hang while it is saved.** With a large library, saving could take many minutes. Scanning only some systems, or adding or removing one game, no longer reads the files of all other systems again.
+- **Prepare box art finds moved or deleted covers.** It looked at a saved list and called them already there.
+- **The Systems tab is sorted by name.** It was sorted by kind of system first, without saying so.
 - **A button pressed while the GUI is still starting** is ignored. It used to act on the first screen as soon as that appeared.
 - **Home shows the title** of a recently played game or favorite whose file is gone or lies outside the game folders, instead of its file name.
 - **Files over 2 GB,** such as large MSU-1 zips, are now read like any other.
