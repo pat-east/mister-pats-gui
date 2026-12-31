@@ -2,6 +2,7 @@
 
 #include <fstream>
 #include <functional>
+#include <map>
 #include <memory>
 #include <string>
 #include <utility>
@@ -37,6 +38,18 @@ struct ArcadeChange {
     };
     std::vector<Game> add;               // listed under its manufacturer and category (one already listed is replaced)
     std::vector<std::string> remove;     // absolute .mra paths that must no longer be listed anywhere
+};
+
+// Which entry of the database each listed file belongs to, and what the user made of the entries (docs/CURATION.md).
+struct GameEntries {
+    struct Entry {
+        std::string name;                  // the user's name, empty: none
+        std::string title;                 // the entry's title
+        std::string media;                 // the name screenshots and information are stored under, empty: the title
+        std::vector<std::string> former;   // titles it also had (merged games)
+    };
+    std::map<std::string, std::string> files;    // absolute path -> entry id
+    std::map<std::string, Entry> entries;        // entry id -> the entry
 };
 
 // The GUI's own record of what is installed, written by a scan and read back at startup.
@@ -111,6 +124,9 @@ public:
     virtual std::vector<std::string> pathsFor(const std::string &key) const;
     // What the game list shows of it: a ROM that is there twice is listed once.
     virtual std::vector<std::string> shownPathsFor(const std::string &key) const { return pathsFor(key); }
+
+    // The entries behind the files of a system. The flat files have none: their list goes by the names alone.
+    virtual GameEntries entriesFor(const std::string &) const { return {}; }
 
     // Writing. Everything goes to a staging directory and is only moved into place by
     // finishCommit(), so a cancelled or failed scan leaves the working database untouched.

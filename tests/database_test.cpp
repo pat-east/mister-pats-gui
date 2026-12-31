@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <thread>
 #include <chrono>
 #include <map>
@@ -15,6 +16,8 @@
 #include <unistd.h>
 #include <vector>
 
+#include "BaseGameLibrary.h"
+#include "DbGameDatabase.h"
 #include "DbImport.h"
 #include "Version.h"
 #include "GameNames.h"
@@ -338,18 +341,8 @@ void tests(const std::string &dir) {
         std::system(("cp '" + file + "' '" + copy + "'").c_str());
         query(copy, "PRAGMA user_version = 6");
     };
-    const std::string off = card + "/off.db", again = card + "/again.db", on = card + "/on.db";
-    older(off);
-    older(again);
+    const std::string on = card + "/on.db";
     older(on);
-    storage::useDatabaseForTest(off, card);
-    check(db::open(off) && read(card + "/favorites.txt") == "C64\t/old/favorite\told\n", "rules: a database that is switched off writes nothing");
-    write(card + "/developer-mode", "1\n");
-    write(card + "/use-sqlite", "1\n");
-    storage::useDatabaseForTest(again, card);
-    storage::markFilesNewer();
-    check(db::open(again) && read(card + "/favorites.txt") == "C64\t/old/favorite\told\n", "rules: nor one that was just switched on again");
-    std::remove((card + "/files-newer-than-database").c_str());
     storage::useDatabaseForTest(on, card);
     check(db::open(on) && access((on + ".rev6").c_str(), F_OK) == 0, "rules: the older revision is set aside");
     check(read(card + "/favorites.txt").find("other/Elite (PAL).d64") != std::string::npos, "rules: its favorites are in the file");
@@ -361,6 +354,238 @@ void tests(const std::string &dir) {
 }
 
 }  // namespace rules
+
+namespace curation {
+
+// The game list as the GUI builds it from the database: the name rule, then the entries on top.
+std::vector<Game> listOf(const std::string &file, const std::string &card, bool organize = true) {
+    DbGameDatabase list(file, card + "/work", false);
+    list.load();
+    GameSystem system;
+    system.name = system.dbKey = "C64";
+    system.romDirs = {card + "/games/C64"};
+    std::vector<Game> games;
+    for (const std::string &path : list.shownPathsFor("C64")) {
+        Game game;
+        game.path = path;
+        game.name = gamenames::nameFor(path, false, system.romDirs);
+        games.push_back(game);
+    }
+    if (organize) games = BaseGameLibrary::organizeGames(system, std::move(games));
+    games = BaseGameLibrary::applyEntries(system, std::move(games), list.entriesFor("C64"), organize);
+    std::sort(games.begin(), games.end(), [](const Game &a, const Game &b) { return a.name != b.name ? a.name < b.name : a.path < b.path; });
+    return games;
+}
+// "Centipede*2|SimCity": the titles, with the number of versions.
+std::string shown(const std::string &file, const std::string &card, bool organize = true) {
+    std::string out;
+    for (const Game &game : listOf(file, card, organize))
+        out += (out.empty() ? "" : "|") + game.name + (game.versions.empty() ? "" : "*" + std::to_string(game.versions.size()));
+    return out;
+}
+
+void tests(const std::string &dir) {
+    const std::string card = dir + "-curation", file = card + "/pats.db";
+    std::system(("rm -rf '" + card + "' && mkdir -p '" + card + "/gamesdb' '" + card + "/games/C64'").c_str());
+    db::Database *d = db::open(file);
+    std::vector<std::string> files = {"Centipede.d64", "Centipede (Hack).d64", "Sim City (Europe).d64", "SimCity.d64"};
+    const auto scan = [&] {
+        rules::gameList(card, "C64", files);
+        return dbimport::importGameList(*d, card + "/gamesdb");
+    };
+    const auto path = [&](const std::string &name) { return card + "/games/C64/" + name; };
+    const auto gameOf = [&](const std::string &name) { return rules::query(file, "SELECT gfl_gam_id FROM tbl_game_file WHERE gfl_path = 'games/C64/" + name + "'"); };
+    check(d && scan() && shown(file, card) == "Centipede*2|Sim City|SimCity", "curation: three games before");
+
+    const std::string centipede = gameOf("Centipede.d64"), city = gameOf("SimCity.d64"), sim = gameOf("Sim City (Europe).d64");
+    db::Change change;
+    change.actor = "test";
+    db::Change dry = change;
+    dry.dryRun = true;
+    db::Outcome done;
+    const std::string seq = db::curationSeq(*d);
+
+    // ---- rename
+    check(db::setGameName(*d, centipede, std::string(121, 'x'), change, done) == db::Curate::BadName &&
+              db::setGameName(*d, "0000000000000000", "A", change, done) == db::Curate::NoSuchGame,
+          "curation: a name that is too long and an unknown game are refused");
+    check(db::setGameName(*d, centipede, "Centipede Deluxe", dry, done) == db::Curate::Done && done.game.title == "Centipede Deluxe" && done.batch.empty() &&
+              shown(file, card) == "Centipede*2|Sim City|SimCity" && db::curationSeq(*d) == seq,
+          "curation: a dry run of a rename changes nothing");
+    check(db::setGameName(*d, centipede, "Centipede Deluxe", change, done) == db::Curate::Done && !done.batch.empty() && db::curationSeq(*d) != seq &&
+              shown(file, card) == "Centipede Deluxe*2|Sim City|SimCity",
+          "curation: a renamed game is listed by its name");
+    const std::vector<Game> renamed = listOf(file, card);
+    check(renamed.front().fileName() == "Centipede" && !renamed.front().former.empty() && renamed.front().former.back() == "Centipede",
+          "curation: its pictures stay under the old name, and search finds it");
+    check(shown(file, card, false) == "Centipede Deluxe|Centipede Deluxe (Hack)|Sim City (Europe)|SimCity", "curation: unorganized, the files keep their tags");
+    db::Change old = change;
+    old.rev = 0;
+    check(db::setGameName(*d, centipede, "Other", old, done) == db::Curate::Stale, "curation: a change based on an old state is refused");
+    check(scan() && shown(file, card) == "Centipede Deluxe*2|Sim City|SimCity", "curation: a scan keeps the name");
+    check(db::setGameName(*d, centipede, "", change, done) == db::Curate::Done && shown(file, card) == "Centipede*2|Sim City|SimCity",
+          "curation: an empty name brings the title back");
+
+    // ---- references to an online source
+    const std::string page = "75:120704";
+    check(db::setGameRef(*d, sim, "screenscraper", page, dry, done) == db::Curate::Done && done.game.refs.size() == 1 && done.batch.empty(),
+          "curation: a dry run of a reference");
+    check(db::setGameRef(*d, sim, "screenscraper", page, change, done) == db::Curate::Done && !done.batch.empty(), "curation: a reference is set");
+    const std::string referred = done.batch;
+    db::CuratedGame with;
+    check(scan() && db::curatedGame(*d, sim, with) && with.refs.size() == 1 && with.refs[0].ref == page, "curation: a scan keeps the reference");
+    check(db::gameRef(*d, path("Sim City (Europe).d64"), "screenscraper") == page && db::gameRef(*d, path("SimCity.d64"), "screenscraper").empty() &&
+              db::gameRef(*d, "/nowhere/x.d64", "screenscraper").empty(),
+          "curation: a file finds the reference of its game");
+    check(db::setGameRef(*d, sim, "screenscraper", "", change, done) == db::Curate::Done && done.game.refs.empty(), "curation: and it is taken away");
+    const std::string cleared = done.batch;
+    check(db::undoEdit(*d, cleared, change, done) == db::Curate::Done && done.game.refs.size() == 1, "curation: undoing that brings it back");
+    check(db::undoEdit(*d, referred, change, done) == db::Curate::Done && done.game.refs.empty(), "curation: undoing the first takes it away");
+
+    // ---- merge
+    db::List favorites{"favorites", "favorites", "", "", {{"C64", path("SimCity.d64"), "SimCity"}, {"C64", path("Sim City (Europe).d64"), "Sim City"}}};
+    db::writeList(*d, favorites);
+    const auto favoriteCount = [&] { return rules::query(file, "SELECT count(*) FROM tbl_list_entry"); };
+    check(db::mergeGames(*d, city, city, "us,eu,jp", change, done) == db::Curate::SameGame, "curation: a game is not added to itself");
+    check(db::mergeGames(*d, city, sim, "us,eu,jp", dry, done) == db::Curate::Done && done.game.files.size() == 2 && done.listEntriesRemoved == 1 &&
+              favoriteCount() == "2" && shown(file, card) == "Centipede*2|Sim City|SimCity",
+          "curation: a dry run of a merge tells what it would do");
+    check(db::mergeGames(*d, city, sim, "us,eu,jp", change, done) == db::Curate::Done && shown(file, card) == "Centipede*2|SimCity*2" &&
+              favoriteCount() == "1",
+          "curation: merged games are one, in a list once");
+    const std::string merge = done.batch;
+    check(done.preferred == path("SimCity.d64") && done.game.id == city && done.game.mergedIds == std::vector<std::string>{sim},
+          "curation: the base stays, and its version becomes preferred");
+    db::CuratedGame game;
+    check(db::curatedGame(*d, sim, game) && game.id == city, "curation: the added game's id answers with the base");
+    check(db::mergeGames(*d, city, sim, "us,eu,jp", change, done) == db::Curate::NoSuchGame, "curation: what was added is gone");
+    files.push_back("Sim City (Japan).d64");
+    check(scan() && shown(file, card) == "Centipede*2|SimCity*3" && gameOf("Sim City (Japan).d64") == city,
+          "curation: a scan keeps the merge, and a new version joins it");
+
+    // ---- a chosen version follows a rename and its undo
+    const auto chosenFor = [&](const std::string &title) {
+        for (const db::VersionRow &row : db::versionChoices(*d))
+            if (row.title == title) return row.path;
+        return std::string();
+    };
+    check(db::setGameName(*d, city, "Sim City Deluxe", change, done) == db::Curate::Done && chosenFor("Sim City Deluxe") == path("SimCity.d64"),
+          "curation: the preferred version follows a rename");
+    const std::string deluxe = done.batch;
+    check(db::undoEdit(*d, deluxe, change, done) == db::Curate::Done && chosenFor("SimCity") == path("SimCity.d64"),
+          "curation: and its undo");
+
+    // ---- split
+    db::curatedGame(*d, centipede, game);
+    std::vector<long long> hack, all;
+    for (const db::GameFile &f : game.files) {
+        all.push_back(f.file);
+        if (f.path == path("Centipede (Hack).d64")) hack.push_back(f.file);
+    }
+    check(db::splitGame(*d, centipede, all, "", change, done) == db::Curate::NothingLeft &&
+              db::splitGame(*d, centipede, {999999}, "", change, done) == db::Curate::NoSuchFile,
+          "curation: a split leaves a file, and takes only the game's own");
+    check(db::splitGame(*d, centipede, hack, "Centipede Hack", change, done) == db::Curate::Done &&
+              shown(file, card) == "Centipede|Centipede Hack|SimCity*3" && done.other.id != centipede && done.other.files.size() == 1,
+          "curation: a split makes a second game");
+    const std::string split = done.batch, made = done.other.id;
+    check(scan() && shown(file, card) == "Centipede|Centipede Hack|SimCity*3" && gameOf("Centipede (Hack).d64") == made, "curation: a scan keeps the split");
+
+    // ---- log and undo
+    long total = 0;
+    std::vector<db::EditBatch> log = db::edits(*d, "", 0, 50, total);
+    check(total == 7 && log.front().kind == "split" && log.back().kind == "rename" && log.back().after == "Centipede Deluxe",
+          "curation: the changes are logged, newest first");
+    check(db::setGameName(*d, city, "Sim City Classic", change, done) == db::Curate::Done, "curation: (the base is renamed)");
+    const std::string later = done.batch;
+    check(db::undoEdit(*d, merge, change, done) == db::Curate::ChangedSince, "curation: not undone while a later change is in force");
+    check(db::undoEdit(*d, later, change, done) == db::Curate::Done && db::undoEdit(*d, merge, change, done) == db::Curate::Done &&
+              shown(file, card) == "Centipede|Centipede Hack|Sim City|SimCity*2" && done.other.id == sim && favoriteCount() == "2",
+          "curation: an undone merge gives the game and its favorite back; a file found since stays");
+    check(db::undoEdit(*d, merge, change, done) == db::Curate::AlreadyUndone && db::undoEdit(*d, "999", change, done) == db::Curate::NoSuchEdit,
+          "curation: undone once");
+    check(db::undoEdit(*d, split, change, done) == db::Curate::Done && shown(file, card) == "Centipede*2|Sim City|SimCity*2" &&
+              !db::curatedGame(*d, made, game),
+          "curation: an undone split is one game again");
+
+    // ---- the preferred version
+    db::curatedGame(*d, city, game);
+    long long usa = 0, japan = 0;
+    for (const db::GameFile &f : game.files) (f.path == path("SimCity.d64") ? usa : japan) = f.file;
+    const std::string before = chosenFor("SimCity");
+    check(db::setPreferredFile(*d, city, japan, dry, done) == db::Curate::Done && done.preferred == path("Sim City (Japan).d64") && done.batch.empty() &&
+              chosenFor("SimCity") == before,
+          "curation: a dry run of a preferred version");
+    check(db::setPreferredFile(*d, centipede, japan, change, done) == db::Curate::NoSuchFile, "curation: only a file of the game can be preferred");
+    check(db::setPreferredFile(*d, city, japan, change, done) == db::Curate::Done && !done.batch.empty() &&
+              chosenFor("SimCity") == path("Sim City (Japan).d64") && scan() && chosenFor("SimCity") == path("Sim City (Japan).d64"),
+          "curation: a preferred version is kept through a scan");
+    const std::string chosen = done.batch;
+    check(db::setPreferredFile(*d, city, japan, change, done) == db::Curate::Done && done.batch.empty(), "curation: choosing it again changes nothing");
+    log = db::edits(*d, city, 0, 1, total);
+    check(log.size() == 1 && log[0].kind == "preferred" && log[0].after == path("Sim City (Japan).d64"), "curation: the choice is logged");
+    check(db::setPreferredFile(*d, city, 0, change, done) == db::Curate::Done && chosenFor("SimCity").empty(), "curation: the choice is taken away");
+    check(db::undoEdit(*d, done.batch, change, done) == db::Curate::Done && chosenFor("SimCity") == path("Sim City (Japan).d64"),
+          "curation: and that is undone");
+    check(usa != 0 && db::setVersionChoice(*d, {"C64", "SimCity", path("SimCity.d64")}) &&
+              db::undoEdit(*d, chosen, change, done) == db::Curate::ChangedSince && chosenFor("SimCity") == path("SimCity.d64"),
+          "curation: a version chosen on the MiSTer since is not overwritten by an undo");
+    std::system(("rm -rf '" + card + "'").c_str());
+}
+
+// What looks like one game in two, or like several in one.
+void suggestionTests(const std::string &dir) {
+    const std::string card = dir + "-suggest", file = card + "/pats.db";
+    std::system(("rm -rf '" + card + "' && mkdir -p '" + card + "/gamesdb' '" + card + "/games/C64'").c_str());
+    db::Database *d = db::open(file);
+    rules::gameList(card, "C64",
+                    {"Lode Runner (Artis Software) (USA) (Unl).d64", "Lode Runner (Br0derbund) (USA).d64", "Lode Runner (USA, Europe).zip",
+                     "Mega Man (USA).d64", "Megaman (MSU1).d64", "R-Type 3 (MSU1).d64", "R-Type III (MSU1).d64", "Simpsons, The (USA).d64",
+                     "The Simpsons (Europe) (Beta).d64", "Elite (USA) (Rev 1).d64", "Elite (Europe) (En,Fr) (1st Edition).d64", "Defender (Atarisoft) (USA).d64",
+                     "Defender (USA).d64", "Zork (1983)(Infocom).d64", "Zork (1984)(-).d64", "Pitfall (USA).d64", "Pitfall (USA) (Hack).d64"});
+    check(d && dbimport::importGameList(*d, card + "/gamesdb"), "suggestions: (a game list)");
+    std::map<std::string, db::Suggestion> found;
+    for (const db::Suggestion &s : db::suggestions(*d)) found[s.kind + " " + s.games.front().title] = s;
+    std::string keys;
+    for (const auto &entry : found) keys += entry.first + "|";
+    check(keys == "merge Mega Man|merge R-Type III|merge Simpsons, The|split Lode Runner|split Pitfall|",
+          "suggestions: alike titles, two publishers and a hack; not one publisher, editions or revisions");
+    check(found["merge Mega Man"].reason == "spelling" && found["merge Mega Man"].games[1].title == "Megaman" && !found["merge Mega Man"].bothMsu,
+          "suggestions: spelling, the game without MSU-1 as base");
+    check(found["merge R-Type III"].reason == "numerals" && found["merge R-Type III"].bothMsu && found["merge Simpsons, The"].reason == "article",
+          "suggestions: roman numerals with a warning for two MSU-1 packs, and the article");
+    const db::Suggestion lode = found["split Lode Runner"];
+    check(lode.reason == "publishers" && lode.groups.size() == 3 && lode.groups[1].label == "Artis Software" &&
+              lode.groups[1].name == "Lode Runner (Artis Software)" && lode.groups[1].files.size() == 1 && found["split Pitfall"].reason == "hack",
+          "suggestions: a split names the files of each publisher");
+
+    check(db::dismissSuggestion(*d, "m-nothing", true) == db::Curate::NoSuchGame && db::dismissSuggestion(*d, lode.id, true) == db::Curate::Done,
+          "suggestions: one is dismissed");
+    const auto dismissed = [&](const std::string &id) {
+        for (const db::Suggestion &s : db::suggestions(*d))
+            if (s.id == id) return s.dismissed;
+        return false;
+    };
+    check(dismissed(lode.id) && db::dismissSuggestion(*d, lode.id, false) == db::Curate::Done && !dismissed(lode.id), "suggestions: and brought back");
+
+    // Carried out, a suggestion is gone; what the user took apart is not proposed to be one again.
+    db::Change change;
+    change.actor = "test";
+    db::Outcome done;
+    const db::Suggestion mega = found["merge Mega Man"];
+    const auto has = [&](const std::string &kind, const std::string &title) {
+        for (const db::Suggestion &s : db::suggestions(*d))
+            if (s.kind == kind && s.games.front().title == title) return true;
+        return false;
+    };
+    check(db::mergeGames(*d, mega.games[0].id, mega.games[1].id, "us,eu,jp", change, done) == db::Curate::Done && !has("merge", "Mega Man"),
+          "suggestions: a merge takes its suggestion away");
+    check(db::splitGame(*d, lode.games[0].id, lode.groups[1].files, "Lode Runner", change, done) == db::Curate::Done && !has("merge", "Lode Runner"),
+          "suggestions: the two games of a split are not proposed as one");
+    std::system(("rm -rf '" + card + "'").c_str());
+}
+
+}  // namespace curation
 
 namespace caches {
 
@@ -426,6 +651,14 @@ int main() {
 
     check(favorite(file, "one"), "a new database takes a favorite");
     check(db::check(file) == db::Health::Ok, "it passes the check");
+    {   // what tells the API service to read the library again (the other spelling of the path gives a second connection)
+        db::Database *mine = db::open(file), *other = db::open(dir + "/./pats.db");
+        const std::string before = db::changeStamp(*mine);
+        db::setMeta(*mine, "test.own", "1");
+        check(db::changeStamp(*mine) == before, "the change stamp stays with the connection's own writes");
+        db::setMeta(*other, "test.other", "1");
+        check(db::changeStamp(*mine) != before, "and changes with another writer's");
+    }
     check(db::repair(file, kStart) == db::Repair::None, "a sound file is left alone");
     check(!db::dailyBackup(file, 1000, nullptr) && !exists(backups), "no backup while the clock is not set");
     check(db::dailyBackup(file, kStart), "the first backup is made");
@@ -690,6 +923,8 @@ int main() {
     std::printf("\n%s\n", failures ? "database: FAILED" : "database: all passed");
     moves::tests(dir);
     rules::tests(dir);
+    curation::tests(dir);
+    curation::suggestionTests(dir);
     caches::tests(dir);
     return failures ? 1 : 0;
 }

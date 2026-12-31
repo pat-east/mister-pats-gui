@@ -17,11 +17,8 @@ public:
     void enableDeveloperMode() override;
     void disableDeveloperMode() override;
     void openWireframes() override;
-    bool useSqlite() const override { return useSqlite_; }
-    void setUseSqlite(bool on) override;
 
 private:
     AdapterEnv env_;
     bool developerMode_ = false;   // the marker file exists
-    bool useSqlite_ = false;      // the switch file exists
 };

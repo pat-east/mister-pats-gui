@@ -6,7 +6,7 @@ The everyday commands, run from the repository root.
 
 | Command | What it does |
 |---|---|
-| `tools/dev/check.sh` | all tests on the development machine; single steps: `tools/dev/check.sh app layout` (`tests app layout api arm`) |
+| `tools/dev/check.sh` | all tests on the development machine; single steps: `tools/dev/check.sh app layout` (`yaml tests app layout api arm`); after a change to a YAML file at least `yaml` |
 | `tools/dev/dev-deploy.sh` | build, copy to the MiSTer, restart the GUI without reboot |
 | `tools/dev/device.sh status\|log\|crash\|shot\|font` | look at the MiSTer; reads only |
 | `tools/dev/powercut-test.sh [CUTS]` | the database's power cut test; you pull the plug when it says so |

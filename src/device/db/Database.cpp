@@ -20,67 +20,11 @@
 #include "Backup.h"
 #include "DebugLog.h"
 #include "Migrations.h"
-#include "sqlite3.h"
+#include "Statement.h"
 
 namespace db {
 
-class Database {
-public:
-    sqlite3 *handle = nullptr;
-    std::recursive_mutex mutex;   // one connection per process, shared by its threads
-    int depth = 0;                // open Transaction scopes
-    int changesBefore = 0;        // sqlite3_total_changes when the outer scope began
-    long durable = 0;             // durable commits
-    std::string file;
-    ino_t inode = 0;              // another file under the same name (restored from a backup) is opened anew
-    ~Database() { if (handle) sqlite3_close(handle); }
-};
-
 namespace {
-
-using Lock = std::lock_guard<std::recursive_mutex>;
-
-bool exec(Database &d, const char *sql) {
-    Lock lock(d.mutex);
-    char *error = nullptr;
-    if (sqlite3_exec(d.handle, sql, nullptr, nullptr, &error) == SQLITE_OK) return true;
-    DebugLog::error(std::string("database: ") + (error ? error : "failed"));
-    sqlite3_free(error);
-    return false;
-}
-
-// A prepared statement; values are always bound, never put into the text.
-class Statement {
-public:
-    Statement(Database &d, const char *sql) : lock_(d.mutex), database_(d) {
-        if (sqlite3_prepare_v2(d.handle, sql, -1, &statement_, nullptr) != SQLITE_OK) DebugLog::error(std::string("database: ") + sqlite3_errmsg(d.handle));
-    }
-    ~Statement() { sqlite3_finalize(statement_); }
-    Statement &text(const std::string &value) { sqlite3_bind_text(statement_, ++bound_, value.data(), int(value.size()), SQLITE_TRANSIENT); return *this; }
-    Statement &number(long long value) { sqlite3_bind_int64(statement_, ++bound_, value); return *this; }
-    bool row() { return statement_ && sqlite3_step(statement_) == SQLITE_ROW; }
-    // Runs a statement that returns nothing and makes it ready for the next values.
-    bool run() {
-        if (!statement_) return false;
-        const bool ok = sqlite3_step(statement_) == SQLITE_DONE;
-        if (!ok) DebugLog::error(std::string("database: ") + sqlite3_errmsg(database_.handle));
-        sqlite3_reset(statement_);
-        sqlite3_clear_bindings(statement_);
-        bound_ = 0;
-        return ok;
-    }
-    std::string textAt(int column) const {
-        const unsigned char *value = sqlite3_column_text(statement_, column);
-        return value ? std::string(reinterpret_cast<const char *>(value), size_t(sqlite3_column_bytes(statement_, column))) : std::string();
-    }
-    long long numberAt(int column) const { return sqlite3_column_int64(statement_, column); }
-
-private:
-    Lock lock_;
-    Database &database_;
-    sqlite3_stmt *statement_ = nullptr;
-    int bound_ = 0;
-};
 
 bool migrate(Database &d) {
     const int from = schemaVersion(d);
@@ -198,6 +142,12 @@ Database *open(const std::string &file) {
     return out;
 }
 
+std::string changeStamp(Database &d) {
+    Statement s(d, "PRAGMA data_version");
+    const long long version = s.row() ? s.numberAt(0) : 0;
+    return std::to_string(static_cast<unsigned long long>(d.inode)) + ":" + std::to_string(version);
+}
+
 int schemaVersion(Database &d) {
     Statement s(d, "PRAGMA user_version");
     return s.row() ? int(s.numberAt(0)) : 0;
@@ -279,6 +229,8 @@ std::string hashId(const std::string &text) {
     return id;
 }
 
+}  // namespace
+
 // The id of a new game of `system`: from `of` (its smallest ROM id, or its title where no file is read). Taken already (two games the
 // user told apart can hold the same ROM): the next one in line.
 std::string gameIdFor(Database &d, const std::string &system, const std::string &of) {
@@ -290,6 +242,8 @@ std::string gameIdFor(Database &d, const std::string &system, const std::string 
         if (!s.row()) return id;
     }
 }
+
+namespace {
 
 // The game `from` gets the id `to`: everything that hangs on it moves along.
 bool renameGame(Database &d, const std::string &from, const std::string &to) {
@@ -304,8 +258,14 @@ bool renameGame(Database &d, const std::string &from, const std::string &to) {
                             "UPDATE tbl_source_field SET sfl_gam_id = ?1 WHERE sfl_gam_id = ?2", "UPDATE tbl_list_entry SET lse_gam_id = ?1 WHERE lse_gam_id = ?2",
                             "UPDATE tbl_prop SET prp_owner = ?1 WHERE prp_scope = 'game' AND prp_owner = ?2"})
         ok = Statement(d, sql).text(to).text(from).run() && ok;
+    for (const char *sql : {"UPDATE tbl_prop SET prp_value = ?1 WHERE prp_scope = 'game' AND prp_name = 'merged_into' AND prp_value = ?2",
+                            "UPDATE tbl_game_edit SET ged_old_value = ?1 WHERE ged_old_value = ?2 AND (ged_field = 'op' OR ged_field LIKE 'file:%')",
+                            "UPDATE tbl_game_edit SET ged_new_value = ?1 WHERE ged_new_value = ?2 AND (ged_field = 'created' OR ged_field LIKE 'file:%')"})
+        ok = Statement(d, sql).text(to).text(from).run() && ok;
     return ok;
 }
+
+}  // namespace
 
 // A full path as (root, path below it); root empty and the path whole when it lies under none.
 std::pair<std::string, std::string> split(const std::vector<Root> &roots, const std::string &path) {
@@ -325,6 +285,8 @@ std::string join(const std::vector<Root> &roots, const std::string &rootId, cons
     const size_t i = size_t(numberOf(rootId));
     return rootId.empty() || i >= roots.size() ? path : roots[i].path + "/" + path;
 }
+
+namespace {
 
 std::string gameOfPath(Database &d, const std::vector<Root> &roots, const std::string &path) {
     const std::pair<std::string, std::string> at = split(roots, path);
@@ -411,7 +373,12 @@ std::vector<Identity> identities(Database &d) {
     std::vector<Identity> out;
     Statement s(d, "SELECT f.gfl_rot_id, f.gfl_path, f.gfl_gam_id, h.fhs_value FROM tbl_game_file f "
                    "LEFT JOIN tbl_file_hash h ON h.fhs_gfl_id = f.gfl_id AND h.fhs_algo = 'rom' WHERE f.gfl_state = 'ok'");
-    while (s.row()) out.push_back({join(under, s.textAt(0), s.textAt(1)), s.textAt(2), s.textAt(3)});
+    std::map<std::string, std::vector<std::string>> former;   // game -> the games merged into it
+    {
+        Statement m(d, "SELECT prp_value, prp_owner FROM tbl_prop WHERE prp_scope = 'game' AND prp_name = 'merged_into'");
+        while (m.row()) former[m.textAt(0)].push_back(m.textAt(1));
+    }
+    while (s.row()) out.push_back({join(under, s.textAt(0), s.textAt(1)), s.textAt(2), s.textAt(3), former[s.textAt(2)]});
     return out;
 }
 
@@ -458,7 +425,8 @@ std::string storedHash(Database &d, long long file, const char *algorithm) {
 // True when the user has done something with the game: it is in a list, has a chosen version, or carries curated values.
 bool hasUserData(Database &d, const std::string &game) {
     Statement s(d, "SELECT 1 FROM tbl_list_entry WHERE lse_gam_id = ?1 UNION ALL SELECT 1 FROM tbl_prop WHERE prp_scope = 'game' AND prp_owner = ?1 "
-                   "AND prp_name = 'preferred_file' UNION ALL SELECT 1 FROM tbl_game_field WHERE gfd_gam_id = ?1 UNION ALL "
+                   "AND prp_name IN ('preferred_file', 'title') UNION ALL SELECT 1 FROM tbl_prop WHERE prp_scope = 'game' AND prp_name = 'merged_into' "
+                   "AND prp_value = ?1 UNION ALL SELECT 1 FROM tbl_game_field WHERE gfd_gam_id = ?1 UNION ALL "
                    "SELECT 1 FROM tbl_game_ref WHERE grf_gam_id = ?1 UNION ALL SELECT 1 FROM tbl_game_media WHERE gmd_gam_id = ?1 AND gmd_chosen = 1 LIMIT 1");
     s.text(game);
     return s.row();
@@ -614,7 +582,13 @@ bool replaceSystemFiles(Database &d, Context &context, const std::string &system
         Statement s(d, "SELECT t.gtt_title_key, g.gam_id, t.gtt_source, ifnull(t.gtt_region, ''), t.gtt_seq FROM tbl_game g "
                        "JOIN tbl_game_title t ON t.gtt_gam_id = g.gam_id WHERE g.gam_sys_key = ?");
         s.text(system);
+        std::set<std::string> merged;
+        {
+            Statement m(d, "SELECT prp_owner FROM tbl_prop WHERE prp_scope = 'game' AND prp_name = 'merged_into'");
+            while (m.row()) merged.insert(m.textAt(0));
+        }
         while (s.row()) {
+            if (merged.count(s.textAt(1))) continue;
             Names &n = names[s.textAt(1)];
             n.next = std::max(n.next, int(s.numberAt(4)) + 1);
             if (s.textAt(2) != "scan") continue;
@@ -1184,8 +1158,8 @@ bool setVersionChoice(Database &d, const VersionRow &row) {
     if (!transaction.ok()) return false;
     const std::string id = gameOfPath(d, roots(d), row.path);
     bool ok = true;
-    for (auto &game : propsOf(d, "game"))
-        if (game.first != id && game.second["preferred_system"] == row.system && game.second["preferred_title"] == row.title)
+    for (auto &game : propsOf(d, "game"))   // two games can carry one title (a split): a choice for one of them leaves the other's
+        if (id.empty() && game.second["preferred_system"] == row.system && game.second["preferred_title"] == row.title)
             for (const char *name : {"preferred_file", "preferred_system", "preferred_title"}) ok = setProp(d, "game", game.first, name, "") && ok;
     if (id.empty()) {
         ok = setProp(d, "version", row.system, row.title, row.path) && ok;

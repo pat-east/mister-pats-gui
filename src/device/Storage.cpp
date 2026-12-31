@@ -17,7 +17,7 @@
 namespace storage {
 namespace {
 int latched = -1;                 // -1: not latched
-bool unavailable = false;         // at latch(): the switch is on, the database cannot be opened
+bool unavailable = false;         // at latch(): the database cannot be opened
 thread_local int flatOnly = 0;
 std::string testDatabase;         // set by tests
 std::string testDirectory;
@@ -192,15 +192,11 @@ void keepFlatFiles(const std::string &root) {
     copyFolder(root + "/gamesdb", keep + "/gamesdb");
 }
 
-constexpr const char *kFilesNewer = "/files-newer-than-database";   // gone once a database has been opened
-
 // Before a database of an older revision is set aside: when it was the one in use, what it holds is written to the files, from which
 // the new database is then built (the migration wizard).
 void writeOutBeforeSetAside(db::Database &old, const std::string &file) {
     if (file != (testDatabase.empty() ? std::string(kDatabaseFile) : testDatabase)) return;
     const std::string root = testDirectory.empty() ? std::string(MISTER_PAT_ROOT) : testDirectory;
-    if (!switchSet(root + "/developer-mode", root + "/use-sqlite")) return;   // switched off: the files are the newer ones
-    if (access((root + kFilesNewer).c_str(), F_OK) == 0) return;              // just switched on again: so they still are
     keepFlatFiles(root);
     bool ok = true;
     if (dbimport::takenOver(old)) {
@@ -218,17 +214,7 @@ const keptfile::Store kKeptStore = {keptRead, keptWrite, keptRemove};
 const bool kKeptRegistered = (keptfile::store() = &kKeptStore, true);
 }  // namespace
 
-bool switchSet(const std::string &developerModeFile, const std::string &switchFile) {
-    return access(developerModeFile.c_str(), F_OK) == 0 && access(switchFile.c_str(), F_OK) == 0;
-}
-
-void markFilesNewer() {
-    const std::string root = testDirectory.empty() ? std::string(MISTER_PAT_ROOT) : testDirectory;
-    if (FILE *f = std::fopen((root + kFilesNewer).c_str(), "w")) std::fclose(f);
-}
-
 bool migrationPending() {
-    if (!switchSet()) return false;
     db::Database *d = db::open(kDatabaseFile);
     if (!d || dbimport::takenOver(*d)) return false;
     return access(MISTER_PAT_ROOT "/gamesdb/catalog.tsv", F_OK) == 0 || access(MISTER_PAT_ROOT "/favorites.txt", F_OK) == 0;
@@ -241,7 +227,7 @@ bool migrate(const std::function<void(float)> &progress) {
 
 void repairDatabase() {
     constexpr const char *kChecked = "/tmp/mister-pat-database-checked";
-    if (!switchSet() || access(kChecked, F_OK) == 0) return;
+    if (access(kChecked, F_OK) == 0) return;
     db::repair(kDatabaseFile, std::time(nullptr));
     if (FILE *marker = std::fopen(kChecked, "w")) std::fclose(marker);
 }
@@ -251,21 +237,20 @@ bool opens() { return db::open(testDatabase.empty() ? std::string(kDatabaseFile)
 }  // namespace
 
 void latch() {
-    unavailable = switchSet() && !opens();
-    latched = switchSet() && !unavailable && !migrationPending() ? 1 : 0;
+    unavailable = !opens();
+    latched = !unavailable && !migrationPending() ? 1 : 0;
 }
 
 bool databaseUnavailable() { return unavailable; }
 
 bool useSqlite() {
     if (!testDatabase.empty()) return true;
-    return latched >= 0 ? latched == 1 : switchSet() && opens() && !migrationPending();
+    return latched >= 0 ? latched == 1 : opens() && !migrationPending();
 }
 
 db::Database *database() {
     db::Database *d = db::open(testDatabase.empty() ? std::string(kDatabaseFile) : testDatabase);
     if (!d) return d;
-    unlink(((testDirectory.empty() ? std::string(MISTER_PAT_ROOT) : testDirectory) + kFilesNewer).c_str());
     dbimport::flatFiles(*d);
     dbimport::settings(*d);
     if (testDatabase.empty()) dbimport::restored(*d, MISTER_PAT_ROOT "/db/restored", MISTER_PAT_ROOT);

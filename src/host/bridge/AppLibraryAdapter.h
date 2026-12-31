@@ -136,6 +136,16 @@ public:
     void cancelBackup() override;
     void clearBackup() override;
     bool standingDown() const override { return context_.standDown; }
+
+    // What a refresh of one game over the API needs to know about it (bridge/GameRefreshJob.h). False when the library does not list the file.
+    struct RefreshTarget {
+        std::string systemKey, gamePath, name, infoKey, screenshotKey, romName;
+        bool hasCover = false;
+    };
+    bool refreshTarget(const std::string &systemName, const std::string &path, RefreshTarget &out);
+    // Makes `files` the game's screenshots and drops the pictures held of the old ones.
+    bool setScreenshotsFromFiles(const RefreshTarget &target, const std::vector<std::string> &files);
+    void gameDataChanged() { ++revision_; }   // information of a game changed on the card: draw it anew
     bool discTabAvailable() override { return discTabAvailable_; }
 
 private:
@@ -201,6 +211,7 @@ private:
     patsgui::GameRef boxartGame_;
     static std::string coverBase(const GameSystem &sys, const std::string &path);
     void coverChanged(const std::string &systemName, const std::string &path);
+    std::string arcadeRomName(const std::string &mraPath) const;   // the zip ScreenScraper knows an arcade game by
     bool boxartSaving_ = false;
     uint64_t previewSerial_ = 0;
     uint64_t libraryRevision_ = 0;

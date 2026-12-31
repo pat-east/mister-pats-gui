@@ -3,6 +3,7 @@
 
 #include <set>
 #include <cstdio>
+#include <sstream>
 #include <strings.h>
 #include <algorithm>
 #include <unistd.h>
@@ -83,6 +84,26 @@ std::vector<std::string> DbGameDatabase::shownPathsFor(const std::string &key) c
         paths.push_back(roots_[id] + "/" + row.path);
     }
     return paths;
+}
+
+GameEntries DbGameDatabase::entriesFor(const std::string &key) const {
+    GameEntries out;
+    db::Database *d = database();
+    if (!d) return out;
+    db::Listing listing = db::listing(*d, key);
+    for (db::ListedFile &file : listing.files) {
+        const size_t id = size_t(file.rootId);
+        if (id < roots_.size() && !roots_[id].empty()) out.files.emplace(roots_[id] + "/" + file.path, std::move(file.game));
+    }
+    for (auto &game : listing.games) {
+        GameEntries::Entry &entry = out.entries[game.first];
+        entry.name = std::move(game.second.name);
+        entry.title = std::move(game.second.title);
+        entry.media = std::move(game.second.media);
+        std::istringstream former(game.second.former);
+        for (std::string line; std::getline(former, line);) if (!line.empty()) entry.former.push_back(line);
+    }
+    return out;
 }
 
 std::vector<DatabaseGroup> DbGameDatabase::groupsFor(const std::string &file) const {

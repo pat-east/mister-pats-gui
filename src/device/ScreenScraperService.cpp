@@ -108,6 +108,38 @@ unsigned long fileCrc32(const std::string &path, long long &size) {
     return crc;
 }
 
+// The picture of one type whose region fits best, as mediaJeu.php names it ("box-2D(eu)"); empty when the game has none.
+std::string pictureMedia(const JsonValue &game, const std::string &type, const std::string &preferred) {
+    const JsonValue *chosen = nullptr;
+    int chosenRank = 99;
+    for (const JsonValue &media : game["medias"].items) {
+        if (media["type"].asString() != type) continue;
+        const std::string format = media["format"].asString();
+        if (format != "png" && format != "jpg" && format != "jpeg") continue;
+        const int rank = regionRank(media["region"].asString(), preferred);
+        if (rank < chosenRank) { chosen = &media; chosenRank = rank; }
+    }
+    if (!chosen) return std::string();
+    const std::string region = (*chosen)["region"].asString();
+    return type + (region.empty() ? std::string() : "(" + region + ")");
+}
+
+// The video of a game into `result` (status Video or NoVideo): the smaller "normalized" one is preferred, the plain one is the fallback.
+void chooseVideo(const JsonValue &game, ScreenScraperResult &result) {
+    result.status = ScreenScraperResult::Status::NoVideo;
+    for (const char *type : {"video-normalized", "video"}) {
+        for (const JsonValue &media : game["medias"].items) {
+            if (media["type"].asString() != type || media["format"].asString() != "mp4" || media["size"].asInteger() <= 0 ||
+                media["size"].asInteger() > kMaxVideoBytes) continue;
+            result.status = ScreenScraperResult::Status::Video;
+            result.videoType = type;
+            result.size = media["size"].asInteger();
+            result.crc = std::strtoul(media["crc"].asString().c_str(), nullptr, 16);
+            return;
+        }
+    }
+}
+
 }  // namespace
 
 ScreenScraperService::ScreenScraperService(ScreenScraperCache &cache) : cache_(cache) {}
@@ -180,21 +212,42 @@ ScreenScraperService::Snapshot ScreenScraperService::snapshot() const {
     return snapshot_;
 }
 
-// Id 0 is the account check: it is only stopped by shutdown, not by a newer game request.
+void ScreenScraperService::requestKept(const Request &request) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    kept_ = request;
+    hasKept_ = true;
+    keptSnapshot_ = Snapshot();
+    keptSnapshot_.id = kKeptId;
+    keptSnapshot_.phase = Phase::Scraping;
+    if (!started_) {
+        started_ = true;
+        worker_ = std::thread([this] { workerLoop(); });
+    }
+    wake_.notify_all();
+}
+
+ScreenScraperService::Snapshot ScreenScraperService::keptSnapshot() const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return keptSnapshot_;
+}
+
+// Id 0 is the account check, kKeptId a kept request: both are only stopped by shutdown, not by a newer game request.
 bool ScreenScraperService::cancelled(unsigned id) const {
-    return stop_.load() || (id != 0 && currentId_.load() != id);
+    return stop_.load() || (id != 0 && id != kKeptId && currentId_.load() != id);
 }
 
 void ScreenScraperService::setPhase(unsigned id, Phase phase) {
     std::lock_guard<std::mutex> lock(mutex_);
-    if (snapshot_.id == id) snapshot_.phase = phase;
+    Snapshot &snapshot = id == kKeptId ? keptSnapshot_ : snapshot_;
+    if (snapshot.id == id) snapshot.phase = phase;
 }
 
 void ScreenScraperService::finish(unsigned id, Snapshot result) {
     std::lock_guard<std::mutex> lock(mutex_);
-    if (snapshot_.id != id) return;   // a newer request owns the snapshot
+    Snapshot &snapshot = id == kKeptId ? keptSnapshot_ : snapshot_;
+    if (snapshot.id != id) return;   // a newer request owns the snapshot
     result.id = id;
-    snapshot_ = std::move(result);
+    snapshot = std::move(result);
 }
 
 void ScreenScraperService::workerLoop() {
@@ -205,11 +258,16 @@ void ScreenScraperService::workerLoop() {
         unsigned id = 0;
         {
             std::unique_lock<std::mutex> lock(mutex_);
-            wake_.wait(lock, [this] { return stopping_ || accountPending_ || hasRequest_; });
+            wake_.wait(lock, [this] { return stopping_ || accountPending_ || hasKept_ || hasRequest_; });
             if (stopping_) return;
             if (accountPending_) {
                 accountPending_ = false;
                 doAccount = true;
+            } else if (hasKept_) {
+                hasKept_ = false;
+                request = kept_;
+                id = kKeptId;
+                doRequest = true;
             } else if (hasRequest_) {
                 hasRequest_ = false;
                 request = pending_;
@@ -253,6 +311,7 @@ void ScreenScraperService::noteStatus(int status) {
     case 431:
         blockedForSession_ = true;
         blockReason_ = "The daily limit of ScreenScraper is used up";
+        blockResult_ = Result::AllowanceUsedUp;
         break;
     case 401:
     case 423:
@@ -262,6 +321,7 @@ void ScreenScraperService::noteStatus(int status) {
     case 426:
         blockedForSession_ = true;
         blockReason_ = "ScreenScraper has blocked this version of the software";
+        blockResult_ = Result::Unavailable;
         break;
     default:
         break;
@@ -432,12 +492,20 @@ void ScreenScraperService::runAccountCheck() {
     account_ = result;
 }
 
+ScreenScraperService::Result ScreenScraperService::blockedResult() const {
+    if (loginBlocked_.load()) return Result::Refused;
+    return blockedForSession_.load() ? blockResult_ : Result::Unavailable;
+}
+
 void ScreenScraperService::runRequest(const Request &request, unsigned id) {
+    if (request.kind == Request::Kind::Refresh) { runRefresh(request, id); return; }
     if (request.kind == Request::Kind::Boxart || request.kind == Request::Kind::BoxartRegions) { runBoxart(request, id); return; }
     if (request.kind == Request::Kind::BoxartMedia) { runBoxartMedia(request, id); return; }
     credentials_ = ScreenScraperSettings::load();
     Snapshot done;
-    const std::string &key = request.titleKey;
+    const bool byId = request.refGameId > 0;
+    const std::string key = storeKey(request.titleKey, request.refGameId);
+    const std::string wantedRef = byId ? std::to_string(request.refGameId) : std::string();
 
     if (!credentials_.hasDeveloper() || !credentials_.hasUser() || request.systemId <= 0 || key.empty()) {
         done.phase = Phase::Failed;
@@ -451,8 +519,19 @@ void ScreenScraperService::runRequest(const Request &request, unsigned id) {
     bool known = cache_.find(request.systemKey, key, result);
     const bool infoOnly = request.kind == Request::Kind::Info;
     GameInfoStore::Info stored;
-    const bool haveInfo = request.infoKey.empty() ||
+    const bool loaded = !request.infoKey.empty() &&
         GameInfoStore::load(GameInfoStore::directory(), request.infoKey, GameInfoStore::Source::ScreenScraper, stored);
+    // Information of another game (the user set or took away a reference since) does not count.
+    const bool haveInfo = request.infoKey.empty() || (loaded && stored.reference == wantedRef);
+    // Where this game has nothing to say, what another one left does not stay.
+    auto dropOtherInfo = [&] {
+        if (haveInfo || stored.reference == wantedRef) return;
+        GameInfoStore::Info none;
+        none.reference = wantedRef;
+        GameInfoStore::save(GameInfoStore::directory(), request.infoKey, GameInfoStore::Source::ScreenScraper, none,
+                            static_cast<long long>(std::time(nullptr)));
+    };
+    if (known && result.status == ScreenScraperResult::Status::NoGame) dropOtherInfo();
     // An information request asks again for a game whose stored answer came before information was kept, and never for one it knows
     // or one ScreenScraper has no entry for.
     if (infoOnly && known && (haveInfo || result.status == ScreenScraperResult::Status::NoGame)) {
@@ -481,10 +560,12 @@ void ScreenScraperService::runRequest(const Request &request, unsigned id) {
         }
         const std::string answerPath = cache_.directory() + "/answer.tmp";
         mkdir(cache_.directory().c_str(), 0755);
-        const int status = get("jeuRecherche.php",
-                               withLogin({{"recherche", request.searchTitle},
-                                          {"systemeid", std::to_string(request.systemId)}}),
-                               answerPath, kMaxAnswerBytes, 60, id);
+        // By the user's id the game is asked for on its own: it may be listed under another platform than the system's.
+        const int status = byId ? get("jeuInfos.php", withLogin({{"gameid", wantedRef}}), answerPath, kMaxAnswerBytes, 60, id)
+                                : get("jeuRecherche.php",
+                                      withLogin({{"recherche", request.searchTitle},
+                                                 {"systemeid", std::to_string(request.systemId)}}),
+                                      answerPath, kMaxAnswerBytes, 60, id);
         lastRequest_ = Clock::now();
         if (cancelled(id)) { unlink(answerPath.c_str()); return; }
         std::string body;
@@ -509,6 +590,7 @@ void ScreenScraperService::runRequest(const Request &request, unsigned id) {
             result.status = ScreenScraperResult::Status::NoGame;
             result.fetched = static_cast<long long>(std::time(nullptr));
             cache_.store(request.systemKey, key, result);
+            dropOtherInfo();
             done.phase = Phase::NotAvailable;
             finish(id, done);
             return;
@@ -534,42 +616,30 @@ void ScreenScraperService::runRequest(const Request &request, unsigned id) {
 
         // The first game with exactly this title (the answer is ordered by likelihood).
         const JsonValue *match = nullptr;
-        for (const JsonValue &game : json["response"]["jeux"].items) {
-            if (!game.isObject() || game["id"].asInteger() <= 0) continue;
-            if (gameHasName(game, key)) { match = &game; break; }
+        if (byId) {
+            const JsonValue &game = json["response"]["jeu"];
+            if (game.isObject() && game["id"].asInteger() > 0) match = &game;
+        } else {
+            for (const JsonValue &game : json["response"]["jeux"].items) {
+                if (!game.isObject() || game["id"].asInteger() <= 0) continue;
+                if (gameHasName(game, key)) { match = &game; break; }
+            }
         }
         result = ScreenScraperResult();
         result.fetched = static_cast<long long>(std::time(nullptr));
         if (!match) {
             result.status = ScreenScraperResult::Status::NoGame;
+            dropOtherInfo();
         } else {
             result.gameId = (*match)["id"].asInteger();
             result.title = pickName(*match, request.region);
-            if (!request.infoKey.empty())
-                GameInfoStore::save(GameInfoStore::directory(), request.infoKey, GameInfoStore::Source::ScreenScraper,
-                                    GameInfoStore::fromScreenScraper(*match, request.region), static_cast<long long>(std::time(nullptr)));
-            // The smaller "normalized" video is preferred; the plain one is the fallback.
-            const JsonValue *chosen = nullptr;
-            std::string chosenType;
-            for (const char *type : {"video-normalized", "video"}) {
-                for (const JsonValue &media : (*match)["medias"].items) {
-                    if (media["type"].asString() == type && media["format"].asString() == "mp4" &&
-                        media["size"].asInteger() > 0 && media["size"].asInteger() <= kMaxVideoBytes) {
-                        chosen = &media;
-                        chosenType = type;
-                        break;
-                    }
-                }
-                if (chosen) break;
+            if (!request.infoKey.empty()) {
+                GameInfoStore::Info info = GameInfoStore::fromScreenScraper(*match, request.region);
+                info.reference = wantedRef;
+                GameInfoStore::save(GameInfoStore::directory(), request.infoKey, GameInfoStore::Source::ScreenScraper, info,
+                                    static_cast<long long>(std::time(nullptr)));
             }
-            if (!chosen) {
-                result.status = ScreenScraperResult::Status::NoVideo;
-            } else {
-                result.status = ScreenScraperResult::Status::Video;
-                result.videoType = chosenType;
-                result.size = (*chosen)["size"].asInteger();
-                result.crc = std::strtoul((*chosen)["crc"].asString().c_str(), nullptr, 16);
-            }
+            chooseVideo(*match, result);
         }
         cache_.store(request.systemKey, key, result);
         if (infoOnly) {
@@ -588,30 +658,37 @@ void ScreenScraperService::runRequest(const Request &request, unsigned id) {
 
     // 3. The video: already on the card, or download and check it.
     done.title = result.title;
-    if (cache_.hasVideo(result.gameId, result.videoType)) {
+    std::string message;
+    const Result video = fetchVideo(request, id, result, message);
+    if (video == Result::NotAsked) return;
+    if (video == Result::Found) {
         done.phase = Phase::Ready;
         done.videoPath = cache_.videoPath(result.gameId, result.videoType);
-        finish(id, done);
-        return;
+    } else {
+        done.phase = Phase::Failed;
+        done.message = message;
+    }
+    finish(id, done);
+}
+
+ScreenScraperService::Result ScreenScraperService::fetchVideo(const Request &request, unsigned id, const ScreenScraperResult &result,
+                                                              std::string &message) {
+    const std::string path = cache_.videoPath(result.gameId, result.videoType);
+    if (cache_.hasVideo(result.gameId, result.videoType)) {
+        struct stat info {};
+        // A refresh takes the video anew when ScreenScraper announces another one.
+        if (request.kind != Request::Kind::Refresh || (stat(path.c_str(), &info) == 0 && info.st_size == result.size)) return Result::Found;
     }
 
     const long long free = cache_.freeBytes();
     if ((free >= 0 && free < result.size + kFreeSpaceMargin) ||
         !cache_.makeRoom(result.size, request.storageLimitBytes)) {
-        done.phase = Phase::Failed;
-        done.message = "Not enough space for the video";
-        finish(id, done);
-        return;
+        message = "Not enough space for the video";
+        return Result::Unavailable;
     }
 
     setPhase(id, Phase::Downloading);
-    std::string message;
-    if (!gate(id, message)) {
-        done.phase = Phase::Failed;
-        done.message = message;
-        if (!cancelled(id)) finish(id, done);
-        return;
-    }
+    if (!gate(id, message)) return cancelled(id) ? Result::NotAsked : blockedResult();
     const std::string part = cache_.partialPath(result.gameId, result.videoType);
     const size_t slash = part.find_last_of('/');
     mkdir(cache_.directory().c_str(), 0755);
@@ -622,15 +699,13 @@ void ScreenScraperService::runRequest(const Request &request, unsigned id) {
                                       {"media", result.videoType}}),
                            part, result.size + 1024 * 1024, 300, id);
     lastRequest_ = Clock::now();
-    if (cancelled(id)) { unlink(part.c_str()); return; }
+    if (cancelled(id)) { unlink(part.c_str()); return Result::NotAsked; }
     noteStatus(status);
     if (status != 200) {
         unlink(part.c_str());
-        done.phase = Phase::Failed;
-        done.message = status == 0 ? "The download did not finish"
-                                   : (blockReason_.empty() ? "ScreenScraper did not send the video" : blockReason_);
-        finish(id, done);
-        return;
+        message = status == 0 ? "The download did not finish"
+                              : (blockReason_.empty() ? "ScreenScraper did not send the video" : blockReason_);
+        return blockedResult();
     }
 
     // 4. Check what arrived: the size and CRC ScreenScraper reported, and an MP4 header.
@@ -644,27 +719,194 @@ void ScreenScraperService::runRequest(const Request &request, unsigned id) {
         in.read(head, sizeof(head));
         headerOk = in.gcount() >= 8 && std::memcmp(head + 4, "ftyp", 4) == 0;
     }
-    if (cancelled(id)) { unlink(part.c_str()); return; }
+    if (cancelled(id)) { unlink(part.c_str()); return Result::NotAsked; }
     const bool crcKnown = result.crc != 0;
     if (!headerOk || size != result.size || (crcKnown && crc != result.crc)) {
         unlink(part.c_str());
         DebugLog::error("ScreenScraper: a downloaded video did not match what was announced");
-        done.phase = Phase::Failed;
-        done.message = "The downloaded video did not verify";
-        finish(id, done);
-        return;
+        message = "The downloaded video did not verify";
+        return Result::Unavailable;
     }
-    const std::string path = cache_.videoPath(result.gameId, result.videoType);
     if (std::rename(part.c_str(), path.c_str()) != 0) {
         unlink(part.c_str());
-        done.phase = Phase::Failed;
-        done.message = "Could not save the video";
-        finish(id, done);
-        return;
+        message = "Could not save the video";
+        return Result::Unavailable;
     }
-    done.phase = Phase::Ready;
-    done.videoPath = path;
-    finish(id, done);
+    return Result::Found;
+}
+
+ScreenScraperService::Result ScreenScraperService::lookUp(const Request &request, unsigned id, JsonValue &json, const JsonValue *&match,
+                                                          std::string &message) {
+    match = nullptr;
+    const bool byId = request.refGameId > 0;
+    const bool byRom = !byId && !request.romName.empty();
+    if (!gate(id, message)) return cancelled(id) ? Result::NotAsked : blockedResult();
+    const std::string answerPath = cache_.directory() + "/lookup-answer.tmp";
+    mkdir(cache_.directory().c_str(), 0755);
+    const Params search = byId ? Params{{"gameid", std::to_string(request.refGameId)}}
+                        : byRom ? Params{{"romnom", request.romName}, {"systemeid", std::to_string(request.systemId)}, {"romtype", "rom"}}
+                                : Params{{"recherche", request.searchTitle}, {"systemeid", std::to_string(request.systemId)}};
+    const int status = get(byRom || byId ? "jeuInfos.php" : "jeuRecherche.php", withLogin(search), answerPath, kMaxAnswerBytes, 60, id);
+    lastRequest_ = Clock::now();
+    if (cancelled(id)) { unlink(answerPath.c_str()); return Result::NotAsked; }
+    std::string body;
+    readFile(answerPath, body, size_t(kMaxAnswerBytes));
+    unlink(answerPath.c_str());
+    noteStatus(status);
+    if (status == 403) {
+        blockedForSession_ = true;
+        loginBlocked_ = true;
+        blockReason_ = loginProblem(body) == LoginProblem::Developer ? "ScreenScraper did not accept the developer login" : "ScreenScraper did not accept your login";
+        message = blockReason_;
+        return Result::Refused;
+    }
+    if (status == 404) return Result::NoMatch;   // no such game
+    if (status != 200) {
+        message = status == 0 ? "Could not reach ScreenScraper" : (blockReason_.empty() ? "ScreenScraper is not available right now" : blockReason_);
+        return blockedResult();
+    }
+    std::string error;
+    if (!parseJson(body, json, error) || !json["response"].isObject()) {
+        message = "ScreenScraper gave an answer this software cannot read";
+        return Result::Unavailable;
+    }
+    if (byRom || byId) {
+        const JsonValue &game = json["response"]["jeu"];
+        if (game.isObject() && game["id"].asInteger() > 0) match = &game;
+    } else {
+        for (const JsonValue &game : json["response"]["jeux"].items)
+            if (game.isObject() && game["id"].asInteger() > 0 && gameHasName(game, request.titleKey)) { match = &game; break; }
+    }
+    return match ? Result::Found : Result::NoMatch;
+}
+
+ScreenScraperService::Result ScreenScraperService::fetchPicture(const Request &request, unsigned id, long long gameId, const std::string &mediaName,
+                                                                const std::string &outPath, std::string &message) {
+    setPhase(id, Phase::Downloading);
+    if (!gate(id, message)) return cancelled(id) ? Result::NotAsked : blockedResult();
+    const std::string part = outPath + ".part";
+    const int status = get("mediaJeu.php",
+                           withLogin({{"systemeid", std::to_string(request.systemId)}, {"jeuid", std::to_string(gameId)}, {"media", mediaName}}),
+                           part, 12ll * 1024 * 1024, 60, id);
+    lastRequest_ = Clock::now();
+    if (cancelled(id)) { unlink(part.c_str()); return Result::NotAsked; }
+    noteStatus(status);
+    struct stat info {};
+    if (status != 200 || stat(part.c_str(), &info) != 0 || info.st_size < 64) {
+        unlink(part.c_str());
+        message = status == 0 ? "The download did not finish" : (blockReason_.empty() ? "ScreenScraper did not send the picture" : blockReason_);
+        return blockedResult();
+    }
+    if (std::rename(part.c_str(), outPath.c_str()) != 0) {
+        unlink(part.c_str());
+        message = "Could not save the picture";
+        return Result::Unavailable;
+    }
+    return Result::Found;
+}
+
+void ScreenScraperService::runRefresh(const Request &request, unsigned id) {
+    credentials_ = ScreenScraperSettings::load();
+    Snapshot done;
+    done.phase = Phase::Scraping;
+    done.info = request.wantInfo ? Result::Pending : Result::NotAsked;
+    done.video = request.wantVideo ? Result::Pending : Result::NotAsked;
+    done.cover = request.outPath.empty() ? Result::NotAsked : Result::Pending;
+    done.screenshots = request.shotBase.empty() ? Result::NotAsked : Result::Pending;
+    Result *const all[] = {&done.info, &done.video, &done.cover, &done.screenshots};
+    auto publish = [&] {
+        std::lock_guard<std::mutex> lock(mutex_);
+        done.id = id;
+        keptSnapshot_ = done;
+    };
+    auto close = [&](Result rest) {
+        bool failed = false;
+        for (Result *r : all) {
+            if (*r == Result::Pending) *r = rest;
+            failed = failed || *r == Result::Refused || *r == Result::AllowanceUsedUp || *r == Result::Unavailable;
+        }
+        done.phase = failed ? Phase::Failed : Phase::Ready;
+        finish(id, done);
+    };
+    auto note = [&](const std::string &message) { if (!message.empty()) done.message = message; };
+    publish();
+
+    if (!credentials_.hasDeveloper() || !credentials_.hasUser()) { done.message = "ScreenScraper is not set up"; close(Result::Refused); return; }
+    if (request.systemId <= 0) { done.message = "ScreenScraper has no platform for this system; name the game with a reference"; close(Result::NoMatch); return; }
+
+    JsonValue json;
+    const JsonValue *game = nullptr;
+    std::string message;
+    const Result found = lookUp(request, id, json, game, message);
+    if (found == Result::NotAsked) return;
+    if (found != Result::Found) { note(message); close(found); return; }
+    done.title = pickName(*game, request.region);
+    const long long gameId = (*game)["id"].asInteger();
+    const std::string wantedRef = request.refGameId > 0 ? std::to_string(request.refGameId) : std::string();
+
+    if (request.wantInfo) {
+        GameInfoStore::Info info = GameInfoStore::fromScreenScraper(*game, request.region), stored;
+        info.reference = wantedRef;
+        // A field the answer no longer has keeps its value, unless what is stored is of another game.
+        if (GameInfoStore::load(GameInfoStore::directory(), request.infoKey, GameInfoStore::Source::ScreenScraper, stored) && stored.reference == wantedRef) {
+            const auto keep = [](std::string &field, const std::string &old) { if (field.empty()) field = old; };
+            keep(info.overview, stored.overview);
+            keep(info.developer, stored.developer);
+            keep(info.publisher, stored.publisher);
+            keep(info.genre, stored.genre);
+            keep(info.year, stored.year);
+            keep(info.players, stored.players);
+            keep(info.rating, stored.rating);
+        }
+        if (info.empty()) done.info = Result::NoMatch;
+        else done.info = GameInfoStore::save(GameInfoStore::directory(), request.infoKey, GameInfoStore::Source::ScreenScraper, info,
+                                             static_cast<long long>(std::time(nullptr))) ? Result::Found : Result::Unavailable;
+        publish();
+    }
+
+    // What the preview knows about the video; a stored video is not forgotten because this answer has none.
+    ScreenScraperResult result, before;
+    result.gameId = gameId;
+    result.title = done.title;
+    result.fetched = static_cast<long long>(std::time(nullptr));
+    chooseVideo(*game, result);
+    const std::string key = storeKey(request.titleKey, request.refGameId);
+    if (result.status == ScreenScraperResult::Status::Video || !cache_.find(request.systemKey, key, before) ||
+        before.status != ScreenScraperResult::Status::Video)
+        cache_.store(request.systemKey, key, result);
+
+    if (request.wantVideo) {
+        message.clear();
+        done.video = result.status == ScreenScraperResult::Status::Video ? fetchVideo(request, id, result, message) : Result::NoMatch;
+        if (done.video == Result::NotAsked) return;
+        note(message);
+        publish();
+    }
+
+    if (!request.outPath.empty()) {
+        const std::string media = pictureMedia(*game, "box-2D", request.region);
+        message.clear();
+        done.cover = media.empty() ? Result::NoMatch : fetchPicture(request, id, gameId, media, request.outPath, message);
+        if (done.cover == Result::NotAsked) return;
+        note(message);
+    }
+
+    if (!request.shotBase.empty()) {
+        Result shots = Result::NoMatch;
+        for (const char *type : {"ss", "sstitle"}) {   // a picture from the game, then its title screen
+            const std::string media = pictureMedia(*game, type, request.region);
+            if (media.empty()) continue;
+            const std::string path = request.shotBase + std::to_string(done.shots.size() + 1);
+            message.clear();
+            const Result one = fetchPicture(request, id, gameId, media, path, message);
+            if (one == Result::NotAsked) return;
+            note(message);
+            if (one == Result::Found) done.shots.push_back(path);
+            if (one == Result::Found || done.shots.empty()) shots = one;
+        }
+        done.screenshots = shots;
+    }
+    close(Result::NoMatch);
 }
 
 // The front cover of one game: ask for the game (by title and system, or by ROM name for Arcade), pick the "box-2D" picture whose region fits
@@ -678,52 +920,23 @@ void ScreenScraperService::runBoxart(const Request &request, unsigned id) {
         done.message = message;
         if (!cancelled(id)) finish(id, done);
     };
-    const bool byRom = !request.romName.empty();
+    const bool byId = request.refGameId > 0;
+    const bool byRom = !byId && !request.romName.empty();
     const bool listOnly = request.kind == Request::Kind::BoxartRegions;
     if (!credentials_.hasDeveloper() || !credentials_.hasUser() || request.systemId <= 0 || (request.outPath.empty() && !listOnly) ||
-        (byRom ? false : request.titleKey.empty())) {
+        (byRom || byId ? false : request.titleKey.empty())) {
         fail("ScreenScraper is not set up");
         return;
     }
 
     // 1. The game.
     std::string message;
-    if (!gate(id, message)) { fail(message); return; }
-    const std::string answerPath = cache_.directory() + "/boxart-answer.tmp";
-    mkdir(cache_.directory().c_str(), 0755);
-    const Params search = byRom ? Params{{"romnom", request.romName}, {"systemeid", std::to_string(request.systemId)}, {"romtype", "rom"}}
-                                : Params{{"recherche", request.searchTitle}, {"systemeid", std::to_string(request.systemId)}};
-    const int status = get(byRom ? "jeuInfos.php" : "jeuRecherche.php", withLogin(search), answerPath, kMaxAnswerBytes, 60, id);
-    lastRequest_ = Clock::now();
-    if (cancelled(id)) { unlink(answerPath.c_str()); return; }
-    std::string body;
-    readFile(answerPath, body, size_t(kMaxAnswerBytes));
-    unlink(answerPath.c_str());
-    noteStatus(status);
-    if (status == 403) {
-        blockedForSession_ = true;
-        loginBlocked_ = true;
-        blockReason_ = loginProblem(body) == LoginProblem::Developer ? "ScreenScraper did not accept the developer login" : "ScreenScraper did not accept your login";
-        fail(blockReason_);
-        return;
-    }
-    if (status == 404) { done.phase = Phase::NotAvailable; finish(id, done); return; }   // no such game
-    if (status != 200) {
-        fail(status == 0 ? "Could not reach ScreenScraper" : (blockReason_.empty() ? "ScreenScraper is not available right now" : blockReason_));
-        return;
-    }
     JsonValue json;
-    std::string error;
-    if (!parseJson(body, json, error) || !json["response"].isObject()) { fail("ScreenScraper gave an answer this software cannot read"); return; }
     const JsonValue *match = nullptr;
-    if (byRom) {
-        const JsonValue &game = json["response"]["jeu"];
-        if (game.isObject() && game["id"].asInteger() > 0) match = &game;
-    } else {
-        for (const JsonValue &game : json["response"]["jeux"].items)
-            if (game.isObject() && game["id"].asInteger() > 0 && gameHasName(game, request.titleKey)) { match = &game; break; }
-    }
-    if (!match) { done.phase = Phase::NotAvailable; finish(id, done); return; }
+    const Result found = lookUp(request, id, json, match, message);
+    if (found == Result::NotAsked) return;
+    if (found == Result::NoMatch) { done.phase = Phase::NotAvailable; finish(id, done); return; }
+    if (found != Result::Found) { fail(message); return; }
     done.title = pickName(*match, request.region);
 
     if (listOnly) {   // the picker: which regions have a front cover, the preferred one first, then world, us, eu, jp, the rest
@@ -746,36 +959,13 @@ void ScreenScraperService::runBoxart(const Request &request, unsigned id) {
     }
 
     // 2. The picture: type "box-2D", the region that fits best (the chosen one, then world, then any).
-    const JsonValue *chosen = nullptr;
-    int chosenRank = 99;
-    for (const JsonValue &media : (*match)["medias"].items) {
-        if (media["type"].asString() != "box-2D") continue;
-        const std::string format = media["format"].asString();
-        if (format != "png" && format != "jpg" && format != "jpeg") continue;
-        const int rank = regionRank(media["region"].asString(), request.region);
-        if (rank < chosenRank) { chosen = &media; chosenRank = rank; }
-    }
-    if (!chosen) { done.phase = Phase::NotAvailable; finish(id, done); return; }   // the game is known, it has no front cover
-    const std::string region = (*chosen)["region"].asString();
-    const std::string mediaName = "box-2D" + (region.empty() ? std::string() : "(" + region + ")");
+    const std::string media = pictureMedia(*match, "box-2D", request.region);
+    if (media.empty()) { done.phase = Phase::NotAvailable; finish(id, done); return; }   // the game is known, it has no front cover
 
     // 3. Download it next to its destination, then move it into place.
-    setPhase(id, Phase::Downloading);
-    if (!gate(id, message)) { fail(message); return; }
-    const std::string part = request.outPath + ".part";
-    const int imageStatus = get("mediaJeu.php",
-                                withLogin({{"systemeid", std::to_string(request.systemId)}, {"jeuid", std::to_string((*match)["id"].asInteger())}, {"media", mediaName}}),
-                                part, 12ll * 1024 * 1024, 60, id);
-    lastRequest_ = Clock::now();
-    if (cancelled(id)) { unlink(part.c_str()); return; }
-    noteStatus(imageStatus);
-    struct stat info {};
-    if (imageStatus != 200 || stat(part.c_str(), &info) != 0 || info.st_size < 64) {
-        unlink(part.c_str());
-        fail(imageStatus == 0 ? "The download did not finish" : (blockReason_.empty() ? "ScreenScraper did not send the picture" : blockReason_));
-        return;
-    }
-    if (std::rename(part.c_str(), request.outPath.c_str()) != 0) { unlink(part.c_str()); fail("Could not save the picture"); return; }
+    const Result picture = fetchPicture(request, id, (*match)["id"].asInteger(), media, request.outPath, message);
+    if (picture == Result::NotAsked) return;
+    if (picture != Result::Found) { fail(message); return; }
     done.phase = Phase::Ready;
     done.imagePath = request.outPath;
     finish(id, done);
@@ -796,23 +986,10 @@ void ScreenScraperService::runBoxartMedia(const Request &request, unsigned id) {
         return;
     }
     std::string message;
-    setPhase(id, Phase::Downloading);
-    if (!gate(id, message)) { fail(message); return; }
     const std::string mediaName = "box-2D" + (request.mediaRegion.empty() ? std::string() : "(" + request.mediaRegion + ")");
-    const std::string part = request.outPath + ".part";
-    const int imageStatus = get("mediaJeu.php",
-                                withLogin({{"systemeid", std::to_string(request.systemId)}, {"jeuid", std::to_string(request.gameId)}, {"media", mediaName}}),
-                                part, 12ll * 1024 * 1024, 60, id);
-    lastRequest_ = Clock::now();
-    if (cancelled(id)) { unlink(part.c_str()); return; }
-    noteStatus(imageStatus);
-    struct stat info {};
-    if (imageStatus != 200 || stat(part.c_str(), &info) != 0 || info.st_size < 64) {
-        unlink(part.c_str());
-        fail(imageStatus == 0 ? "The download did not finish" : (blockReason_.empty() ? "ScreenScraper did not send the picture" : blockReason_));
-        return;
-    }
-    if (std::rename(part.c_str(), request.outPath.c_str()) != 0) { unlink(part.c_str()); fail("Could not save the picture"); return; }
+    const Result picture = fetchPicture(request, id, request.gameId, mediaName, request.outPath, message);
+    if (picture == Result::NotAsked) return;
+    if (picture != Result::Found) { fail(message); return; }
     done.phase = Phase::Ready;
     done.imagePath = request.outPath;
     finish(id, done);

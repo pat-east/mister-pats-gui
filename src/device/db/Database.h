@@ -25,6 +25,10 @@ int supportedSchemaVersion();
 std::string meta(Database &database, const std::string &name);
 bool setMeta(Database &database, const std::string &name, const std::string &value);
 
+// Another value: another process has written to the file since (or the file was replaced), so what was built from it may be outdated.
+// This connection's own writes leave it as it is. Cheap (PRAGMA data_version).
+std::string changeStamp(Database &database);
+
 // Everything written while it lives is committed together by commit(), or not at all. `durable`: the commit is on the card when it
 // returns (synchronous=FULL, docs/DATABASE.md, 8), for what the user did. Without effect inside another transaction.
 class Transaction {
@@ -79,7 +83,7 @@ std::vector<System> systems(Database &database);
 std::vector<Group> groups(Database &database, const std::string &catalogue);
 std::vector<FileRow> files(Database &database, const std::string &listKey);
 // Every file that is there, with its game and its ROM id (empty: none). `path` is the full path.
-struct Identity { std::string path, game, romId; };
+struct Identity { std::string path, game, romId; std::vector<std::string> former; };   // former: the games merged into `game`
 std::vector<Identity> identities(Database &database);
 // Makes the stored game list equal to `list`, writing only the parts that differ. One transaction.
 // `progress`, if given, is told how far the file lists are (0..1); it is called on the calling thread.
@@ -145,5 +149,98 @@ bool setValue(Database &database, Store store, const std::string &name, const st
 
 std::string prop(Database &database, const std::string &scope, const std::string &owner, const std::string &name);
 bool setProp(Database &database, const std::string &scope, const std::string &owner, const std::string &name, const std::string &value);   // empty removes
+
+// ---- curation: what the user changed about the games (docs/CURATION.md, "Lists follow the entry" and "Rename, merge, split")
+
+// What the game list needs to show the entries of a system as the database has them.
+struct ListedFile { int rootId = 0; std::string path, game; };   // path: relative to the root
+struct ListedGame {
+    std::string name;      // the user's name, empty: none
+    std::string title;     // what a merge or split fixed, else the first title a scan found
+    std::string media;     // the name screenshots and information are stored under, empty: the title
+    std::string former;    // titles the game also had, one per line (merged games): for search
+};
+struct Listing { std::vector<ListedFile> files; std::map<std::string, ListedGame> games; };
+Listing listing(Database &database, const std::string &systemKey);
+
+struct GameTitle { std::string title, source, region; };
+struct GameFile {
+    long long file = 0;
+    std::string path, romId, region, release, state;   // path: full
+    int revision = 0;
+    bool preferred = false;
+};
+// Which entry of an online source a game is, as the user said (tbl_game_ref). ScreenScraper: "<platform>:<game>", "75:120704".
+struct GameRef { std::string source, ref; };
+struct CuratedGame {
+    std::string id, system, systemKey, title, name;   // title: what is shown; name: the user's, empty: none
+    long long rev = 0;
+    std::vector<GameTitle> titles;
+    std::vector<GameFile> files;
+    std::vector<std::string> mergedIds;   // games merged into this one
+    std::vector<GameRef> refs;            // one per source; a merged game's counts when this one has none
+};
+// One game; an id that was merged into another answers with that one. False when there is none.
+bool curatedGame(Database &database, const std::string &id, CuratedGame &out);
+
+enum class Curate { Done, NoSuchGame, NoSuchFile, SameGame, OtherSystem, Stale, NothingLeft, BadName, NoSuchEdit, AlreadyUndone, ChangedSince, Failed };
+
+struct Change {
+    bool dryRun = false;      // everything is worked out, nothing is kept
+    long long rev = -1;       // the game's rev the request was based on; -1: not said
+    std::string actor;        // "api"
+};
+struct Outcome {
+    std::string batch;                  // the change in the log; empty for a dry run or when nothing changed
+    CuratedGame game;                   // the game afterwards (a merge: the base; a split: the one that stays)
+    CuratedGame other;                  // a split: the new game
+    std::string titleBefore;
+    std::string preferred;              // a merge: the preferred file afterwards
+    std::string droppedName, droppedPreferred;   // a merge: what the added game had and the base replaces
+    long listEntriesRemoved = 0;        // a merge: the second entry of a game in one list
+    std::vector<std::string> warnings;  // "split_folder"
+};
+// The user's name for a game; empty takes it away. 1 to 120 characters, one line.
+Curate setGameName(Database &database, std::string id, std::string name, const Change &change, Outcome &out);
+// Sets the user's reference of a game to a source; empty takes it away. Scans and fetches never change it.
+Curate setGameRef(Database &database, std::string id, const std::string &source, const std::string &ref, const Change &change, Outcome &out);
+// The user's reference of the game a file belongs to (path: full), empty: none.
+std::string gameRef(Database &database, const std::string &path, const std::string &source);
+// The version a plain start takes: a file of the game (GameFile::file), 0 for no choice. The same value the GUI's own version choice writes.
+Curate setPreferredFile(Database &database, std::string id, long long file, const Change &change, Outcome &out);
+// Adds the game `add` to the game `base`. The base keeps its id, title and preferred version; without one, a file of its own becomes preferred
+// (regionOrder: "us,eu,jp").
+Curate mergeGames(Database &database, std::string base, std::string add, const std::string &regionOrder, const Change &change,
+                  Outcome &out, long long addRev = -1);
+// Moves `files` (GameFile::file) of a game into a new one, named `name` if given.
+Curate splitGame(Database &database, std::string id, const std::vector<long long> &files, const std::string &name, const Change &change,
+                 Outcome &out);
+
+struct EditBatch {
+    std::string batch, kind, actor, game, other;   // kind: "rename", "merge", "split", "reference", "preferred"; other: the added or new game
+    std::string before, after;                     // rename: the titles; reference: the refs; preferred: the paths
+    long long at = 0;
+    bool undone = false;
+};
+std::vector<EditBatch> edits(Database &database, const std::string &game, long offset, long limit, long &total);   // newest first
+// Puts a change back, when no later one touched its games. (The ids are taken by value: they may come from `out`, which is cleared first.)
+Curate undoEdit(Database &database, std::string batch, const Change &change, Outcome &out);
+// What looks like one game in two entries (kind "merge": two games, the first proposed as base) or like several in one ("split": one game, its
+// files grouped by who their names say made them). All of them, by system and title; nothing is changed by asking.
+struct SuggestedFile { long long file = 0; std::string name; };
+struct SuggestedGame { std::string id, title; long long rev = 0; std::vector<SuggestedFile> files; };
+struct SuggestedGroup { std::string label; std::vector<long long> files; std::string name; };   // name: proposed for the new game
+struct Suggestion {
+    std::string id, kind, reason, systemKey, system;   // reason: "same_title", "spelling", "article", "numerals", "publishers", "hack"
+    bool dismissed = false, bothMsu = false;
+    std::vector<SuggestedGame> games;
+    std::vector<SuggestedGroup> groups;
+};
+std::vector<Suggestion> suggestions(Database &database);
+// "Do not suggest this again", and back. NoSuchGame: there is no such suggestion.
+Curate dismissSuggestion(Database &database, const std::string &id, bool dismissed);
+
+// Counts the curation changes, so that the GUI knows when to build its lists again.
+std::string curationSeq(Database &database);
 
 }  // namespace db

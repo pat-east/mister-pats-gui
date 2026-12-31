@@ -19,14 +19,15 @@ struct ApiServer::Impl {
 
 ApiServer::ApiServer(Api &api) : impl_(new Impl), api_(api) {
     httplib::Server &s = impl_->server;
-    // Five workers: at most two of them can be held by event streams, one by an upload and one by a download, so requests still get answered. No more than four wait.
-    s.new_task_queue = [] { return new httplib::ThreadPool(5, 5, 4); };
+    // Five workers: at most two of them can be held by event streams, one by an upload and one by a download, so requests still get answered.
+    // Connections that wait for a worker are queued (a page of covers asks for many at once); beyond 64 they are closed.
+    s.new_task_queue = [] { return new httplib::ThreadPool(5, 5, 64); };
     // The library's limit is one number for every route. It is set to the largest part of an upload; every other route is held to 64 KB below, before its body is read.
     s.set_payload_max_length(size_t(kMaxChunk) + 1024);
     s.set_read_timeout(10, 0);
     s.set_write_timeout(10, 0);
     s.set_keep_alive_max_count(20);
-    s.set_keep_alive_timeout(5);
+    s.set_keep_alive_timeout(1);   // an idle connection holds a worker, and others wait for it
     s.set_tcp_nodelay(true);
     // One path for every request. The library reads a body only after routing, so a request that carries one (POST, PUT, PATCH) is let through
     // the pre-routing step and answered by the catch-all handlers below, when its body (at most 64 KB) has arrived; everything else is answered here.

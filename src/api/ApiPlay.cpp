@@ -27,20 +27,6 @@ std::vector<std::string> parts(const std::string &path) {
     return out;
 }
 
-// A ROM version with an MSU-1 patch ("MSU1", "MSU-1", "MSU 1" in its name): preferred wherever a version is chosen for the user. The GUI has the same rule (app/Library.h).
-bool isMsuVersion(const std::string &text) {
-    std::string lower;
-    for (char c : text) lower += char(std::tolower(static_cast<unsigned char>(c)));
-    size_t at = lower.find("msu");
-    while (at != std::string::npos) {
-        size_t next = at + 3;
-        if (next < lower.size() && (lower[next] == '-' || lower[next] == ' ' || lower[next] == '_')) ++next;
-        if (next < lower.size() && lower[next] == '1') return true;
-        at = lower.find("msu", at + 1);
-    }
-    return false;
-}
-
 Response okJson(int status, const JsonWriter &j) {
     Response r;
     r.status = status;
@@ -63,6 +49,20 @@ Response needsVersion(const LibGame &game) {
 }
 
 }  // namespace
+
+// A ROM version with an MSU-1 patch ("MSU1", "MSU-1", "MSU 1" in its name): preferred wherever a version is chosen for the user. The GUI has the same rule (app/Library.h).
+bool isMsuVersion(const std::string &text) {
+    std::string lower;
+    for (char c : text) lower += char(std::tolower(static_cast<unsigned char>(c)));
+    size_t at = lower.find("msu");
+    while (at != std::string::npos) {
+        size_t next = at + 3;
+        if (next < lower.size() && (lower[next] == '-' || lower[next] == ' ' || lower[next] == '_')) ++next;
+        if (next < lower.size() && lower[next] == '1') return true;
+        at = lower.find("msu", at + 1);
+    }
+    return false;
+}
 
 bool Api::mayWrite(Response &out, bool refuseInKiosk, StatusSnapshot &status) {
     if (!config().allowControl) {

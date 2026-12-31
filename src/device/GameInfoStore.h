@@ -20,6 +20,7 @@ struct Info {
     std::string year;        // four digits
     std::string players;     // "1", "1-2"
     std::string rating;      // stars from 0 to 5, one decimal ("3.8"); empty = unknown
+    std::string reference;   // the game id the user gave, when this answer is of that game; not information itself
 
     bool empty() const {
         return overview.empty() && developer.empty() && publisher.empty() && genre.empty() &&

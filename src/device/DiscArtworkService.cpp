@@ -1633,6 +1633,26 @@ void GameScreenshotService::request(const std::string &systemKey, const std::str
     DebugLog::info("game screenshots: lookup queued; system=" + systemKey + "; title=" + title);
 }
 
+void GameScreenshotService::forget() {
+    std::lock_guard<std::mutex> lock(mutex_);
+    cancel_.store(true);
+    hasPending_ = false;
+    snapshot_ = Snapshot();
+    retryAt_ = {};
+}
+
+bool GameScreenshotService::store(const std::string &key, const std::vector<std::string> &files) {
+    const std::string root = std::string(MISTER_PAT_ROOT) + "/game-screenshots";
+    const std::string directory = root + "/" + key;
+    if (key.empty() || !ensureDirectory(MISTER_PAT_ROOT) || !ensureDirectory(root) || !ensureDirectory(directory)) return false;
+    int saved = 0;
+    for (const std::string &file : files)
+        if (saved < 4 && saveJpeg(Image::load(file), directory + "/screenshot-" + std::to_string(saved + 1) + ".jpg")) ++saved;
+    if (!saved) return false;
+    for (int i = saved + 1; i <= 4; ++i) unlink((directory + "/screenshot-" + std::to_string(i) + ".jpg").c_str());
+    return true;
+}
+
 GameScreenshotService::Snapshot GameScreenshotService::snapshot() const {
     std::lock_guard<std::mutex> lock(mutex_);
     return snapshot_;

@@ -166,6 +166,7 @@ bool load(const std::string &dir, const std::string &key, Source source, Info &o
         found = true;
         const std::string field = line.name.substr(mine.size());
         if (field == "fetched") { if (fetchedAt) *fetchedAt = std::strtoll(line.value.c_str(), nullptr, 10); continue; }
+        if (field == "reference") out.reference = line.value;
         for (const Field &f : kFields)
             if (field == f.name) out.*(f.member) = plainText(line.value);
     }
@@ -179,6 +180,7 @@ bool save(const std::string &dir, const std::string &key, Source source, const I
     for (const Line &line : readLines(path))
         if (line.name.compare(0, mine.size(), mine) != 0) out << line.name << '=' << escape(line.value) << '\n';
     out << mine << "fetched=" << now << '\n';
+    if (!info.reference.empty()) out << mine << "reference=" << escape(info.reference) << '\n';
     for (const Field &f : kFields)
         if (!(info.*(f.member)).empty()) out << mine << f.name << '=' << escape(info.*(f.member)) << '\n';
     return SafeFileWrite::atomicWrite(path, out.str());

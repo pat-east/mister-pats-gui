@@ -22,6 +22,7 @@ const std::vector<GameSystem> &DbGameLibrary::systems() const { return legacy_.s
 const std::vector<Game> &DbGameLibrary::gamesOf(const GameSystem &system, bool organizeVersions) const { return legacy_.gamesOf(system, organizeVersions); }
 void DbGameLibrary::prepareGameCache(bool organizeVersions, const std::function<void(float)> &progress) const { legacy_.prepareGameCache(organizeVersions, progress); }
 void DbGameLibrary::clearPersistentGameCache() const { legacy_.clearPersistentGameCache(); }
+void DbGameLibrary::dropGames() { legacy_.dropGames(); }
 std::vector<std::string> DbGameLibrary::pathsOf(const GameSystem &system) const { return legacy_.pathsOf(system); }
 bool DbGameLibrary::pathsPreSorted(const GameSystem &system) const { return legacy_.pathsPreSorted(system); }
 bool DbGameLibrary::hasGames(const GameSystem &system) const { return legacy_.hasGames(system); }

@@ -187,9 +187,23 @@ bool hasSuffix(const std::string &s, const std::string &suffix) {
            strcasecmp(s.c_str() + s.size() - suffix.size(), suffix.c_str()) == 0;
 }
 
+// The order of the list; games of one name by their path, so the order does not depend on who built the list.
+void sortByName(std::vector<Game> &games) {
+    std::sort(games.begin(), games.end(), [](const Game &a, const Game &b) {
+        const int order = strcasecmp(a.name.c_str(), b.name.c_str());
+        return order ? order < 0 : a.path < b.path;
+    });
+}
+
 } // namespace
 
 bool Game::isArchive() const { return hasSuffix(path, ".zip"); }
+
+std::vector<std::string> BaseGameLibrary::watchedPaths() {
+    std::vector<std::string> paths(std::begin(kCoreDirs), std::end(kCoreDirs));
+    paths.push_back(kOverridesFile);
+    return paths;
+}
 
 void LegacyGameLibrary::indexCores() {
     for (const char *dir : kCoreDirs) {
@@ -670,21 +684,32 @@ const std::vector<Game> &LegacyGameLibrary::gamesOf(const GameSystem &system,
     fingerprint = hashText(fingerprint, system.dbKey);
     for (const std::string &path : paths) fingerprint = hashText(fingerprint, path);
     if (organizeVersions && readVersionCache(versionCacheKey(system), fingerprint, games))
-        return gamesCache_.emplace(cacheKey, std::move(games)).first->second;
+        return keep(cacheKey, system, std::move(games), organizeVersions);
 
     games.reserve(paths.size());
     for (const std::string &path : paths) games.push_back(makeStub(system, path));
 
     if (organizeVersions) games = organizeGames(system, std::move(games));
 
-    std::sort(games.begin(), games.end(), [](const Game &a, const Game &b) {
-        return strcasecmp(a.name.c_str(), b.name.c_str()) < 0;
-    });
-
-    auto inserted = gamesCache_.emplace(cacheKey, std::move(games));
-    if (organizeVersions) writeVersionCache(versionCacheKey(system), fingerprint, inserted.first->second);
-    return inserted.first->second;
+    sortByName(games);
+    if (organizeVersions) writeVersionCache(versionCacheKey(system), fingerprint, games);
+    return keep(cacheKey, system, std::move(games), organizeVersions);
 }
+
+// The stored groups are the name rule's; what the database's entries make of them is put on top, so a merge or rename needs no new cache.
+const std::vector<Game> &LegacyGameLibrary::keep(const std::string &cacheKey, const GameSystem &system, std::vector<Game> games,
+                                                 bool organizeVersions) const {
+    if (!system.dbKey.empty()) {
+        const GameEntries entries = database_->entriesFor(system.dbKey);
+        if (!entries.files.empty()) {
+            games = applyEntries(system, std::move(games), entries, organizeVersions);
+            sortByName(games);
+        }
+    }
+    return gamesCache_.emplace(cacheKey, std::move(games)).first->second;
+}
+
+void LegacyGameLibrary::dropGames() { gamesCache_.clear(); }
 
 void LegacyGameLibrary::prepareGameCache(bool organizeVersions, const std::function<void(float)> &progress) const {
     size_t done = 0;

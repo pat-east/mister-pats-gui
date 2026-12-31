@@ -135,7 +135,7 @@ private:
     std::vector<ProgressItem> progressItems_;
 
     State state_ = State::Idle;
-    std::unique_ptr<GameDatabase> databaseOwner_;   // the flat files or the database, as the switch says
+    std::unique_ptr<GameDatabase> databaseOwner_;   // the database, or the flat files while it is not in use
     GameDatabase &database_;
     CoreIndex cores_;
     std::vector<std::string> roots_;

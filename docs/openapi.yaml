@@ -336,7 +336,7 @@ paths:
       tags: [Library]
       operationId: getGameBoxart
       summary: The box art of a game
-      description: The JPEG or PNG cover already on the card, served as it is. `404` when the game has none.
+      description: The cover already on the card, served as it is. `small`, `grid` (the default) and `home` are the GUI's prepared BMP (`image/bmp`) when there is one, else JPEG or PNG; `detail` is JPEG or PNG, else BMP. `404` when the game has none.
       parameters:
         - $ref: "#/components/parameters/GameUid"
         - $ref: "#/components/parameters/ArtSize"
@@ -518,7 +518,7 @@ paths:
       operationId: getGameArt
       summary: The cover
       description: |
-        The JPEG or PNG cover already on the card, served as it is (the GUI's prepared `.bmp` sizes are its own format and are not served; `size` picks the small `-sm` JPEG or the full one). `404` when the game has none.
+        The cover already on the card, served as it is. `small`, `grid` (the default) and `home` are the GUI's prepared BMP (`image/bmp`) when there is one, else JPEG or PNG; `detail` is JPEG or PNG, else BMP. `404` when the game has none.
       parameters:
         - $ref: "#/components/parameters/SystemId"
         - $ref: "#/components/parameters/GameId"
@@ -575,7 +575,9 @@ paths:
       tags: [Controller]
       operationId: listControllers
       summary: The controllers the MiSTer sees
-      description: The connected controllers and the keyboard, which is always listed. The keyboard is a virtual one: `POST /controller/keyboard/press` types on it. A gamepad is pressed with `POST /controller/{id}/press`.
+      description: >
+        The connected controllers and the keyboard, which is always listed. The keyboard is a virtual one: `POST /controller/keyboard/press` types
+        on it. A gamepad is pressed with `POST /controller/{id}/press`.
       responses:
         "200":
           description: The controllers.
@@ -743,7 +745,7 @@ paths:
       description: >
         After a library scan, a game whose file is not where it was keeps its favorites, playlist entries and chosen version.
         `missing`: no trace of the file. `offline`: its drive is not plugged in. `ambiguous`: several new files could be it.
-        `proposal`: one looks like it, but not surely enough to take it. 409 `database_off` while the GUI works from its text files.
+        `proposal`: one looks like it, but not surely enough to take it. 409 `database_off` when the GUI has no database.
       parameters:
         - { name: state, in: query, schema: { type: string, enum: [missing, offline, ambiguous, proposal] } }
         - { name: system, in: query, description: A system's name., schema: { type: string } }
@@ -780,6 +782,360 @@ paths:
                   offset: { type: integer }
                   limit: { type: integer }
         "409": { description: database_off }
+  /api/v1/library/curation/{entryId}:
+    get:
+      tags: [Curation]
+      summary: One game as the database has it
+      description: >
+        Its title, the user's name, the files and the titles they were found under: what renaming, merging and splitting work on. `entryId` comes
+        from a game list or from `GET /games/{uid}`. The id of a game that was merged into another answers with that other game, so compare
+        `entryId` in the answer. 409 `database_off` when the GUI has no database (then game lists carry no `entryId` either).
+      parameters:
+        - $ref: "#/components/parameters/EntryId"
+      responses:
+        "200":
+          description: The game.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CurationEntry" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { description: not_found }
+        "409": { description: database_off }
+    patch:
+      tags: [Curation]
+      summary: Give a game another name, or choose its preferred version
+      description: >
+        Send `name` or `preferredFile`, one of the two. `name` is the title every list shows. No file is renamed; favorites, playlists, chosen
+        version, cover, screenshots and game information stay. `null` or an empty string goes back to the title of the scan. 1 to 120
+        characters on one line. `preferredFile` is the `fileId` of the version a plain start takes, `null` for no choice (the version played
+        last starts, or the MiSTer asks). An MSU-1 version still starts first (warning `msu_first`). A version picked by name later, in Game
+        options or with `versionId` on launch, replaces the choice. Ids do not change. Needs Allow control; refused in Kiosk mode.
+      parameters:
+        - $ref: "#/components/parameters/EntryId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              oneOf:
+                - required: [name]
+                - required: [preferredFile]
+              properties:
+                name: { type: [string, "null"], maxLength: 120 }
+                preferredFile: { type: [integer, "null"], minimum: 1, description: "A `fileId` of this game; `null`: no choice." }
+                rev: { type: integer, description: "The `rev` the user saw. If the game was changed since, 409 `stale`." }
+                dryRun: { type: boolean, default: false, description: Only say what would happen. }
+      responses:
+        "200":
+          description: Done, or for a dry run what would happen. `batchId` is null when nothing changed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CurationChange" }
+        "400": { description: invalid_request }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { description: forbidden_read_only or kiosk_locked }
+        "404": { description: "not_found (also for a game that was merged into another) or no_such_file" }
+        "409": { description: "stale or database_off" }
+  /api/v1/library/curation/{entryId}/refs/screenscraper:
+    put:
+      tags: [Curation]
+      summary: Say which game of ScreenScraper this is
+      description: >
+        For a game whose information, video or cover belong to another one, or that was not found. Send the address of the game's page on
+        screenscraper.fr (`url`, it carries `plateforme` and `gameid`) or the two numbers. A platform other than the system's is taken, with the
+        warning `platform_mismatch`. The reference stays through scans and fetches. Information and video come from that game when it is next looked
+        at on the MiSTer, not at once; to fetch at once use `POST /library/curation/{entryId}/refresh`. A cover that is already there stays unless a
+        refresh replaces it. Needs Allow control; refused in Kiosk mode.
+      parameters:
+        - $ref: "#/components/parameters/EntryId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                url: { type: string, examples: ["https://www.screenscraper.fr/gameinfos.php?plateforme=75&gameid=120704"] }
+                platformId: { type: integer, minimum: 1, description: "ScreenScraper's platform (`plateforme`). With `gameId`, instead of `url`." }
+                gameId: { type: integer, minimum: 1, description: "ScreenScraper's game (`gameid`)." }
+                rev: { type: integer }
+                dryRun: { type: boolean, default: false }
+      responses:
+        "200":
+          description: Done, or for a dry run what would happen. `batchId` is null when nothing changed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CurationChange" }
+        "400": { description: invalid_request }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { description: forbidden_read_only or kiosk_locked }
+        "404": { description: not_found }
+        "409": { description: "stale or database_off" }
+    delete:
+      tags: [Curation]
+      summary: Take the reference away
+      description: The game is looked up by its title again. Needs Allow control; refused in Kiosk mode.
+      parameters:
+        - $ref: "#/components/parameters/EntryId"
+        - { name: rev, in: query, schema: { type: integer } }
+        - { name: dryRun, in: query, schema: { type: boolean, default: false } }
+      responses:
+        "200":
+          description: Done, or for a dry run what would happen. `batchId` is null when nothing changed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CurationChange" }
+        "400": { description: invalid_request }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { description: forbidden_read_only or kiosk_locked }
+        "404": { description: not_found }
+        "409": { description: "stale or database_off" }
+  /api/v1/library/curation/{entryId}/refresh:
+    post:
+      tags: [Curation]
+      summary: Fetch one game's data now
+      description: >
+        Asks ScreenScraper for this game again and stores what arrives: information, video, front cover, screenshots. A game with a reference is
+        asked by its id, never by title. A refresh only adds and replaces: a failure or "not found" leaves the stored data as it is. An existing
+        cover stays unless `replaceCover` is true; screenshots are replaced when ScreenScraper has some. One game at a time, at the scraper's pace;
+        every request counts against the user's daily allowance. Only while the menu GUI is on screen. Needs Allow control; refused in Kiosk mode.
+      parameters:
+        - $ref: "#/components/parameters/EntryId"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                sources: { type: array, items: { type: string, enum: [screenscraper] }, description: "Only ScreenScraper so far." }
+                data: { type: array, minItems: 1, items: { type: string, enum: [info, video, cover, screenshots] }, description: "Default: all." }
+                replaceCover: { type: boolean, default: false, description: "Replace an existing cover, also one the user chose." }
+                dryRun: { type: boolean, default: false }
+      responses:
+        "200":
+          description: "`dryRun`: what would be asked."
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  dryRun: { type: boolean }
+                  sources: { type: array, items: { type: string } }
+                  data: { type: array, items: { type: string }, description: "What would be fetched." }
+                  kept: { type: array, items: { type: string }, description: "Asked for, but what is there stays (cover)." }
+                  allowance:
+                    type: object
+                    description: "Only when the GUI has checked the account."
+                    properties:
+                      usedToday: { type: integer }
+                      perDay: { type: integer }
+        "202":
+          description: Started. Read the state with `GET`.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RefreshState" }
+        "400": { description: invalid_request }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { description: forbidden_read_only or kiosk_locked }
+        "404": { description: not_found }
+        "409": { description: "database_off, source_not_set_up, busy (a refresh or library job runs), gui_not_showing or gui_busy" }
+    get:
+      tags: [Curation]
+      summary: Where the last refresh of a game stands
+      description: >
+        Readable also while a game runs, until the next refresh of this game or a restart of the MiSTer. When `phase` is `done`, the game's
+        details, cover and screenshots give the new data.
+      parameters:
+        - $ref: "#/components/parameters/EntryId"
+      responses:
+        "200":
+          description: The state.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RefreshState" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { description: not_found }
+        "409": { description: database_off }
+  /api/v1/library/curation/{entryId}/merge:
+    post:
+      tags: [Curation]
+      summary: Add another game to this one
+      description: >
+        "Merge A into B": the path names the base B, `add` the game A that is added to it. B keeps its id, title, name, cover, screenshots and game
+        information; A's files become versions of B and A leaves the lists. Favorites, playlist entries and history of A follow. If B has a
+        preferred version it keeps it; if not, a file of B's own lineup is made preferred by the region order. A's own name and preferred version
+        are dropped (`dropped`). Both games must be of the same system. A list holding both keeps one entry (`listEntriesRemoved`). Ids: A's
+        `entryId`, `gameId` and `uid` are no longer listed; `GET` with them keeps answering with B. Undo gives A back. Send `dryRun: true` first and
+        show the answer. Needs Allow control; refused in Kiosk mode.
+      parameters:
+        - $ref: "#/components/parameters/EntryId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [add]
+              properties:
+                add: { type: string, description: The `entryId` of the game to add. }
+                rev: { type: integer, description: The `rev` of the base the user saw. }
+                addRev: { type: integer, description: The `rev` of the added game the user saw. }
+                dryRun: { type: boolean, default: false }
+      responses:
+        "200":
+          description: Done, or for a dry run what would happen. `entry` is the base afterwards.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CurationChange" }
+        "400": { description: invalid_request }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { description: forbidden_read_only or kiosk_locked }
+        "404": { description: not_found (either game) }
+        "409": { description: "same_entry, other_system, stale or database_off" }
+  /api/v1/library/curation/{entryId}/split:
+    post:
+      tags: [Curation]
+      summary: Take files out of a game into a new one
+      description: >
+        The files named by `fileIds` (from `GET`) become a game of their own; the rest stays under the old id. At least one file must stay. Copies
+        of the same ROM move together. Favorites and playlist entries follow their file; a preferred version that moves stays preferred in the new
+        game. The new game is titled after its files unless `name` is given; ask the user for a name when both would read the same. Its `entryId`,
+        `gameId` and `uid` are new (in a dry run they are a preview: take them from the real answer). Warning `split_folder`: the moved files share
+        a folder with files that stay. Needs Allow control; refused in Kiosk mode.
+      parameters:
+        - $ref: "#/components/parameters/EntryId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [fileIds]
+              properties:
+                fileIds: { type: array, items: { type: integer }, minItems: 1 }
+                name: { type: string, maxLength: 120, description: The new game's name. }
+                rev: { type: integer }
+                dryRun: { type: boolean, default: false }
+      responses:
+        "200":
+          description: Done, or for a dry run what would happen. `entry` is the game that stays, `newEntry` the new one.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CurationChange" }
+        "400": { description: invalid_request }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { description: forbidden_read_only or kiosk_locked }
+        "404": { description: "not_found (game) or no_such_file (a fileId that is not this game's)" }
+        "409": { description: "nothing_left, stale or database_off" }
+  /api/v1/library/curation/edits:
+    get:
+      tags: [Curation]
+      summary: The changes made, newest first
+      parameters:
+        - { name: entryId, in: query, description: Only changes of this game., schema: { type: string } }
+        - $ref: "#/components/parameters/Offset"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: One page of changes.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/CurationEdit" } }
+                  total: { type: integer }
+                  offset: { type: integer }
+                  limit: { type: integer }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "409": { description: database_off }
+  /api/v1/library/curation/edits/{batchId}/undo:
+    post:
+      tags: [Curation]
+      summary: Take a change back
+      description: >
+        Puts a rename, merge, split or reference back. Refused with `changed_since` while a later change of one of its games is still in force: undo that one
+        first. A file a scan found after a merge stays with the base. Needs Allow control; refused in Kiosk mode.
+      parameters:
+        - { name: batchId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties: { dryRun: { type: boolean, default: false } }
+      responses:
+        "200":
+          description: Done, or for a dry run what would happen.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CurationChange" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { description: forbidden_read_only or kiosk_locked }
+        "404": { description: not_found (no such change) }
+        "409": { description: "already_undone, changed_since or database_off" }
+  /api/v1/library/curation/suggestions:
+    get:
+      tags: [Curation]
+      summary: Games that look like one, or like several
+      description: >
+        Read from the file names of the games, computed when asked for. Nothing is ever changed by itself: a suggestion is carried out with
+        `merge` or `split`, or dismissed. `kind: merge`: two games of one system whose titles differ only in spelling. `kind: split`: one game whose
+        files name different publishers, or a hack next to the game. Titles that look alike are not proof; show both and let the user decide.
+        Arcade and hidden systems are left out (a hidden one is listed when `system` names it). Ordered by system and title.
+      parameters:
+        - { name: system, in: query, description: A `systemId`., schema: { type: string } }
+        - { name: kind, in: query, schema: { type: string, enum: [merge, split] } }
+        - { name: dismissed, in: query, description: "`true` lists the dismissed suggestions instead.", schema: { type: boolean, default: false } }
+        - $ref: "#/components/parameters/Offset"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: One page.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/CurationSuggestion" } }
+                  total: { type: integer }
+                  offset: { type: integer }
+                  limit: { type: integer }
+        "400": { description: invalid_request }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "409": { description: database_off }
+  /api/v1/library/curation/suggestions/{suggestionId}/dismiss:
+    post:
+      tags: [Curation]
+      summary: Do not suggest this again
+      description: >
+        For games that are meant to be as they are. `{"dismissed": false}` brings the suggestion back. A split suggestion returns by itself when the
+        game gets a publisher it did not have. Needs Allow control; refused in Kiosk mode.
+      parameters:
+        - { name: suggestionId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties: { dismissed: { type: boolean, default: true } }
+      responses:
+        "200":
+          description: Stored.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: { suggestionId: { type: string }, dismissed: { type: boolean } }
+        "400": { description: invalid_request }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { description: forbidden_read_only or kiosk_locked }
+        "404": { description: not_found }
+        "409": { description: database_off }
   /api/v1/library/curation/{entryId}/targets:
     get:
       tags: [Curation]
@@ -800,7 +1156,7 @@ paths:
                   items:
                     type: array
                     items: { type: object, properties: { path: { type: string }, title: { type: string }, userData: { type: boolean } } }
-        "404": { description: There is no such entry, or no database. }
+        "404": { description: "There is no such entry, or no database." }
   /api/v1/library/curation/{entryId}/locate:
     post:
       tags: [Curation]
@@ -1284,7 +1640,7 @@ paths:
                     items:
                       type: object
                       properties: { versionId: { type: string }, name: { type: string }, sizeBytes: { type: integer } }
-        '403': { description: Allow managing games is off, or Kiosk mode is on. }
+        '403': { description: "Allow managing games is off, or Kiosk mode is on." }
         '404': { description: No such system or game. }
   /api/v1/games/{systemId}/{gameId}/files/content:
     get:
@@ -1298,7 +1654,7 @@ paths:
       responses:
         '200': { description: The bytes., content: { application/octet-stream: { schema: { type: string, format: binary } } } }
         '206': { description: The part asked for with Range. }
-        '403': { description: Allow managing games is off, or Kiosk mode is on. }
+        '403': { description: "Allow managing games is off, or Kiosk mode is on." }
         '404': { description: The game has no file of that name. }
         '413': { description: A file of 2 GB or more is not offered for download. }
         '429': { description: A download is running already. }
@@ -2834,6 +3190,13 @@ components:
         enum: [small, grid, home, detail]
         default: grid
 
+    EntryId:
+      name: entryId
+      in: path
+      required: true
+      description: The `entryId` of a game from a game list, `GET /games/{uid}` or a curation answer. Never build or parse it.
+      schema: { type: string }
+
   responses:
     Picture:
       description: The picture file, as prepared on the card.
@@ -2841,6 +3204,8 @@ components:
         Cache-Control:
           schema: { type: string }
       content:
+        image/bmp:
+          schema: { type: string, format: binary }
         image/png:
           schema: { type: string, format: binary }
         image/jpeg:
@@ -2884,6 +3249,133 @@ components:
           schema: { $ref: "#/components/schemas/Problem" }
 
   schemas:
+    CurationFile:
+      type: object
+      properties:
+        fileId: { type: integer, description: What `split` takes. }
+        fileName: { type: string }
+        folder: { type: string, description: The name of the folder the file lies in. }
+        versionId: { type: string, description: The id of this version in the library calls. }
+        region: { type: string, description: "For example `us`, `eu`, `jp`; empty when the name says none." }
+        release: { type: string, description: "Empty for a release; else for example `beta`, `proto`, `hack`." }
+        revision: { type: integer }
+        state: { type: string, enum: [ok, missing, offline, ambiguous, proposal], description: "`ok`: the file is there." }
+        preferred: { type: boolean, description: The version a plain start takes (an MSU-1 version still goes first). }
+
+    CurationEntry:
+      type: object
+      required: [entryId, uid, systemId, systemName, title, rev, files]
+      properties:
+        entryId: { type: string }
+        uid: { type: string }
+        gameId: { type: string }
+        systemId: { type: string }
+        systemName: { type: string }
+        title: { type: string, description: What the lists show. }
+        name: { type: [string, "null"], description: "The user's name for the game; null when the title is the scan's." }
+        rev: { type: integer, description: Counts the changes of this game. }
+        titles:
+          type: array
+          description: The titles the game and the games merged into it were found under.
+          items: { type: object, properties: { title: { type: string }, source: { type: string }, region: { type: string } } }
+        files: { type: array, items: { $ref: "#/components/schemas/CurationFile" } }
+        mergedIds: { type: array, items: { type: string }, description: The `entryId`s of games merged into this one. }
+        refs:
+          type: array
+          description: Which game of an online source this is, as the user said.
+          items:
+            type: object
+            properties:
+              source: { type: string, enum: [screenscraper] }
+              platformId: { type: integer }
+              gameId: { type: integer }
+              url: { type: string, description: The game's page at the source. }
+
+    RefreshState:
+      type: object
+      required: [phase, results]
+      properties:
+        phase: { type: string, enum: [idle, running, done, failed], description: "`failed`: at least one result is `refused`, `allowance_used_up` or `unavailable`, or the refresh was interrupted." }
+        results:
+          type: array
+          items:
+            type: object
+            properties:
+              source: { type: string, enum: [screenscraper] }
+              data: { type: string, enum: [info, video, cover, screenshots] }
+              result: { type: string, enum: [found, no_match, kept, refused, allowance_used_up, unavailable] }
+        detail: { type: string, description: "Plain words for what went wrong." }
+    CurationChange:
+      type: object
+      required: [dryRun, batchId, entry]
+      properties:
+        dryRun: { type: boolean }
+        batchId: { type: [string, "null"], description: "What `undo` takes; null for a dry run or when nothing changed." }
+        entry: { $ref: "#/components/schemas/CurationEntry" }
+        newEntry: { $ref: "#/components/schemas/CurationEntry", description: "Split: the new game. Undo of a merge: the game given back." }
+        titleBefore: { type: string }
+        preferredFileId: { type: [integer, "null"], description: "Merge and `preferredFile`: the preferred file afterwards." }
+        dropped:
+          type: object
+          description: "Merge: what the added game had and the base replaces."
+          properties: { name: { type: string }, preferredFileName: { type: string } }
+        listEntriesRemoved: { type: integer }
+        warnings: { type: array, items: { type: string, enum: [split_folder, platform_mismatch, msu_first, file_missing] } }
+
+    CurationSuggestion:
+      type: object
+      required: [id, kind, reason, systemId, systemName, games]
+      properties:
+        id: { type: string, description: What `dismiss` takes. Opaque. }
+        kind: { type: string, enum: [merge, split] }
+        reason:
+          type: string
+          enum: [same_title, spelling, article, numerals, publishers, hack]
+          description: >
+            Merge: `same_title` the same title twice; `spelling` spaces and punctuation differ ("Mega Man X", "Megaman X"); `article` "The" stands
+            elsewhere ("Simpsons, The"); `numerals` "III" and "3". Split: `publishers` the files name different publishers; `hack` a hack or
+            homebrew next to the game.
+        systemId: { type: string }
+        systemName: { type: string }
+        dismissed: { type: boolean }
+        warnings:
+          type: array
+          items: { type: string, enum: [both_msu] }
+          description: "`both_msu`: both games have an MSU-1 version; they may carry different music."
+        games:
+          type: array
+          description: "Merge: two games, the first one is the proposed base. Split: the one game."
+          items:
+            type: object
+            properties:
+              entryId: { type: string }
+              uid: { type: string }
+              title: { type: string }
+              rev: { type: integer }
+              files: { type: array, items: { type: object, properties: { fileId: { type: integer }, fileName: { type: string } } } }
+        groups:
+          type: array
+          description: "Split only: the files by what they name. Choose one group to move out; its `fileIds` are what `split` takes."
+          items:
+            type: object
+            properties:
+              label: { type: string, description: "A publisher or `Hack`; empty for files that name neither (usually the ones to keep)." }
+              fileIds: { type: array, items: { type: integer } }
+              suggestedName: { type: string, description: A title for the new game. }
+
+    CurationEdit:
+      type: object
+      properties:
+        batchId: { type: string }
+        kind: { type: string, enum: [rename, merge, split, reference, preferred] }
+        actor: { type: string }
+        entryId: { type: string, description: "The renamed game, the base of a merge, or the game that was split." }
+        otherEntryId: { type: string, description: "Merge: the added game. Split: the new one." }
+        before: { type: string, description: "Rename: the name before. Reference: `platformId:gameId` before. Empty: none." }
+        after: { type: string, description: "Rename and reference: the same, after." }
+        at: { type: integer, description: Seconds since 1970 (the MiSTer's clock). }
+        undone: { type: boolean }
+
     HelpTopic:
       type: object
       required: [id, title, summary]
@@ -2925,6 +3417,16 @@ components:
             - invalid_request
             - rate_limited
             - internal
+            - database_off
+            - no_such_file
+            - not_lost
+            - other_system
+            - target_in_use
+            - stale
+            - same_entry
+            - nothing_left
+            - already_undone
+            - changed_since
         detail: { type: string }
         errors:
           type: array
@@ -2993,7 +3495,7 @@ components:
       type: object
       required: [uid, systemId, gameId, title]
       properties:
-        uid: { type: string, description: One id for the game; use it in `/games/{uid}`. }
+        uid: { type: string, description: "One id for the game; use it in `/games/{uid}`." }
         systemId: { type: string }
         gameId: { type: string }
         title: { type: string }
@@ -3001,6 +3503,7 @@ components:
         favorite: { type: boolean }
         versionCount: { type: integer, minimum: 1 }
         year: { type: string }
+        entryId: { type: string, description: "What the curation operations take. Absent when the GUI has no database." }
         manufacturer: { type: string, description: Arcade. }
         category: { type: string, description: Arcade. }
         arcadeCheck:
@@ -3322,7 +3825,7 @@ components:
           properties:
             systems: { type: integer, minimum: 0 }
             games: { type: integer, minimum: 0 }
-            gameInfoAvailable: { type: boolean, description: Game facts (genre, players, rating) are on the card. }
+            gameInfoAvailable: { type: boolean, description: "Game facts (genre, players, rating) are on the card." }
         features:
           type: object
           description: Which optional parts are set up. Never a key or a password.
@@ -3414,14 +3917,14 @@ components:
               label: { type: string }
               secret: { type: boolean, description: Never returned; only `set` says whether it has a value. }
               set: { type: boolean }
-              value: { type: string, description: Only for fields that are not secret, such as a user name. }
+              value: { type: string, description: "Only for fields that are not secret, such as a user name." }
 
     CredentialCheck:
       type: object
       required: [phase]
       properties:
         phase: { type: string, enum: [idle, checking, valid, invalid, failed] }
-        detail: { type: string, description: Plain words for a person, for example why the check could not run. }
+        detail: { type: string, description: "Plain words for a person, for example why the check could not run." }
 
     GuiUpdate:
       type: object
@@ -3451,7 +3954,7 @@ components:
           properties:
             signedIn: { type: boolean, description: A sign-in with the saved name and password has succeeded. }
             user: { type: string }
-            pictureUrl: { type: string, format: uri, description: The profile picture, on RetroAchievements' media server. }
+            pictureUrl: { type: string, format: uri, description: "The profile picture, on RetroAchievements' media server." }
             enabled: { type: boolean, description: The RetroAchievements switch. }
             hardcore: { type: boolean }
         points: { type: integer, minimum: 0, description: Hardcore points. }
@@ -3487,7 +3990,7 @@ components:
       type: object
       required: [phase]
       properties:
-        saved: { type: boolean, description: The saved list, served while a game runs. }
+        saved: { type: boolean, description: "The saved list, served while a game runs." }
         refreshing: { type: boolean, description: "With saved: RetroAchievements is being asked again." }
         message: { type: string, description: "With failed, while a game runs: why." }
         fetchedAt: { type: integer, description: "With saved: when it was fetched, epoch seconds." }
@@ -3507,7 +4010,7 @@ components:
               description: { type: string }
               points: { type: integer, minimum: 0 }
               earned: { type: boolean }
-              earnedOn: { type: string, description: The date it was earned, as the GUI shows it. }
+              earnedOn: { type: string, description: "The date it was earned, as the GUI shows it." }
               hardcore: { type: boolean, description: Earned in hardcore mode (only for earned ones). }
               imageUrl: { type: string, format: uri, description: 'The badge; the greyed one while not earned.' }
 
@@ -3571,7 +4074,7 @@ components:
       properties:
         kind: { type: string, const: bios }
         biosId: { type: string, description: An id from `GET /bios`. }
-        storageId: { type: string, description: Optional. Default is the device that holds the system's games, else the SD card. }
+        storageId: { type: string, description: "Optional. Default is the device that holds the system's games, else the SD card." }
         sizeBytes: { type: integer, minimum: 1 }
         replace:
           type: boolean
@@ -3590,11 +4093,11 @@ components:
         systemId: { type: string }
         name: { type: string, description: The file name the core looks for. }
         folder: { type: string, description: "A logical folder, for example `games/PSX`. Never a full path." }
-        description: { type: string, description: Plain words about what it is for, including the core's behavior without it. }
+        description: { type: string, description: "Plain words about what it is for, including the core's behavior without it." }
         hint: { type: string, description: "Where the file belongs and how it can get there, in words. Never a download place or a link. Empty when the file is ok." }
         required: { type: boolean }
         status: { type: string, enum: [ok, missing, unknownVersion, wrongSize, unreadable] }
-        matched: { type: [string, "null"], description: The known version it matched, for example `SCPH-1001 (NTSC-U)`. }
+        matched: { type: [string, "null"], description: "The known version it matched, for example `SCPH-1001 (NTSC-U)`." }
         sizeBytes: { type: integer, minimum: 0, description: The size found; 0 when missing. }
         storageId: { type: [string, "null"], description: The device it was found on. }
         slots:
@@ -3650,7 +4153,7 @@ components:
           description: How complete the extra data is, as counts of games.
           properties:
             withCover: { type: integer, minimum: 0 }
-            withFacts: { type: integer, minimum: 0, description: Games with genre, players or year from the game facts. }
+            withFacts: { type: integer, minimum: 0, description: "Games with genre, players or year from the game facts." }
             withRating: { type: integer, minimum: 0 }
         gameInfoAvailable: { type: boolean }
         jobs:
@@ -3673,7 +4176,7 @@ components:
         coverage:
           type: object
           properties:
-            withFacts: { type: integer, minimum: 0, description: Of those games, how many have game facts. }
+            withFacts: { type: integer, minimum: 0, description: "Of those games, how many have game facts." }
         systems: { $ref: "#/components/schemas/CountList" }
         genres: { $ref: "#/components/schemas/CountList" }
         decades: { $ref: "#/components/schemas/CountList" }

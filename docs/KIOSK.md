@@ -24,12 +24,12 @@ does Start. **B** or **LB/RB** leave to another tab as always.
 
 ## Where the PIN is kept
 
-In a plain file on the card, `kiosk.txt` in the `mister-pat` folder (`/media/fat/mister-pat/kiosk.txt`), one line `pin=1234`. **The file is the
-switch:** it exists = Kiosk mode is on. The file is written to a temporary file and renamed, readable by root only.
+In the database (`/media/fat/mister-pat/db/pats.db`). The file `kiosk.txt` in the `mister-pat` folder, one line `pin=1234`, still works: a file that is created,
+edited or removed by hand is taken over. Before the library update has run, the PIN is kept in that file only (written to a temporary file and renamed, readable by root only).
 
 The PIN file is not part of the GUI settings backup (Settings → System → Back up GUI settings).
 
-**Forgot the PIN?** Delete the file over SSH: `rm /media/fat/mister-pat/kiosk.txt`. The GUI notices within a few seconds. A file that does not
+**Forgot the PIN?** Over SSH: `echo > /media/fat/mister-pat/kiosk.txt`. The GUI notices within a few seconds. This works whether or not the file was there. A file that does not
 hold a valid PIN is treated as "off", so a broken file never locks the owner out.
 
 ## What it does not lock

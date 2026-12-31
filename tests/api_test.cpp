@@ -19,6 +19,7 @@
 #include <unistd.h>
 
 #include "MiniJson.h"
+#include "api/GameRefreshState.h"
 #include "api/ApiConfig.h"
 #include "api/ApiCore.h"
 #include "api/KeyInput.h"
@@ -2232,6 +2233,86 @@ struct FakeCuration : api::CurationStore {
         if (!dryRun) ++located;
         return api::LocateResult::Done;
     }
+
+    api::CurationResult next = api::CurationResult::Done;   // what the writes answer
+    std::string asked;                                      // the last write, in words
+    static api::CurationEntry one(const std::string &id, const std::string &title) {
+        api::CurationEntry entry;
+        entry.entryId = id;
+        entry.system = "SNES";
+        entry.title = title;
+        entry.rev = 2;
+        entry.titles = {{title, "scan", "us"}};
+        entry.files = {{7, "/games/SNES/a/" + title + ".sfc", "us", "", "ok", 0, true}};
+        return entry;
+    }
+    api::CurationResult wrote(const std::string &what, const api::CurationChange &change, api::CurationOutcome &out) {
+        asked = what + (change.dryRun ? " dry" : "") + " rev " + std::to_string(change.rev) + "/" + std::to_string(change.addRev);
+        if (next != api::CurationResult::Done) return next;
+        out.batch = change.dryRun ? "" : "9";
+        out.entry = one("0123456789abcdef", "Alpha");
+        return next;
+    }
+    api::CurationResult entry(const std::string &id, api::CurationEntry &out) override {
+        if (!on) return api::CurationResult::Unavailable;
+        out = one("0123456789abcdef", "Alpha");
+        return id == out.entryId ? api::CurationResult::Done : api::CurationResult::NoSuchEntry;
+    }
+    api::CurationResult rename(const std::string &id, const std::string &name, const api::CurationChange &change, api::CurationOutcome &out) override {
+        return wrote("rename " + id + " '" + name + "'", change, out);
+    }
+    api::CurationResult reference(const std::string &id, const std::string &source, long platformId, long gameId, const api::CurationChange &change,
+                                  api::CurationOutcome &out) override {
+        const api::CurationResult result = wrote("ref " + id + " " + source + " " + std::to_string(platformId) + ":" + std::to_string(gameId), change, out);
+        if (gameId > 0) out.entry.refs = {{source, platformId, gameId}};
+        return result;
+    }
+    api::CurationResult prefer(const std::string &id, long long file, const api::CurationChange &change, api::CurationOutcome &out) override {
+        const api::CurationResult result = wrote("prefer " + id + " " + std::to_string(file), change, out);
+        out.entry.files.push_back({8, "/games/SNES/a/Alpha (MSU1).sfc", "us", "", "ok", 0, false});
+        out.preferredFile = file;
+        return result;
+    }
+    api::CurationResult merge(const std::string &base, const std::string &add, const api::CurationChange &change, api::CurationOutcome &out) override {
+        const api::CurationResult result = wrote("merge " + base + " " + add, change, out);
+        out.preferredFile = 7;
+        out.droppedPreferred = "/games/SNES/b/Beta.sfc";
+        out.listEntriesRemoved = 1;
+        return result;
+    }
+    api::CurationResult split(const std::string &id, const std::vector<long long> &files, const std::string &name, const api::CurationChange &change,
+                              api::CurationOutcome &out) override {
+        std::string list;
+        for (long long file : files) list += std::to_string(file) + ",";
+        const api::CurationResult result = wrote("split " + id + " " + list + " '" + name + "'", change, out);
+        out.hasOther = true;
+        out.other = one("fedcba9876543210", "Beta");
+        out.warnings = {"split_folder"};
+        return result;
+    }
+    api::CurationResult edits(const std::string &, long, long, std::vector<api::CurationEdit> &out, long &total) override {
+        out = {{"9", "rename", "api", "0123456789abcdef", "", "", "Alpha Two", 100, false},
+               {"8", "reference", "api", "0123456789abcdef", "", "", "75:120704", 90, false},
+               {"7", "preferred", "api", "0123456789abcdef", "", "", "/games/SNES/a/Alpha.sfc", 80, false}};
+        total = 3;
+        return on ? api::CurationResult::Done : api::CurationResult::Unavailable;
+    }
+    api::CurationResult undo(const std::string &batch, const api::CurationChange &change, api::CurationOutcome &out) override {
+        return wrote("undo " + batch, change, out);
+    }
+    api::CurationResult suggestions(std::vector<api::CurationSuggestion> &out) override {
+        api::CurationSuggestion merge{"m-1-2", "merge", "spelling", "SNES", false, true, false, {{"1", "Mega Man X", 0, {{7, "a.sfc"}}}, {"2", "Megaman X", 0, {}}}, {}};
+        api::CurationSuggestion split{"s-3-x", "split", "publishers", "NES", false, false, false, {{"3", "Lode Runner", 1, {{8, "b.nes"}}}},
+                                      {{"Artis", {8}, "Lode Runner (Artis)"}}};
+        api::CurationSuggestion gone{"m-4-5", "merge", "article", "SNES", true, false, false, {{"4", "Old", 0, {}}}, {}};
+        api::CurationSuggestion hidden{"m-6-7", "merge", "spelling", "Gameboy", false, false, true, {{"6", "Hidden", 0, {}}}, {}};
+        out = {merge, split, gone, hidden};
+        return on ? api::CurationResult::Done : api::CurationResult::Unavailable;
+    }
+    api::CurationResult dismiss(const std::string &id, bool dismissed) override {
+        asked = "dismiss " + id + (dismissed ? " yes" : " no");
+        return id == "m-1-2" ? api::CurationResult::Done : api::CurationResult::NoSuchEntry;
+    }
 };
 
 void curationChecks() {
@@ -2270,8 +2351,221 @@ void curationChecks() {
     m.body = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"locate_game\",\"arguments\":{\"entryId\":\"0123456789abcdef\",\"fileId\":7,\"path\":\"/games/SNES/b/Alpha.sfc\",\"dryRun\":true}}}";
     r = a.handle(m);
     check(r.status == 200 && r.body.find("dryRun") != std::string::npos && r.body.find("\"isError\":false") != std::string::npos, "curation: over MCP");
+    // ---- one game: read, rename, merge, split, the log and undo
+    const std::string one = "/api/v1/library/curation/0123456789abcdef";
+    const auto send = [&](const std::string &method, const std::string &path, const std::string &body) {
+        api::Request request = get(path, "K7M29QXA");
+        request.method = method;
+        request.body = body;
+        return a.handle(request);
+    };
+    const auto has = [](const api::Response &answer, const std::string &text) { return answer.body.find(text) != std::string::npos; };
+    r = send("GET", one, "");
+    check(r.status == 200 && has(r, "\"uid\":\"snes.g0123456789abcdef\"") && has(r, "\"name\":null") && has(r, "\"fileName\":\"Alpha.sfc\"") &&
+              has(r, "\"folder\":\"a\"") && !has(r, "/games/SNES"),
+          "curation: one game, its files without their paths");
+    check(send("GET", "/api/v1/library/curation/none", "").status == 404 && send("POST", one, "").status == 405, "curation: an unknown game, a wrong method");
+    const int before = changed;
+    r = send("PATCH", one, "{\"name\":\"Alpha Two\",\"rev\":2}");
+    check(r.status == 200 && curation->asked == "rename 0123456789abcdef 'Alpha Two' rev 2/-1" && has(r, "\"batchId\":\"9\"") && changed == before + 1,
+          "curation: rename, and the GUI is told");
+    r = send("PATCH", one, "{\"name\":null,\"dryRun\":true}");
+    check(r.status == 200 && curation->asked == "rename 0123456789abcdef '' dry rev -1/-1" && has(r, "\"batchId\":null") && changed == before + 1,
+          "curation: a dry run of a reset");
+    check(send("PATCH", one, "{}").status == 400 && send("PATCH", one, "{\"name\":5}").status == 400 &&
+              send("PATCH", one, "{\"name\":\"A\",\"rev\":\"2\"}").status == 400 && send("PATCH", one, "[]").status == 400,
+          "curation: a rename without a name, or with something else, is refused");
+    r = send("PATCH", one, "{\"preferredFile\":7,\"rev\":2}");
+    check(r.status == 200 && curation->asked == "prefer 0123456789abcdef 7 rev 2/-1" && has(r, "\"preferredFileId\":7") && has(r, "\"msu_first\"") &&
+              !has(r, "file_missing") && !has(r, "\"dropped\""),
+          "curation: a preferred version, with the warning that an MSU-1 version goes first");
+    r = send("PATCH", one, "{\"preferredFile\":null,\"dryRun\":true}");
+    check(r.status == 200 && curation->asked == "prefer 0123456789abcdef 0 dry rev -1/-1" && has(r, "\"preferredFileId\":null") && has(r, "\"warnings\":[]"),
+          "curation: and no choice again");
+    check(send("PATCH", one, "{\"preferredFile\":0}").status == 400 && send("PATCH", one, "{\"preferredFile\":\"7\"}").status == 400 &&
+              send("PATCH", one, "{\"preferredFile\":7,\"name\":\"A\"}").status == 400,
+          "curation: a preferred version that is no fileId, or together with a name, is refused");
+    r = send("POST", one + "/merge", "{\"add\":\"fedcba9876543210\",\"rev\":2,\"addRev\":1}");
+    check(r.status == 200 && curation->asked == "merge 0123456789abcdef fedcba9876543210 rev 2/1" && has(r, "\"preferredFileId\":7") &&
+              has(r, "\"preferredFileName\":\"Beta.sfc\"") && has(r, "\"listEntriesRemoved\":1"),
+          "curation: merge");
+    check(send("POST", one + "/merge", "{}").status == 400 && send("POST", one + "/split", "{\"fileIds\":[]}").status == 400 &&
+              send("POST", one + "/split", "{\"fileIds\":[1.5]}").status == 400,
+          "curation: a merge or split without its files is refused");
+    r = send("POST", one + "/split", "{\"fileIds\":[7,8],\"name\":\"Beta\"}");
+    check(r.status == 200 && curation->asked == "split 0123456789abcdef 7,8, 'Beta' rev -1/-1" && has(r, "\"newEntry\"") && has(r, "split_folder"),
+          "curation: split");
+    r = a.handle(getq("/api/v1/library/curation/edits", {{"entryId", "0123456789abcdef"}}));
+    check(r.status == 200 && has(r, "\"after\":\"Alpha Two\"") && has(r, "\"after\":\"75:120704\"") && has(r, "\"after\":\"Alpha.sfc\"") &&
+              !has(r, "/games/SNES") && has(r, "\"total\":3"),
+          "curation: the changes made");
+    r = send("POST", "/api/v1/library/curation/edits/9/undo", "");
+    check(r.status == 200 && curation->asked == "undo 9 rev -1/-1", "curation: undo, without a body");
+    const std::vector<std::pair<api::CurationResult, std::string>> refusals = {
+        {api::CurationResult::Stale, "stale"},           {api::CurationResult::SameEntry, "same_entry"},
+        {api::CurationResult::OtherSystem, "other_system"}, {api::CurationResult::NothingLeft, "nothing_left"},
+        {api::CurationResult::AlreadyUndone, "already_undone"}, {api::CurationResult::ChangedSince, "changed_since"}};
+    bool coded = true;
+    for (const auto &refusal : refusals) {
+        curation->next = refusal.first;
+        r = send("POST", one + "/merge", "{\"add\":\"fedcba9876543210\"}");
+        coded = coded && r.status == 409 && has(r, "\"code\":\"" + refusal.second + "\"");
+    }
+    check(coded, "curation: each refusal with its code");
+    curation->next = api::CurationResult::BadName;
+    check(send("PATCH", one, "{\"name\":\"x\"}").status == 400, "curation: a name that is not allowed");
+    curation->next = api::CurationResult::Done;
+
+    // ---- suggestions
+    const std::string suggestions = "/api/v1/library/curation/suggestions";
+    r = send("GET", suggestions, "");
+    check(r.status == 200 && has(r, "\"total\":2") && has(r, "\"both_msu\"") && has(r, "\"suggestedName\":\"Lode Runner (Artis)\"") && !has(r, "Hidden") &&
+              !has(r, "\"Old\""),
+          "curation: suggestions, without the dismissed and the hidden systems");
+    r = a.handle(getq(suggestions, {{"kind", "split"}}));
+    check(r.status == 200 && has(r, "\"total\":1") && !has(r, "Mega Man"), "curation: one kind of suggestion");
+    check(has(a.handle(getq(suggestions, {{"dismissed", "true"}})), "\"Old\"") && has(a.handle(getq(suggestions, {{"system", "gameboy"}})), "Hidden"),
+          "curation: the dismissed ones, and a hidden system when it is named");
+    check(a.handle(getq(suggestions, {{"kind", "both"}})).status == 400 && send("POST", suggestions, "").status == 405, "curation: an unknown kind, a wrong method");
+    r = send("POST", suggestions + "/m-1-2/dismiss", "");
+    check(r.status == 200 && curation->asked == "dismiss m-1-2 yes", "curation: a suggestion is dismissed");
+    check(send("POST", suggestions + "/m-1-2/dismiss", "{\"dismissed\":false}").status == 200 && curation->asked == "dismiss m-1-2 no" &&
+              send("POST", suggestions + "/nope/dismiss", "").status == 404,
+          "curation: brought back; an unknown one");
+
+    // ---- the same over MCP
+    const auto tool = [&](const std::string &name, const std::string &arguments) {
+        return send("POST", "/mcp", "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"" + name + "\",\"arguments\":" + arguments + "}}");
+    };
+    const auto ok = [&](const api::Response &answer) { return answer.status == 200 && has(answer, "\"isError\":false"); };
+    const std::string entry = "\"entryId\":\"0123456789abcdef\"";
+    r = send("POST", "/mcp", "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}");
+    bool listed = true;
+    for (const char *name : {"set_preferred_version", "get_game_curation", "set_game_fields", "merge_games", "split_game", "list_edits", "undo_changes"})
+        listed = listed && has(r, std::string("\"name\":\"") + name + "\"");
+    check(listed, "curation: the MCP tools are listed");
+    check(ok(tool("get_game_curation", "{" + entry + "}")), "curation: MCP reads one game");
+    r = tool("set_game_fields", "{" + entry + ",\"name\":\"Alpha Two\",\"rev\":2}");
+    check(ok(r) && curation->asked == "rename 0123456789abcdef 'Alpha Two' rev 2/-1", "curation: MCP renames");
+    r = tool("set_preferred_version", "{" + entry + ",\"preferredFile\":7,\"rev\":2}");
+    check(ok(r) && curation->asked == "prefer 0123456789abcdef 7 rev 2/-1", "curation: MCP chooses a version");
+    r = tool("set_preferred_version", "{" + entry + ",\"preferredFile\":null}");
+    check(ok(r) && curation->asked == "prefer 0123456789abcdef 0 rev -1/-1", "curation: MCP takes the choice away");
+    r = tool("merge_games", "{" + entry + ",\"add\":\"fedcba9876543210\",\"dryRun\":true}");
+    check(ok(r) && curation->asked == "merge 0123456789abcdef fedcba9876543210 dry rev -1/-1", "curation: MCP merges, as a dry run");
+    r = tool("split_game", "{" + entry + ",\"fileIds\":[7],\"name\":\"Beta\"}");
+    check(ok(r) && curation->asked == "split 0123456789abcdef 7, 'Beta' rev -1/-1", "curation: MCP splits");
+    check(ok(tool("list_edits", "{" + entry + "}")), "curation: MCP lists the changes");
+    r = tool("list_suggestions", "{\"kind\":\"merge\"}");
+    check(ok(r) && has(r, "Megaman X") && ok(tool("dismiss_suggestion", "{\"suggestionId\":\"m-1-2\"}")) && curation->asked == "dismiss m-1-2 yes",
+          "curation: MCP lists and dismisses suggestions");
+    r = tool("undo_changes", "{\"batchId\":\"9\"}");
+    check(ok(r) && curation->asked == "undo 9 rev -1/-1", "curation: MCP takes a change back");
+    curation->next = api::CurationResult::Stale;
+    r = tool("merge_games", "{" + entry + ",\"add\":\"fedcba9876543210\"}");
+    check(has(r, "\"isError\":true") && has(r, "changed in the meantime"), "curation: MCP says why it was refused");
+    curation->next = api::CurationResult::Done;
+
+    const std::string ref = one + "/refs/screenscraper";
+    const std::string page = "https://www.screenscraper.fr/gameinfos.php?plateforme=75&gameid=120704";
+    r = send("PUT", ref, "{\"url\":\"" + page + "\"}");
+    check(r.status == 200 && curation->asked == "ref 0123456789abcdef screenscraper 75:120704 rev -1/-1" && has(r, "\"platformId\":75") &&
+              has(r, "\"gameId\":120704") && has(r, "plateforme=75&gameid=120704"),
+          "curation: a reference from the page's address");
+    check(send("PUT", ref, "{\"platformId\":3,\"gameId\":9,\"rev\":2}").status == 200 && curation->asked == "ref 0123456789abcdef screenscraper 3:9 rev 2/-1",
+          "curation: a reference from two numbers");
+    check(send("PUT", ref, "{\"url\":\"https://www.screenscraper.fr/gameinfos.php?gameid=120704\"}").status == 400 &&
+              send("PUT", ref, "{\"url\":\"https://example.com/?plateforme=75&gameid=1\"}").status == 400 &&
+              send("PUT", ref, "{\"gameId\":9}").status == 400 && send("PUT", one + "/refs/other", "{\"gameId\":9}").status == 404 &&
+              send("POST", ref, "{}").status == 405,
+          "curation: a reference needs both numbers and a known source");
+    check(send("DELETE", ref, "").status == 200 && curation->asked == "ref 0123456789abcdef screenscraper 0:0 rev -1/-1", "curation: a reference taken away");
+    r = tool("set_game_reference", "{" + entry + ",\"url\":\"" + page + "\"}");
+    check(ok(r) && curation->asked == "ref 0123456789abcdef screenscraper 75:120704 rev -1/-1" && ok(tool("remove_game_reference", "{" + entry + "}")) &&
+              curation->asked == "ref 0123456789abcdef screenscraper 0:0 rev -1/-1",
+          "curation: MCP sets and removes a reference");
+
+    config.allowControl = false;
+    a.setConfig(config);
+    check(send("PUT", ref, "{\"platformId\":3,\"gameId\":9}").status == 403, "curation: a reference needs Allow control");
+    check(send("POST", suggestions + "/m-1-2/dismiss", "").status == 403, "curation: dismissing needs Allow control");
+    check(ok(tool("get_game_curation", "{" + entry + "}")) && has(tool("set_game_fields", "{" + entry + ",\"name\":\"x\"}"), "\"isError\":true"),
+          "curation: over MCP too, changing needs Allow control");
+    check(send("GET", one, "").status == 200 && send("PATCH", one, "{\"name\":\"x\"}").status == 403 &&
+              send("POST", one + "/merge", "{\"add\":\"b\",\"dryRun\":true}").status == 403,
+          "curation: reading needs no Allow control, changing does");
+
     curation->on = false;
-    check(a.handle(get("/api/v1/library/curation", "K7M29QXA")).status == 409, "curation: without the database");
+    check(a.handle(get("/api/v1/library/curation", "K7M29QXA")).status == 409 && send("GET", one, "").status == 409, "curation: without the database");
+}
+
+// Fetching one game's data at once: the service checks and hands over, the GUI does the work and writes where it stands.
+void refreshChecks() {
+    char templ[] = "/tmp/refresh-XXXXXX";
+    const std::string dir = mkdtemp(templ);
+    api::ApiSettings settings;
+    settings.stageDir = dir;
+    auto status = std::make_shared<FakeStatus>();
+    auto gui = std::make_shared<FakeGui>();
+    auto curation = std::make_shared<FakeCuration>();
+    api::Api a(settings, status, std::make_shared<FakeLibrary>(), nullptr, nullptr);
+    a.setCuration(curation);
+    a.setGui(gui);
+    api::ApiConfig config;
+    config.token = "K7M29QXA";
+    config.mcp = true;
+    config.allowControl = true;
+    a.setConfig(config);
+    const std::string path = "/api/v1/library/curation/0123456789abcdef/refresh";
+    auto send = [&](const char *method, const std::string &body) {
+        api::Request request = get(path, "K7M29QXA");
+        request.method = method;
+        request.body = body;
+        return a.handle(request);
+    };
+    auto has = [](const api::Response &r, const std::string &text) { return r.body.find(text) != std::string::npos; };
+
+    api::Response r = send("POST", "");
+    check(r.status == 200 && gui->lastOp == "refresh.start" &&
+              gui->lastArgs.find("\"data\":[\"info\",\"video\",\"cover\",\"screenshots\"]") != std::string::npos &&
+              gui->lastArgs.find("\"replaceCover\":false") != std::string::npos,
+          "refresh: without a body everything is asked, the cover stays");
+    r = send("POST", "{\"data\":[\"cover\"],\"replaceCover\":true,\"sources\":[\"screenscraper\"]}");
+    check(r.status == 200 && gui->lastArgs.find("\"data\":[\"cover\"]") != std::string::npos && gui->lastArgs.find("\"replaceCover\":true") != std::string::npos,
+          "refresh: one kind of data");
+    gui->lastOp.clear();
+    check(send("POST", "{\"data\":[\"manual\"]}").status == 400 && send("POST", "{\"data\":[]}").status == 400 &&
+              send("POST", "{\"sources\":[\"thegamesdb\"]}").status == 400 && send("POST", "{\"dryRun\":1}").status == 400 &&
+              send("PUT", "{}").status == 405 && gui->lastOp.empty(),
+          "refresh: what is not valid does not reach the GUI");
+
+    check(has(send("GET", ""), "\"phase\":\"idle\""), "refresh: nothing yet");
+    api::writeRefreshState(dir, "0123456789abcdef", "{\"phase\":\"running\",\"results\":[]}");
+    status->snapshot.guiShowing = false;
+    check(has(send("GET", ""), "\"phase\":\"running\""), "refresh: its state is read while a game runs");
+    r = send("POST", "");
+    check(r.status == 409 && has(r, "gui_not_showing"), "refresh: not while a game runs");
+    status->snapshot.guiShowing = true;
+    { std::ofstream(dir + "/refresh-0123456789abcdef") << "999999999\n{\"phase\":\"running\",\"results\":[]}\n"; }
+    check(has(send("GET", ""), "\"phase\":\"failed\""), "refresh: a GUI that ended does not leave it running");
+
+    api::Request call = get("/mcp", "K7M29QXA");
+    call.method = "POST";
+    call.body = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"refresh_game\",\"arguments\":{\"entryId\":\"0123456789abcdef\",\"data\":[\"info\"]}}}";
+    check(!has(a.handle(call), "\"isError\":true") && gui->lastArgs.find("\"data\":[\"info\"]") != std::string::npos, "refresh: over MCP");
+
+    config.allowControl = false;
+    a.setConfig(config);
+    check(send("POST", "").status == 403 && send("GET", "").status == 200, "refresh: starting needs Allow control, reading does not");
+    config.allowControl = true;
+    a.setConfig(config);
+    status->snapshot.kiosk = true;
+    check(send("POST", "").status == 403, "refresh: refused in Kiosk mode");
+    status->snapshot.kiosk = false;
+    curation->on = false;
+    check(send("POST", "").status == 409 && send("GET", "").status == 409, "refresh: without the database");
+    std::remove((dir + "/refresh-0123456789abcdef").c_str());
+    rmdir(dir.c_str());
 }
 
 // Ids from what the database says a ROM is, and the older ids of the path still accepted.
@@ -2301,6 +2595,7 @@ int main() {
     controllerChecks();
     playlistChecks();
     curationChecks();
+    refreshChecks();
     misterChecks();
     guiCallChecks();
     discChecks();

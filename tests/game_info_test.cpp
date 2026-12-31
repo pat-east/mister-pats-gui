@@ -52,6 +52,11 @@ int main() {
     check(save(dir, key, Source::ScreenScraper, asked, 3000) && load(dir, key, Source::ScreenScraper, out, &at) && out.empty() && at == 3000,
           "an answer without data is stored as asked");
 
+    Info referred = ss;
+    referred.reference = "120704";
+    check(save(dir, key, Source::ScreenScraper, referred, 3500) && load(dir, key, Source::ScreenScraper, out) && out.reference == "120704" &&
+              save(dir, key, Source::ScreenScraper, ss, 3600) && load(dir, key, Source::ScreenScraper, out) && out.reference.empty(),
+          "the part says when it is of the game the user named");
     check(save(dir, key, Source::ScreenScraper, ss, 4000), "ScreenScraper's part again");
     Info a, b;
     load(dir, key, Source::ScreenScraper, a);

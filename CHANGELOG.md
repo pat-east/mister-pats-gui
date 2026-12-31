@@ -5,6 +5,27 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.11.0] - Unreleased
+
+### Added
+
+- **Your library is kept in a database** on the SD card: the game list, favorites, playlists, recently played games, settings and keys. At the first start after the update the GUI offers to move your library over. It reads every game file once, which takes a few minutes with a large collection. The old text files and your box art stay on the card. If you skip it, the GUI stays on the old files and asks again at the next start. The help page **Your library data** has the details.
+- **Moved and renamed game files keep their favorite, playlist places and chosen version.** Scan the library after moving them. The GUI recognizes a game by its content, and when a file could be one of several it does not guess.
+- **Database backups.** A copy a day, the last 7 days and 4 weeks, and the newest sound one takes over if the database is damaged. The newest copy also goes to each USB drive, so a broken SD card does not take it with it. **Settings -> System -> Database backups on USB** turns that off. The copies contain your saved keys and passwords.
+- **Rename, merge and split games over the API and MCP.** Give a game another title, join two entries of one game or take a ROM hack out into its own. The GUI shows the change at once, your game files are not touched and every change can be undone. There are also suggestions for games that look like one, or like several. Writing needs **Allow control** and is refused in Kiosk mode.
+- **Choose the version that starts, over the API and MCP.** Say which file of a game a plain start takes, or take the choice away again. It is the same choice as on the MiSTer, so the one made last counts. An MSU-1 version still starts first.
+- **Point the GUI to a lost file, over the API and MCP.** When it cannot tell for sure where a moved file went, list the lost games and say which file it is. Favorites, playlists and the chosen version stay with the game. Needs **Allow control**.
+- **Name the right game yourself.** When ScreenScraper found the wrong game or none, give the address of the game's page (or its platform and game number) over the API or MCP, also for a game listed under another platform. The GUI keeps it through later scans and fetches. Information and video come from that game the next time you look at it on the MiSTer, or at once with the next point. A cover that is already there stays until you choose another one.
+- **Fetch one game's data now over the API and MCP.** Information, video, cover and screenshots of one game come from ScreenScraper at once, so a corrected match shows without touching the MiSTer. The cover is only replaced when you ask for it.
+
+### Changed
+
+- **The API answers much faster.** It keeps the library in memory until something changes. A search over 17,500 games took 5 to 8 seconds and now takes about half a second. The first one after a change still takes a few seconds.
+- **Covers over the API** in the sizes `small`, `grid` and `home` are now the GUI's prepared pictures, as `image/bmp`, and much smaller than a large PNG. `detail` is as before. Without `size` you get `grid`. Clients should take the picture type from `Content-Type`.
+- **Many requests at once** now wait their turn over the API. Before, some were closed without an answer.
+- **Forgot the Kiosk PIN?** Over SSH it is now `echo > /media/fat/mister-pat/kiosk.txt`.
+- **Text files after the move.** `kiosk.txt`, `api.txt`, `api-port.txt` and `systems.conf` still count when you edit them by hand. The other old files are no longer read, so an older version of the GUI would not see what you changed afterwards.
+
 ## [0.10.20] - 2026-12-30
 
 ### Added

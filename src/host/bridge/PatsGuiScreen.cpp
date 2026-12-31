@@ -303,6 +303,8 @@ void PatsGuiScreen::answerApiCalls() {
             patsgui::LibraryService *service = settingsAdapters_ ? settingsAdapters_->services().libraryService : nullptr;
             const std::string job = args["job"].asString();
             if (call.op == "job.get") status = apigui::jobGet(service, job, body);
+            else if (call.op == "job.start" && refreshJob_.running())
+                body = "{\"type\":\"about:blank\",\"title\":\"A game is being refreshed\",\"status\":409,\"code\":\"busy\"}", status = 409;
             else if (call.op == "job.start") { status = apigui::jobStart(service, job, call.args, body); apiJobsWatch_ = true; }
             else if (call.op == "job.cancel") status = apigui::jobCancel(service, job, body);
         }
@@ -310,6 +312,10 @@ void PatsGuiScreen::answerApiCalls() {
             patsgui::LibraryService *service = settingsAdapters_ ? settingsAdapters_->services().libraryService : nullptr;
             if (call.op == "folders.get") status = apigui::gameFoldersGet(service, body);
             else if (call.op == "folders.put") status = apigui::gameFoldersPut(service, call.args, body);
+        }
+        else if (call.op == "refresh.start" && adapter && parsed) {
+            patsgui::LibraryService *service = settingsAdapters_ ? settingsAdapters_->services().libraryService : nullptr;
+            status = refreshJob_.start(context_, *adapter, apigui::jobsRunning(service), args, body);
         }
         else if (call.op == "arcade.verdicts") status = apigui::arcadeVerdicts(library_.get(), body);
         else if (call.op.compare(0, 5, "disc.") == 0 && parsed) {
@@ -350,10 +356,21 @@ void PatsGuiScreen::update(float deltaSeconds) {
             context_.favorites.load();
             context_.history.load();
             context_.playlists.load();
+            // Games renamed, merged or split (docs/CURATION.md): the lists are built anew.
+            db::Database *database = context_.library.usingSqlite() ? storage::database() : nullptr;
+            if (database && db::curationSeq(*database) != curationSeq_) {
+                curationSeq_ = db::curationSeq(*database);
+                context_.library.dropGames();
+                ++context_.libraryRevision;
+            }
             if (library_) library_->refresh();
             dirty_ = true;
         }
         if (api::hasGuiCalls(api::kInboxDir)) answerApiCalls();
+        if (refreshJob_.running()) {
+            auto *adapter = dynamic_cast<AppLibraryAdapter *>(library_.get());
+            if (adapter && refreshJob_.step(context_, *adapter)) dirty_ = true;
+        }
         if (apiJobsWatch_ && settingsAdapters_) {
             // The end of a scan or a job is handled in the service's update() (it reloads the game list); nobody calls it while another tab is shown.
             patsgui::LibraryService *service = settingsAdapters_->services().libraryService;

@@ -36,7 +36,7 @@ Done when every feature below is `done`. They are worked through in this order.
 
 With the switch on, "Back up GUI settings" (and the API's backup) puts favorites and recently played into the archive as the database has them, in the same file form, and a restore takes them over again. Playlists are not part of the backup, as before. The backup script run by hand from a terminal archives the flat files.
 
-### Two ways behind one switch
+### Two ways behind one interface
 
 No development branch: the old and the new way live side by side in `main`, so a release can be made at any time during the work.
 
@@ -47,19 +47,19 @@ No development branch: the old and the new way live side by side in `main`, so a
 | `DbGameLibrary : BaseGameLibrary` | SQLite, through the ORM (DATABASE.md, section 6) |
 | `GameLibrary : BaseGameLibrary` | The adapter everything else uses. Decides which of the two it draws from |
 
-- **Switch:** Settings, Developer, "Use SQLite database". Off by default, takes effect at the next start of the GUI. It is a file (`mister-pat/use-sqlite`), because it has to be read when there is no database. Not named in the changelog or release notes. Making the database the default was built on 2026-12-29 and taken back on 2026-12-30: the owner wants feedback from the tester who uses the switch first.
-- **Either-or:** one side is in use, for reading and for writing. Nothing is written to both. With the switch off, the database is never opened.
+- **No switch** (owner, 2026-12-30, 0.10.21): the database is in use on every device. The developer switch of 0.10.16 to 0.10.20 ("Use SQLite database", file `mister-pat/use-sqlite`) is gone, and there is no way back to the flat files.
+- **Either-or:** one side is in use, for reading and for writing. Nothing is written to both. The flat files count only until the library update has run, and when the database cannot be opened.
 - **Existing (legacy) users** get the migration step: the wizard takes their flat files into the database. **New users** have no migration step; their database is created at the first start (once the database is the default).
-- **Switching back and forth** is for development only: users cannot set the switch. Each side keeps its own state, which is accepted. The wizard runs while the database has not taken the flat files over; "Skip" leaves the GUI on the flat files and it asks again at the next start.
+- **The wizard** runs while the database has not taken the flat files over; "Skip" leaves the GUI on the flat files and it asks again at the next start.
 - **Place:** `src/device/`, because the GUI (`AppLibraryAdapter`) and the API service (`DeviceLibrary`) both read the library from there. Today's `Library` becomes the legacy side. `patsgui::Library` and `api::LibrarySource` stay as they are.
 - **Other stores** (favorites, history, playlists, later the settings) follow the same pattern when their feature is worked on, where no interface exists yet.
 
-### While the switch exists
+### Until the first release with the database
 
-These two rules replace what DATABASE.md says (sections 7 and 11) until the database is the default.
+These two rules replace what DATABASE.md says (sections 7 and 11) until then (0.10.22).
 
 - **The wizard leaves the flat files where they are.** It reads them and does not move or delete anything. So the import can be repeated any number of times (delete the database, start again), and the legacy side keeps working.
-- **The schema is not frozen.** Only a developer can have a database, so a migration may still be changed, also after a release that contains it; the database is then deleted and built again. Migrations are frozen with the release that makes the database the default.
+- **The schema is not frozen.** Only a developer or tester can have a database, so a migration may still be changed; the database is then deleted and built again. Migrations are frozen with that release.
 
 ## Milestone 2: settings and profile
 
@@ -74,7 +74,7 @@ These two rules replace what DATABASE.md says (sections 7 and 11) until the data
 
 2.4 and 2.5 are tested on the development machine only. Milestone 2 becomes `done` when the owner has checked them on the device.
 
-`api.txt`, `api-port.txt`, `kiosk.txt` and `systems.conf` are in the database too (owner, 2026-12-28). `developer-mode` and `use-sqlite` stay files: they are read before there is a database.
+`api.txt`, `api-port.txt`, `kiosk.txt` and `systems.conf` are in the database too (owner, 2026-12-28). `developer-mode` stays a file.
 
 ## Milestone 3: game registry (active)
 
@@ -85,7 +85,7 @@ Owner, 2026-12-28: nothing with the database is released, so the schema may be w
 | 3.1 | Fallback found in 2.4: a database that cannot be opened leaves the flat files in charge (GUI and API), with a notice on the screen and one log line; `database: loaded` is logged only when the numbers change. Built 2026-12-28; not yet on the device. The sample data still shows where there is no game list at all (a new user before the first scan) |
 | 3.2 | New schema (`tbl_game`, `tbl_work`, `tbl_game_title`, `tbl_game_file` with `gfl_region`), changed directly, with a higher database revision. No migration: a database of an older revision is set aside and a new one is built from the files on the card. Built 2026-12-28 and checked on the host, also with a copy of the device's lists (43 systems, 14713 files, 10748 games, every list file identical after export); on the device 2026-12-28: library update run by the owner, every system list, arcade group, favorites, recently played and all playlists identical to the files, API read and write tests passed, games start |
 | 3.3 | The scan writes differences only and finds moved files again (hash job, reconcile) |
-| 3.4 | Tabs, search, lists and version choice by game id |
+| 3.4 | Tabs, search, lists and version choice by game id. Lists and search follow the database entries since 0.10.21 (with rename, merge and split over the API, CURATION.md); screens and version choice still go by file path and title |
 | 3.7 | `locate`, pulled ahead of the curation API: the user assigns the file of an `ambiguous`, `proposal` or `missing` entry (`POST /library/curation/{gameId}/locate`, CURATION.md, part 5), with MCP tool and guide; done before 3.6 |
 | 3.5 | Setting "region order" (six presets): preferred file and picture; the picture follows the region of the started file first. After the database is the default |
 | 3.6 | Test on the device, compared before and after |

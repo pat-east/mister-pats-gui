@@ -16,6 +16,7 @@ public:
     const std::vector<Game> &gamesOf(const GameSystem &system, bool organizeVersions = true) const override;
     void prepareGameCache(bool organizeVersions = true, const std::function<void(float)> &progress = nullptr) const override;
     void clearPersistentGameCache() const override;
+    void dropGames() override;
     std::vector<std::string> pathsOf(const GameSystem &system) const override;
     bool pathsPreSorted(const GameSystem &system) const override;
     bool hasGames(const GameSystem &system) const override;

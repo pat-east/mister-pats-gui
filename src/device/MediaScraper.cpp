@@ -637,9 +637,11 @@ MediaScraper::FallbackStart MediaScraper::startFallback(const Job &job, const st
         }
     }
 
-    const int systemId = ScreenScraperNames::boxartSystemId(currentKey_);
+    // With the user's reference the game is asked for by its id, even where a search by title found nothing before.
+    const ScreenScraperService::Reference ref = fallbacks_.screenScraper ? fallbacks_.screenScraper->reference(job.path) : ScreenScraperService::Reference();
+    const int systemId = ref.gameId > 0 ? ref.platformId : ScreenScraperNames::boxartSystemId(currentKey_);
     if (screenScraperOn_ && !screenScraperStopped_ && systemId > 0 && fallbacks_.screenScraper &&
-        !misses_.askedRecently(job.path, "screenscraper", now, maxAge)) {
+        (ref.gameId > 0 || !misses_.askedRecently(job.path, "screenscraper", now, maxAge))) {
         ScreenScraperService::Request request;
         request.kind = ScreenScraperService::Request::Kind::Boxart;
         request.systemKey = currentKey_;
@@ -658,7 +660,8 @@ MediaScraper::FallbackStart MediaScraper::startFallback(const Job &job, const st
                 request.romName = zip;
             }
         }
-        if (request.romName.empty() && request.titleKey.empty()) return tried ? FallbackStart::NotFound : FallbackStart::NotTried;
+        request.use(ref);
+        if (ref.gameId <= 0 && request.romName.empty() && request.titleKey.empty()) return tried ? FallbackStart::NotFound : FallbackStart::NotTried;
         fallbacks_.screenScraper->request(request);
         ssId_ = fallbacks_.screenScraper->snapshot().id;
         ssJob_ = job;

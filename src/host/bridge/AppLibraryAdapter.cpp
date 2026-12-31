@@ -203,8 +203,15 @@ const AppLibraryAdapter::SystemMeta &AppLibraryAdapter::metaFor(const GameSystem
 bool AppLibraryAdapter::metaOf(const GameSystem &sys, const Game &game, GameMeta &out) const {
     const SystemMeta &meta = metaFor(sys);
     GameMeta libretro, launchBox;
-    const bool fromLibretro = meta.libretro.lookup(game.name, libretro);
-    const bool fromLaunchBox = meta.launchBox.lookup(game.name, launchBox);
+    // A renamed or merged game is also looked up under the names it had.
+    const auto lookup = [&game](const auto &source, GameMeta &facts) {
+        if (source.lookup(game.name, facts)) return true;
+        for (const std::string &former : game.former)
+            if (source.lookup(former, facts)) return true;
+        return false;
+    };
+    const bool fromLibretro = lookup(meta.libretro, libretro);
+    const bool fromLaunchBox = lookup(meta.launchBox, launchBox);
     return gamefacts::merge(fromLibretro, libretro, fromLaunchBox, launchBox, out);
 }
 
@@ -1206,6 +1213,48 @@ bool AppLibraryAdapter::setBoxartFromFile(const GameRef &ref, const std::string 
     return true;
 }
 
+std::string AppLibraryAdapter::arcadeRomName(const std::string &mraPath) const {
+    ArcadeEntry entry;
+    std::string zip;
+    if (MraFile::parse(mraPath, entry))
+        for (const ArcadeRomBlock &block : entry.romBlocks)
+            if (!block.zip.empty()) { zip = block.zip; break; }
+    zip = zip.substr(0, zip.find('|'));
+    const size_t slash = zip.find_last_of('/');
+    return slash == std::string::npos ? zip : zip.substr(slash + 1);
+}
+
+bool AppLibraryAdapter::refreshTarget(const std::string &systemName, const std::string &path, RefreshTarget &out) {
+    const GameSystem *sys = system(systemName);
+    const Game *game = sys ? findGame(*sys, path) : nullptr;
+    if (!game) return false;
+    out.systemKey = sys->dbKey;
+    out.gamePath = game->path;
+    out.name = game->name;
+    const std::string key = sys->dbKey.empty() ? sys->name : sys->dbKey;
+    out.infoKey = out.screenshotKey = gameScreenshotKey(key, game->fileName());
+    if (sys->isArcade) out.romName = arcadeRomName(game->path);
+    std::vector<std::string> paths{game->path};
+    for (const Game::Variant &version : game->versions) paths.push_back(version.path);
+    for (const std::string &file : paths)
+        for (const std::string &candidate : coverCandidates(*sys, file, ArtworkVariant::Full))
+            if (access(candidate.c_str(), R_OK) == 0) out.hasCover = true;
+    return true;
+}
+
+bool AppLibraryAdapter::setScreenshotsFromFiles(const RefreshTarget &target, const std::vector<std::string> &files) {
+    if (!GameScreenshotService::store(target.screenshotKey, files)) return false;
+    std::vector<std::string> stored;
+    for (int i = 1; i <= 4; ++i)
+        stored.push_back(std::string(MISTER_PAT_ROOT) + "/game-screenshots/" + target.screenshotKey + "/screenshot-" + std::to_string(i) + ".jpg");
+    context_.images.invalidateCandidates(stored);
+    if (screenshots_) screenshots_->forget();
+    screenshotKey_.clear();
+    convertedFull_ = true;
+    ++revision_;
+    return true;
+}
+
 void AppLibraryAdapter::startBoxartSearch(const GameRef &ref) {
     BoxartChooser *chooser = context_.boxartChooser;
     const GameSystem *sys = system(ref.system);
@@ -1216,19 +1265,11 @@ void AppLibraryAdapter::startBoxartSearch(const GameRef &ref) {
     request.title = ::GameLibrary::nameFor(*sys, ref.id);
     request.base = coverBase(*sys, ref.id);
     if (request.base.empty()) return;
+    const ScreenScraperService::Reference reference = context_.preview.service().reference(ref.id);
+    request.refPlatformId = reference.platformId;
+    request.refGameId = reference.gameId;
     request.arcade = sys->isArcade;
-    if (sys->isArcade) {   // an .mra's name is no game title: ScreenScraper is asked by the ROM's zip name
-        ArcadeEntry entry;
-        std::string zip;
-        if (MraFile::parse(ref.id, entry))
-            for (const ArcadeRomBlock &block : entry.romBlocks)
-                if (!block.zip.empty()) { zip = block.zip; break; }
-        if (!zip.empty()) {
-            zip = zip.substr(0, zip.find('|'));
-            const size_t slash = zip.find_last_of('/');
-            request.romName = slash == std::string::npos ? zip : zip.substr(slash + 1);
-        }
-    }
+    if (sys->isArcade) request.romName = arcadeRomName(ref.id);   // an .mra's name is no game title
     boxartThumbs_.clear();
     boxartSnapshot_ = BoxartChooser::Snapshot();
     boxartGame_ = ref;
@@ -1326,7 +1367,7 @@ ScreenshotState AppLibraryAdapter::gameScreenshots(const GameRef &ref) {
         screenshotStarted_ = std::chrono::steady_clock::now();
         screenshotTimeoutSeen_ = false;
         const Game *named = findGame(*sys, ref.id);
-        screenshots_->request(sys->dbKey.empty() ? sys->name : sys->dbKey, named ? named->name : game.name,
+        screenshots_->request(sys->dbKey.empty() ? sys->name : sys->dbKey, named ? named->fileName() : game.name,
                               game.backgroundCandidates);
     }
     const GameScreenshotService::Snapshot snap = screenshots_->snapshot();
@@ -1453,7 +1494,11 @@ void AppLibraryAdapter::stepSearchSlot(SearchSlot &slot) {
         const std::vector<Game> &all = context_.library.gamesOf(*sys, organize());
         for (; slot.index < all.size(); ++slot.index) {
             const Game &game = all[slot.index];
-            if (GameSearch::matches(game.name, sys->name + " " + patsgui::regionalSystemName(sys->name), search.query, slot.includeSystem)) {
+            const std::string systemName = sys->name + " " + patsgui::regionalSystemName(sys->name);
+            if (GameSearch::matches(game.name, systemName, search.query, slot.includeSystem) ||
+                std::any_of(game.former.begin(), game.former.end(), [&](const std::string &former) {
+                    return GameSearch::matches(former, systemName, search.query, slot.includeSystem);
+                })) {
                 ++slot.matched;
                 // Equal titles keep the order the games were met in (stable), so a tie never pushes an earlier game out.
                 if (slot.kept.size() < kMax || strcasecmp(game.name.c_str(), slot.kept.back().title.c_str()) < 0) {
@@ -1515,7 +1560,7 @@ GameDetail AppLibraryAdapter::detail(const GameRef &ref) {
     }
     {   // what ScreenScraper and TheGamesDB told when the game was looked at: ScreenScraper first; the libretro and LaunchBox facts above stay
         // for what it does not have, and TheGamesDB fills what is still empty (it has no genre, developer or stars of the kind shown here)
-        const std::string key = gameScreenshotKey(sys->dbKey.empty() ? sys->name : sys->dbKey, game->name);
+        const std::string key = gameScreenshotKey(sys->dbKey.empty() ? sys->name : sys->dbKey, game->fileName());
         GameInfoStore::Info fromSs, fromTgdb;
         GameInfoStore::load(GameInfoStore::directory(), key, GameInfoStore::Source::ScreenScraper, fromSs);
         GameInfoStore::load(GameInfoStore::directory(), key, GameInfoStore::Source::TheGamesDB, fromTgdb);
@@ -1688,7 +1733,8 @@ LaunchResult AppLibraryAdapter::launch(const GameRef &ref, const std::string &ve
         }
         // A disc is remembered under its game folder, the id the library knows; the disc file chosen in Game options is only how it was started.
         context_.history.remember(sys->name, sys->discBased ? ref.id : selected.path, selected.name);
-        if (severalVersions && !versionId.empty()) {
+        // Not an MSU-1 version: it starts first anyway, and a plain start from the API names it, which would replace the user's choice.
+        if (severalVersions && !versionId.empty() && !patsgui::isMsuVersion(selected.path)) {
             VersionChoice choice;
             choice.load();
             choice.remember(sys->name, selected.name, selected.path);

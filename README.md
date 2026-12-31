@@ -222,7 +222,7 @@ usual toolkits and calls for careful, measured software rendering — see
 - **Missing covers found elsewhere:** TheGamesDB and ScreenScraper fill the gaps libretro leaves, and a list shows what is still missing.
 - **Fresh card to first game** with one installer and a guided start.
 - **BIOS files checked:** Settings → System → BIOS files says which required file is missing or wrong, and the Systems tab marks the consoles that lack one.
-- **An API and an MCP server** (off by default) to browse, start and manage games, edit playlists, check BIOS files, change `MiSTer.ini` and press keys or controller buttons from a phone, a script or an AI assistant. It also reads your RetroAchievements profile and changes most GUI settings. Every game has one id, with its details, box art and screenshots under `/api/v1/games/{uid}`.
+- **An API and an MCP server** (off by default) to browse, start and manage games, edit playlists, check BIOS files, change `MiSTer.ini` and press keys or controller buttons from a phone, a script or an AI assistant. It also corrects the library (rename, merge and split games, choose the version that starts, name the right ScreenScraper game) without touching your files, reads your RetroAchievements profile and changes most GUI settings. Every game has one id, with its details, box art and screenshots under `/api/v1/games/{uid}`.
 
 ## Features in detail
 
@@ -437,6 +437,9 @@ Still to try: PS5 (DualSense) and the Saturn pad wired. See [CONTROLLER.md](docs
 the controller-management feature this is building towards.
 
 ## Configuration
+
+The game list, favorites, playlists, recently played games and settings are kept in the database, `/media/fat/mister-pat/db/pats.db`, with a daily copy in `db/backups/`.
+The text files named below that hold the same are read once, when an older installation moves over (see [the help page](docs/help/library-data.md)).
 
 | File | Purpose |
 | --- | --- |

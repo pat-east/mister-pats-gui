@@ -43,7 +43,7 @@ $(BUILD)/OpenApiData.o: $(GEN)/OpenApiData.cpp
 
 $(BUILD)/host_Main.o: host/Main.cpp
 	@mkdir -p $(BUILD)
-	$(CXX) $(CXXFLAGS) -c $< -o $@
+	$(CXX) $(CXXFLAGS) -MMD -MP -c $< -o $@
 
 $(BUILD)/%.o: %.cpp $(GEN)/ReleaseConfig.h
 	@mkdir -p $(BUILD)

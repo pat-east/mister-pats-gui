@@ -1,7 +1,7 @@
 #pragma once
 
-// Which side the stores use, and the database they share when it is SQLite (docs/MILESTONES.md, "Two ways behind one switch"). Either-or:
-// with the switch off the database is never opened; with it on the flat files are only read once, to take them over.
+// Which side the stores use, and the database they share (docs/MILESTONES.md, "Two ways behind one interface"). The database is the side
+// in use; the flat files are read once, to take them over, and count only until then or when the database cannot be opened. Either-or.
 
 #include <functional>
 #include <string>
@@ -11,25 +11,19 @@
 
 namespace storage {
 
-// The switch is a file, not an entry in the database (it has to be read when there is none). It counts only in developer mode.
 constexpr const char *kDeveloperModeFile = MISTER_PAT_ROOT "/developer-mode";
-constexpr const char *kSqliteSwitchFile = MISTER_PAT_ROOT "/use-sqlite";
 constexpr const char *kDatabaseFile = MISTER_PAT_ROOT "/db/pats.db";
 
-bool switchSet(const std::string &developerModeFile = kDeveloperModeFile, const std::string &switchFile = kSqliteSwitchFile);
-// Called when the switch goes on in a run that works with the flat files: they are the newer side then. A database of an older revision
-// that is still there from an earlier time must not be written over them when it is set aside.
-void markFilesNewer();
-// Existing users: the switch is on, there are flat files and the database has not taken them over yet. Until migrate() has run (the GUI's
+// Existing users: there are flat files and the database has not taken them over yet. Until migrate() has run (the GUI's
 // library update), everything stays on the flat-file side.
 bool migrationPending();
 bool migrate(const std::function<void(float)> &progress = std::function<void(float)>());   // progress: 0..1, on the calling thread
 
-// The GUI calls latch() at its start, so that a change of the switch takes effect at its next start. A process that does not (the API service)
-// follows the switch as it is.
+// The GUI calls latch() at its start: the side is then the same for the whole run. A process that does not (the API service) follows
+// what the files say at the moment.
 void latch();
 bool useSqlite();
-// The switch is on but the database cannot be opened: everything stays with the flat files, and the GUI says so.
+// The database cannot be opened: everything stays with the flat files, and the GUI says so.
 bool databaseUnavailable();
 
 // Looks at the database and restores it from a backup when it is damaged (db/Backup.h). Once per boot, before the GUI opens it: the
@@ -52,7 +46,7 @@ bool changedByHand(db::Database &database, const std::string &name, const std::s
 // Empty on the flat-file side, or when it cannot be written.
 std::string backupLists();
 
-// Tests: the database side over a scratch file, whatever the switch on a device says.
+// Tests: the database side over a scratch file.
 // `directory`: where the hand-editable files (KeptFile.h) are looked for instead of the device's folder.
 void useDatabaseForTest(const std::string &databaseFile, const std::string &directory = std::string());
 

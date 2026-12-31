@@ -62,7 +62,7 @@ SQLITE_HOST := $(BUILDDIR)/sqlite3.o
 $(SQLITE_HOST): ../third_party/sqlite/sqlite3.c ../third_party/sqlite/sqlite3.h
 	@mkdir -p $(BUILDDIR)
 	cc -O1 -DSQLITE_THREADSAFE=1 -DSQLITE_OMIT_LOAD_EXTENSION -DSQLITE_DQS=0 -c $< -o $@
-STORAGE_SRCS := $(addprefix ../src/device/,db/Database.cpp db/Migrations.cpp db/Backup.cpp db/Cache.cpp Fingerprint.cpp GameNames.cpp Storage.cpp DbImport.cpp DbGameDatabase.cpp GameDatabase.cpp SystemCatalog.cpp CoreIndex.cpp \
+STORAGE_SRCS := $(addprefix ../src/device/,db/Database.cpp db/Curation.cpp db/Suggestions.cpp db/Migrations.cpp db/Backup.cpp db/Cache.cpp Fingerprint.cpp GameNames.cpp Storage.cpp DbImport.cpp DbGameDatabase.cpp GameDatabase.cpp SystemCatalog.cpp CoreIndex.cpp \
                   Favorites.cpp History.cpp Playlists.cpp VersionChoice.cpp MraFile.cpp Archive.cpp SafeFileWrite.cpp DebugLog.cpp GameGrouping.cpp RomId.cpp \
                   Preferences.cpp HiddenSystems.cpp CoreAssociations.cpp ScreenScraperSettings.cpp) ../tests/ScreenScraperDevLoginStub.cpp
 STORAGE_LIB := $(BUILDDIR)/libstorage.a

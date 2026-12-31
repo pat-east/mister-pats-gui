@@ -1,14 +1,15 @@
 #!/bin/sh
 # All tests that run on this computer. One line per step; details only for a failure (logs in build/check/).
 #   tools/dev/check.sh            everything
-#   tools/dev/check.sh app tests  only these steps: tests app layout api arm
+#   tools/dev/check.sh app tests  only these steps: yaml tests app layout api arm
 set -u
 cd "$(dirname "$0")/../.." || exit 2
 logs=build/check; mkdir -p "$logs"
-steps=${*:-tests app layout api arm}
+steps=${*:-yaml tests app layout api arm}
 failed=0
 for step in $steps; do
     case "$step" in
+        yaml)   set -- tools/dev/check-yaml.rb ;;
         tests)  set -- make -C tests ;;
         app)    set -- make -j8 -C src/app test ;;
         layout) set -- make -C src/app layout ;;

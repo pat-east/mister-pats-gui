@@ -99,6 +99,17 @@ public:
     LocateResult locate(const std::string &entryId, long long fileId, const std::string &, bool) override {
         return entryId == "0123456789abcdef" && fileId == 1 ? LocateResult::Done : LocateResult::NoSuchFile;
     }
+    // The development service has no database: it has no entries to read or change.
+    CurationResult entry(const std::string &, CurationEntry &) override { return CurationResult::NoSuchEntry; }
+    CurationResult rename(const std::string &, const std::string &, const CurationChange &, CurationOutcome &) override { return CurationResult::NoSuchEntry; }
+    CurationResult reference(const std::string &, const std::string &, long, long, const CurationChange &, CurationOutcome &) override { return CurationResult::NoSuchEntry; }
+    CurationResult prefer(const std::string &, long long, const CurationChange &, CurationOutcome &) override { return CurationResult::NoSuchEntry; }
+    CurationResult merge(const std::string &, const std::string &, const CurationChange &, CurationOutcome &) override { return CurationResult::NoSuchEntry; }
+    CurationResult split(const std::string &, const std::vector<long long> &, const std::string &, const CurationChange &, CurationOutcome &) override { return CurationResult::NoSuchEntry; }
+    CurationResult edits(const std::string &, long, long, std::vector<CurationEdit> &, long &total) override { total = 0; return CurationResult::NoSuchEntry; }
+    CurationResult undo(const std::string &, const CurationChange &, CurationOutcome &) override { return CurationResult::NoSuchEdit; }
+    CurationResult suggestions(std::vector<CurationSuggestion> &) override { return CurationResult::Done; }
+    CurationResult dismiss(const std::string &, bool) override { return CurationResult::NoSuchEntry; }
 };
 std::shared_ptr<CurationStore> makeCurationStore() { return std::make_shared<SampleCuration>(); }
 

@@ -1,6 +1,6 @@
 # Game curation: corrections that stay (Issue #12)
 
-**Status:** plan, nothing is built yet. Owner decisions 2026-12-27:
+**Status:** rename, merge and split are built (API and MCP, 0.10.21); the rest is plan ([checklist](#curation-checklist)). Owner decisions 2026-12-27:
 
 - **The database is the primary source.** Every game of the library has a row; the scan keeps the inventory in the database, and the flat files go away ([DATABASE.md](DATABASE.md)).
 - **Curation is API first**, with the MCP server as the main way to use it. The controller GUI only shows the result.
@@ -10,7 +10,7 @@
 
 The feedback on Issue #12 (2026-12-28) is worked into this page; [part 10](#10-feedback-on-issue-12) says point by point what became of it.
 
-This page has six parts:
+What is built and what is open is in the [curation checklist](#curation-checklist). This page has six parts:
 
 1. [Outline of the requirements](#1-outline-of-the-requirements)
 2. [Technical basis](#2-technical-basis)
@@ -20,6 +20,86 @@ This page has six parts:
 6. [MCP use cases](#6-mcp-use-cases)
 
 The milestones and their progress are in [MILESTONES.md](MILESTONES.md). Then the [stages](#7-stages), the [checklist against the issue](#8-checklist-against-the-issue) and the [open decisions](#9-open-decisions).
+
+---
+
+## Curation checklist
+
+State on 2026-12-31: GUI 0.10.21 (to be released as 0.11.0), companion 1.0.0 (not released yet). ✅ built, ◐ partly built, ☐ open, – nothing to do. API first: the API (with its tests and `openapi.yaml`) is built here, the MCP tool is a face on it, the screens belong to the companion app, which gets written instructions per use case. The GUI only shows the result. Tick a cell when it is built; a use case is done when its row has no ☐. The `H` numbers are the pitfalls below the table.
+
+**Basis, needed by the announced cases**
+
+| Use case | GUI | API | MCP | Companion | Hints |
+|---|---|---|---|---|---|
+| B1: lists, search and ids follow the database entry, not the file name (MILESTONES 3.4) | ✅ | ✅ | – | – | H1, H2; screensaver and attract mode still take names from the files |
+| B2: read one entry with its files, names and `rev` | – | ✅ `GET /library/curation/{entryId}`; `entryId` in game lists and details | ✅ `get_game_curation` | ✅ Title, versions and game info | H2, H3 |
+| B3: log of changes, undo | – | ✅ `…/edits`, `…/edits/{batchId}/undo` | ✅ `list_edits`, `undo_changes` | ✅ history and undo | H4 |
+
+**Announced**
+
+| Use case | GUI | API | MCP | Companion | Hints |
+|---|---|---|---|---|---|
+| U8: **rename** a game (its title, not its file) | ✅ | ✅ `PATCH /library/curation/{entryId}` `{"name"}`, `null` resets; no bulk call | ✅ `set_game_fields` (name) | ✅ change title, use the original | H5, H6, H7, H14 |
+| U11, U19: **split** an entry into two games (*Centipede* and its ROM hack) | ✅ | ✅ `POST …/{entryId}/split` `{"fileIds", "name", "dryRun"}` | ✅ `split_game` | ✅ pick the files, preview | H3, H8, H10, H11, H13, H14, H15 |
+| U11: **merge** two games into one (*SimCity* and *Sim City*; test with SNES, ROM and MSU-1 pack) | ✅ | ✅ `POST …/{baseId}/merge` `{"add", "dryRun"}` | ✅ `merge_games` | ✅ add another game, preview | H3, H8, H9, H11, H12, H14, H15 |
+
+**Further**
+
+| Use case | GUI | API | MCP | Companion | Hints |
+|---|---|---|---|---|---|
+| U3: lost files, `locate` | – | ✅ | ✅ `list_lost_games`, `list_locate_targets`, `locate_game` | ✅ Lost games | |
+| U17, part of U9: the right entry of **ScreenScraper** by platform and game number | ✅ preview, box art run and picker use it | ✅ `PUT`/`DELETE …/{entryId}/refs/screenscraper` | ✅ `set_game_reference`, `remove_game_reference` | ✅ paste the page's address; change, remove | 0.11.0; fetched when the game is next looked at; an existing cover stays |
+| R3, U16: **fetch one game's data now**, ScreenScraper (request of the companion, 2026-12-31) | ✅ | ✅ `POST`/`GET …/{entryId}/refresh` | ✅ `refresh_game`, `get_game_refresh` | ✅ Fetch now, replace the cover | 0.11.0; `_vnext/companion-refresh.md`; not tried on a device |
+| U9, U17 rest: search for candidates, the other sources | ☐ | ☐ `…/matches`; `…/refresh` asks ScreenScraper only | ☐ `identify_game` | ☐ | one reference per source and entry (11.1) |
+| U10: the version that starts | ✅ region order and the version picker | ✅ `PATCH …/{entryId}` `{"preferredFile"}`, `null` takes it away | ✅ `set_preferred_version` | ✅ Start by default, No preference | the last explicit choice wins, on the MiSTer or over the API; MSU-1 first; `_vnext/companion-preferred-version.md` |
+| U12: export and import of the corrections | – | ☐ `…/export`, `…/import` | ☐ `export_curation`, `import_curation` | ☐ | H11 |
+| U13: order of the sources | ☐ small list in Settings | ☐ `GET /library/sources`, `PUT …/sources/order` | ☐ `list_sources`, `set_source_order` | ☐ | 12.3 |
+| U14: region and language | ✅ Settings, Game data | ◐ only `videoRegion` | ◐ through `update_gui_settings` | ◐ Default region only | 12.4; changes the whole library |
+| U15: system names of the region | ✅ | ☐ `GET /systems` with the regional name | ☐ | ☐ | `sys_key` and folders stay |
+| U16: fetch one kind of data for one game | – | ✅ `…/refresh` with `data` | ✅ `refresh_game` | ◐ Fetch now takes all four kinds | ScreenScraper only |
+| U18: files shown as what they are (disc, character disk) | ☐ labels in the version list | ☐ `PATCH …/files/{fileId}` | ☐ `set_game_file` | ☐ | two packs with one ROM need labels |
+| U20: another cover or screenshot | ◐ box art picker | ◐ box art upload; no candidates, no screenshots | ◐ `set_game_boxart` | ◐ covers | a chosen picture is never replaced by a run |
+| U21: not a game, hidden | ◐ the scan leaves out save memory | ☐ `kind`, `hidden` | ☐ `set_game_visibility` | ☐ | the file is never touched |
+| U22: blacklist of folders, per system (Issue #20) | ☐ only the result; no choice of its own for now | ☐ first | ☐ | ☐ | 12.2; nothing on the card changes |
+| U23: playlists of a system, import, own order (Issue #19) | ☐ | ☐ | ☐ | ☐ | 12.2; proposed, the requester has not agreed yet |
+| S9: the same game on several systems (link, no merge) | – | ☐ `PUT/DELETE …/{entryId}/work` | ☐ `link_games` | ☐ | never linked by name alone (3.2, W4) |
+| S10: duplicates, reported only | – | ☐ `GET /library/duplicates` | ☐ `list_games_needing_attention` | ☐ | H9; nothing is deleted |
+| Suggestions for merging and splitting (dismissible) | – | ✅ `GET /library/curation/suggestions`, `POST …/{suggestionId}/dismiss` | ✅ `list_suggestions`, `dismiss_suggestion` | ✅ list, merge, split, dismiss, bring back | from titles and file names only; same content (H9) is still S10; `src/device/db/Suggestions.cpp` |
+
+U1, U2 and U4 to U7 are the switch to the database, not curation (12.2). Order: B1 and B2, then U8, then merge and split together with B3 (a split is how a wrong merge is put right).
+
+**Pitfalls**
+
+| # | Pitfall | Rule |
+|---|---|---|
+| H1 | A list grouped by file names would not show a rename or merge | the lists put the entries on top of the name rule (`applyEntries`, B1) |
+| H2 | The `gameId` of the library calls is made from the entry; `entryId` is the same without the `g` today | clients take ids from answers and never build or parse them; no schema change was needed |
+| H3 | A merge removes an id that a client may hold or cache; a split makes a new one | the old id answers with the entry it went to (`merged_into`); every write answers with the affected ids; the client reads them again |
+| H4 | Two writers (companion, assistant) overwrite each other | writes carry `rev`, a stale one gets `409` |
+| H5 | "Rename" exists already: `rename_game` renames the **file** and needs "Allow managing games" | U8 changes the title only; a client words the two clearly apart |
+| H6 | The title is used in many places: lists cached in `cache.db`, the names kept in list entries, search, sort order | one place resolves the name; caches are refreshed after a write; search still finds the file name and the old title |
+| H7 | The term "work": a `tbl_work` (the same game on several systems) has no name of its own | U8 renames the entry of one system; version labels such as "(USA)" stay |
+| H8 | A later scan must not regroup what the user sorted | each known file keeps its entry; a new file joins the merged game its group is in, and none of two split entries |
+| H9 | Entries that look alike are not always one game: *R-Type III* and *R-Type 3* are two MSU-1 packs with one ROM and different music | merge only on the user's word; keep both files; label them (U18) |
+| H10 | A split of multi-disc, disk set or MSU-1 files can tear apart what only works together | `dryRun` shows what goes where; warning `split_folder` |
+| H11 | Merges and names live only in the database. A database built anew (lost card, or a schema change before 0.10.22) has none of them | no rebuild while testing; U12 is the way to carry them |
+| H12 | Both entries may have values of their own: name, chosen version, cover, favorite, playlist places | the base wins; `dryRun` lists the dropped name and version; a list holding both keeps one entry |
+| H13 | After a split both games can carry the same title (*Centipede* twice) and look alike in the list | split takes an optional title for the new game, and the client asks for it |
+| H14 | Screenshots and stored game information are found by a key computed from system and title (`gameScreenshotKey`) | an entry keeps the name they are stored under (`media_name`), so a rename or merge does not move them; a split game starts without |
+| H15 | A chosen version is looked up by system and title | a rename and its undo move the stored title with them |
+
+**Merge: direction and preferred version** (owner, 2026-12-30; built in 0.10.21)
+
+`POST /api/v1/library/curation/{baseId}/merge` `{"add": "<entryId>", "dryRun": true}`
+
+> Merge A into B means adding A to the base B. If B already has a preferred version, it keeps it. If B has none, B's version becomes the preferred one.
+
+- B stays: its `entryId`, title and cover. A's files become versions of B, and A's id leads to B.
+- "Preferred" is the version that starts (`preferredFile`). It is not the Favorites list, and the API does not call it "favorite". A game that was in Favorites or a playlist through A or B is there once.
+- A preferred version of A is dropped.
+- Where B has no choice, the file of B that the list offers first (region order, release before beta, higher revision) becomes the preferred one.
+- An MSU-1 version still starts before a preferred one.
+- A file a scan finds after the merge stays with B when the merge is undone.
 
 ---
 
@@ -905,7 +985,8 @@ Every item is answered in this document, then again in the review of the migrati
 ### R3: refresh one game
 
 - Sources: ScreenScraper (if switched on), TheGamesDB (if a key is set). LaunchBox and Libretro are local data sets and need no refresh.
-- Kinds of data: description and facts, cover, screenshots. A cover that the user chose is only replaced when the call names the cover and says `replaceChosenCover`.
+- Kinds of data: description and facts, video, cover, screenshots. An existing cover is only replaced when the call says `replaceCover`.
+- Built (2026-12-31, ScreenScraper only): the result per kind is in the answer of `GET …/refresh`; screenshots are replaced when ScreenScraper has some.
 - **A refresh only adds and replaces.** A failed request, a used-up allowance, an unavailable service or "not found" leaves the part's status, reference, fields and pictures as they are and notes only `last_try_at` and `last_error`. A field the source no longer returns keeps its value. Old fields of a source go only when the user changes its reference or resets the data.
 - It uses what exists (`GameInfoJob`, `ScreenScraperService`, `MediaScraper::storeCover`) with their pauses and rate limits. It writes only the part of the chosen source. Overrides stay. The result is one line per source and kind (found, no match, refused, allowance used up). The cost is stated before it is spent.
 
@@ -1008,11 +1089,11 @@ game and report per game, so one bad entry does not discard the rest. Every answ
 
 ### The companion app
 
-[MiSTer Pat's GUI Companion](https://github.com/pat-east/mister-pats-gui-companion) is the desktop app of the project (Electron, plain HTML and JavaScript, early version, tried on macOS; status 2026-12-28). It settles the earlier question of which graphical tool to start with: no web page served by the MiSTer and no second proof of concept.
+[MiSTer Pat's GUI Companion](https://github.com/pat-east/mister-pats-gui-companion) is the desktop app of the project (Electron, plain HTML and JavaScript, developed on macOS, also runs on Windows 11 and Linux; status 2026-12-31, version 1.0.0 not released yet). It settles the earlier question of which graphical tool to start with: no web page served by the MiSTer and no second proof of concept.
 
 - **A client of the public API only.** No SSH, no FTP, no library of its own. What the API does not offer, the app does not show.
-- **Curation it offers today:** favorites, playlists (icon, many games from a list of titles), covers, rename and delete of game files. Its rename changes the file; the name of 4.x is metadata and leaves the file alone.
-- **What it gets from the stages:** the calls of the table above are its base for curation screens: fields with their source and reset (stage 2), batch with `dryRun` and undo (2), "same game" links (2), refresh (4), identify and references, the attention list (5), source order (6).
+- **Curation it offers today:** favorites, playlists (icon, many games from a list of titles), covers, rename and delete of game files, lost games. For one game (**Title, versions and game info**): change the title, add another game to it, split files off, choose the version that starts, name the ScreenScraper game, fetch its data at once, history and undo. Merge and split suggestions by kind and system, with dismiss. It keeps "Change title" (metadata) apart from "Rename file".
+- **What is still missing there** follows the checklist above: it has screens for everything the API offers for curation, except the choice of single kinds of data for a fetch.
 - **Order:** a stage is done with its API, MCP tools, guide and tests in this repository. The matching screens follow in the companion's repository and do not hold up a stage or a release.
 - **Versions:** the app has to cope with a GUI that does not have a call yet, so it shows curation only where the API answers.
 
@@ -1229,7 +1310,7 @@ export (U12, `GET /library/curation/export`).
 | Candidate pictures of a kind | `GET /library/curation/{entryId}/media?kind=` | S7 | new |
 | Choose a candidate | `PUT /library/curation/{entryId}/media/{kind}` | S7 | new |
 | Upload an own picture | `PUT /games/{uid}/artworks/boxart` | S7 | built for box art; screenshots and video new |
-| Merge | `POST /library/curation/{entryId}/merge` `{"with": "…", "dryRun": true}` | S4 | new |
+| Merge | `POST /library/curation/{baseId}/merge` `{"add": "…", "dryRun": true}` | S4 | new |
 | Split | `POST /library/curation/{entryId}/split` `{"fileIds": [], "dryRun": true}` | S5 | new |
 | Preferred file, region of a file | `PATCH /library/curation/{entryId}` `{"preferredFile": …}`; `PATCH …/files/{fileId}` `{"region": "eu"}` | S6 | new |
 | Region order, source order | `PATCH /gui/settings` | S3, S6 | new keys |
@@ -1249,18 +1330,18 @@ An assistant works in the order: find the problem, look, propose, ask, write, re
 | Tool | Calls | Writes | What the assistant must do |
 |---|---|---|---|
 | `list_games_needing_attention` | attention, duplicates | no | say how complete the answer is (fingerprints, sources asked) |
-| `get_game_curation` | one entry | no | read it before proposing a change |
-| `set_game_fields` | `PATCH`, batch | yes | never invent a value; `dryRun` and a table for more than one game |
+| `get_game_curation` | one entry | no | **built**; read it before proposing a change |
+| `set_game_fields` | `PATCH`, batch | yes | **built** for the name, one game per call; never invent a value; `dryRun` and a table for more than one game |
 | `identify_game` | matches | no | show title, year, platform and ID; let the user pick when more than one fits |
 | `set_game_reference` | refs | yes | |
 | `refresh_game` | refresh | yes | state the cost against the source's allowance first |
 | `list_game_media`, `choose_game_media` | media | yes | show which picture is meant |
 | `prepare_boxart_upload`, `set_game_boxart` | upload | yes | built |
-| `merge_games`, `split_game` | merge, split | yes | `dryRun`, show which values collide, ask |
+| `merge_games`, `split_game` | merge, split | yes | **built**; `dryRun`, show which values collide, ask |
 | `set_game_visibility` | `hidden`, `kind` | yes | |
 | `link_games` | work | yes | only on the user's word, not by similar titles alone |
 | `list_lost_games`, `list_locate_targets`, `locate_game` | curation | `locate` | **built**; `dryRun` first |
-| `list_edits`, `undo_changes` | edits | undo | |
+| `list_edits`, `undo_changes` | edits | undo | **built** |
 
 The prompt `curate-collection` and the guide `curating-your-collection` (part 6) tell the model this order.
 
@@ -1273,7 +1354,7 @@ matches spoil names, facts and pictures at once.
 
 ## 12. All use cases with a proposal (2026-12-30)
 
-U1 to U12 are in MILESTONES.md, U13 to U20 come from the second round of Issue #12 (2026-12-29; the MCP cases of part 6 have their own numbers); U21 is the owner's (2026-12-30). The owner's notes of 2026-12-30 on U13, U14, U15 and U19 are taken in. Where this part differs from parts 4 to 6 and 11, this part decides.
+U1 to U12 are in MILESTONES.md, U13 to U20 come from the second round of Issue #12 (2026-12-29; the MCP cases of part 6 have their own numbers); U21 is the owner's (2026-12-30), U22 comes from Issue #20 and U23 from Issue #19 (2026-12-31). The owner's notes of 2026-12-30 on U13, U14, U15 and U19 are taken in. Where this part differs from parts 4 to 6 and 11, this part decides.
 
 ### 12.1 What the requester confirmed
 
@@ -1288,7 +1369,7 @@ Not part of the project: contributing corrections to the external databases. A r
 
 ### 12.2 Use cases and proposals
 
-**Switching to the database** (not the default yet: behind the developer switch until there is feedback, owner 2026-12-30)
+**Switching to the database** (on for every device since 0.10.21, owner 2026-12-30)
 
 | # | The user | Proposal | State | Open |
 |---|---|---|---|---|
@@ -1318,6 +1399,40 @@ Not part of the project: contributing corrections to the external databases. A r
 | U19 | games with the same title apart | Donkey Kong and a Crazy Kong bootleg | by hand with split (owner, 2026-12-30). The split stays: files keep their entry, and a new file joins neither when two entries carry its title | covered by U11 | the second half of the rule is not built |
 | U20 | another cover or screenshot | the screenshot of QS Defenda | choose among the candidates of the sources or upload an own picture; a chosen one is never replaced by a run | designed | screenshot upload is new |
 | U21 | "Not a game" out of the lists | `MacLC.nvr` (the save memory of a Mac core), `hp715.eep`, a script, a BIOS dump | what an entry is (game, hack, demo, not a game) is game metadata like the genre: the field `kind`, which the scan may fill from the name and the user's value overrides. `not_a_game` leaves lists, counts, search, random and attract mode; the file stays untouched, the user's value can be taken back and a scan keeps it. A game the user only does not want to see is `hidden`, not `not_a_game`. Files that are never a game are left out by the scan itself (`SystemCatalog`), so nobody has to mark them | designed; the scan's list exists and leaves out save memory (`.nvr`, `.eep`; owner, 2026-12-30) | where a hidden entry is shown again; a system left without entries |
+| U22 | chosen folders left out of the GUI, per system | other-region releases, `.nsf` music (`6 NSF-Music` under NES), betas, translations | a blacklist of folders per system, over the API first (owner, 2026-12-31; below) | decided, not designed | see below |
+| U23 | many curated lists per system, at hand where the system is | Racketboy, Retro-Sanctuary Top 100 | a playlist assigned to a system, import from files, the list's own order (below) | proposed, not designed | the requester's agreement; see below |
+
+**U22, requirements** (Issue #20, davidonabus, 2026-12-31, on v0.10.16):
+
+1. The user chooses, per system, folders whose games do not appear in the GUI. The scan depth cannot do this: it cannot tell "US - A-F" from "Europe" at the same level.
+2. Nothing on the card is changed: the files stay and the stock MiSTer menu still shows them. Renaming with a leading dot is therefore no way.
+3. The choice is remembered for later scans.
+4. Prepare box art leaves these folders out too, which saves many cover lookups in a large library.
+
+Ways the request names, any of them would do: a step in Build game list after the choice of systems, with the system's top folders as checkboxes; a text file such as `mister-pat/skip-folders.txt` (system, tab, folder); a marker file `.mister-pat-skip` in the folder. It sees U22 as a simple first step towards P23.
+
+**Decided** (owner, 2026-12-31): the user can put folders on a blacklist. It is built over the API first; the MCP tool and the companion app come on top, as for curation. A step in Build game list is not part of this.
+
+Proposal for how the blacklist works (not decided):
+
+- The rule is stored in the database, and files added to the folder later are covered by it.
+- Hidden, not left out by the scan: known games would otherwise count as lost. Like `hidden` of U21, they leave lists, counts, search, random and attract mode.
+- A game with a version outside the folder stays; only the version in the folder is left out.
+
+Open: hidden or left out by the scan; top folders only or deeper ones; the API calls; whether the GUI gets a choice of its own later (then in all display modes).
+
+**U23, requirements** (Issue #19, davidonabus, 2026-12-31, on v0.10.16):
+
+1. Playlists of one system are reachable from that system, not only on the Playlists tab: dozens of lists across 30 and more systems crowd one flat tab.
+2. Optional: a playlist keeps its own order, so that a ranked list ("Top 100") does not lose its ranking to the alphabetical sort.
+
+Proposed way (owner, 2026-12-31; put to the requester, not agreed yet, nothing to be built so far):
+
+- **Assign a playlist to a system.** It is shown up front on Systems tab, then the system.
+- **Import playlists** from `.lpl`, `.xml` or `.mgl` files. Every game of the file is looked up in the library: is it there, and under which title? The lookup goes by the game, not the exact file name: an MGL naming `../../SNES/Super Metroid (Europe).sfc` also finds `Super Metroid (USA).sfc`.
+- **Order of an imported list**, one of two: (a) asked at the import, "Keep ordering?" yes or no; (b) switched while viewing the list in the GUI, "Ordering: alphabetical / by playlist".
+
+Open: a or b; where on the system's page the lists appear (in all display modes); whether an assigned list stays on the Playlists tab; which `.xml` format; an `.mgl` usually names one game, so what makes up a list of them; what happens to games that are not found; where the import runs (API first, as for curation).
 
 ### 12.3 U13: the sources and their order
 
@@ -1414,7 +1529,7 @@ Additions to 11.3 and 11.4. All new.
 | `PUT /library/sources/order` | `{"kind": "info", "order": [...], "disabled": []}`; without `kind`: every kind; `null` restores the default | U13 |
 | `GET /library/curation/{entryId}/matches` | `platform=any` or a platform of the source; each result names its platform and whether it matches the system | U17 |
 | `PUT /library/curation/{entryId}/refs/{source}` | an ID of any platform is accepted; the answer warns with `platformMismatch` | U17 |
-| `POST /library/curation/{entryId}/refresh` | `data`: `info`, `boxart`, `screenshot`, `video`, any subset | U16 |
+| `POST /library/curation/{entryId}/refresh` | built: `data` is any of `info`, `video`, `cover`, `screenshots`; `replaceCover`; `dryRun`; `GET` for the state | R3, U16 |
 | `PATCH /library/curation/{entryId}/files/{fileId}` | `region`, `role`, `label`, `disc`, `side`; `null` gives the value back to the scan | U18 |
 | `PATCH /library/curation/{entryId}` | `kind` (`not_a_game`) like every other field, `hidden`; `null` gives the value back to the scan | U21 |
 | `GET /library/curation/{entryId}` | files with their role and label; every value with source and region | U14, U18 |

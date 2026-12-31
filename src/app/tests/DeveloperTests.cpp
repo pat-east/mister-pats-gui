@@ -48,17 +48,5 @@ TEST(developer_mode_can_be_deactivated_after_a_confirmation) {
     r.press(Event::Down);
 }
 
-TEST(developer_sqlite_switch_is_toggled_with_a) {
-    DevRig r;
-    CHECK(r.settings != nullptr);
-    if (!r.settings) return;
-    r.settings->focusCategoryForTest("developer");
-    r.press(Event::Down);      // the second row, below Wireframes
-    r.press(Event::Confirm);
-    CHECK(r.ss.developer.sqlite);
-    r.press(Event::Confirm);
-    CHECK(!r.ss.developer.sqlite);
-}
-
 }  // namespace
 }  // namespace tt

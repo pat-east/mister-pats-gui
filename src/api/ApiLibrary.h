@@ -21,12 +21,17 @@ namespace api {
 std::string systemIdOf(const std::string &name);
 std::string gameIdOf(const std::string &path);
 std::string versionIdOf(const std::string &path);
+// A ROM version with an MSU-1 patch: it starts before any other version of its game (ApiPlay.cpp).
+bool isMsuVersion(const std::string &text);
 std::string gameUidOf(const std::string &systemName, const std::string &path);
 // Whether a call's id means this path: the id above, or the path's hash.
 bool isGameId(const std::string &path, const std::string &id);
+// The id of the database entry behind a file (the curation routes), empty without the database.
+std::string entryIdOf(const std::string &path);
 bool isVersionId(const std::string &path, const std::string &id);
 // What the database says a file is: its game's id and its ROM id, either empty when not known. Set once by the program that has it.
-struct FileIds { std::string game, rom; };
+// `former`: the ids of games that were merged into the file's game (docs/CURATION.md); they still name it.
+struct FileIds { std::string game, rom; std::vector<std::string> former{}; };
 void setIdSource(std::function<FileIds(const std::string &path)> source);
 
 constexpr long kSearchCap = 500;

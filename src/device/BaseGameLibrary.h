@@ -22,6 +22,13 @@ struct Game {
     std::string boxart;      // candidate path, may not exist
     std::string background;  // candidate "-BG" path, may not exist
 
+    // From the database (docs/CURATION.md); empty with the flat files.
+    std::string entry;                // the id of the database entry
+    std::string media;                // the name its screenshots and information are stored under, when that is not `name`
+    std::vector<std::string> former;  // other titles it has or had: the search finds them
+    // Under this name the game's screenshots and information are stored: a rename does not move them.
+    const std::string &fileName() const { return media.empty() ? name : media; }
+
     // A quarter of a real library sits in subfolders — "NES/Japan/…" and the like — while
     // the artwork stays in the system's own media folder. These are that second place to
     // look, and are empty when the game sits directly in the system directory.
@@ -71,6 +78,8 @@ public:
         bool current = false;
     };
     virtual ~BaseGameLibrary() = default;
+    // What load() reads from the card besides the database: who keeps a loaded library watches these.
+    static std::vector<std::string> watchedPaths();
 
     virtual bool load() = 0;
     // True when the catalogue came from our own game list (false: no game list built yet).
@@ -83,6 +92,8 @@ public:
     // `progress`, when given, is called with 0..1 as the systems are done (the splash bar).
     virtual void prepareGameCache(bool organizeVersions = true, const std::function<void(float)> &progress = nullptr) const = 0;
     virtual void clearPersistentGameCache() const = 0;
+    // Forgets the lists built so far (the database's entries changed); references from gamesOf() are then invalid.
+    virtual void dropGames() = 0;
     // Just the paths. Already sorted by display name when it comes from our own game list (one file, written that way); not sorted otherwise, since
     // sorting needs each name and getting that is exactly the part being deferred.
     virtual std::vector<std::string> pathsOf(const GameSystem &system) const = 0;
@@ -117,6 +128,10 @@ public:
 
     // What follows needs no side: pure functions of a system and a path (defined in LegacyGameLibrary.cpp).
     static std::vector<Game> organizeGames(const GameSystem &system, std::vector<Game> games);
+
+    // Makes the list's games follow the database's entries (defined in GameGrouping.cpp): files of one entry are one game, files of two entries are
+    // two, and the entry's name and title apply. A game whose files are just those of its entry stays as the name rule made it.
+    static std::vector<Game> applyEntries(const GameSystem &system, std::vector<Game> games, const GameEntries &entries, bool organizeVersions);
 
     // Rebuilds a game entry from a stored path, e.g. when restoring favourites. Artwork
     // candidate paths are composed without touching the drive.

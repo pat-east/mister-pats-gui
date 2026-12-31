@@ -112,6 +112,8 @@ void writeRow(JsonWriter &j, const GameRow &g) {
         .key("systemName").value(g.system->name).key("favorite").value(g.favorite)
         .key("versionCount").value(g.versionCount);
     if (!g.year.empty()) j.key("year").value(g.year);
+    const std::string entry = entryIdOf(g.path);
+    if (!entry.empty()) j.key("entryId").value(entry);
     j.endObject();
 }
 
@@ -322,7 +324,10 @@ Response search(LibrarySource &source, const Request &request) {
     long total = 0;
     for (const LibSystem *system : chosen) {
         for (const LibGame &game : source.gamesOf(system->name, facts.active() || sort != Sort::Title)) {
-            if (searching && !GameSearch::matches(foldAccents(game.title), system->name, foldAccents(query), true) && !compactAtWordStart(game.title, query)) continue;
+            const auto found = [&](const std::string &title) {
+                return GameSearch::matches(foldAccents(title), system->name, foldAccents(query), true) || compactAtWordStart(title, query);
+            };
+            if (searching && !found(game.title) && std::none_of(game.former.begin(), game.former.end(), found)) continue;
             if (!facts.passes(game.facts)) continue;
             if (onlyFavorites && !hasAny(game, favorites)) continue;
             if (leaveOutFavorites && hasAny(game, favorites)) continue;
@@ -614,13 +619,17 @@ Response gameDetail(LibrarySource &source, const LibSystem &system, const std::s
         j.beginObject().key("uid").value(uid).key("systemId").value(systemIdOf(system.name)).key("gameId").value(gameId).key("title").value(game.title)
             .key("systemName").value(system.name).key("favorite").value(favorite)
             .key("versionCount").value(long(game.versions.empty() ? 1 : game.versions.size()));
+        const std::string entry = entryIdOf(game.path);
+        if (!entry.empty()) j.key("entryId").value(entry);
         j.key("system");
         writeSystem(j, system);
         j.key("discBased").value(false);
-        const LibFacts &facts = game.facts;
+        LibFacts facts = game.facts;
+        source.sourceFacts(system.name, game, facts);
         if (!facts.year.empty()) j.key("year").value(facts.year);
         if (!facts.players.empty()) j.key("players").value(facts.players);
-        if (!facts.rating.empty()) j.key("rating").value(facts.rating).key("ratingVotes").value(facts.ratingVotes);
+        if (!facts.rating.empty()) j.key("rating").value(facts.rating);
+        if (!facts.rating.empty() && !facts.ratingVotes.empty()) j.key("ratingVotes").value(facts.ratingVotes);
         if (!facts.developer.empty()) j.key("developer").value(facts.developer);
         if (!facts.publisher.empty()) j.key("publisher").value(facts.publisher);
         if (!facts.genre.empty()) j.key("genre").value(facts.genre);
@@ -697,7 +706,14 @@ std::string versionIdOf(const std::string &path) {
     const std::string known = idSource ? idSource(path).rom : std::string();
     return known.empty() ? hashId('v', path) : "v" + known;
 }
-bool isGameId(const std::string &path, const std::string &id) { return gameIdOf(path) == id || hashId('g', path) == id; }
+bool isGameId(const std::string &path, const std::string &id) {
+    if (gameIdOf(path) == id || hashId('g', path) == id) return true;
+    if (!idSource) return false;
+    for (const std::string &former : idSource(path).former)
+        if ("g" + former == id) return true;
+    return false;
+}
+std::string entryIdOf(const std::string &path) { return idSource ? idSource(path).game : std::string(); }
 bool isVersionId(const std::string &path, const std::string &id) { return versionIdOf(path) == id || hashId('v', path) == id; }
 
 void writeGameJson(JsonWriter &j, const LibSystem &system, const LibGame &game, const std::set<std::string> &favorites) { writeGame(j, system, game, favorites); }

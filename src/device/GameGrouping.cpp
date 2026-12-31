@@ -247,3 +247,109 @@ std::vector<Game> BaseGameLibrary::organizeGames(const GameSystem &system, std::
     }
     return organized;
 }
+
+std::vector<Game> BaseGameLibrary::applyEntries(const GameSystem &system, std::vector<Game> games, const GameEntries &entries, bool organizeVersions) {
+    if (entries.files.empty()) return games;
+    const auto entryOf = [&](const std::string &path) {
+        const auto found = entries.files.find(path);
+        return found == entries.files.end() ? std::string() : found->second;
+    };
+    const auto infoOf = [&](const std::string &id) -> const GameEntries::Entry * {
+        const auto found = entries.entries.find(id);
+        return found == entries.entries.end() ? nullptr : &found->second;
+    };
+    const auto joined = [](const std::vector<std::string> &labels) {
+        std::string label;
+        for (const std::string &part : labels) label += (label.empty() ? "" : ", ") + part;
+        return label;
+    };
+    // The entry's title and name on a finished game of that entry.
+    const auto name = [&](Game &game, const std::string &id) {
+        game.entry = id;
+        const GameEntries::Entry *info = infoOf(id);
+        if (!info) return;
+        game.former = info->former;
+        game.media = info->media;
+        if (info->name.empty()) return;
+        if (game.media.empty()) game.media = game.name;
+        game.former.push_back(game.name);
+        game.name = info->name;
+    };
+
+    if (!organizeVersions) {   // every file is its own line: a renamed game's files keep what tells them apart
+        for (Game &game : games) {
+            const std::string id = entryOf(game.path);
+            game.entry = id;
+            const GameEntries::Entry *info = infoOf(id);
+            if (!info) continue;
+            game.former = info->former;
+            if (info->name.empty()) continue;
+            std::vector<std::string> labels;
+            versionTitle(game.name, &labels);
+            game.media = game.name;
+            game.former.push_back(game.name);
+            game.name = info->name;
+            if (!labels.empty()) game.name += " (" + joined(labels) + ")";
+        }
+        return games;
+    }
+
+    struct File { std::string path, label; size_t source; };
+    std::vector<std::vector<File>> groups;
+    std::vector<std::string> ids;
+    std::map<std::string, size_t> groupOf;
+    std::vector<size_t> sizes(games.size(), 0);   // the files of each game of the name rule
+    for (size_t i = 0; i < games.size(); ++i) {
+        const Game &game = games[i];
+        std::vector<Game::Variant> versions = game.versions;
+        if (versions.empty()) versions.push_back({game.path, std::string()});
+        sizes[i] = versions.size();
+        for (const Game::Variant &version : versions) {
+            const std::string id = entryOf(version.path);
+            const std::string key = id.empty() ? "\x1f" + std::to_string(i) : id;   // a file the database does not know stays where it is
+            const auto found = groupOf.emplace(key, groups.size());
+            if (found.second) { groups.push_back({}); ids.push_back(id); }
+            groups[found.first->second].push_back({version.path, version.label, i});
+        }
+    }
+
+    std::vector<Game> out;
+    out.reserve(groups.size());
+    for (size_t g = 0; g < groups.size(); ++g) {
+        const std::vector<File> &files = groups[g];
+        const size_t first = files.front().source;
+        const bool whole = files.size() == sizes[first] &&
+                           std::all_of(files.begin(), files.end(), [first](const File &file) { return file.source == first; });
+        if (whole) {   // exactly one game of the name rule
+            Game game = std::move(games[first]);
+            name(game, ids[g]);
+            out.push_back(std::move(game));
+            continue;
+        }
+        const GameEntries::Entry *info = infoOf(ids[g]);
+        const std::string title = info ? info->title : std::string();
+        // The files whose own title is the entry's lead: the first of them is what the game starts and whose pictures it shows.
+        std::vector<std::pair<bool, Game::Variant>> ordered;
+        std::string leadName;
+        for (const File &file : files) {
+            std::vector<std::string> labels;
+            const std::string own = gamenames::nameFor(file.path, system.discBased, system.romDirs);
+            const bool leads = versionKey(versionTitle(own, &labels)) == versionKey(title);
+            std::string label = file.label.empty() ? joined(labels) : file.label;
+            if (label.empty()) label = "Standard";
+            if (leads && leadName.empty()) leadName = games[file.source].name;
+            ordered.push_back({leads, {file.path, label}});
+        }
+        std::stable_partition(ordered.begin(), ordered.end(), [](const std::pair<bool, Game::Variant> &one) { return one.first; });
+        Game game;
+        for (auto &one : ordered) game.versions.push_back(std::move(one.second));
+        distinguish(game.versions);
+        game.path = game.versions.front().path;
+        game.name = !title.empty() ? title : games[first].name;
+        if (game.versions.size() <= 1) game.versions.clear();
+        name(game, ids[g]);
+        if (game.media.empty() && !leadName.empty() && leadName != game.name) game.media = leadName;
+        out.push_back(std::move(game));
+    }
+    return out;
+}

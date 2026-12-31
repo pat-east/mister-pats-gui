@@ -35,13 +35,7 @@ void same(GameLibrary &flat, GameLibrary &database) {
 int main() {
     char name[] = "/tmp/game-library-test-XXXXXX";
     assert(mkdtemp(name));
-    const std::string root = name, developer = root + "/developer-mode", sqlite = root + "/use-sqlite", list = root + "/gamesdb";
-
-    assert(!storage::switchSet(developer, sqlite));
-    write(sqlite, "1\n");
-    assert(!storage::switchSet(developer, sqlite));   // without developer mode the switch does not count
-    write(developer, "1\n");
-    assert(storage::switchSet(developer, sqlite));
+    const std::string root = name, list = root + "/gamesdb";
 
     mkdir((root + "/games").c_str(), 0755);
     mkdir((root + "/games/SNES").c_str(), 0755);
@@ -59,6 +53,30 @@ int main() {
     assert(!flat.usingSqlite() && database.usingSqlite());
     same(flat, database);
     assert(flat.pathsOf(flat.systems().front()).size() == 2);
+
+    // A renamed game (docs/CURATION.md): the database side lists the new name once its lists are dropped, also from the kept groups.
+    {
+        const auto titles = [&](bool organize) {
+            std::string out;
+            for (const Game &game : database.gamesOf(database.systems().front(), organize)) out += game.name + "|";
+            return out;
+        };
+        assert(titles(true) == "Alpha|Beta|");
+        std::string beta;
+        for (const db::Identity &file : db::identities(*d))
+            if (file.path == root + "/games/SNES/Beta.sfc") beta = file.game;
+        db::Change change;
+        db::Outcome done;
+        assert(!beta.empty() && db::setGameName(*d, beta, "Aaa Beta", change, done) == db::Curate::Done);
+        assert(titles(true) == "Alpha|Beta|");   // what was built stays until it is dropped
+        database.dropGames();
+        assert(titles(true) == "Aaa Beta|Alpha|" && titles(false) == "Aaa Beta|Alpha (USA)|");
+        const Game &renamed = database.gamesOf(database.systems().front(), true).front();
+        assert(renamed.fileName() == "Beta" && renamed.entry == beta);
+        assert(db::setGameName(*d, beta, "", change, done) == db::Curate::Done);
+        database.dropGames();
+        assert(titles(true) == "Alpha|Beta|");
+    }
 
     // A game taken out of the saved list: the same on both sides, and the row on the missing drive stays.
     GameDatabase files(list);

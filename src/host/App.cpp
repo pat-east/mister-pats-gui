@@ -6,6 +6,7 @@
 #include "ButtonLabels.h"
 #include "DebugLog.h"
 #include "Storage.h"
+#include "db/Database.h"
 #include "db/Cache.h"
 #include "SpaceGroteskDownload.h"
 #include "bridge/HostScreens.h"
@@ -158,6 +159,17 @@ bool App::initialize(const Options &options) {
     context_->playlists.load();
     context_->input = &input_;
     context_->gameScreenshots = &gameScreenshots_;
+    screenScraper_.setReferenceLookup([](const std::string &path) {   // which game of ScreenScraper the user says a file is
+        ScreenScraperService::Reference out;
+        db::Database *database = storage::useSqlite() ? storage::database() : nullptr;
+        if (!database) return out;
+        const std::string ref = db::gameRef(*database, path, "screenscraper");   // "75:120704"
+        const size_t colon = ref.find(':');
+        if (colon == std::string::npos) return out;
+        out.platformId = std::atoi(ref.c_str());
+        out.gameId = std::atoll(ref.c_str() + colon + 1);
+        return out;
+    });
     {   // the box art picker asks the same sources as the box art run
         BoxartChooser::Sources sources;
         sources.theGamesDb = &theGamesDB_;

@@ -23,6 +23,7 @@ const std::vector<GameSystem> &GameLibrary::systems() const { return side_->syst
 const std::vector<Game> &GameLibrary::gamesOf(const GameSystem &system, bool organizeVersions) const { return side_->gamesOf(system, organizeVersions); }
 void GameLibrary::prepareGameCache(bool organizeVersions, const std::function<void(float)> &progress) const { side_->prepareGameCache(organizeVersions, progress); }
 void GameLibrary::clearPersistentGameCache() const { side_->clearPersistentGameCache(); }
+void GameLibrary::dropGames() { side_->dropGames(); }
 std::vector<std::string> GameLibrary::pathsOf(const GameSystem &system) const { return side_->pathsOf(system); }
 bool GameLibrary::pathsPreSorted(const GameSystem &system) const { return side_->pathsPreSorted(system); }
 bool GameLibrary::hasGames(const GameSystem &system) const { return side_->hasGames(system); }

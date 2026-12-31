@@ -98,9 +98,11 @@ game id, title, time and the core it started. `/status` combines the two: the co
 path (write the record), part of the same work.
 
 **Memory.** On the device the running GUI holds 38 MB resident (30 MB private, 8 MB from the mapped library file, 10 threads). The library file is about 12 MB, but a process only holds the pages it touches; the service never touches the GUI's drawing, fonts, images or
-audio code, and it holds no framebuffer. It reads one system's list when it is asked and keeps an index of titles for search, bounded by the same limit the
-GUI's search uses (`SearchState::kMaxSearchResults`, 500 results). **Budget: at most 15 MB resident while idle, at most 25 MB during an upload or a search of a
-50,000-game library.** The number is read from `/proc/<pid>/status` on the device; if the library's
+audio code, and it holds no framebuffer. It reads a system's list when it is asked and, since 0.10.21, **keeps it** until the database, a core
+folder, `systems.conf` or a mounted drive changes: reading and grouping the lists again for every request made a search take 6 to 8 s (measured
+2026-12-31, 34 systems, 17,510 games). With the lists kept, the same searches take 0.4 to 0.5 s (the first one 2.6 s) and the service holds 26 MB resident (28 MB at most). It keeps an index of titles for search, bounded by the same limit the
+GUI's search uses (`SearchState::kMaxSearchResults`, 500 results). **Budget: at most 50 MB resident** (owner,
+2026-12-31; 50,000 games are not measured). The number is read from `/proc/<pid>/status` on the device; if the library's
 start-up code pulls in more than expected, the service entry avoids it. Switching the API off ends the process and frees all of it.
 
 ### Source layout
@@ -128,7 +130,7 @@ Nothing in the repository serves HTTP today. **Recommendation: [cpp-httplib](htt
 | Own server on `poll()` | No dependency | About 600 lines, and every parsing mistake becomes a security bug on a device with no other firewall |
 
 Settings for the device: 4 worker threads (at most two are held by event streams and one by an upload, so requests still get answered) (`CPPHTTPLIB_THREAD_POOL_COUNT`), 4 connections, 64 KB body limit with the upload route as the one exception
-(a receiver that writes to the `.part` file, at most 64 MiB per request), 10 s read timeout, keep-alive 5 s, no TLS code compiled in. Routing, token check, host
+(a receiver that writes to the `.part` file, at most 64 MiB per request), 10 s read timeout, keep-alive 1 s (an idle connection holds one of the five workers), 64 connections queued for a worker, no TLS code compiled in. Routing, token check, host
 check and problem+json are ours, in front of every handler. The pinned version builds with the project's ARM
 GCC and `-fvisibility=hidden`; the resident size of an idle server belongs to the memory budget above. civetweb is the fallback if cpp-httplib
 fails the budget.
@@ -184,7 +186,7 @@ The MiSTer has no login on the home network and the API can start games, so the 
   `Authorization: Bearer <token>`; never accepted in the URL. A short token is only acceptable with a hard limit on guesses: **5 wrong tokens from one address within a
   minute lock that address out for 5 minutes (`429`), and 30 wrong tokens from all addresses within a minute make every wrong guess wait one second.** At that
   rate trying all combinations takes far longer than a token lives. The correct token still works from other addresses.
-- **Token and switch live in one file**, `/media/fat/mister-pat/api.txt`, written atomically with mode 0600 (the card is FAT, which keeps no permissions: on the device the file shows as 0755, so anyone who can read the card or log in can read the token, as with `kiosk.txt`), the same pattern as
+- **Token and switch** are kept in the database. The file `/media/fat/mister-pat/api.txt` still counts when it is created, edited or removed by hand (KeptFile.h); before the library update has run, they live in that file only, written atomically with mode 0600 (the card is FAT, which keeps no permissions: on the device the file shows as 0755, so anyone who can read the card or log in can read the token, as with `kiosk.txt`), the same pattern as
   `kiosk.txt`: the file exists = the API is on.
   ```
   token=K7M29QXA
@@ -193,7 +195,7 @@ The MiSTer has no login on the home network and the API can start games, so the 
   manage=0
   mcp=1
   ```
-  The service tells the GUI how it is doing in `/tmp/mister-api/state` (one line: `running 8080`, `off`, or `stopped: Port 8080 in use`; the words after `stopped:` are the Status row) and keeps `/tmp/mister-api/lock` while it runs, holding its pid, so a second start ends at once. The GUI starts the service when it starts and `api.txt` exists (after a reboot, or a service that ended), and the GUI leaving never stops it. The token is on the page, so "forgot" does not happen; to turn the API off over SSH, delete the file; the service notices within a few seconds and stops. The file is not part of the
+  The service tells the GUI how it is doing in `/tmp/mister-api/state` (one line: `running 8080`, `off`, or `stopped: Port 8080 in use`; the words after `stopped:` are the Status row) and keeps `/tmp/mister-api/lock` while it runs, holding its pid, so a second start ends at once. The GUI starts the service when it starts and `api.txt` exists (after a reboot, or a service that ended), and the GUI leaving never stops it. The token is on the page, so "forgot" does not happen; to turn the API off over SSH, run `echo > /media/fat/mister-pat/api.txt`; the service notices within a few seconds and stops. The file is not part of the
   GUI settings backup (like `kiosk.txt`).
 - **Plain HTTP.** The token travels in clear text on the LAN. The page says so once. Do not port-forward the MiSTer.
 - **No CORS headers** by default, so a web page cannot use a browser's logged-in session against it. (A token in `Authorization` cannot be sent
@@ -224,8 +226,9 @@ Full contract: [openapi.yaml](openapi.yaml). The conventions:
   `invalid_request`, `rate_limited`, `internal`.
 - **Long jobs** (library scan, disc backup) return `202` and are read through their status resource and the event stream. At most one
   runs at a time; a second start is `409 busy`. They are the same jobs the GUI runs, with the same SD card behavior.
-- **Art** is served as the file already prepared on the card (PNG or JPEG), with `Cache-Control`, no decoding or resizing in the service.
-  `size` is one of the GUI's prepared sizes (`small`, `grid`, `home`, `detail`).
+- **Art** is served as a file already on the card, with `Cache-Control`, no decoding or resizing in the service. `size` is one of the GUI's
+  prepared sizes (`small`, `grid`, `home`, `detail`; without it `grid`). A cover in `small`, `grid` or `home` is the GUI's prepared BMP
+  (`image/bmp`, 34 to 130 KB, smaller than a media pack's PNG), else the JPEG or PNG. `detail` is the JPEG or PNG, else the detail BMP.
 - **Events:** `GET /api/v1/events` is Server-Sent Events (`status`, `scan`, `backup`, `playlists`). One stream at a time per client, at most 2
   in total, a keep-alive comment every 20 s, no history. It exists so clients do not poll.
 
@@ -314,8 +317,33 @@ moment; which game it is stays in `retroachievements/game-ids.tsv`, the set in t
 While the database is in use, the service says which games lost their file and lets a program repair them (docs/CURATION.md).
 `GET /library/curation`, `GET /library/curation/{entryId}/targets` and `POST /library/curation/{entryId}/locate`; MCP tools
 `list_lost_games`, `list_locate_targets`, `locate_game`. `entryId` is the database's id of a game and stays when its file moves;
-the `gameId` of the other library calls is made from the path and changes then. Code: `CurationStore.h`, `ApiCuration.cpp`,
+the `gameId` of the other library calls is another value: a client takes both from answers. Code: `CurationStore.h`, `ApiCuration.cpp`,
 `DeviceCuration.cpp`.
+
+Since 0.10.21 the same routes correct the library (docs/CURATION.md, the checklist): `GET /library/curation/{entryId}`, `PATCH` there for another
+title, `POST …/merge` and `…/split`, `GET /library/curation/edits` and `POST /library/curation/edits/{batchId}/undo`. Game lists and details carry
+`entryId`. All writes take `dryRun`, need Allow control and are refused in Kiosk mode; `rev` protects against two writers. MCP tools: `get_game_curation`,
+`set_game_fields`, `merge_games`, `split_game`, `list_edits`, `undo_changes`.
+
+`PATCH` with `preferredFile` (a `fileId`, or `null`) chooses the version a plain start takes; MCP tool `set_preferred_version`. It is the same
+value as the GUI's own choice (`tbl_prop` `preferred_file`), so the last explicit choice wins, and an MSU-1 version still goes first. Its undo
+answers 409 `changed_since` when another version was chosen on the MiSTer since.
+
+`PUT` and `DELETE /library/curation/{entryId}/refs/screenscraper` say which game of ScreenScraper.fr an entry is (the address of its page, or
+platform and game number), for a wrong or missing match. It is kept in `tbl_game_ref` (`75:120704`), which no scan or fetch writes. The preview
+(information, video), the box art run and the cover picker ask by that id (`jeuInfos` with `gameid`); media are loaded with that platform. The GUI
+fetches when the game is next looked at, or at once with a refresh. MCP tools: `set_game_reference`, `remove_game_reference`.
+
+`POST /library/curation/{entryId}/refresh` fetches one game's information, video, cover and screenshots from ScreenScraper at once; `GET` there
+says where it stands (docs/CURATION.md, R3). The service checks the call and hands it to the GUI (`refresh.start`), which does the work with its one
+`ScreenScraperService`, so pauses and limits hold and nothing on screen cancels it (`bridge/GameRefreshJob`). The state is a file in the state
+directory (`api/GameRefreshState`), so `GET` answers also while a game runs. A failure or "not found" changes nothing; a cover stays unless
+`replaceCover` is true. `GET /games/…` then carries ScreenScraper's facts and text, as the MiSTer's screen does. MCP tools: `refresh_game`,
+`get_game_refresh`.
+
+`GET /library/curation/suggestions` lists what looks like one game in two entries (merge) or several in one (split), computed from titles and file
+names when asked for; `POST …/suggestions/{suggestionId}/dismiss` keeps one from coming back. Nothing is merged or split by itself: a client carries a
+suggestion out with the routes above. MCP tools: `list_suggestions`, `dismiss_suggestion`. The rules are in `src/device/db/Suggestions.cpp`. The game lists (GUI and API) follow the database's entries, so a change shows at once; the operations are in `src/device/db/Curation.cpp`.
 
 ## Installing, renaming and deleting games; managing BIOS files
 

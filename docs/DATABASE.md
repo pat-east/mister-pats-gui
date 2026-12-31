@@ -1,6 +1,6 @@
 # Database (SQLite)
 
-**Status:** design; owner decisions 2026-12-27. Built so far, behind the developer switch: the connection, the migrations, the schema version and plain repositories, the automatic backups and the repair (`src/device/db/`). The table descriptors and the write queue described below are not built. The steps and their progress are in [MILESTONES.md](MILESTONES.md). **Read it at the start of every task** (`AGENTS.md`, `CLAUDE.md`): it holds the rules for everything that stores data.
+**Status:** design; owner decisions 2026-12-27. On for every device since 0.10.21 (development; owner, 2026-12-30): there is no switch and no way back to the flat files. Built so far: the connection, the migrations, the schema version and plain repositories, the automatic backups and the repair (`src/device/db/`). The table descriptors and the write queue described below are not built. The steps and their progress are in [MILESTONES.md](MILESTONES.md). **Read it at the start of every task** (`AGENTS.md`, `CLAUDE.md`): it holds the rules for everything that stores data.
 
 **Goal:** one SQLite file is the **primary source** for the GUI: the library inventory, user data, source data and **options**. The flat files go away. Existing users are brought over by a **wizard** at the first start of the release that needs it. The application reaches the database **only through
 the ORM layer** (section 6), never with SQL. Game curation ([CURATION.md](CURATION.md)) is the first feature on it, and its tables are described there.
@@ -16,7 +16,7 @@ API service, and every new feature adds another one. A database that is added to
 | 2 | **Narrow tables, no inflation of columns** | Settings are rows `(name, value)`, never one column per setting. The same holds for every table: see "the column test" in section 5 |
 | 3 | **Extensibility** | A new field is a new column and it is **always nullable**; `NULL` means "not known yet". No `NOT NULL`, `CHECK`, `REFERENCES` or column `UNIQUE`: constraints cannot be changed later without rebuilding a table. Where uniqueness matters it is a **unique index** (an index can be replaced) plus the ORM's upsert |
 | 4 | **Compatibility** | An update loses no information and refills no table. A new column starts as `NULL` and is filled when the data is next touched, or by an optional background job. Old and new binaries open the same file |
-| 5 | **Migration framework** | Updates add columns and tables, in numbered, recorded migrations. **Nothing is ever removed afterwards**: no `DROP`, no `RENAME`, no type change This counts from the official rollout of the database. As long as it is behind the developer switch (0.10.16 on), the schema may still change directly: the revision is raised, the old file is set aside and the migration wizard runs again from the flat files. What was changed only in the database is not carried over (owner, 2026-12-28). |
+| 5 | **Migration framework** | Updates add columns and tables, in numbered, recorded migrations. **Nothing is ever removed afterwards**: no `DROP`, no `RENAME`, no type change This counts from the official rollout of the database, the first release with it on for everyone (0.10.22). Until then the schema may still change directly: the revision is raised, the old file is set aside and the migration wizard runs again from the flat files. What was changed only in the database is not carried over (owner, 2026-12-28). |
 | 6 | **Performance** | The database is read into memory at start (page cache sized to the file, up to a cap), so browsing never waits for the SD card |
 | 7 | **Maintenance** | Writes are collected and committed as batches (section 8). A background source never causes more than one commit in five seconds on average |
 | 8 | **Backups** | Automatic and regular, consistent snapshots of the file, kept in a rotation (section 9) |
@@ -34,7 +34,7 @@ SQLite is public domain, one C file (the amalgamation, `sqlite3.c` and `sqlite3.
 - **Waiting for another writer:** a connection waits up to 5 minutes for the write lock. The GUI writes a scanned list in one transaction, about 40 s for 17500 games, and nothing another process writes meanwhile may be lost. **Reading takes no write lock:** reading a kept file writes only when it was edited by hand. (Until 2026-12-30 it did, and the wait was 5 s: the API service logged `database is locked` during a scan.)
 - **Compile options:** `SQLITE_THREADSAFE=1`, `SQLITE_OMIT_LOAD_EXTENSION`, `SQLITE_OMIT_DEPRECATED`, `SQLITE_DEFAULT_MEMSTATUS=0`, `SQLITE_DQS=0`, `SQLITE_USE_URI`, `SQLITE_DEFAULT_WAL_SYNCHRONOUS=1`. JSON functions are part of the core. FTS5 stays out until the fuzzy search needs it as a candidate filter (adding it changes no stored data).
 - **Fuzzy search runs inside SQLite, as functions of our own.** RapidFuzz (header-only C++11, MIT, pinned in `third_party/rapidfuzz/` with `rapidfuzz.pin`) is registered by the ORM on every connection as scalar SQL functions (`fuzzy_ratio`, `fuzzy_partial`, `fuzzy_token_set`, `fuzzy_wratio`, with `sqlite3_create_function` and the query kept as auxdata). That is compiled code, not a loadable extension (`SQLITE_OMIT_LOAD_EXTENSION` stays), and it adds no table. Only the ORM's named queries use them; the application never writes SQL (rule 12). `spellfix1` and sqlean's `fuzzy` are not used. If measuring on the device (spike S1) shows that scoring every key is too slow, an **FTS5 trigram table** is added as a candidate filter: compile with `SQLITE_ENABLE_FTS5`, a migration with a deferred index build (section 7). See CURATION.md, section 3.2.
-- **Cost:** about 0.8 to 1 MB more binary. To be measured against the size and memory budgets (the API service has 15 MB resident while idle, `docs/API.md`).
+- **Cost:** about 0.8 to 1 MB more binary. To be measured against the size and memory budgets (the API service may hold 50 MB resident, `docs/API.md`).
 
 ## 3. Where it lives and who opens it
 
@@ -46,7 +46,7 @@ SQLite is public domain, one C file (the amalgamation, `sqlite3.c` and `sqlite3.
 - **Spike S0 before anything else is built:** WAL needs working file locks and a shared-memory file on the card's file system (exFAT or FAT32), and the card may be mounted with `sync`. The spike runs two processes against one file on the real device, with a power-cut test (pull the plug during a write loop, repeat, `PRAGMA integrity_check`). If WAL
   fails there, the fallback is, in this order: (a) `locking_mode=EXCLUSIVE` with the GUI as the only process that opens the file, the API service asking the GUI (the channel `boxart.set` already uses); (b) the working database on `/tmp` (RAM), copied to the card as an atomic snapshot at the intervals of section 8 and loaded again at boot. The rest of this page
   holds for all three; only the opening code inside the ORM differs.
-- **Memory:** the GUI sets the page cache to the size of the file (at most 32 MB) and reads the whole file once at start, in the background, so the first screens do not wait. The API service uses a small cache (2 MB) and reads what it is asked for.
+- **Memory:** planned: the GUI sets the page cache to the size of the file (at most 32 MB) and reads the whole file once at start. Not built: both processes use SQLite's default, at most 2 MB of pages per process and file. The file's pages are held once, in Linux's page cache, for both; the lists built from them are each process's own (measured 2026-12-31 with 17,510 games: GUI 49 MB resident, API service 26 MB).
 - **Visibility between the processes:** each process keeps what it needs in its own memory structures and treats the database as storage and meeting point. Changes of the other process are noticed with `PRAGMA data_version` (a cheap call, made by the ORM) when a screen opens and every few seconds on a timer, never in a tight loop.
 
 ### Keeping the data in memory between runs
@@ -55,13 +55,13 @@ The GUI ends when a game starts and starts again afterwards, so each run reads t
 
 1. **Nothing.** The page cache and a fast build are enough (target: first list in under one second warm).
 2. **A snapshot of the built lists** in a RAM file under `/dev/shm`, written when the GUI ends and read back at the next start. It is a cache, not data: a missing or outdated snapshot (a reboot, a changed `tbl_meta` change sequence) is ignored and the lists are built from the database. It holds no information that exists nowhere else, so rule 5 does not apply to it. No new process and no socket.
-3. **A process that holds the database**, like the API service, with the GUI reading through a local socket. This is the last resort. It costs a socket round trip per query, breaks the direct ORM access of the GUI, would exceed the API service's memory budget (15 MB idle), runs only when the service is enabled, and makes the GUI depend on a second process.
+3. **A process that holds the database**, like the API service, with the GUI reading through a local socket. This is the last resort. It costs a socket round trip per query, breaks the direct ORM access of the GUI, would add to the API service's memory (budget 50 MB), runs only when the service is enabled, and makes the GUI depend on a second process.
 
 The decision is open question 14.
 
 ### The cache database (owner, 2026-12-30; built)
 
-A second SQLite file, `mister-pat/db/cache.db` (`src/device/db/Cache.{h,cpp}`), holds what the GUI can have again. It is used on every device, with or without the database switch.
+A second SQLite file, `mister-pat/db/cache.db` (`src/device/db/Cache.{h,cpp}`), holds what the GUI can have again. It is used on every device, also while the database is not in use.
 
 - **Nothing in it is needed.** The GUI works with it empty, or without the file at all. So it has **no migrations and no backup**: a file of another layout (`PRAGMA user_version`) is emptied, a damaged one is deleted, and both fill again.
 - **It lives in RAM** (owner, 2026-12-30: spare the card, few reads and writes). The database that is read and written is `/tmp/mister-pat-cache.db`, shared by both processes; `db/cache.db` on the card is its copy. The card's file is read once after a start of the machine (`/tmp` survives the GUI being ended for a game).
@@ -434,7 +434,7 @@ The SD card is the thing to protect (the premises in `AGENTS.md`).
 - "Changed since the last backup" compares `meta change.seq` (raised by every commit that changed a row) with the same value in the newest copy.
 - The GUI makes the daily copy when it has had no input for 10 s and no job runs. No copy while the clock reads before 2026.
 - A migration runs even when its copy could not be made (the steps only add).
-- The check at start runs once per boot, and only with the database switched on. What happened is in the debug log, not yet on a screen.
+- The check at start runs once per boot. What happened is in the debug log, not yet on a screen.
 - Not built: the snapshot in the GUI backup, the state in `GET /gui`, the copies before a wizard task or a bulk curation run.
 
 - **What:** a consistent snapshot made with `VACUUM INTO` a file in RAM (a complete, compact copy, safe while the database is in use), then `PRAGMA integrity_check` there, then copied to the card in 1 MB writes under a `.tmp` name and renamed. The card waits for every write: SQLite writing the copy there itself took 10.8 s and 6500 write requests for 9 MB, this takes about 2 s and 100 to 220 (measured 2026-12-30). The file on the card is not checked again. A copy that fails the check is deleted and reported. (The statement lives in the ORM, like every other.)
@@ -487,14 +487,14 @@ The inventory of what `mister-pat/` holds today, and where it goes. Items marked
 | `profile.json` | property `ra` / `profile` / `summary` |
 
 - The stores keep their parsers (`SettingsText.h` makes the lines from the rows), so validation and defaults are the same on both sides.
-- **Fallback:** `storage::settings()` returns null when the database is off, cannot be opened or has not taken the settings over; the store then uses its file. A failed write goes to the file.
+- **Fallback:** `storage::settings()` returns null when the database is not in use (the library update is pending), cannot be opened or has not taken the settings over; the store then uses its file. A failed write goes to the file.
 - **Edits by hand** of the key files and of `retroachievements.cfg` still count: what the file said last is remembered (`seen.*`), and when it says something else, the file wins. The config file stays because the RA Main reads it (`hardcore` lives only there).
 - The import is its own step (`import.settings`, `import.retroachievements`) and silent: no new wizard row (the 240 line page holds four).
 - The settings backup writes the files from the database; a restore is taken over (`db/restored`).
 - Database backups hold the keys and the password, as the card holds the files they came from.
 - **The four files a user may edit by hand** (`api.txt`, `api-port.txt`, `kiosk.txt`, `systems.conf`; `KeptFile.h`): their owners read and write the same text, which `Storage.cpp` keeps as rows. A file that is created, edited, `touch`ed or removed by hand is taken over at the next read. Switching the API or Kiosk mode off also removes the file.
 - **Forgotten PIN** with the database in use: `rm kiosk.txt` when there is one, else `touch kiosk.txt` (an empty file is off); the same for `api.txt`. `docs/KIOSK.md` and the help page must say so before the database becomes the default.
-- Not moved: the saved achievements per game, `developer-mode`, `use-sqlite`.
+- Not moved: the saved achievements per game, `developer-mode`. The `use-sqlite` file of 0.10.16 to 0.10.20 is not read any more.
 - **A newer revision** sets the older file aside (`pats.db.rev<N>`). Before that, what the user has in it is written out to the flat files (game list, lists, settings, keys, the hand-edited files), and the files as they were are kept once in `db/flat-before-upgrade/`. The wizard then takes the library over again.
 - The ROM ids already read are in the cache database (section 3); without them the files are read again.
 
