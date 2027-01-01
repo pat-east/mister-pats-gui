@@ -207,11 +207,11 @@ $(SSSTORE): $(STORAGE_LIB) screenscraper_store_test.cpp ../src/device/ScreenScra
 	$(CXX) $(CXXFLAGS) screenscraper_store_test.cpp ../src/device/ScreenScraperCache.cpp ../src/device/ScreenScraperNames.cpp \
 		../src/device/ScreenScraperSettings.cpp ../src/device/SafeFileWrite.cpp ScreenScraperDevLoginStub.cpp $(STORAGE_LIB) -lz -o $@
 
-$(BOXARTFB): $(STORAGE_LIB) boxart_fallback_test.cpp ../src/device/BoxartMisses.cpp ../src/device/BoxartMisses.h ../src/device/TheGamesDbBoxart.cpp ../src/device/TheGamesDbBoxart.h \
+$(BOXARTFB): $(STORAGE_LIB) boxart_fallback_test.cpp ../src/device/ArtworkIndex.cpp ../src/device/ArtworkIndex.h ../src/device/BoxartMisses.cpp ../src/device/BoxartMisses.h ../src/device/TheGamesDbBoxart.cpp ../src/device/TheGamesDbBoxart.h \
              ../src/device/ScreenScraperNames.cpp ../src/device/MiniJson.cpp ../src/device/SafeFileWrite.cpp ../src/device/Downloader.cpp ../src/device/DebugLog.cpp \
              ../src/device/TheGamesDbPlatforms.cpp
 	@mkdir -p $(BUILDDIR)
-	$(CXX) $(CXXFLAGS) -I../src/device boxart_fallback_test.cpp ../src/device/BoxartMisses.cpp ../src/device/TheGamesDbBoxart.cpp ../src/device/ScreenScraperNames.cpp \
+	$(CXX) $(CXXFLAGS) -I../src/device boxart_fallback_test.cpp ../src/device/ArtworkIndex.cpp ../src/device/BoxartMisses.cpp ../src/device/TheGamesDbBoxart.cpp ../src/device/ScreenScraperNames.cpp \
 	    ../src/device/MiniJson.cpp ../src/device/SafeFileWrite.cpp ../src/device/Downloader.cpp ../src/device/DebugLog.cpp ../src/device/TheGamesDbPlatforms.cpp $(STORAGE_LIB) -lz -o $@
 
 $(RAFILES): $(STORAGE_LIB) retroachievements_files_test.cpp ../src/host/bridge/settings/RaFiles.cpp ../src/host/bridge/settings/RaFiles.h \
@@ -268,7 +268,7 @@ $(KIOSKLOCK): kiosk_lock_test.cpp ../src/device/KioskLock.cpp ../src/device/Kios
 	@mkdir -p $(BUILDDIR)
 	$(CXX) $(CXXFLAGS) kiosk_lock_test.cpp ../src/device/KioskLock.cpp -o $@
 
-API_SOURCES := $(filter-out ../src/api/ApiServer.cpp ../src/api/ApiService.cpp ../src/api/ApiMain.cpp ../src/api/OpenApiData.cpp ../src/api/HelpData.cpp ../src/api/DeviceLibrary.cpp ../src/api/DeviceCuration.cpp ../src/api/DevicePlaylists.cpp ../src/api/DeviceFacts.cpp ../src/api/DeviceIcons.cpp ../src/api/DeviceInstall.cpp ../src/api/DeviceIni.cpp ../src/api/DeviceKeys.cpp ../src/api/DeviceAchievements.cpp,$(wildcard ../src/api/*.cpp)) ../src/app/settings/mister/IniCatalog.cpp ../src/device/IniEdit.cpp ../src/device/MisterIni.cpp ../src/device/IniGuard.cpp ../src/device/SafeFileWrite.cpp ../src/device/KioskLock.cpp ../src/device/GameSearch.cpp ../src/device/MiniJson.cpp
+API_SOURCES := $(filter-out ../src/api/ApiServer.cpp ../src/api/ApiService.cpp ../src/api/ApiMain.cpp ../src/api/OpenApiData.cpp ../src/api/HelpData.cpp ../src/api/DeviceLibrary.cpp ../src/api/DeviceCuration.cpp ../src/api/DevicePlaylists.cpp ../src/api/DeviceFacts.cpp ../src/api/DeviceIcons.cpp ../src/api/DeviceInstall.cpp ../src/api/DeviceIni.cpp ../src/api/DeviceKeys.cpp ../src/api/DeviceAchievements.cpp,$(wildcard ../src/api/*.cpp)) ../src/app/settings/mister/IniCatalog.cpp ../src/app/SystemNames.cpp ../src/device/IniEdit.cpp ../src/device/MisterIni.cpp ../src/device/IniGuard.cpp ../src/device/SafeFileWrite.cpp ../src/device/KioskLock.cpp ../src/device/GameSearch.cpp ../src/device/MiniJson.cpp
 
 $(APITEST): api_test.cpp $(API_SOURCES) $(wildcard ../src/api/*.h) | $(CONFIG_HEADER)
 	@mkdir -p $(BUILDDIR)

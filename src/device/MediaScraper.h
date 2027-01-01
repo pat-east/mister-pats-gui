@@ -1,9 +1,11 @@
 #pragma once
 
 #include <cstdint>
+#include <atomic>
 #include <functional>
 #include <set>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "BoxartMisses.h"
@@ -29,6 +31,11 @@
 class MediaScraper {
 public:
     enum class State { Idle, Preparing, Working, Done, Failed };
+
+    MediaScraper() = default;
+    ~MediaScraper() { if (reader_.joinable()) reader_.join(); }
+    MediaScraper(const MediaScraper &) = delete;
+    MediaScraper &operator=(const MediaScraper &) = delete;
 
     struct Options {
         bool boxart = true;
@@ -169,6 +176,8 @@ private:
     std::string currentKey_;        // its database key
     size_t fromOthers_ = 0;
     size_t coversFetched_ = 0, backgroundsFetched_ = 0;
+    std::thread reader_;                           // the media folders of the system being worked on, read again (ArtworkIndex::refresh)
+    std::atomic<bool> reading_{false};             // it is still at it
     // A ScreenScraper request in flight (the job is finished when it answers; the run goes on polling meanwhile).
     bool ssPending_ = false;
     unsigned ssId_ = 0;

@@ -75,6 +75,7 @@ void LibraryScan::startWithLimits(const std::vector<std::string> &roots,
     identify_.clear();
     identified_ = 0;
     ids_.reset(new romid::Cache);
+    romIds_.clear();
     progressItems_.clear();
     position_ = written_ = games_ = 0;
     current_.clear();
@@ -443,6 +444,7 @@ bool LibraryScan::carryOverStep() {
         const DatabaseSystem &saved = carry_[carryPosition_++];
         const std::vector<std::string> paths = database_->pathsFor(saved.key);
         if (!paths.empty() && !database_->writeSystem(saved, paths)) fail(database_->lastError());
+        database_->savedRomIds(saved.key, romIds_);
         return true;
     }
     if (carryArcadeGroups_) {
@@ -626,8 +628,10 @@ void LibraryScan::step() {
         if (identified_ < identify_.size()) {
             const long long until = nowMs() + 80;
             const std::vector<std::string> &extensions = queue_[position_].extensions;
-            do ids_->of(identify_[identified_++], extensions);
-            while (identified_ < identify_.size() && nowMs() < until);
+            do {
+                const std::string &file = identify_[identified_++];
+                romIds_[file] = ids_->of(file, extensions);
+            } while (identified_ < identify_.size() && nowMs() < until);
             if (position_ < progressItems_.size())
                 progressItems_[position_].status = "Identifying " + std::to_string(identified_) + " of " + std::to_string(identify_.size());
             if (identified_ < identify_.size()) return;
@@ -711,6 +715,8 @@ void LibraryScan::step() {
             return;   // one more line written this call; more still to go
         }
 
+        database_->knowRomIds(std::move(romIds_));
+        romIds_.clear();
         if (!database_->finishCommit()) {
             fail(database_->lastError());
             return;

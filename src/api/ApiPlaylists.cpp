@@ -205,7 +205,7 @@ bool Api::playlistRoute(const Request &request, Response &out) {
             for (long i = offset; i < long(rows.size()) && shown < limit; ++i, ++shown) {
                 const Row &r = rows[size_t(i)];
                 j.beginObject().key("systemId").value(systemIdOf(r.system->name)).key("gameId").value(gameIdOf(r.path)).key("title").value(r.title)
-                    .key("systemName").value(r.system->name).key("favorite").value(favoriteGames.count(r.system->name + "\x1f" + r.path) > 0).endObject();
+                    .key("systemName").value(shownSystemName(r.system->name)).key("favorite").value(favoriteGames.count(r.system->name + "\x1f" + r.path) > 0).endObject();
             }
             j.endArray().key("total").value(long(rows.size())).key("offset").value(offset).key("limit").value(limit).endObject().endObject();
             out = jsonResponse(200, j);

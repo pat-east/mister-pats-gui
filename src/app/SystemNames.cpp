@@ -52,11 +52,13 @@ std::string shortSystemName(const std::string &name) {
     return std::string();
 }
 
-std::string regionalSystemName(const std::string &name) {
+std::string regionalSystemName(const std::string &name, const std::string &region) {
     for (const Regional &r : kRegional)
-        if (strcasecmp(name.c_str(), r.name) == 0) return systemRegion() == "us" ? r.ntscU : systemRegion() == "jp" ? r.ntscJ : r.pal;
+        if (strcasecmp(name.c_str(), r.name) == 0) return region == "us" ? r.ntscU : region == "jp" ? r.ntscJ : r.pal;
     return name;
 }
+
+std::string regionalSystemName(const std::string &name) { return regionalSystemName(name, systemRegion()); }
 
 std::string getSystemName(const std::string &name, bool asShortName) {
     const std::string shown = regionalSystemName(name);

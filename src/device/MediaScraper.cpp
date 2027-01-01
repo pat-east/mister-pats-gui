@@ -130,6 +130,7 @@ void MediaScraper::start(const GameDatabase &database, const Options &options,
     targetPaths_.clear();
     fromOthers_ = 0;
     coversFetched_ = backgroundsFetched_ = 0;
+    if (reader_.joinable()) reader_.join();
     ssPending_ = false;
     theGamesDbStopped_ = screenScraperStopped_ = false;
     theGamesDbFailures_ = 0;
@@ -423,6 +424,21 @@ bool MediaScraper::prepareNextSystem() {
             jobs_.push_back({path, GameLibrary::nameFor(shape, path), where});
         }
 
+        // The list of the files there may be of the last start: covers moved or deleted since are to be had again. Reading a folder with
+        // thousands of files takes seconds, so not on this thread.
+        if (targetPaths_.empty()) {
+            std::set<std::string> folders;
+            for (const Job &job : jobs_) folders.insert(job.mediaDir);
+            const std::vector<std::string> list(folders.begin(), folders.end());
+            if (reader_.joinable()) reader_.join();
+            reading_ = true;
+            try {
+                reader_ = std::thread([this, list] { ArtworkIndex::instance().refresh(list); reading_ = false; });
+            } catch (...) {
+                reading_ = false;   // no thread: the list stays as it is
+            }
+        }
+
         ++systemPosition_;
         return true;
     }
@@ -450,6 +466,7 @@ void MediaScraper::step() {
         }
 
     case State::Working: {
+        if (reading_) { usleep(2000); return; }   // the caller steps on for a few ms per frame: not in a tight loop
         if (ssPending_) { pollScreenScraper(); return; }   // a ScreenScraper request is out for the previous game
         if (jobPosition_ >= jobs_.size()) {
             state_ = State::Preparing;
@@ -710,5 +727,5 @@ void MediaScraper::concludeJob(const Job &job, bool matched, bool anyWanted, boo
 
 void MediaScraper::finishRun() {
     misses_.saveIfChanged();
-    db::cache::persist();
+    if (!ArtworkIndex::instance().persistNow()) db::cache::persist();   // the next start trusts the saved list of covers
 }

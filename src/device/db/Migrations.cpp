@@ -56,9 +56,12 @@ DELETE FROM tbl_file_hash WHERE fhs_algo = 'rom';
     // Another fresh import for the owner's own test of the wizard: no table changes (owner, 2026-12-30).
     {11, "0011_fresh_import", R"sql(
 )sql"},
+    // The last fresh import before 0.11.0: no table changes; the wizard reads the files again (owner, 2027-01-01). From the release on, steps only add.
+    {12, "0012_fresh_import", R"sql(
+)sql"},
 };
 
 const int kMigrationCount = int(sizeof(kMigrations) / sizeof(kMigrations[0]));
-const int kOldestSchemaVersion = 11;
+const int kOldestSchemaVersion = 12;
 
 }  // namespace db

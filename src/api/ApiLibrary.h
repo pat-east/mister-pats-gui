@@ -19,6 +19,8 @@
 namespace api {
 
 std::string systemIdOf(const std::string &name);
+// The system's name as the screens show it, in the first region of the settings' order. The id stays the catalog's.
+std::string shownSystemName(const std::string &name);
 std::string gameIdOf(const std::string &path);
 std::string versionIdOf(const std::string &path);
 // A ROM version with an MSU-1 patch: it starts before any other version of its game (ApiPlay.cpp).

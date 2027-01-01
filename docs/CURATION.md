@@ -25,7 +25,7 @@ The milestones and their progress are in [MILESTONES.md](MILESTONES.md). Then th
 
 ## Curation checklist
 
-State on 2026-12-31: GUI 0.10.21 (to be released as 0.11.0), companion 1.0.0 (not released yet). ✅ built, ◐ partly built, ☐ open, – nothing to do. API first: the API (with its tests and `openapi.yaml`) is built here, the MCP tool is a face on it, the screens belong to the companion app, which gets written instructions per use case. The GUI only shows the result. Tick a cell when it is built; a use case is done when its row has no ☐. The `H` numbers are the pitfalls below the table.
+State on 2026-12-31: GUI 0.11.0, companion 1.0.0 (not released yet). ✅ built, ◐ partly built, ☐ open, – nothing to do. API first: the API (with its tests and `openapi.yaml`) is built here, the MCP tool is a face on it, the screens belong to the companion app, which gets written instructions per use case. The GUI only shows the result. Tick a cell when it is built; a use case is done when its row has no ☐. The `H` numbers are the pitfalls below the table.
 
 **Basis, needed by the announced cases**
 
@@ -54,8 +54,8 @@ State on 2026-12-31: GUI 0.10.21 (to be released as 0.11.0), companion 1.0.0 (no
 | U10: the version that starts | ✅ region order and the version picker | ✅ `PATCH …/{entryId}` `{"preferredFile"}`, `null` takes it away | ✅ `set_preferred_version` | ✅ Start by default, No preference | the last explicit choice wins, on the MiSTer or over the API; MSU-1 first; `_vnext/companion-preferred-version.md` |
 | U12: export and import of the corrections | – | ☐ `…/export`, `…/import` | ☐ `export_curation`, `import_curation` | ☐ | H11 |
 | U13: order of the sources | ☐ small list in Settings | ☐ `GET /library/sources`, `PUT …/sources/order` | ☐ `list_sources`, `set_source_order` | ☐ | 12.3 |
-| U14: region and language | ✅ Settings, Game data | ◐ only `videoRegion` | ◐ through `update_gui_settings` | ◐ Default region only | 12.4; changes the whole library |
-| U15: system names of the region | ✅ | ☐ `GET /systems` with the regional name | ☐ | ☐ | `sys_key` and folders stay |
+| U14: region and language | ✅ Settings, Game data | ✅ `regionOrder`, `descriptionLanguage`, `picturesFollow` in `/gui/settings` | ✅ through `update_gui_settings` | ◐ Default region only | 12.4; changes the whole library |
+| U15: system names of the region | ✅ | ✅ `name` and `names` of `GET /systems`, `systemName` everywhere | ✅ `list_systems` | ☐ | `sys_key` and folders stay |
 | U16: fetch one kind of data for one game | – | ✅ `…/refresh` with `data` | ✅ `refresh_game` | ◐ Fetch now takes all four kinds | ScreenScraper only |
 | U18: files shown as what they are (disc, character disk) | ☐ labels in the version list | ☐ `PATCH …/files/{fileId}` | ☐ `set_game_file` | ☐ | two packs with one ROM need labels |
 | U20: another cover or screenshot | ◐ box art picker | ◐ box art upload; no candidates, no screenshots | ◐ `set_game_boxart` | ◐ covers | a chosen picture is never replaced by a run |
@@ -1538,8 +1538,8 @@ Additions to 11.3 and 11.4. All new.
 | `GET /library/curation/{entryId}` | files with their role and label; every value with source and region | U14, U18 |
 | `GET /library/curation/{entryId}/media?kind=` | candidates with source and region | U14, U20 |
 | `PUT /games/{uid}/artworks/screenshot` | upload, as for box art | U20 |
-| `GET /systems` | `name` follows the region order, `names` lists the regional names | U15 |
-| `PATCH /gui/settings` | `region_order`, `language`, `art.region_from` | U14 |
+| `GET /systems` | built: `name` and every `systemName` follow the region order, `names` lists the regional names (`eu`, `us`, `jp`); `id` stays | U15 |
+| `PATCH /gui/settings` | built: `regionOrder`, `descriptionLanguage`, `picturesFollow` | U14 |
 
 | MCP tool | Addition | The assistant must |
 |---|---|---|

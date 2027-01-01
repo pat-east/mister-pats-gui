@@ -86,6 +86,15 @@ std::vector<std::string> DbGameDatabase::shownPathsFor(const std::string &key) c
     return paths;
 }
 
+void DbGameDatabase::savedRomIds(const std::string &key, RomIds &ids) const {
+    db::Database *d = database();
+    if (!d) return;
+    for (const db::FileRow &row : db::files(*d, key)) {
+        const size_t id = size_t(row.rootId);
+        if (id < roots_.size() && !roots_[id].empty()) ids[roots_[id] + "/" + row.path] = row.romId;
+    }
+}
+
 GameEntries DbGameDatabase::entriesFor(const std::string &key) const {
     GameEntries out;
     db::Database *d = database();
@@ -122,8 +131,10 @@ std::vector<DatabaseGroup> DbGameDatabase::groupsFor(const std::string &file) co
 
 bool DbGameDatabase::finishCommit() {
     if (!GameDatabase::finishCommit()) return false;   // the scan's result, in the working directory
+    const RomIds known = std::move(knownRomIds_);
+    knownRomIds_.clear();
     db::Database *d = database();
-    if (!d || !dbimport::importGameList(*d, directory_)) {
+    if (!d || !dbimport::importGameList(*d, directory_, db::Progress(), &known)) {
         error_ = "the game list could not be written to the database";
         return false;
     }
@@ -131,7 +142,7 @@ bool DbGameDatabase::finishCommit() {
 }
 
 // The stored list as files, GameDatabase's own change on them, and back.
-bool DbGameDatabase::amend(const std::function<bool(GameDatabase &)> &change) {
+bool DbGameDatabase::amend(const std::function<bool(GameDatabase &)> &change, const std::string &rereadPath, const std::string &rereadSystem) {
     error_.clear();
     db::Database *d = database();
     const std::string directory = directory_ + ".amend";
@@ -139,19 +150,24 @@ bool DbGameDatabase::amend(const std::function<bool(GameDatabase &)> &change) {
     GameDatabase files(directory);
     if (!files.load()) { error_ = files.lastError(); return false; }
     if (!change(files)) { error_ = files.lastError(); return false; }
-    if (!dbimport::importGameList(*d, directory)) { error_ = "the game list could not be written to the database"; return false; }
+    RomIds known;
+    for (const DatabaseSystem &system : files.systems())
+        if (system.key != rereadSystem) savedRomIds(system.key, known);
+    for (auto it = known.begin(); it != known.end();)   // the changed game, and what lies in it when it is a folder or a zip
+        it = !rereadPath.empty() && (it->first == rereadPath || it->first.compare(0, rereadPath.size() + 1, rereadPath + "/") == 0) ? known.erase(it) : std::next(it);
+    if (!dbimport::importGameList(*d, directory, db::Progress(), &known)) { error_ = "the game list could not be written to the database"; return false; }
     load();
     return true;
 }
 
 bool DbGameDatabase::amendArcade(const ArcadeChange &change, bool *changed) {
-    return amend([&](GameDatabase &files) { return files.amendArcade(change, changed); });
+    return amend([&](GameDatabase &files) { return files.amendArcade(change, changed); }, "", "Arcade");
 }
 
 bool DbGameDatabase::amendSystem(const std::string &systemKey, const std::string &gamePath, bool *listed) {
-    return amend([&](GameDatabase &files) { return files.amendSystem(systemKey, gamePath, listed); });
+    return amend([&](GameDatabase &files) { return files.amendSystem(systemKey, gamePath, listed); }, gamePath, "");
 }
 
 bool DbGameDatabase::removeSystemGame(const std::string &systemKey, const std::string &gamePath, bool *removed) {
-    return amend([&](GameDatabase &files) { return files.removeSystemGame(systemKey, gamePath, removed); });
+    return amend([&](GameDatabase &files) { return files.removeSystemGame(systemKey, gamePath, removed); }, gamePath, "");
 }
