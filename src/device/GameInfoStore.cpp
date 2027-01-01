@@ -1,5 +1,6 @@
 #include "GameInfoStore.h"
 #include "RegionOrder.h"
+#include "SourceOrder.h"
 
 #include <cstdlib>
 #include <fstream>
@@ -54,7 +55,7 @@ std::vector<Line> readLines(const std::string &path) {
 
 struct Field { const char *name; std::string Info::*member; };
 const Field kFields[] = {
-    {"overview", &Info::overview}, {"developer", &Info::developer}, {"publisher", &Info::publisher}, {"genre", &Info::genre},
+    {"overview", &Info::overview}, {"title", &Info::title}, {"developer", &Info::developer}, {"publisher", &Info::publisher}, {"genre", &Info::genre},
     {"year", &Info::year},         {"players", &Info::players},     {"rating", &Info::rating},
 };
 
@@ -190,11 +191,23 @@ Info merged(const Info &screenScraper, const Info &theGamesDb) {
     Info out = screenScraper;
     for (const Field &f : kFields)
         if ((out.*(f.member)).empty()) out.*(f.member) = theGamesDb.*(f.member);
+    out.overview.clear();
+    for (const std::string &source : sources::order(sources::Kind::Description)) {
+        const Info &from = source == "thegamesdb" ? theGamesDb : screenScraper;
+        if (from.overview.empty()) continue;
+        out.overview = from.overview;
+        break;
+    }
     return out;
 }
 
 Info fromScreenScraper(const JsonValue &game, const std::string &region) {
     Info info;
+    for (const JsonValue &name : game["noms"].items) {   // the name of the asked region, else the world's, else the first
+        const std::string text = name["text"].asString(), of = name["region"].asString();
+        if (!text.empty() && (info.title.empty() || of == "wor" || of == region)) info.title = keep(plainText(text), 120);
+        if (of == region && !text.empty()) break;
+    }
     info.overview = clipOverview(plainText(byLanguage(game["synopsis"], regions::language().c_str())));
     info.developer = keep(game["developpeur"]["text"].asString(), 120);
     info.publisher = keep(game["editeur"]["text"].asString(), 120);

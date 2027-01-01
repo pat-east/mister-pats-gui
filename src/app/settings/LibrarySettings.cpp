@@ -4,6 +4,7 @@
 
 #include "app/settings/StandardPages.h"
 #include "app/settings/library/LibraryPages.h"
+#include "app/settings/library/SourcePages.h"
 #include "app/settings/library/Values.h"
 
 namespace patsgui {
@@ -17,6 +18,22 @@ PATSGUI_OPTIONS(kRegion, {"settings.opt.useujp", "USA, Europe, JP"}, {"settings.
 static_assert(PATSGUI_COUNT(kRegion) == 6, "one label for every order");
 
 const char *regionOrderKey(const LibraryService &s) { return kRegion[library::codeIndex(library::regionOrders(), s.regionOrder())].key; }
+
+// "Pictures follow" (Game data): the two choices, each with what it does.
+PATSGUI_OPTIONS(kArtRegion, {"settings.opt.artRegion", "Region order"}, {"settings.opt.artFile", "Game file"});
+PATSGUI_OPTIONS(kArtRegionDetail, {"settings.opt.artRegion.detail", "Your region, also for a USA game"},
+     {"settings.opt.artFile.detail", "The region in the file name"});
+
+void openArtRegion(LibraryService &s, PageStack &pages) {
+    ChoiceSpec spec;
+    spec.title = ui::Text::key("settings.library.artregion");
+    for (int i = 0; i < PATSGUI_COUNT(kArtRegion); ++i)
+        spec.items.push_back({ui::Text::key(kArtRegion[i].key), ui::Text::key(kArtRegionDetail[i].key)});
+    spec.current = s.artRegionFromFile() ? 1 : 0;
+    LibraryService *service = &s;
+    spec.onChosen = [service](int index, PageStack &) { service->setArtRegionFromFile(index != 0); };
+    pages.push(std::unique_ptr<SettingsPage>(new ChoicePage(spec)));
+}
 
 // A list to pick from, not a row that steps: every change reads the lists anew, which takes a while.
 void openRegionOrder(LibraryService &s, PageStack &pages) {
@@ -76,6 +93,9 @@ const MenuCategory &table() {
 void strings(ui::Catalog &c) {
     registerTable(c, table());   // the Game data category (GameDataSettings.cpp) registers its own table
     registerOptions(c, kRegion, PATSGUI_COUNT(kRegion));
+    registerOptions(c, kArtRegion, PATSGUI_COUNT(kArtRegion));
+    registerOptions(c, kArtRegionDetail, PATSGUI_COUNT(kArtRegionDetail));
+    library::registerSourceStrings(c);
     library::registerPageStrings(c);
     library::registerPlaylistsStrings(c);
     library::registerGameFoldersStrings(c);
@@ -101,7 +121,6 @@ int LibrarySettings::current(const std::string &rowId) const {
     if (rowId == "library.ss.video") return s->screenScraperEnabled() ? 1 : 0;
     if (rowId == "library.ss.sound") return library::volumeIndex(s->screenScraperVolume());
     if (rowId == "library.language") return library::codeIndex(library::languages(), s->language());
-    if (rowId == "library.artregion") return s->artRegionFromFile() ? 1 : 0;
     if (rowId == "library.ss.delay") return library::delayIndex(s->screenScraperDelay());
     if (rowId == "library.ss.storage") return library::storageIndex(s->screenScraperStorageLimitMb());
     return kNoValue;
@@ -117,7 +136,6 @@ void LibrarySettings::changed(const std::string &rowId, int value) {
     else if (rowId == "library.ss.video") s->setScreenScraperEnabled(value != 0);   // on: forgetAccount + checkAccount; off: preview.stop()
     else if (rowId == "library.ss.sound") s->setScreenScraperVolume(library::volumeAt(value));
     else if (rowId == "library.language") s->setLanguage(library::codeAt(library::languages(), value));
-    else if (rowId == "library.artregion") s->setArtRegionFromFile(value != 0);
     else if (rowId == "library.ss.delay") s->setScreenScraperDelay(library::delayAt(value));
     else if (rowId == "library.ss.storage") s->setScreenScraperStorageLimitMb(library::storageAt(value));
 }
@@ -143,6 +161,7 @@ bool LibrarySettings::update(float deltaSeconds) {
         env().pages.toast(ui::Text::data(ui::format("settings.library.tgdb.works", {tg.text})), 7.0f);
     previousTgdb_ = tg.state;
     setStatus("library.region", ui::Catalog::get().tr(regionOrderKey(*s)));
+    setStatus("library.artregion", ui::Catalog::get().tr(kArtRegion[s->artRegionFromFile() ? 1 : 0].key));
     setStatus("library.ss.account", library::accountValueText(s->account()));
     setStatus("library.ss.user", library::userText(s->screenScraperUser()));
     setStatus("library.ss.password", library::passwordText(s->screenScraperPasswordSet()));
@@ -155,6 +174,8 @@ bool LibrarySettings::activate(const std::string &rowId, PageStack &pages) {
     if (!s) return false;   // no service: the plain first level
     if (rowId == "library.build") { library::openScanIntro(*s, pages); return true; }
     if (rowId == "library.region") { openRegionOrder(*s, pages); return true; }
+    if (rowId == "library.artregion") { openArtRegion(*s, pages); return true; }
+    if (rowId == "library.sources") { library::openDataSources(*s, pages); return true; }
     if (rowId == "library.folders") { library::openGameFolders(*s, pages); return true; }
     if (rowId == "library.boxart") { library::openArtworkOffer(*s, pages); return true; }
     if (rowId == "library.info") { library::openGameInfo(*s, pages); return true; }

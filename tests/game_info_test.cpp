@@ -8,7 +8,9 @@
 #include <string>
 #include <unistd.h>
 
+#include "../src/device/GameFacts.h"
 #include "../src/device/GameInfoStore.h"
+#include "../src/device/SourceOrder.h"
 #include "../src/device/MiniJson.h"
 
 namespace {
@@ -98,6 +100,44 @@ int main() {
     JsonValue none;
     parseJson("{}", none, error);
     check(fromScreenScraper(none, "eu").empty(), "an answer without information gives nothing");
+
+    // The user's order of the sources (SourceOrder.h).
+    {
+        using sources::Kind;
+        const auto text = [](Kind kind) {
+            std::string out;
+            for (const std::string &s : sources::order(kind)) out += s + " ";
+            return out;
+        };
+        sources::reset();
+        check(text(Kind::Title) == "file launchbox screenscraper thegamesdb " && sources::isDefault(Kind::Facts), "the file name is the first title by default");
+        sources::set(Kind::Boxart, {{"launchbox"}, {"thegamesdb"}, {"libretro", false}});
+        check(text(Kind::Boxart) == "thegamesdb screenscraper ", "what delivers nothing is dropped, what is new follows, off is not asked");
+        const auto kept = sources::withShown(sources::complete(Kind::Facts, {}), {{"launchbox"}, {"libretro"}});
+        check(kept[0].source == "launchbox" && kept[1].source == "libretro" && kept[2].source == "screenscraper",
+              "a source that is not listed keeps its place");
+        Info ss, tgdb;
+        ss.overview = "SS";
+        tgdb.overview = "TGDB";
+        check(merged(ss, tgdb).overview == "SS", "the description of ScreenScraper comes first by default");
+        sources::set(Kind::Description, {{"thegamesdb"}});
+        check(merged(ss, tgdb).overview == "TGDB", "the user's order decides");
+        sources::set(Kind::Description, {{"thegamesdb", false}, {"screenscraper", false}});
+        check(merged(ss, tgdb).overview.empty() && sources::order(Kind::Description).empty(), "with every source off there is no description");
+        GameMeta a, b, out;
+        a.year = "1990";
+        b.year = "1991";
+        b.rating = "4.0";
+        b.ratingVotes = "100";
+        gamefacts::Answers answers;
+        answers.libretro = &a;
+        answers.launchBox = &b;
+        sources::reset();
+        check(gamefacts::resolve(answers, out) && out.year == "1990" && out.rating == "4.0", "facts: libretro first, the rating from LaunchBox");
+        sources::set(Kind::Facts, {{"launchbox"}});
+        check(gamefacts::resolve(answers, out) && out.year == "1991", "facts: the other way round");
+        sources::reset();
+    }
 
     std::system(("rm -rf '" + dir + "'").c_str());
     std::printf("\n%s\n", failures ? "FAILURES" : "all checks passed");

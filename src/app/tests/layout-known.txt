@@ -3,20 +3,17 @@ layout: c240-first-overview.noassets: overlap: "You can start playing now." at 2
 layout: c240-first-overview.nocovers: elided: "Read your full libra..." at 204,138 110x14
 layout: c240-first-overview.nogames: elided: "Read your full libra..." at 204,138 110x14
 layout: c240-gate-kiosk: elided: "Settings are loc..." at 255,80 129x19
-layout: c240-long-library_cores.list-60: elided: "Pick the files to install. Files that are not installed or changed differ fr..." at 125,69 385x14
 layout: c240-long-library_cores.list-60: overlap: "Search connected drives for games and save a list the menus can load quickly. Run this after adding or" at 30,179 554x14 with "30 selected  ·  23 cores + 7 MRAs  ·  download: 53.2 MB" at 125,178
 layout: c240-look-contrast-controllers_wizard: elided: "Clear controll..." at 20,134 81x14
 layout: c240-look-contrast-controllers_wizard: elided: "Daemonbite a..." at 20,108 81x14
 layout: c240-look-contrast-controllers_wizard: elided: "Daemonbite a..." at 20,95 81x14
 layout: c240-look-contrast-controllers_wizard: elided: "Mapping pe..." at 20,147 72x14
-layout: c240-look-contrast-library_cores.list: elided: "Pick the files to install. Files that are not installed or changed differ fr..." at 125,69 385x14
 layout: c240-look-contrast-library_cores.list: overlap: "Search connected drives for games and save a list the menus can load quickly. Run this after adding or" at 30,179 554x14 with "12 selected  ·  9 cores + 3 MRAs  ·  download: 20.7 MB" at 125,178
 layout: c240-look-contrast-updates_confirm: overlap: "When on, check GitHub for a newer GUI after startup once Internet is available." at 30,179 420x14 with "line that wraps over the width of the" at 202,179
 layout: c240-look-light-controllers_wizard: elided: "Clear controll..." at 20,134 81x14
 layout: c240-look-light-controllers_wizard: elided: "Daemonbite a..." at 20,108 81x14
 layout: c240-look-light-controllers_wizard: elided: "Daemonbite a..." at 20,95 81x14
 layout: c240-look-light-controllers_wizard: elided: "Mapping pe..." at 20,147 72x14
-layout: c240-look-light-library_cores.list: elided: "Pick the files to install. Files that are not installed or changed differ fr..." at 125,69 385x14
 layout: c240-look-light-library_cores.list: overlap: "Search connected drives for games and save a list the menus can load quickly. Run this after adding or" at 30,179 554x14 with "12 selected  ·  9 cores + 3 MRAs  ·  download: 20.7 MB" at 125,178
 layout: c240-look-light-updates_confirm: overlap: "When on, check GitHub for a newer GUI after startup once Internet is available." at 30,179 420x14 with "line that wraps over the width of the" at 202,179
 layout: c240-look-pseudo-controllers_wizard: elided: "[!! çļéáŕ çöñţŕ..." at 20,134 81x14
@@ -33,7 +30,6 @@ layout: c240-look-pseudo-library_cores.list: elided: "[!! áŕçáðé çöŕé 
 layout: c240-look-pseudo-library_cores.list: elided: "[!! áŕçáðé çöŕé ~~~ ~~~ !!][!!  ·  !!]_Arcade/cores/Example2_2..." at 138,147 256x11
 layout: c240-look-pseudo-library_cores.list: elided: "[!! çĥéçķéð 2 míñúţéš ..." at 388,53 127x14
 layout: c240-look-pseudo-library_cores.list: elided: "[!! çöŕé áñð mŕá úþðáţéš ~~~ ~~~..." at 125,30 252x19
-layout: c240-look-pseudo-library_cores.list: elided: "[!! þíçķ ţĥé ƒíļéš ţö íñšţáļļ. ƒíļéš ţĥáţ áŕé ñöţ íñšţáļļéð öŕ çĥáñĝéð ðíƒƒé..." at 125,69 389x14
 layout: c240-look-pseudo-library_cores.list: overlap: "[!! çĥáñĝéð ~~~ !!]" at 465,52 97x14 with "[!! çĥéçķéð 2 míñúţéš ..." at 388,53
 layout: c240-look-pseudo-library_cores.list: overlap: "[!! šéáŕçĥ çöññéçţéð ðŕívéš ƒöŕ ĝáméš áñð šávé á ļíšţ ţĥé méñúš çáñ ļöáð qúíçķļý. ŕúñ ţĥíš áƒţéŕ áððíñĝ öŕ" at 30,179 567x14 with "[!! 12 šéļéçţéð  ·  [!! [!! 9 çöŕéš ~~~ !!] + [!! 3 mŕáš ~~~ !!]  ·  ðöŵñļöáð: 20...." at 125,178
 layout: c240-look-pseudo-library_cores.list: overlap: "[!! úþ ţö ðáţé ~~~ !!]" at 351,52 106x14 with "[!! çĥéçķéð 2 míñúţéš ..." at 388,53
@@ -49,7 +45,6 @@ layout: c240-look-text130-controllers_wizard: elided: "Example ..." at 20,67 73x
 layout: c240-look-text130-controllers_wizard: elided: "Mappin..." at 20,145 63x18
 layout: c240-look-text130-library_cores.list: elided: "Arcade core · _Arcade/cores/Example1_2026010..." at 138,120 266x14
 layout: c240-look-text130-library_cores.list: elided: "Checked 2 minut..." at 388,58 127x18
-layout: c240-look-text130-library_cores.list: elided: "Pick the files to install. Files that are not installed or c..." at 125,78 383x18
 layout: c240-look-text130-library_cores.list: overlap: "Search connected drives for games and save a list the menus can load quickly. Run" at 30,167 573x18 with "12 selected  ·  9 cores + 3 MRAs  ·  download: 20.7 MB" at 125,170
 layout: c240-look-text130-library_scan.working: overlap: "Search connected drives for games and save a list the menus can load quickly. Run" at 30,167 573x18 with "Running for 0:00" at 274,174
 layout: c240-look-text130-standard_choice: overlap: "Search connected drives for games and save a list the menus can load quickly. Run" at 30,167 573x18 with "Europe" at 224,162
@@ -90,12 +85,10 @@ layout: c240-page-help_keyboard: overlap: "The keys of a physical keyboard and t
 layout: c240-page-help_keyboard: overlap: "The keys of a physical keyboard and the controller button each one stands for. A keyboard is enough to" at 30,179 562x14 with "Page up / down, Tab" at 161,173
 layout: c240-page-help_keyboard: overlap: "Y, Z" at 161,110 19x14 with "Ctrl + Left / Right" at 161,119
 layout: c240-page-help_keyboard: overlap: "Y: cycle the view" at 276,110 91x14 with "L1 / R1: previous / next tab" at 276,119
-layout: c240-page-help_report: elided: "Found a bug or a feature is miss..." at 196,62 248x19
 layout: c240-page-help_report: overlap: "The keys of a physical keyboard and the controller button each one stands for. A keyboard is enough to" at 30,179 562x14 with "github.com/pat-east/mister-pats-gui/issues" at 201,186
 layout: c240-page-help_support: overlap: "The keys of a physical keyboard and the controller button each one stands for. A keyboard is enough to" at 30,179 562x14 with "https://www.patreon.com/misterpatsgui" at 211,178
 layout: c240-page-interface_consoles: elided: "Sega Master Syst..." at 26,136 103x14
 layout: c240-page-library_cores.failed: overlap: "Search connected drives for games and save a list the menus can load quickly. Run this after adding or" at 30,179 554x14 with "Details: The official update list could not be" at 125,180
-layout: c240-page-library_cores.list: elided: "Pick the files to install. Files that are not installed or changed differ fr..." at 125,69 385x14
 layout: c240-page-library_cores.list: overlap: "Search connected drives for games and save a list the menus can load quickly. Run this after adding or" at 30,179 554x14 with "12 selected  ·  9 cores + 3 MRAs  ·  download: 20.7 MB" at 125,178
 layout: c240-page-library_cores.review: elided: "_Arcade/cores/Example1_20260101..." at 125,164 199x14
 layout: c240-page-library_extragames: elided: "games/kinst/ki..." at 354,51 87x14
@@ -109,11 +102,11 @@ layout: c240-page-library_ss.user: elided: "Sym..." at 200,151 28x11
 layout: c240-page-library_ss.user: overlap: "Search connected drives for games and save a list the menus can load quickly. Run this after adding or" at 30,179 554x14 with "The user name of your ScreenScraper account" at 195,172
 layout: c240-page-library_tgdb.key: elided: "S..." at 200,140 14x11
 layout: c240-page-library_tgdb.key: elided: "Sym..." at 200,151 28x11
-layout: c240-page-library_tgdb.key: overlap: "Search connected drives for games and save a list the menus can load quickly. Run this after adding or" at 30,179 554x14 with "Your key from thegamesdb.net. Leave it empty and press Done to remove the key" at 103,172
+layout: c240-page-library_tgdb.key: overlap: "Search connected drives for games and save a list the menus can load quickly. Run this after adding or" at 30,179 554x14 with "Key from thegamesdb.net. Empty removes it." at 200,172
 layout: c240-page-retroachievements_cores: elided: "Checking RetroAchievem..." at 220,50 195x19
 layout: c240-page-retroachievements_signin: elided: "S..." at 200,140 14x11
 layout: c240-page-retroachievements_signin: elided: "Sym..." at 200,151 28x11
-layout: c240-page-retroachievements_signin: overlap: "Starts games with the RetroAchievements cores so that your achievements are tracked. It needs a" at 30,179 526x14 with "The user name of your RetroAchievements account" at 182,172
+layout: c240-page-retroachievements_signin: overlap: "Track achievements. Needs an account and the cores below. Off: normal cores." at 30,179 422x14 with "The user name of your RetroAchievements account" at 182,172
 layout: c240-page-standard_text: elided: "S..." at 200,140 14x11
 layout: c240-page-standard_text: elided: "Sym..." at 200,151 28x11
 layout: c240-page-standard_text.masked: elided: "S..." at 200,140 14x11
@@ -121,7 +114,6 @@ layout: c240-page-standard_text.masked: elided: "Sym..." at 200,151 28x11
 layout: c240-page-standard_viewer.loading: elided: "Loading the full changelog..." at 242,134 154x14
 layout: c240-page-system_main: elided: "Asking GitHub for the newest releas..." at 220,80 200x14
 layout: c240-page-system_wifi.country: elided: "..." at 210,128 9x11
-layout: c240-page-system_wifi.country: elided: "MiSTer did not report your country. Enter ..." at 202,77 235x14
 layout: c240-page-system_wifi.country: elided: "Sy..." at 211,139 20x11
 layout: c240-page-system_wifi.password: elided: "..." at 210,128 9x11
 layout: c240-page-system_wifi.password: elided: "Sy..." at 211,139 20x11
@@ -167,15 +159,12 @@ layout: c480-first-welcome: overlap: "Home" at 32,51 79x37 with "Welcome" at 83,
 layout: c480-first-working: elided: "Example system D · Platform · 1999 · 1-2..." at 283,396 312x20
 layout: c480-first-working: overlap: "Home" at 32,51 79x37 with "Jump Start" at 83,63
 layout: c480-gate-kiosk: elided: "Settings are loc..." at 190,116 250x37
-layout: c480-long-library_cores.list-60: elided: "Pick the files to install. Files that are not installed or changed differ from the ..." at 17,110 601x20
 layout: c480-look-contrast-controllers_wizard: overlap: "Controllers" at 32,51 156x37 with "Button mapping" at 83,63
-layout: c480-look-contrast-library_cores.list: elided: "Pick the files to install. Files that are not installed or changed differ from the ..." at 17,110 601x20
 layout: c480-look-contrast-library_scan.working: overlap: "Settings" at 32,51 121x37 with "Build game list" at 83,63
 layout: c480-look-contrast-system_discinstall.failed: overlap: "Settings" at 32,51 121x37 with "Install Disc cores" at 83,63
 layout: c480-look-contrast-system_wifi.networks: overlap: "Settings" at 32,51 121x37 with "Connect to Wi-Fi" at 83,63
 layout: c480-look-contrast-updates_confirm: overlap: "When on, check GitHub for a newer GUI after startup once Internet is" at 46,348 526x20 with "• Example change five" at 83,359
 layout: c480-look-light-controllers_wizard: overlap: "Controllers" at 32,51 156x37 with "Button mapping" at 83,63
-layout: c480-look-light-library_cores.list: elided: "Pick the files to install. Files that are not installed or changed differ from the ..." at 17,110 601x20
 layout: c480-look-light-library_scan.working: overlap: "Settings" at 32,51 121x37 with "Build game list" at 83,63
 layout: c480-look-light-system_discinstall.failed: overlap: "Settings" at 32,51 121x37 with "Install Disc cores" at 83,63
 layout: c480-look-light-system_wifi.networks: overlap: "Settings" at 32,51 121x37 with "Connect to Wi-Fi" at 83,63
@@ -193,7 +182,6 @@ layout: c480-look-pseudo-library_cores.list: elided: "[!! áŕçáðé çöŕé 
 layout: c480-look-pseudo-library_cores.list: elided: "[!! çĥéçķéð 2 míñúţéš áĝ..." at 425,86 198x20
 layout: c480-look-pseudo-library_cores.list: elided: "[!! çöñšöļé çöŕé ~~~ ~~~ !!][!!  ·  !!]_Console/Example7..." at 43,324 344x17
 layout: c480-look-pseudo-library_cores.list: elided: "[!! çöŕé áñð mŕá úþðáţéš ..." at 17,41 376x37
-layout: c480-look-pseudo-library_cores.list: elided: "[!! þíçķ ţĥé ƒíļéš ţö íñšţáļļ. ƒíļéš ţĥáţ áŕé ñöţ íñšţáļļéð öŕ çĥáñĝéð ðíƒƒéŕ ƒŕöm ..." at 17,110 602x20
 layout: c480-look-pseudo-library_cores.list: offscreen: "[!! çĥáñĝéð ~~~ !!]" at 516,85 137x20
 layout: c480-look-pseudo-library_cores.list: overlap: "[!! çĥáñĝéð ~~~ !!]" at 516,85 137x20 with "[!! çĥéçķéð 2 míñúţéš áĝ..." at 425,86
 layout: c480-look-pseudo-library_cores.list: overlap: "[!! çļöšé ~~~ !!]" at 312,451 93x17 with "[!! ñéţŵöŕķ ~~~ !!]" at 248,461
@@ -255,7 +243,6 @@ layout: c480-look-text130-library_cores.list: elided: "Arcade core · _Arcade/co
 layout: c480-look-text130-library_cores.list: elided: "Arcade core · _Arcade/cores/Example4_2026..." at 43,262 355x20
 layout: c480-look-text130-library_cores.list: elided: "Arcade core · _Arcade/cores/Example5_20260101.rbf ·..." at 43,304 423x20
 layout: c480-look-text130-library_cores.list: elided: "Checked 2 minute..." at 431,94 192x26
-layout: c480-look-text130-library_cores.list: elided: "Pick the files to install. Files that are not installed or change..." at 17,124 602x26
 layout: c480-look-text130-library_cores.list: offscreen: "192.168.1.20" at 336,461 93x20
 layout: c480-look-text130-library_cores.list: offscreen: "Network" at 252,461 65x20
 layout: c480-look-text130-library_cores.list: offscreen: "v0.9.1" at 448,461 44x20
@@ -301,12 +288,11 @@ layout: c480-page-controllers_test: elided: "Analog..." at 206,363 65x20
 layout: c480-page-controllers_test: elided: "Analog..." at 366,363 65x20
 layout: c480-page-controllers_wizard: overlap: "Controllers" at 32,51 156x37 with "Button mapping" at 83,63
 layout: c480-page-help_keyboard: elided: "B: back (hold: remove from Recently pla..." at 251,172 317x20
-layout: c480-page-help_report: elided: "Found a bug or a feature is missi..." at 78,74 483x37
 layout: c480-page-library_artwork.done: overlap: "Settings" at 32,51 121x37 with "Prepare box art" at 83,63
+layout: c480-page-library_artwork.existing: overlap: "Settings" at 32,51 121x37 with "Prepare box art" at 83,63
 layout: c480-page-library_artwork.offer: overlap: "Settings" at 32,51 121x37 with "Prepare box art" at 83,63
 layout: c480-page-library_artwork.stopped: overlap: "Settings" at 32,51 121x37 with "Prepare box art" at 83,63
 layout: c480-page-library_artwork.working: overlap: "Settings" at 32,51 121x37 with "Prepare box art" at 83,63
-layout: c480-page-library_cores.list: elided: "Pick the files to install. Files that are not installed or changed differ from the ..." at 17,110 601x20
 layout: c480-page-library_extragames: elided: "19..." at 170,106 29x20
 layout: c480-page-library_extragames: elided: "19..." at 170,125 29x20
 layout: c480-page-library_extragames: elided: "CR..." at 249,88 28x17
@@ -330,7 +316,6 @@ layout: c480-page-library_scan.working: overlap: "Settings" at 32,51 121x37 with
 layout: c480-page-library_ss.password: elided: "Sh..." at 73,260 28x17
 layout: c480-page-library_ss.user: elided: "Sh..." at 73,260 28x17
 layout: c480-page-library_tgdb.key: elided: "Sh..." at 73,260 28x17
-layout: c480-page-library_tgdb.key: elided: "Your key from thegamesdb.net. Leave it empty and press Done to remove t..." at 26,324 588x20
 layout: c480-page-retroachievements_cores: elided: "Checking RetroAchieveme..." at 120,100 396x37
 layout: c480-page-retroachievements_signin: elided: "Sh..." at 73,260 28x17
 layout: c480-page-standard_text: elided: "Sh..." at 73,260 28x17
@@ -365,7 +350,6 @@ layout: c480-page-system_timezone: overlap: "Settings" at 32,51 121x37 with "Tim
 layout: c480-page-system_timezone.city: overlap: "Settings" at 32,51 121x37 with "Time zone" at 83,63
 layout: c480-page-system_timezone.failed: overlap: "Settings" at 32,51 121x37 with "Time zone" at 83,63
 layout: c480-page-system_timezone.nolist: overlap: "Settings" at 32,51 121x37 with "Time zone" at 83,63
-layout: c480-page-system_wifi.country: elided: "MiSTer did not report your country. Enter its two-letter cou..." at 83,135 469x20
 layout: c480-page-system_wifi.country: elided: "Sh..." at 88,229 28x17
 layout: c480-page-system_wifi.country: overlap: "Settings" at 32,51 121x37 with "Connect to Wi-Fi" at 83,63
 layout: c480-page-system_wifi.failed: overlap: "Settings" at 32,51 121x37 with "Connect to Wi-Fi" at 83,63
@@ -573,7 +557,6 @@ layout: pseudo-page-system_bios.error: elided: "[!! ţímé žöñé ..." at 700
 layout: pseudo-page-system_mister.undone: elided: "[!! míšţéŕ máíñ ~..." at 700,376 177x27
 layout: pseudo-page-system_mister.undone: elided: "[!! ţímé žöñé ..." at 700,888 146x27
 layout: pseudo-page-system_wifi.country: elided: "[!! ðéļéţé ~~~..." at 767,581 125x22
-layout: pseudo-page-system_wifi.country: elided: "[!! míšţéŕ ðíð ñöţ ŕéþöŕţ ýöúŕ çöúñţŕý. éñţéŕ íţš ţŵö-ļéţţéŕ çöúñţŕý çöðé, ƒöŕ éxámþļé úš. ~~~ ~~~ ~~~ ~..." at 428,318 1060x27
 layout: pseudo-page-system_wifi.country: elided: "[!! šĥí..." at 443,531 59x22
 layout: pseudo-page-system_wifi.country: elided: "[!! šýmßöļš ~..." at 445,581 119x22
 layout: pseudo-page-system_wifi.password: elided: "[!! ðéļéţé ~~~..." at 767,581 125x22
@@ -722,4 +705,3 @@ layout: text130-page-controllers_bluetooth: elided: "Connect new controller via 
 layout: text130-page-controllers_list: elided: "Connect new controller via Bluet..." at 90,787 452x34
 layout: text130-page-controllers_test: elided: "Analog rig..." at 1071,852 153x34
 layout: text130-page-controllers_wizard: elided: "Connect new controller via Bluet..." at 90,787 452x34
-layout: text130-page-system_wifi.country: elided: "MiSTer did not report your country. Enter its two-letter country code, for exam..." at 428,331 1064x34

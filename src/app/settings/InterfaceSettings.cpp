@@ -67,16 +67,14 @@ const MenuCategory &table() {
             toggle("interface.boxart", "Show box art", "Show or hide cover pictures while browsing games.", true),
             [] {
                 MenuRow r = enabledWhen(toggle("interface.screenshots", "Show screenshots in game options",
-                                               "Show the row of screenshots in the game options. Turn it Off to give the rest of the panel more room. "
-                                               "Always off on the CRT displays, where there is little of it.", true), Cond::FullDisplay);
+                                               "Screenshots in the game options. Off gives the rest more room. Never on CRT.", true), Cond::FullDisplay);
                 r.disabledValue = "settings.value.crtOff";
                 r.reason = "The CRT displays have no room for it.";
                 return r;
             }(),
             [] {
-                MenuRow r = enabledWhen(toggle("interface.descriptions", "Show available descriptions in game options",
-                                               "Show a game's description below its picture in the game options. It comes from TheGamesDB or ScreenScraper.fr, "
-                                               "so one of them has to be set up. Always off on the CRT displays.", false), Cond::FullDisplay);
+                MenuRow r = enabledWhen(toggle("interface.descriptions", "Descriptions in game options",
+                                               "Description below the picture. Needs TheGamesDB or ScreenScraper. Never on CRT.", false), Cond::FullDisplay);
                 r.disabledValue = "settings.value.crtOff";
                 r.reason = "The CRT displays have no room for it.";
                 return r;
@@ -87,7 +85,7 @@ const MenuCategory &table() {
             // "Menu sounds" are switched off for 0.9.0 (owner decision 2026-11-24: the tick came much too late); the row, the
             // navigation / tab change / game launch sounds and their code stay for a later release.
             cycle("interface.gameview", "Game view",
-                  "Choose one view for every tab, or Individual to remember a separate view for Home, Favorites, Consoles and Games. Press Y while browsing to change that tab's view.",
+                  "One view for all tabs, or one per tab. Y changes it while browsing.",
                   kGameView, PATSGUI_COUNT(kGameView)),
         };
         return iface;

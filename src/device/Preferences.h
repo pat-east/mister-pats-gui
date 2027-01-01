@@ -3,6 +3,7 @@
 #include "GameFolders.h"
 #include <string>
 #include <vector>
+#include <vector>
 
 #include "Paths.h"
 
@@ -11,6 +12,8 @@ enum class TabDisplay { Names, Icons, Both };
 // A handful of on/off toggles for parts of the interface someone might not want to see.
 // One flat file, one line per value that differs from its default, so a fresh install
 // needs no file at all and adding a future toggle needs no migration.
+namespace sources { struct Item; enum class Kind; }
+
 class Preferences {
 public:
     bool load(const std::string &file = kDefaultFile);
@@ -112,6 +115,9 @@ public:
     void setScreenScraperVolume(int percent);
     int screenScraperDelay() const { return screenScraperDelay_; }          // seconds, 5..30 step 5
     void setScreenScraperDelay(int seconds);
+    // The order of the sources of one kind of data (SourceOrder.h), kept in the database. An empty list restores the default.
+    void setSourceOrder(sources::Kind kind, const std::vector<sources::Item> &items);
+
     // The order of the regions (RegionOrder.h): "us,eu,jp" and the other five. The ScreenScraper region is its first one.
     const std::string &regionOrder() const { return regionOrder_; }
     void setRegionOrder(const std::string &order);

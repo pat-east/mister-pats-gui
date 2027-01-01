@@ -11,6 +11,10 @@ namespace patsgui { struct SettingsServices; }
 namespace apigui {
 
 // GET /gui/settings.
+// The order of the data sources per kind (docs/CURATION.md, 12.3).
+int sourcesGet(patsgui::SettingsServices *services, std::string &body);
+int sourcesPut(patsgui::SettingsServices *services, const std::string &args, std::string &body, bool &changed);
+
 int settingsGet(Context &context, patsgui::SettingsServices *services, std::string &body);
 // PATCH /gui/settings: every field is checked first, then all are applied (a bad one changes nothing). `args` is the request body.
 // `changed` says whether the screen has to draw again.

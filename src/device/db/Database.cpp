@@ -297,7 +297,61 @@ std::string gameOfPath(Database &d, const std::vector<Root> &roots, const std::s
     return s.row() ? s.textAt(0) : std::string();
 }
 
+// The file's row and game; false when the database does not have the file.
+bool fileOfPath(Database &d, const std::string &path, long long &file, std::string &game) {
+    const std::pair<std::string, std::string> at = split(roots(d), path);
+    if (at.first.empty()) return false;
+    Statement s(d, "SELECT gfl_id, gfl_gam_id FROM tbl_game_file WHERE gfl_rot_id = ? AND gfl_path = ? LIMIT 1");
+    s.text(at.first).text(at.second);
+    if (!s.row()) return false;
+    file = s.numberAt(0);
+    game = s.textAt(1);
+    return true;
+}
+
 }  // namespace
+
+bool coverOf(Database &d, const std::string &path, Cover &out) {
+    Lock lock(d.mutex);
+    long long file = 0;
+    std::string game;
+    if (!fileOfPath(d, path, file, game)) return false;
+    Statement s(d, "SELECT gmd_source, gmd_region, gmd_chosen FROM tbl_game_media WHERE gmd_kind = 'boxart' AND gmd_seq = ?");
+    s.number(file);
+    if (!s.row()) return false;
+    out = {s.textAt(0), s.textAt(1), s.numberAt(2) != 0};
+    return true;
+}
+
+// One row per game file: gmd_seq is the file's id, so that games merged later do not collide.
+bool setCover(Database &d, const std::string &path, const Cover &cover) {
+    Transaction transaction(d, true);
+    long long file = 0;
+    std::string game;
+    if (!transaction.ok() || !fileOfPath(d, path, file, game)) return false;
+    bool ok = Statement(d, "DELETE FROM tbl_game_media WHERE gmd_kind = 'boxart' AND gmd_seq = ?").number(file).run();
+    ok = Statement(d, "INSERT INTO tbl_game_media (gmd_gam_id, gmd_kind, gmd_seq, gmd_source, gmd_region, gmd_chosen) VALUES (?, 'boxart', ?, ?, ?, ?)")
+             .text(game).number(file).text(cover.source).text(cover.region).number(cover.chosen ? 1 : 0).run() && ok;
+    for (const char *region : {"eu", "us", "jp"}) ok = setProp(d, "cover_none", std::to_string(file), region, "") && ok;
+    return ok && transaction.commit();
+}
+
+bool coverNoneSince(Database &d, const std::string &path, const std::string &region, long long since) {
+    Lock lock(d.mutex);
+    long long file = 0;
+    std::string game;
+    if (!fileOfPath(d, path, file, game)) return false;
+    const std::string at = prop(d, "cover_none", std::to_string(file), region);
+    return !at.empty() && std::atoll(at.c_str()) >= since;
+}
+
+bool setCoverNone(Database &d, const std::string &path, const std::string &region, long long when) {
+    Lock lock(d.mutex);
+    long long file = 0;
+    std::string game;
+    if (!fileOfPath(d, path, file, game)) return false;
+    return setProp(d, "cover_none", std::to_string(file), region, std::to_string(when));
+}
 
 // The position in the result is the root's number; a number without a drive is an empty entry.
 std::vector<Root> roots(Database &d) {
@@ -337,6 +391,25 @@ std::vector<System> systems(Database &d) {
     std::vector<System> out;
     for (const auto &entry : ordered) out.push_back(entry.second);
     return out;
+}
+
+std::map<std::string, std::vector<std::string>> skippedFolders(Database &d) {
+    std::map<std::string, std::vector<std::string>> out;
+    for (const auto &system : propsOf(d, "skip_folder"))
+        for (const auto &folder : system.second) out[system.first].push_back(folder.first);
+    return out;
+}
+
+bool setSkippedFolders(Database &d, const std::string &system, const std::vector<std::string> &folders) {
+    Transaction transaction(d, true);
+    if (!transaction.ok()) return false;
+    const auto before = skippedFolders(d);
+    const auto found = before.find(system);
+    bool ok = true;
+    if (found != before.end())
+        for (const std::string &folder : found->second) ok = setProp(d, "skip_folder", system, folder, "") && ok;
+    for (const std::string &folder : folders) ok = setProp(d, "skip_folder", system, folder, "1") && ok;
+    return ok && transaction.commit();
 }
 
 std::vector<Group> groups(Database &d, const std::string &catalogue) {
@@ -1317,6 +1390,25 @@ bool removeList(Database &d, const std::string &listId) {
 
 // A version choice is the preferred file of a game (with the names the choice was made under). A file no game list knows is kept under
 // the system and title, scope "version".
+std::map<std::string, std::vector<SourceRow>> sourceOrders(Database &d) {
+    std::map<std::string, std::vector<SourceRow>> out;
+    Statement s(d, "SELECT spr_kind, spr_source, spr_enabled FROM tbl_source_priority ORDER BY spr_kind, spr_priority");
+    while (s.row()) out[s.textAt(0)].push_back({s.textAt(1), s.numberAt(2) != 0});
+    return out;
+}
+
+bool writeSourceOrder(Database &d, const std::string &kind, const std::vector<SourceRow> &rows) {
+    Transaction transaction(d, true);
+    if (!transaction.ok()) return false;
+    Statement drop(d, "DELETE FROM tbl_source_priority WHERE spr_kind = ?");
+    if (!drop.text(kind).run()) return false;
+    Statement add(d, "INSERT INTO tbl_source_priority (spr_kind, spr_source, spr_priority, spr_enabled) VALUES (?, ?, ?, ?)");
+    long long priority = 0;
+    for (const SourceRow &row : rows)
+        if (!add.text(kind).text(row.source).number(++priority).number(row.on ? 1 : 0).run()) return false;
+    return transaction.commit();
+}
+
 std::vector<VersionRow> versionChoices(Database &d) {
     std::vector<VersionRow> out;
     for (auto &game : propsOf(d, "game"))

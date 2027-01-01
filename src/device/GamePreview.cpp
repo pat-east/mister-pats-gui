@@ -1,5 +1,7 @@
 #include "GamePreview.h"
+#include "SourceOrder.h"
 
+#include <ctime>
 #include <chrono>
 #include <cmath>
 
@@ -117,7 +119,7 @@ void GamePreview::focus(const GameSystem *system, const Game *game) {
     }
     // Keyed by title: another ROM version of the same game, or the Game options panel opened for
     // the game the list has selected, keeps what is already running instead of restarting it.
-    const std::string key = system->dbKey + "|" + ScreenScraperService::storeKey(ScreenScraperNames::titleKey(game->name), ref_.gameId);
+    const std::string key = system->dbKey + "|" + ScreenScraperService::storeKey(ScreenScraperNames::titleKey(game->name), ref_.gameId) + (ref_.none ? "|none" : "");
     if (key == key_) return;   // the same game: nothing to restart
     begin(system, game);
 }
@@ -125,7 +127,7 @@ void GamePreview::focus(const GameSystem *system, const Game *game) {
 void GamePreview::begin(const GameSystem *system, const Game *game) {
     player_.stop();
     service_.cancel();
-    key_ = system->dbKey + "|" + ScreenScraperService::storeKey(ScreenScraperNames::titleKey(game->name), ref_.gameId);
+    key_ = system->dbKey + "|" + ScreenScraperService::storeKey(ScreenScraperNames::titleKey(game->name), ref_.gameId) + (ref_.none ? "|none" : "");
     systemKey_ = system->dbKey;
     systemId_ = ref_.gameId > 0 ? ref_.platformId : ScreenScraperNames::systemId(system->dbKey);
     searchTitle_ = ScreenScraperNames::searchTitle(game->name);
@@ -140,12 +142,32 @@ void GamePreview::begin(const GameSystem *system, const Game *game) {
     const std::string storeKey = ScreenScraperService::storeKey(titleKey_, ref_.gameId);
     const std::string wantedRef = ref_.gameId > 0 ? std::to_string(ref_.gameId) : std::string();
     const bool loaded = GameInfoStore::load(GameInfoStore::directory(), infoKey_, GameInfoStore::Source::ScreenScraper, storedInfo);
+    if (ref_.none) {   // the user's: not at ScreenScraper. What was fetched for another game goes, nothing is asked.
+        if (loaded && !storedInfo.empty()) {
+            GameInfoStore::Info gone;
+            gone.reference = "none";
+            GameInfoStore::save(GameInfoStore::directory(), infoKey_, GameInfoStore::Source::ScreenScraper, gone,
+                                static_cast<long long>(std::time(nullptr)));
+        }
+        infoPending_ = false;
+        setMode(Mode::Known, "No video found");
+        return;
+    }
     // Missing, or of another game than the one asked for now.
     infoPending_ = systemId_ > 0 && !titleKey_.empty() && !(loaded && storedInfo.reference == wantedRef) &&
         !(service_.cache().find(systemKey_, storeKey, storedResult) && storedResult.status == ScreenScraperResult::Status::NoGame &&
           storedInfo.reference == wantedRef);
+    const bool infoWanted = sources::on(sources::Kind::Description, "screenscraper") || sources::on(sources::Kind::Facts, "screenscraper") ||
+        sources::on(sources::Kind::Rating, "screenscraper") || sources::on(sources::Kind::Title, "screenscraper");
+    infoPending_ = infoPending_ && infoWanted;
     infoRemaining_ = float(preferences_.screenScraperDelay());
     if (titleKey_.empty()) { mode_ = Mode::Off; key_.clear(); setText(""); return; }
+
+    // Video switched off in Data sources: no countdown and no video, the information is still looked up.
+    if (!sources::on(sources::Kind::Video, "screenscraper")) {
+        setMode(Mode::Known, "");
+        return;
+    }
 
     // A stored "no video" answer is shown at once: nothing will play, so no countdown.
     ScreenScraperResult stored;

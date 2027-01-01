@@ -182,7 +182,7 @@ bool GameDatabase::exists() const {
 
 size_t GameDatabase::totalGames() const {
     size_t total = 0;
-    for (const DatabaseSystem &system : systems_) total += system.count;
+    for (const DatabaseSystem &system : systems_) total += system.shown();
     return total;
 }
 

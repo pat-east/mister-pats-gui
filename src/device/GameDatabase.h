@@ -18,6 +18,8 @@ struct DatabaseSystem {
     std::string core;    // e.g. "_Console/PSX"
     std::string dir;     // the directory the games were found in
     size_t count = 0;    // games recorded
+    size_t skipped = 0;  // of them in folders the user leaves out (SkippedFolders.h)
+    size_t shown() const { return count > skipped ? count - skipped : 0; }
     bool discBased = false;
 };
 

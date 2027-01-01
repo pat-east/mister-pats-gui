@@ -26,7 +26,7 @@ const MenuCategory &table() {
             action("help.support", "Support this project",
                    "Open source, and it stays that way. Support me by recommending the project. I post about updates and MiSTer on Patreon.",
                    "New in the new GUI"),
-            action("help.report", "Found a bug or a feature is missing?",
+            action("help.report", "Bugs and ideas",
                    "I am happy about every report, whatever it is about. Just open an issue on GitHub.",
                    "New in the new GUI"),
         };
@@ -195,7 +195,7 @@ private:
 void strings(ui::Catalog &c) {
     registerTable(c, table());
     c.set("settings.help.support.title", "Support this project");
-    c.set("settings.help.report.title", "Found a bug or a feature is missing?");
+    c.set("settings.help.report.title", "Bugs and ideas");
     c.set("settings.help.report.text", "Every report is welcome. Open an issue:");
     c.set("settings.help.link.close", "Close");
     c.set("settings.help.keyboard.title", "Keyboard");

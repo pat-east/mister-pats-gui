@@ -12,4 +12,8 @@ void writeRefreshState(const std::string &dir, const std::string &entryId, const
 // The answer body: {"phase":"idle","results":[]} when nothing was refreshed; a refresh whose GUI is gone reads as failed.
 std::string readRefreshState(const std::string &dir, const std::string &entryId);
 
+// The same for a search for a game in a source (U9), file matches-<entryId>.
+void writeMatchState(const std::string &dir, const std::string &entryId, const std::string &json);
+std::string readMatchState(const std::string &dir, const std::string &entryId);
+
 }  // namespace api

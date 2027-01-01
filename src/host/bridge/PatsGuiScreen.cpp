@@ -121,7 +121,10 @@ void networkState(std::string &address, patsgui::NetworkLink &link) {
 }  // namespace
 
 PatsGuiScreen::PatsGuiScreen(Context &context, std::function<void()> onClose)
-    : context_(context), onClose_(std::move(onClose)) {}
+    : context_(context), onClose_(std::move(onClose)) {
+    db::Database *database = context_.library.usingSqlite() ? storage::database() : nullptr;
+    if (database) skippedFolders_ = db::skippedFolders(*database);
+}
 
 void PatsGuiScreen::open(bool atStart) {
     // The adapters made below register what they run (Context::busyProbes). Those of the adapters they replace would point at
@@ -315,7 +318,11 @@ void PatsGuiScreen::answerApiCalls() {
         }
         else if (call.op == "refresh.start" && adapter && parsed) {
             patsgui::LibraryService *service = settingsAdapters_ ? settingsAdapters_->services().libraryService : nullptr;
-            status = refreshJob_.start(context_, *adapter, apigui::jobsRunning(service), args, body);
+            status = refreshJob_.start(context_, *adapter, apigui::jobsRunning(service) || matchJob_.running(), args, body);
+        }
+        else if (call.op == "matches.start" && adapter && parsed) {
+            patsgui::LibraryService *service = settingsAdapters_ ? settingsAdapters_->services().libraryService : nullptr;
+            status = matchJob_.start(context_, *adapter, apigui::jobsRunning(service) || refreshJob_.running(), args, body);
         }
         else if (call.op == "arcade.verdicts") status = apigui::arcadeVerdicts(library_.get(), body);
         else if (call.op.compare(0, 5, "disc.") == 0 && parsed) {
@@ -334,6 +341,12 @@ void PatsGuiScreen::answerApiCalls() {
             bool changed = false;
             status = apigui::backupRestore(context_, call.args, body, changed);
             if (changed) { if (library_) library_->refresh(); dirty_ = true; }
+        }
+        else if (call.op == "sources.get") status = apigui::sourcesGet(settingsAdapters_ ? &settingsAdapters_->services() : nullptr, body);
+        else if (call.op == "sources.put" && parsed) {
+            bool changed = false;
+            status = apigui::sourcesPut(settingsAdapters_ ? &settingsAdapters_->services() : nullptr, call.args, body, changed);
+            if (changed) dirty_ = true;
         }
         else if (call.op == "settings.patch" && parsed) {
             bool changed = false;
@@ -363,10 +376,17 @@ void PatsGuiScreen::update(float deltaSeconds) {
                 context_.library.dropGames();
                 ++context_.libraryRevision;
             }
+            // Folders left out or taken back (U22): the systems and their counts are read again.
+            if (database && db::skippedFolders(*database) != skippedFolders_) {
+                skippedFolders_ = db::skippedFolders(*database);
+                context_.library.load();
+                ++context_.libraryRevision;
+            }
             if (library_) library_->refresh();
             dirty_ = true;
         }
         if (api::hasGuiCalls(api::kInboxDir)) answerApiCalls();
+        if (matchJob_.running()) matchJob_.step(context_);
         if (refreshJob_.running()) {
             auto *adapter = dynamic_cast<AppLibraryAdapter *>(library_.get());
             if (adapter && refreshJob_.step(context_, *adapter)) dirty_ = true;

@@ -79,7 +79,9 @@ public:
     bool takeSaved(std::string &path);
     // Decodes a picture file, shrinks it and writes the cover's files named after `base` ("<dir>/media/<name>"), over the old ones. The file stays.
     // gamePath is the game's file, so it no longer counts as one without a cover. Used by the choice and by the API's upload.
-    static bool storeFile(const std::string &file, const std::string &base, const std::string &gamePath);
+    // `source`, `region`, `chosen`: where the cover came from (db::setCover); a chosen one is not replaced by "Reload for your region".
+    static bool storeFile(const std::string &file, const std::string &base, const std::string &gamePath, const std::string &source = "user",
+                          const std::string &region = std::string(), bool chosen = true);
 
     // The note libretro's file name gives ("USA", "Europe, Rev 1"): its bracketed parts. Public for the tests.
     static std::string noteFromName(const std::string &name);

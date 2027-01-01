@@ -114,6 +114,9 @@ public:
     CurationResult undo(const std::string &, const CurationChange &, CurationOutcome &) override { return CurationResult::NoSuchEdit; }
     CurationResult suggestions(std::vector<CurationSuggestion> &) override { return CurationResult::Done; }
     CurationResult dismiss(const std::string &, bool) override { return CurationResult::NoSuchEntry; }
+    CurationResult folders(std::vector<CurationFolders> &) override { return CurationResult::Done; }
+    CurationResult setFolders(const std::string &, const std::vector<std::string> &, const std::vector<std::string> &, bool, CurationFolders &,
+                              std::string &) override { return CurationResult::NoSuchEntry; }
 };
 std::shared_ptr<CurationStore> makeCurationStore() { return std::make_shared<SampleCuration>(); }
 

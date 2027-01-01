@@ -1,5 +1,6 @@
 #pragma once
 
+#include "SourceMatch.h"
 #include <map>
 #include <string>
 #include <vector>
@@ -30,6 +31,8 @@ std::vector<std::string> matchingGameIds(const JsonValue &search, const std::str
 // The file name of the front box art of the first of `ids` that has one (`images` is an answer of Games/Images, filtered to box art), and
 // the base URL of the original size. False when none has a front cover.
 bool pickFrontBoxart(const JsonValue &images, const std::vector<std::string> &ids, std::string &baseUrl, std::string &filename);
+// The region of an entry of that answer as a code of RegionOrder.h ("eu", "us", "jp"), empty when it names none.
+std::string regionOfGame(const JsonValue &search, const std::string &id);
 // The remaining monthly allowance an answer reports, or -1.
 long long remainingAllowance(const JsonValue &answer);
 
@@ -42,13 +45,18 @@ bool listFrontBoxart(const JsonValue &images, const std::vector<std::string> &id
 
 // ---- the lookup
 // `title` is the game's name the way the library shows it ("Einhander (USA)"). `note` says in plain words what happened (for the log).
+// `onlyRegion` ("eu", "us", "jp"): only an entry of that region is taken (an entry the user named counts as it). `region`: that of the entry taken.
 Outcome fetch(Downloader &downloader, const std::string &apiKey, const std::string &systemKey, const std::string &title,
-              const std::string &destination, std::string &note);
+              const std::string &destination, std::string &note, const std::string &refId = std::string(),
+              const std::string &onlyRegion = std::string(), std::string *region = nullptr);
 
 // For the picker: the same search as fetch(), but it lists every front cover of the matching entries and downloads none (`scratch`: a file path to
 // use for the answers). Found: `out` has at least one cover.
 Outcome candidates(Downloader &downloader, const std::string &apiKey, const std::string &systemKey, const std::string &title,
-                   const std::string &scratch, std::vector<Cover> &out, std::string &note);
+                   const std::string &scratch, std::vector<Cover> &out, std::string &note, const std::string &refId = std::string());
+// For "which game is this": the entries whose name fits `query`, on the system's platform or on every one.
+Outcome search(Downloader &downloader, const std::string &apiKey, const std::string &systemKey, const std::string &query, bool anyPlatform,
+               const std::string &scratch, std::vector<SourceMatch> &out, std::string &note);
 
 // The allowance TheGamesDB reported last (-1 = not known yet).
 long long lastKnownAllowance();

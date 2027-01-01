@@ -186,6 +186,7 @@ What `tbl_prop` holds for the tables above:
 | `root` (`rot_id`) | `path` |
 | `system` (`sys_key`) | `core`, `dir`, `root_id`, `count`, `disc_based`, `sort` (its place in the last game list; none: it left the list) |
 | `list` (`lst_id`) | `icon` |
+| `skip_folder` (`sys_key`) | one per folder left out of the GUI, the name is its path below the system's folder (CURATION.md, U22) |
 | `game` (`gam_id`) | `preferred_file`, `preferred_system`, `preferred_title` (the version choice) |
 | `version` (system name) | a version choice whose file no game list knows |
 | `file` (`gfl_id`), planned | `role`, `label`, `disc`, `side` |
@@ -195,12 +196,12 @@ What `tbl_prop` holds for the tables above:
 
 All use cases with their proposals and calls are in CURATION.md, part 12. What the new ones mean for the data:
 
-- **One new table**, `tbl_source_priority` (the owner's wish, 2026-12-30): the order of the sources per kind of data, with a priority as a column. The kind is part of the key, because box art and facts have different orders today and a key cannot be changed later. No rows means the default order. A step that only adds: existing databases are upgraded in place.
+- **One new table**, `tbl_source_priority` (the owner's wish, 2026-12-30): the order of the sources per kind of data, with a priority as a column. The kind is part of the key, because each kind has its own order and a key cannot be changed later. No rows means the default order. A step that only adds: existing databases are upgraded in place.
 
 ```sql
 CREATE TABLE IF NOT EXISTS tbl_source_priority (
-    spr_kind     TEXT,      -- 'info', 'name', 'boxart', 'screenshot', 'video'
-    spr_source   TEXT,      -- 'screenscraper', 'launchbox', 'thegamesdb', 'libretro', 'catalog'
+    spr_kind     TEXT,      -- 'title', 'boxart', 'screenshot', 'video', 'description', 'facts', 'rating'
+    spr_source   TEXT,      -- 'file', 'libretro', 'launchbox', 'screenscraper', 'thegamesdb', 'catalog'
     spr_priority INTEGER,   -- 1 is asked first
     spr_enabled  INTEGER,   -- 0: not asked for this kind
     PRIMARY KEY (spr_kind, spr_source)

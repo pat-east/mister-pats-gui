@@ -25,6 +25,15 @@ void check(bool condition, const char *what) {
 } // namespace
 
 int main() {
+    // "Pictures follow": the region a picture is asked in (ScreenScraper).
+    regions::setOrder("eu,us,jp");
+    const std::string usaFile = "/media/fat/games/Saturn/Alpha (USA)/Alpha (USA).cue";
+    bool regionsRight = regions::pictureRegion(usaFile) == "eu";   // the order wins
+    regions::state().artFromFile = true;
+    regionsRight = regionsRight && regions::pictureRegion(usaFile) == "us" && regions::pictureRegion("/g/Alpha.cue") == "eu" &&
+                   regions::pictureRegion("/g/Alpha (USA, Europe).sfc") == "eu" && regions::pictureRegion("/g (Japan)/Alpha.sfc") == "eu";
+    regions::state().artFromFile = false;
+    if (!regionsRight) { std::printf("the region of a picture    FAILED\n"); return 1; }
     regions::setOrder("us,eu,jp");   // the matching below is told with USA first
     // The server's real listing for these, percent-encoded, in its real (alphabetical) order.
     const std::string listing = "/tmp/mister-gui-libretro-test.html";

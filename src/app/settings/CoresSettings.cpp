@@ -43,7 +43,7 @@ const MenuCategory &table() {
                 return r;
             }(),
             status("system.disccores", "Install/update Disc cores",
-                   "Download the newest Physical Disc package, verify its checksums, back up managed files and MiSTer.ini, then configure only [CD-*]. Open it again during a download to see the progress or cancel.",
+                   "Install the Physical Disc cores. Your files and MiSTer.ini are backed up first.",
                    "Classic: confirmation, then download/verify/install; value is the package state"),
             heading("cores.heading.arcade", "Core - Arcade"),
             toggle("cores.arcade.alternatives", "Alternative cores",

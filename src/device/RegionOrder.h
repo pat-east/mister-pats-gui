@@ -72,8 +72,8 @@ inline int rank(const std::string &codes) {
     return best;
 }
 
-// The same for a name with its tags, "Game (USA, Europe) (Rev 1)".
-inline int rankOfName(const std::string &name) {
+// The regions a name's tags give, "Game (USA, Europe) (Rev 1)" -> "us,eu".
+inline std::string codesOfName(const std::string &name) {
     static const char *const kNames[][2] = {
         {"usa", "us"}, {"u", "us"}, {"europe", "eu"}, {"e", "eu"}, {"japan", "jp"}, {"j", "jp"}, {"world", "wor"}, {"w", "wor"}, {"france", "fr"},
         {"germany", "de"}, {"spain", "es"}, {"italy", "it"}, {"united kingdom", "uk"}, {"uk", "uk"}, {"australia", "au"}, {"canada", "ca"},
@@ -93,7 +93,37 @@ inline int rankOfName(const std::string &name) {
                 if (part == known[0]) codes += (codes.empty() ? "" : ",") + std::string(known[1]);
         }
     }
-    return rank(codes);
+    return codes;
+}
+
+// True when a picture of the regions `codes` is one of `wanted` ("eu", "us", "jp"): that region itself or World.
+inline bool fits(const std::string &codes, const std::string &wanted) {
+    for (size_t at = 0, end; at < codes.size(); at = end + 1) {
+        end = std::min(codes.find(',', at), codes.size());
+        std::string code = codes.substr(at, end - at);
+        for (const char *pal : {"uk", "fr", "de", "es", "it", "au", "nl", "se"})
+            if (code == pal) code = "eu";
+        if (code == "ca") code = "us";
+        if (code == wanted || code == "wor") return true;
+    }
+    return false;
+}
+
+inline int rankOfName(const std::string &name) { return rank(codesOfName(name)); }
+
+// The region a game's picture is asked in: the first of the order, or with "Pictures follow: game file" the file's own (of several the one
+// the order prefers). A file that names none follows the order.
+inline std::string pictureRegion(const std::string &path) {
+    if (!artFromFile()) return primary();
+    const std::string codes = codesOfName(path.substr(path.find_last_of('/') + 1));
+    std::string best;
+    int bestRank = 99;
+    for (size_t at = 0, end; at < codes.size(); at = end + 1) {
+        end = std::min(codes.find(',', at), codes.size());
+        const std::string code = codes.substr(at, end - at);
+        if (rank(code) < bestRank) { best = code; bestRank = rank(code); }
+    }
+    return best.empty() ? primary() : best;
 }
 
 }  // namespace regions

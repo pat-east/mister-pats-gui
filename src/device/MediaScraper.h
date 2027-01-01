@@ -43,6 +43,9 @@ public:
         bool overwrite = false;   // off means "fill the gaps", which is also how it resumes
         // A retry from Settings -> Library -> Missing box art: ask the other sources again even when they were asked less than 30 days ago.
         bool retry = false;
+        // "Reload for your region" (docs/CURATION.md, 12.8): a cover that is there is replaced when a source has one of the wanted region;
+        // a chosen one stays, the replaced file is kept in media/.previous/<region>/. Box art only.
+        bool reload = false;
         int maxEdge = 512;        // long side after shrinking
         // A smaller JPEG fallback for installations where the view-specific BMP has not been
         // generated yet. The normal GUI path prefers the native-size BMP variant.
@@ -99,6 +102,7 @@ public:
     size_t prepared() const { return prepared_; }
     size_t skipped() const { return skipped_; }
     size_t missing() const { return missing_; }
+    size_t replaced() const { return replaced_; }   // reload: covers of another region that made way (a part of coversFetched())
     // Covers that came from TheGamesDB or ScreenScraper (a part of fetched()).
     size_t fromOtherSources() const { return fromOthers_; }
     // What was downloaded, told apart: box art covers (also those from the other sources) and backgrounds. fetched() is the sum, plus covers made from files already there.
@@ -128,10 +132,21 @@ private:
     bool prepareViewVariants(const std::string &base, ImagePtr source = nullptr,
                              bool overwrite = false);
     void noteMiss(const std::string &system, const std::string &title);
+    // After a cover was stored for the job: where it came from (db::setCover), and in a reload the count of the replaced ones.
+    void noteCover(const Job &job, const std::string &source, const std::string &region);
+    // Copies the cover that is about to be written over to media/.previous/<region>/, once.
+    void keepPrevious(const std::string &base) const;
+    // A reload found no cover of the wanted region: remembered, unless a source could not be asked.
+    void noteNoneInRegion(const Job &job);
 
     // ---- the fallback sources (libretro had no cover for the job)
     enum class FallbackStart { NotTried, Found, Pending, NotFound };
-    FallbackStart startFallback(const Job &job, const std::string &base);
+    // Asks the box art sources in the user's order (SourceOrder.h), from place `from` on, until one has the cover or ScreenScraper is out.
+    FallbackStart askSources(const Job &job, const std::string &base, size_t from);
+    // The picture libretro has for the game: its name in `source`'s list, empty when there is none.
+    std::string libretroMatch(const Job &job, bool boxart, const LibretroIndex *&source);
+    std::vector<std::string> boxartOrder_;   // fixed for a run
+    size_t ssNext_ = 0;                      // where to go on when ScreenScraper has nothing
     void pollScreenScraper();
     void concludeJob(const Job &job, bool matched, bool anyWanted, bool boxartMissing);
     void finishRun();   // saves the list of titles without a cover
@@ -169,12 +184,18 @@ private:
     BoxartMisses misses_;
     bool theGamesDbOn_ = false, screenScraperOn_ = false;        // usable in this run (configured, and for ScreenScraper switched on)
     int theGamesDbFailures_ = 0;   // answers in a row that were neither a cover nor "no such game"
+    static constexpr long long kNoneSeconds = 30 * 86400;   // a reload asks again for a region no source had after this long
     static constexpr long long kRetryAfterSeconds = 12 * 3600;   // a retry leaves out what a source answered less than this ago
     bool theGamesDbStopped_ = false, screenScraperStopped_ = false;   // a limit or an error ended it for this run
     std::string theGamesDbKey_;
     bool noLibretro_ = false;       // the system being worked on has no cover set at libretro
     std::string currentKey_;        // its database key
     size_t fromOthers_ = 0;
+    // The job's box art is being replaced for its region (Options::reload): only a picture of `wanted_` is taken.
+    bool replacing_ = false;
+    bool replaceAsked_ = false, replaceUnsure_ = false;   // some source was asked; one of them gave no clear answer
+    std::string wanted_, previousRegion_;
+    size_t replaced_ = 0;
     size_t coversFetched_ = 0, backgroundsFetched_ = 0;
     std::thread reader_;                           // the media folders of the system being worked on, read again (ArtworkIndex::refresh)
     std::atomic<bool> reading_{false};             // it is still at it

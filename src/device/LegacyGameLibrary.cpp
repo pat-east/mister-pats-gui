@@ -1,4 +1,5 @@
 #include "GameNames.h"
+#include "SourceTitles.h"
 #include "MraFile.h"
 #include "KeptFile.h"
 #include "SettingsText.h"
@@ -581,10 +582,10 @@ bool LegacyGameLibrary::hasGames(const GameSystem &system) const {
         // The database lists only systems with files, but a core can leave its own boot ROM or database file in
         // its games folder (VideoBrain: boot.rom): such a system has no games. Only small lists can be that, so
         // only those are looked into, once.
-        size_t recorded = 0;
+        size_t recorded = 0, left = 0;
         for (const DatabaseSystem &entry : database_->systems())
-            if (entry.key == system.dbKey) { recorded = entry.count; break; }
-        if (recorded == 0 || recorded > 8) return true;
+            if (entry.key == system.dbKey) { recorded = entry.count; left = entry.skipped; break; }
+        if (left == 0 && (recorded == 0 || recorded > 8)) return true;
         const auto known = dbHasGames_.find(system.dbKey);
         if (known != dbHasGames_.end()) return known->second;
         bool any = false;
@@ -705,6 +706,11 @@ const std::vector<Game> &LegacyGameLibrary::keep(const std::string &cacheKey, co
             games = applyEntries(system, std::move(games), entries, organizeVersions);
             sortByName(games);
         }
+        if (sourcetitles::wanted() && sourcetitles::apply(system.dbKey, games, organizeVersions, [&entries](const Game &game) {
+                const auto found = entries.entries.find(game.entry);
+                return found != entries.entries.end() && !found->second.name.empty();
+            }))
+            sortByName(games);
     }
     return gamesCache_.emplace(cacheKey, std::move(games)).first->second;
 }
