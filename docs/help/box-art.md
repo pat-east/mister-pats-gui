@@ -49,7 +49,7 @@ A key may not contain spaces, quotes or backslashes; the GUI says "Check your ke
 1. Open **Settings → Game data → ScreenScraper.fr**.
 2. Set **Video previews** to On. Off means nothing is requested from ScreenScraper, covers included.
 3. Enter **User name** and **Password**. Select **Account** to check the login.
-4. **Default region** (EU, US, JP) decides which regional cover is taken first.
+4. **Settings → Game data → Region order** decides which regional cover is taken first.
 
 | Account row | Meaning and what to do |
 | --- | --- |

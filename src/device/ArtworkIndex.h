@@ -37,6 +37,9 @@ public:
     // or it is of other folders, so the caller can use build() as fallback.
     bool loadPersistent(const std::vector<std::string> &directories);
     void clear();
+    // Reads these directories again (files may have been moved or deleted since). One that cannot be read is no longer indexed: the file
+    // system is asked. Does nothing while a scan runs, which reads them anyway. Blocks; for a worker.
+    void refresh(const std::vector<std::string> &directories);
 
     Presence lookup(const std::string &filePath) const;
     // A file was just written (scraper, preparation): treat its name as present.

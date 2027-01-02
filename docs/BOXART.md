@@ -77,7 +77,7 @@ Saturn there are only *Gokujou Parodius Da!* and *Jikkyou Oshaberi Parodius*, no
    (one search, one image list) plus one per system and session for the platform id; the picture itself comes from TheGamesDB's CDN and costs no call.
    The allowance TheGamesDB reports is watched: with fewer than 50 calls left the run stops asking and says so in the log.
 3. **ScreenScraper.fr**, when its switch is on and your account and the developer login are set up (the same as for the video previews). The `box-2D` picture
-   of the game, the region of Settings -> Game data -> ScreenScraper.fr -> Default region first, then world, then any. Found by title and system; for
+   of the game, the first region of Settings -> Game data -> Region order first, then world, then any. Found by title and system; for
    **Arcade** by the ROM's zip name from the .mra (`jeuInfos` with the system "Arcade", id 75), because an .mra's name is not a game title. It goes through
    the same service as the videos, so the same rules hold: one request at a time, 1.3 s apart, no automatic retries, a pause after 429 / 430 / 431 / 401 /
    423, and the run leaves ScreenScraper out for the rest of the job after any failure.
@@ -143,7 +143,7 @@ with a cover of its own is taken off it):
 - **TheGamesDB** (API key): the same search as the box art run, but every front cover of the matching entries (up to 8), their thumbnails for the grid; the original is
   fetched only for the chosen one. Two API calls, counted against the monthly allowance as always.
 - **ScreenScraper** (switch on, account set up): one request finds the game and lists the regions that have a front cover (`box-2D`); then up to four regions
-  (the Default region first, then world, USA, Europe, Japan) are downloaded one request at a time, at the service's own pace (1.3 s apart, no retries, a pause after
+  (the first region of the order first, then world, USA, Europe, Japan) are downloaded one request at a time, at the service's own pace (1.3 s apart, no retries, a pause after
   429 / 430 / 431 / 401 / 423). Covers appear as they arrive. Arcade games are found by the ROM's zip name, as in the run.
 
 Saving writes exactly what the box art run writes, over the old cover: `<Name>.jpg`, `<Name>-sm.jpg` and the five view BMPs (`MediaScraper::storeCover`), next to the game

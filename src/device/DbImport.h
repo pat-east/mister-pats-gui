@@ -3,6 +3,7 @@
 // Taking the flat files over into the database (the migration step for existing users), and the game list in its file form. The flat files are
 // only read, never changed or removed.
 
+#include <map>
 #include <string>
 
 #include "Paths.h"
@@ -24,7 +25,9 @@ bool settingsTakenOver(db::Database &database);
 bool exportSettings(db::Database &database, const std::string &directory);
 
 // The game list between the database and a directory in the form GameDatabase reads and writes.
-bool importGameList(db::Database &database, const std::string &directory, const db::Progress &progress = db::Progress());
+// `known`: ROM ids by full path that are known already; only the other files are read (on a network share, asking for every file takes minutes).
+bool importGameList(db::Database &database, const std::string &directory, const db::Progress &progress = db::Progress(),
+                    const std::map<std::string, std::string> *known = nullptr);
 bool exportGameList(db::Database &database, const std::string &directory);
 
 // The settings backup holds the lists and the settings files. On the database side they are written from the database for the archive, and

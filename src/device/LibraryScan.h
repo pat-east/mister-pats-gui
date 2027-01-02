@@ -99,6 +99,7 @@ private:
     std::unique_ptr<romid::Cache> ids_;   // what each ROM is (RomId.h), read as the scan goes
     std::vector<std::string> identify_;   // the files of the current system
     size_t identified_ = 0;
+    GameDatabase::RomIds romIds_;          // of the files read, and the saved ones of the systems carried over
     bool carryOverStep();   // one saved list copied into the new database (a partial scan); false once nothing is left
     bool partial() const { return !onlyKeys_.empty(); }
     void fail(std::string message);
