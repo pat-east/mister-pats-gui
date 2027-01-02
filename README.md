@@ -374,6 +374,11 @@ the system is modified, and uninstalling means deleting that directory and those
 For the toolchain, dependencies, build and deployment steps, see
 [Building from source in INSTALL.md](docs/INSTALL.md#building-from-source).
 
+## Contributing
+
+Bug reports, ideas and pull requests are welcome. Please read **[CONTRIBUTING.md](CONTRIBUTING.md)** first: the project's principles, its
+rules and how a new feature starts.
+
 ## Controls
 
 | Input | Action |
@@ -495,6 +500,8 @@ third_party/      dependency sources; main/ holds the pinned MiSTer program that
 
 | Document | What it covers |
 | --- | --- |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | How to contribute: principles, rules for code and pull requests, build and test |
+| [Feature specifications](docs/issues/README.md) | What is specified before it is built, one file per issue |
 | [INSTALL.md](docs/INSTALL.md) | Installing, verifying and uninstalling |
 | [DESIGN.md](docs/DESIGN.md) | The shared design system: sizes, spacing, colors, box-art sizes, controls, dialogs and states |
 | [GUI.md](docs/GUI.md) | The interface design: layout, tiles, navigation, typography |
@@ -587,6 +594,9 @@ Not decided yet; each one waits for a decision before it gets a place in the bac
   [rcheevos](https://github.com/RetroAchievements/rcheevos) (MIT) make the achievements work
 - [retro-game-console-icons](https://github.com/KyleBing/retro-game-console-icons) — the
   console icon set
+- [SQLite](https://sqlite.org) (public domain) — the database of the game library
+- [FFmpeg](https://ffmpeg.org) ([LGPL 2.1 or later](third_party/ffmpeg-prebuilt/COPYING.LGPLv2.1)) — plays the preview videos; details in
+  [NOTICE](NOTICE)
 - [LaunchBox Games Database](https://gamesdb.launchbox-app.com/) — the community rating and further
   game information, fetched by your device from the database's own download on request and not
   redistributed here

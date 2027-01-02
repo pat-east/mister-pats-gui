@@ -1419,6 +1419,8 @@ Ways the request names, any of them would do: a step in Build game list after th
 
 Open: a choice in the GUI itself (then in all display modes).
 
+The specification is now [ISSUE-19-playlists-in-systems.md](issues/ISSUE-19-playlists-in-systems.md).
+
 **U23, requirements** (Issue #19, davidonabus, 2026-12-31, on v0.10.16):
 
 1. Playlists of one system are reachable from that system, not only on the Playlists tab: dozens of lists across 30 and more systems crowd one flat tab.

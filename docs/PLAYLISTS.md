@@ -35,38 +35,10 @@ Recently played say they are built in.
 
 Settings → System → Attract source can be one of your playlists. Games of systems the attract mode cannot play (computers, discs) are skipped; a playlist with nothing playable, or a deleted one, plays all games.
 
-## Planned: playlists in a system, import, playlists from folders
+## Planned
 
-**Status:** direction set by the owner (2027-01-02), not designed or built. Everything above describes what exists today. It continues
-[Issue #19](https://github.com/pat-east/mister-pats-gui/issues/19) (U23 in [CURATION.md](CURATION.md)) and answers the need behind pull request 22.
-
-**Why.** Many people sort their games into folders, which is natural with MiSTer's own menu, a file browser. This GUI shows games, not folders.
-What a folder expresses (a series, a region, a best-of selection) is carried over as a playlist, so there is one way to group games.
-
-The steps build on each other:
-
-1. **Assign a playlist to a system.** A system can have several. This is the basis for the rest.
-2. **Show them in the system.** Opening the system on the Systems tab shows its playlists in one flat, horizontal row above the games, much like
-   Recently played on Home. The row stays narrow, so the games remain quick to reach. A system without playlists looks as it does today. Like
-   every screen, it works in Full HD, CRT 480p and CRT 240p.
-3. **Import playlists** from other frontends and portals (`.lpl`, `.xml`, `.mgl`). Each entry is looked up in the library by game, not by exact
-   file name, and the file's order is kept (requirements: CURATION.md, U23).
-4. **Create a playlist from a folder**, first over the API in the
-   [companion app](https://github.com/pat-east/mister-pats-gui-companion) and later in the GUI:
-   - the systems of the game folders are listed, and choosing one fixes the system of the playlist;
-   - its folders are listed, and one is chosen;
-   - only the name is left, filled in with the folder's name.
-
-   `GET /library/hidden-folders/{systemId}` already lists the folders of a system with their file counts and can be the starting point.
-
-Open:
-
-- Can a playlist with games of several systems be assigned to a system, and what does the row show then?
-- Does an assigned playlist stay on the Playlists tab?
-- Does a folder playlist take subfolders with it?
-- Is it a copy made once, or does it follow the folder when games are added or removed?
-- Order "as listed" or alphabetical (discussed in Issue #19).
-- What happens to imported entries that are not found, and which `.xml` formats are read.
+Playlists in a system, import, and playlists from folders are specified in
+[ISSUE-19-playlists-in-systems.md](issues/ISSUE-19-playlists-in-systems.md) (draft, not built).
 
 ## Files
 
