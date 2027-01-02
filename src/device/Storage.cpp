@@ -185,7 +185,7 @@ void keepFlatFiles(const std::string &root) {
     mkdir((root + "/db").c_str(), 0755);
     const std::string keep = root + "/db/flat-before-upgrade";
     if (mkdir(keep.c_str(), 0700) != 0) return;
-    for (const char *name : {"favorites.txt", "history.txt", "version-choice.txt", "preferences.txt", "hidden-systems.txt", "core-associations.txt",
+    for (const char *name : {"favorites.txt", "history.txt", "version-choice.txt", "preferences.txt", "hidden-systems.txt", "folder-tabs.txt", "core-associations.txt",
                              "systems.conf", "thegamesdb-settings.ini", "screenscraper-fr-settings.ini", "api.txt", "api-port.txt", "kiosk.txt"})
         copyFile(root + "/" + name, keep + "/" + name);
     copyFolder(root + "/playlists", keep + "/playlists");

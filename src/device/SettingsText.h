@@ -5,6 +5,8 @@
 //
 //   preferences.txt        showGamesTab=0        ui.show_games_tab = 0
 //   hidden-systems.txt     SNES                  hidden_system.SNES = 1
+//   folder-tabs.txt        chosen<TAB>SNES<TAB>Japan   folder_tab.chosen.SNES = Japan
+//                          hidden<TAB>SNES<TAB>Hacks   folder_tab.hidden.SNES/Hacks = 1
 //   core-associations.txt  snes<TAB><build id>   core.snes = <build id>
 //   api.txt                token=…, port=8080    secret api.token, option api.port
 //   api-port.txt           8080                  api_port.saved
@@ -65,6 +67,38 @@ inline std::map<std::string, std::string> hiddenOptions(const std::vector<std::s
 inline std::string hiddenText(const std::map<std::string, std::string> &options) {
     std::string out;
     for (const auto &option : options) out += option.first.substr(std::string(kHidden).size()) + "\n";
+    return out;
+}
+
+constexpr const char *kFolderTabs = "folder_tab.";
+constexpr const char *kFolderChosen = "folder_tab.chosen.";
+constexpr const char *kFolderHidden = "folder_tab.hidden.";
+
+inline std::map<std::string, std::string> folderTabOptions(const std::vector<std::string> &lines) {
+    std::map<std::string, std::string> out;
+    for (std::string line : lines) {
+        while (!line.empty() && line.back() == '\r') line.pop_back();
+        const size_t first = line.find('\t'), second = first == std::string::npos ? first : line.find('\t', first + 1);
+        if (second == std::string::npos || second == first + 1 || second + 1 >= line.size()) continue;
+        const std::string kind = line.substr(0, first), system = line.substr(first + 1, second - first - 1), folder = line.substr(second + 1);
+        if (kind == "chosen") out[kFolderChosen + system] = folder;
+        else if (kind == "hidden") out[kFolderHidden + system + "/" + folder] = "1";
+    }
+    return out;
+}
+
+inline std::string folderTabText(const std::map<std::string, std::string> &options) {
+    const std::string chosen = kFolderChosen, hidden = kFolderHidden;
+    std::string out;
+    for (const auto &option : options) {
+        if (option.first.compare(0, chosen.size(), chosen) == 0) {
+            out += "chosen\t" + option.first.substr(chosen.size()) + "\t" + option.second + "\n";
+        } else if (option.first.compare(0, hidden.size(), hidden) == 0) {
+            const std::string rest = option.first.substr(hidden.size());
+            const size_t slash = rest.find('/');   // a system's key has none, a folder's may ("/": the games in no folder)
+            if (slash != std::string::npos) out += "hidden\t" + rest.substr(0, slash) + "\t" + rest.substr(slash + 1) + "\n";
+        }
+    }
     return out;
 }
 

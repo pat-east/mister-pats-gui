@@ -4,7 +4,7 @@ A row of a few short labels that switch between views or filters of the same con
 underline under the active one. Use it for the main navigation and for filters inside a screen or
 dialog. Do not use pills, filled chips, a background bar, a "Show" label or arrow glyphs beside it.
 
-Layer: primitive. Status: **implemented for the in-screen variant** (`kit/TabRow.h`, `TabRow.cpp`: `drawTabRow(painter, theme, area, TabRowSpec{labels, active})`); the top bar's tabs are still drawn by `Shell`.
+Layer: primitive. Status: **implemented for the in-screen variant** (`kit/TabRow.h`, `TabRow.cpp`: `drawTabRow(painter, theme, area, TabRowSpec{labels, active, focused})`); the top bar's tabs are still drawn by `Shell`.
 
 ## Anatomy
 
@@ -45,13 +45,15 @@ top bar, disabled        Home    Games    Systems                              u
 active          bold, Primary, underline          the selected tab
 inactive        regular, Muted, no underline
 changed         the underline moves to the new tab in the same frame (instant) (M0)
+not focused     underline in the Faint tier; only for a row that is a cursor target (`focused = false`), while the
+                cursor is elsewhere
 disabled        row muted, underline in the Disabled tier; used while the main navigation is locked
                 (for example while a full-screen task is open)
 ```
 
 The underline is instant: the 45 ms fade in the top bar is at most one intermediate frame at the
-repaint rate, so nothing is lost (M0). There is no focus frame: a tab row is switched by a key and is
-not a cursor target, so selection is carried by weight, color and underline together.
+repaint rate, so nothing is lost (M0). There is no focus frame: selection is carried by weight, color and
+underline together, and a row that is a cursor target shows the cursor by the color of its underline.
 
 ## Measurements
 
@@ -75,7 +77,10 @@ spacing, underline, tiers, positions.
   around; switching puts the cursor of the content below on its first item.
 - The bottom bar names the key and what it changes: `Left/Right Change filter` (not a text next to the
   tabs).
-- A tab row never takes focus; Up/Down belong to the content under it.
+- A tab row does not take focus where Left/Right is free; Up/Down belong to the content under it. Where the content needs
+  Left/Right itself (the grid of the Games tab, whose folder row this is), the row is a stop between the search field and the content.
+- A row wider than its area scrolls so that the active label is in view, near the middle; the label cut at the edge shows that there is
+  more. Names that come from the user (folders) can be many, so such a row also offers all of them as a list with A.
 
 ## Accessibility
 
@@ -112,4 +117,4 @@ Rect tabLabelRect(Theme&, const Rect& area, const TabRow&, int index);   // for 
 Derived from: the top-bar tab underline (`TopBar`, with a 45 ms fade and a hard-coded disabled color)
 and the core-updater tab row (`SettingsScreen`, instant), both 3 px, radius 2 (inventory TabRow row).
 
-Used by: *none yet.*
+Used by: the core list (Settings, Cores) and the folder row of the Games tab (`app/GamesTab`).

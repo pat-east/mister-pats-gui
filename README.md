@@ -199,6 +199,7 @@ usual toolkits and calls for careful, measured software rendering — see
 
 - **Everything in one place:** your whole library, by system, by playlist or as one list.
 - **Search and filter:** by name, genre, players, decade or publisher.
+- **Your folders as tabs:** a system sorted into folders (Action, Hacks, USA) shows them above its games.
 - **Games on a NAS:** add a mounted network share as a game folder, next to the SD card and USB drives.
 - **Looks like a console:** box art, screenshots and preview videos, in four views.
 
@@ -385,6 +386,7 @@ For the toolchain, dependencies, build and deployment steps, see
 | Select / Shift | Open game actions: Play, Achievements or Set different box art for the selected game |
 | Hold X (key X or F) | Add to…: Favorites, one of your playlists or a new playlist (in a playlist: remove the game from it) |
 | X on the search field | Filter games (Games tab, once Game info is downloaded) |
+| Left / Right on the folder row | Change folder (a system whose games are in folders); A lists all folders, X shows or hides them |
 | Y (key Y, Z or V) | Cycle view (Grid, Boxart small, List, Sliding view) |
 | LB / RB, Ctrl + Left / Right, Page up/down, Tab | Switch tab |
 | 1 to 9, F1 to F9 | Go to the 1st to 9th tab of the row (only the tabs that are shown count: without the Disc tab, 2 is Home) |
@@ -400,7 +402,8 @@ touched.
 
 In Home, Games, Favorites, a system's game list or Arcade, press **Start** (or **Up** from the first
 game row) to move the cursor to the search field, then **A** to open the on-screen keyboard; **Down**
-returns to the game you were on. While it is open, **B** cancels
+returns to the game you were on. In a system whose games are sorted into folders, the row of folders lies between
+the field and the games: **Left/Right** change the folder, **X** shows or hides folders. While the keyboard is open, **B** cancels
 the draft, **Y** inserts a space, **X** deletes the last character, and **Start** submits the
 search. In the Games tab, **X** on the search field opens the filter: the filters on the left, the
 values of the selected one on the right with their game counts, and the number of matching games

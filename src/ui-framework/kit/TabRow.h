@@ -13,10 +13,12 @@ namespace ui {
 struct TabRowSpec {
     std::vector<Text> labels;
     int active = 0;
+    bool focused = true;   // false: the row does not have the cursor, the underline is gray
 };
 // Height used by the row including the underline.
 int tabRowHeight(Painter &p, const Theme &t);
 // Draws the row with its left edge at `area.x` (indented 4 design px) and its top at `area.y`; returns the height used.
+// A row wider than `area` scrolls so that the active label is in view; the label cut at the edge shows that there is more.
 int drawTabRow(Painter &p, const Theme &t, const Rect &area, const TabRowSpec &spec);
 
 }  // namespace ui

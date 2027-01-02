@@ -13,6 +13,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Data sources.** Settings -> Game data -> Data sources: choose which source is asked first for titles, box art, screenshots, videos, descriptions, facts and ratings, and switch one off for a kind. Also over the API and MCP.
 - **Find the right game of a source, over the API and MCP.** Search ScreenScraper or TheGamesDB for a game, take the right result, or say that the source does not have it. The GUI then fetches by that choice.
 - **Leave folders out, over the API and MCP.** Choose folders of a system, for example betas or other regions, that the GUI does not show or count. Your files are not touched, and favorites and playlists keep their entries.
+- **Folders as tabs above the games.** A system whose games are sorted into folders (`games/SNES/_Japan`, `@Mods`, ...) shows them in a row above its games: All, Main for the games directly in the system's folder, and the folders by name. Press Up from the first row of games, then Left/Right to change the folder. A lists the folders with their number of games, and X shows or hides them, as for systems. The games of a hidden folder stay under All. Each system remembers its folder.
 
 ### Changed
 
