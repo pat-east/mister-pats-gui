@@ -36,6 +36,7 @@ LRMETA := $(BUILDDIR)/libretro_metadata_test
 LBMETA := $(BUILDDIR)/launchbox_metadata_test
 RELEASEINFO := $(BUILDDIR)/release_info_test
 IMAGECACHE := $(BUILDDIR)/image_cache_worker_test
+CARDCOVERS := $(BUILDDIR)/card_covers_test
 SSNAMES := $(BUILDDIR)/screenscraper_names_test
 SSSTORE := $(BUILDDIR)/screenscraper_store_test
 UISOUNDS := $(BUILDDIR)/ui_sounds_test
@@ -77,7 +78,7 @@ IMAGE_CFLAGS := $(shell pkg-config --cflags libpng libjpeg)
 .DEFAULT_GOAL := all
 .PHONY: all run clean
 
-$(DAMAGE) $(ALPHABET) $(GAMESDB) $(MISTERINI) $(CONTROLLERMAP) $(ARCHIVE) $(LIBVERSIONS) $(GAMELIB) $(MSUCHEATS) $(MRAFILE) $(ARCADESCAN) $(LIBRARYSCAN) $(LIBRETRO) $(LRMETA) $(LBMETA) $(RELEASEINFO) $(IMAGECACHE): | $(CONFIG_HEADER)
+$(DAMAGE) $(ALPHABET) $(GAMESDB) $(MISTERINI) $(CONTROLLERMAP) $(ARCHIVE) $(LIBVERSIONS) $(GAMELIB) $(MSUCHEATS) $(MRAFILE) $(ARCADESCAN) $(LIBRARYSCAN) $(LIBRETRO) $(LRMETA) $(LBMETA) $(RELEASEINFO) $(IMAGECACHE) $(CARDCOVERS): | $(CONFIG_HEADER)
 
 all: run
 
@@ -195,6 +196,11 @@ $(IMAGECACHE): $(STORAGE_LIB) image_cache_worker_test.cpp ../src/device/ImageCac
 	    ../src/device/ImageCache.cpp ../src/device/Image.cpp ../src/device/ArtworkIndex.cpp \
 	    ../src/device/DebugLog.cpp ../src/device/SafeFileWrite.cpp $(STORAGE_LIB) -lz $(IMAGE_LIBS) -o $@
 
+CARDCOVERS_SRCS := $(addprefix ../src/device/,$(addsuffix .cpp,MediaScraper ArtworkIndex LibretroIndex Downloader BoxartMisses TheGamesDbBoxart TheGamesDbPlatforms ScreenScraperNames MiniJson Image LaunchBoxMetadata GameLibrary LegacyGameLibrary DbGameLibrary))
+$(CARDCOVERS): $(STORAGE_LIB) card_covers_test.cpp $(CARDCOVERS_SRCS)
+	@mkdir -p $(BUILDDIR)
+	$(CXX) $(CXXFLAGS) $(IMAGE_CFLAGS) -I../src/device card_covers_test.cpp $(CARDCOVERS_SRCS) $(STORAGE_LIB) -lz $(IMAGE_LIBS) -o $@
+
 $(SSNAMES): screenscraper_names_test.cpp ../src/device/ScreenScraperNames.cpp ../src/device/ScreenScraperNames.h \
             ../src/device/MiniJson.cpp ../src/device/MiniJson.h
 	@mkdir -p $(BUILDDIR)
@@ -293,7 +299,7 @@ $(DISCBACKUP): disc_backup_test.cpp ../src/device/DiscBackup.cpp ../src/device/D
 	@mkdir -p $(BUILDDIR)
 	$(CXX) $(CXXFLAGS) disc_backup_test.cpp ../src/device/DiscBackup.cpp -o $@
 
-run: $(APITEST) $(APICONTROL) $(PLAYLISTS) $(DATABASE) $(DISCBACKUP) $(KIOSKLOCK) $(ATTRACT) $(TRIGGERPROBE) $(KEYTEXT) $(KEYMAP) $(APIKEYFILE) $(DIRLOCK) $(EXTRACHECKS) $(EXTRACORE) $(MAINBIN) $(RAFILES) $(BOXARTFB) $(UISOUNDS) $(DAMAGE) $(ALPHABET) $(DISCFOLDERS) $(GAMESDB) $(MISTERINI) $(GAMEINFO) $(INIEDIT) $(INIGUARD) $(CONTROLLERMAP) $(ARCHIVE) $(LIBVERSIONS) $(GAMELIB) $(MSUCHEATS) $(MRAFILE) $(ARCADESCAN) $(LIBRARYSCAN) $(CORECHOICE) $(LIBRETRO) $(LRMETA) $(LBMETA) $(RELEASEINFO) $(IMAGECACHE) $(SSNAMES) $(SSSTORE)
+run: $(APITEST) $(APICONTROL) $(PLAYLISTS) $(DATABASE) $(DISCBACKUP) $(KIOSKLOCK) $(ATTRACT) $(TRIGGERPROBE) $(KEYTEXT) $(KEYMAP) $(APIKEYFILE) $(DIRLOCK) $(EXTRACHECKS) $(EXTRACORE) $(MAINBIN) $(RAFILES) $(BOXARTFB) $(UISOUNDS) $(DAMAGE) $(ALPHABET) $(DISCFOLDERS) $(GAMESDB) $(MISTERINI) $(GAMEINFO) $(INIEDIT) $(INIGUARD) $(CONTROLLERMAP) $(ARCHIVE) $(LIBVERSIONS) $(GAMELIB) $(MSUCHEATS) $(MRAFILE) $(ARCADESCAN) $(LIBRARYSCAN) $(CORECHOICE) $(LIBRETRO) $(LRMETA) $(LBMETA) $(RELEASEINFO) $(IMAGECACHE) $(CARDCOVERS) $(SSNAMES) $(SSSTORE)
 	@$(APITEST)
 	@echo
 	@$(APICONTROL)
@@ -358,6 +364,8 @@ run: $(APITEST) $(APICONTROL) $(PLAYLISTS) $(DATABASE) $(DISCBACKUP) $(KIOSKLOCK
 	@$(RELEASEINFO)
 	@echo
 	@$(IMAGECACHE)
+	@echo
+	@$(CARDCOVERS)
 	@echo
 	@$(SSNAMES)
 	@echo

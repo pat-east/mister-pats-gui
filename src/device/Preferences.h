@@ -36,6 +36,8 @@ public:
     void setShowArcadeInConsoles(bool show);
     // Settings -> Library -> Game folders (GameFolders.h).
     const gamefolders::Config &gameFolders() const { return gameFolders_; }
+    bool coversOnCard() const { return coversOnCard_; }   // Settings -> Library -> Save covers on the SD card
+    void setCoversOnCard(bool on);
     void setGameFolders(const gamefolders::Config &config);
 
     bool organizeGameVersions() const { return organizeGameVersions_; }
@@ -199,6 +201,7 @@ private:
     bool showArcadeInConsoles_ = false;
     bool organizeGameVersions_ = true;
     gamefolders::Config gameFolders_;
+    bool coversOnCard_ = false;
     TabDisplay tabDisplay_ = TabDisplay::Names;
     std::string startTab_ = "home";
     bool showBoxArt_ = true;

@@ -285,6 +285,7 @@ bool LegacyGameLibrary::loadFromDatabase() {
     if (!database_->exists() || !database_->load()) return false;
     dbHasGames_.clear();
 
+    gamefolders::lookForCardCovers();
     for (const DatabaseSystem &entry : database_->systems()) {
         GameSystem system;
         system.name = entry.name;
@@ -304,7 +305,7 @@ bool LegacyGameLibrary::loadFromDatabase() {
                 system.romDirs.push_back(dir);
                 system.mediaDirs.push_back(dir + "/media");
             }
-            if (!gamefolders::current().custom.empty()) system.mediaDirs.push_back(gamefolders::cardMediaDir(entry.key));
+            if (gamefolders::cardInUse()) system.mediaDirs.push_back(gamefolders::cardMediaDir(entry.key));
         }
 
         // Needed to look inside a zip: MiSTer addresses an archived ROM as
@@ -544,19 +545,23 @@ void BaseGameLibrary::resolveArtwork(const GameSystem &system, Game &game, Artwo
         break;
     }
 
-    // A game in an added folder (Game folders): its pictures are written to the SD card, and those come first; pictures lying next to the
-    // game are still shown.
-    if (gamefolders::isInAddedFolder(path)) {
-        const std::string media = gamefolders::cardMediaDir(system.dbKey) + "/" + game.name;
+    // Pictures on the SD card: for a game in an added folder (Game folders), and for every game when covers are saved there. Those come first
+    // then; pictures lying next to the game are still shown. When covers are saved next to the games, the ones on the card come last.
+    const bool savedOnCard = gamefolders::savesToCard(path);
+    if (!system.dbKey.empty() && (savedOnCard || gamefolders::cardInUse())) {
+        const std::string media = gamefolders::cardMediaBase(system.dbKey, game.name);
         const std::vector<std::string> box = boxartCandidates(media, variant);
         const std::vector<std::string> background = backgroundCandidates(
             media + "-BG", variant != ArtworkVariant::Full && variant != ArtworkVariant::Detail);
-        game.boxartFallback = game.boxart;
-        game.backgroundFallback = game.background;
-        game.boxart = box.front();
-        game.background = background.front();
-        game.boxartCandidates.insert(game.boxartCandidates.begin(), box.begin(), box.end());
-        game.backgroundCandidates.insert(game.backgroundCandidates.begin(), background.begin(), background.end());
+        if (savedOnCard) {
+            game.boxartFallback = game.boxart;
+            game.backgroundFallback = game.background;
+            game.boxart = box.front();
+            game.background = background.front();
+        }
+        game.boxartCandidates.insert(savedOnCard ? game.boxartCandidates.begin() : game.boxartCandidates.end(), box.begin(), box.end());
+        game.backgroundCandidates.insert(savedOnCard ? game.backgroundCandidates.begin() : game.backgroundCandidates.end(), background.begin(),
+                                         background.end());
     }
 
     // A grouped game's display name no longer contains its region/revision suffix, while

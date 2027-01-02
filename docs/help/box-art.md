@@ -61,6 +61,16 @@ A key may not contain spaces, quotes or backslashes; the GUI says "Check your ke
 | Could not reach ScreenScraper | No connection or the site is down. Try again later. |
 | Developer login missing in the settings file / ScreenScraper did not accept the developer login | The program's own login is not usable. Update the GUI; if it stays, report it. |
 
+## Save covers on the SD card (optional)
+
+**Settings → Library → Save covers on the SD card** is off by default: covers are saved in a `media` folder next to the games. Turn it on when your game folders should stay as they are, for example on a network share.
+
+- New covers and backgrounds go to `mister-pat/media/<system>` on the SD card. Nothing is written to your game folders.
+- Covers that are already next to the games still show. **Prepare box art** does not download them again; when a cover of yours has no copies in the sizes the views need, they are made on the SD card.
+- When you turn it off, new covers go next to the games again and the ones on the SD card still show.
+- Nothing is moved or deleted when you switch. Removing the `mister-pat` folder removes the covers in it.
+- **Prepare box art** stops when less than 512 MB is free on the SD card.
+
 ## Missing box art
 
 **Settings → Library → Missing box art** lists the games none of the sources had a cover for, with their system. The header shows the count.
@@ -90,12 +100,13 @@ A key may not contain spaces, quotes or backslashes; the GUI says "Check your ke
 The region is the one under **Settings → Game data → Region order**, or the one in each game's file name when **Pictures follow** is set to the game file.
 
 - A cover you picked yourself (**Set different box art**, or a picture sent over the API) stays. The GUI knows this from version 0.11.1 on.
-- A cover is only replaced when a new one was found and downloaded. The old file goes to `media/.previous/<region>/` next to your games (`unknown` for covers from before 0.11.1), so nothing is lost.
+- A cover is only replaced when a new one was found and downloaded. The old file goes to `media/.previous/<region>/` next to your games (`unknown` for covers from before 0.11.1), so nothing is lost. With **Save covers on the SD card** on, the new cover goes to the SD card and the one next to your game is not touched.
 - The first reload asks a source about every game, so it takes longer and counts towards the request limits of TheGamesDB and ScreenScraper. Games that are already right are skipped the next time.
 
 ## Good to know
 
-- Covers are stored next to the games. Covers you already have as JPEG or PNG are kept and also converted into the sizes the views use, without being downloaded again.
+- Covers are stored next to the games, in a `media` folder. See "Save covers on the SD card" to keep them out of your game folders.
+- Covers you already have as JPEG or PNG are kept and also converted into the sizes the views use, without being downloaded again.
 - Nothing is fetched in the background. Only a run you start, the retry from **Missing box art** and a disc backup ask the sources.
 - A source that had nothing for a game is not asked about it again for 30 days, except when you retry that game from **Missing box art**.
 - If you add or remove cover files outside the GUI, run **Settings → Reload saved game list** so the GUI sees them.

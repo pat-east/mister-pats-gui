@@ -297,6 +297,13 @@ void AppLibrarySettings::setCoreSource(CoreSource source, bool on) {
                      source == CoreSource::JtMras ? on : p.loadJtMras());
 }
 
+bool AppLibrarySettings::coversOnCard() const { return env_.context.preferences.coversOnCard(); }
+
+void AppLibrarySettings::setCoversOnCard(bool on) {
+    env_.context.preferences.setCoversOnCard(on);
+    ++env_.context.libraryRevision;   // the games are asked again where their pictures are
+}
+
 bool AppLibrarySettings::theGamesDbBoxart() const { return env_.context.preferences.theGamesDbBoxart(); }
 
 void AppLibrarySettings::setTheGamesDbBoxart(bool on) { env_.context.preferences.setTheGamesDbBoxart(on); }

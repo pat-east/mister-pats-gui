@@ -10,6 +10,7 @@
 #include <ctime>
 #include <fstream>
 #include <sys/stat.h>
+#include <sys/statvfs.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -397,6 +398,29 @@ bool MediaScraper::refreshSmall(const std::string &base) {
     return refreshed;
 }
 
+bool MediaScraper::usePictureElsewhere(const Job &job, const char *suffix) {
+    for (const std::string &other : job.others) {
+        const std::string base = other + suffix;
+        if (!fileExists(base + ".jpg") && !fileExists(base + ".png") && !fileExists(base + "-sm.jpg")) continue;
+        // The user's own picture, as it is: the views need their sizes, and the game folder is not written to.
+        if (gamefolders::coversOnCard() && suffix[0] == '\0' && !fileExists(base + artworkBounds(ArtworkVariant::Grid).suffix + ".bmp")) {
+            ImagePtr image = Image::load(base + ".jpg");
+            if (!image) image = Image::load(base + ".png");
+            if (!image) image = Image::load(base + "-sm.jpg");
+            if (image && image->valid() && makeDirectory(job.mediaDir)) storeImage(image, job.base, true);
+        }
+        return true;
+    }
+    return false;
+}
+
+// The card also holds the system, the saves and the cores: a run leaves this much of it free.
+bool MediaScraper::cardFull() const {
+    constexpr unsigned long long kKeepFree = 512ull * 1024 * 1024;
+    struct statvfs fs {};
+    return statvfs(MISTER_PAT_ROOT, &fs) == 0 && static_cast<unsigned long long>(fs.f_bavail) * fs.f_frsize < kKeepFree;
+}
+
 bool MediaScraper::prepareNextSystem() {
     jobs_.clear();
     jobPosition_ = 0;
@@ -463,12 +487,30 @@ bool MediaScraper::prepareNextSystem() {
             // its own _Arcade folder, and artwork belongs next to the volume its game is on
             // — the place GameLibrary::resolveArtwork looks.
             std::string where = mediaDir;
-            if (gamefolders::isInAddedFolder(path)) where = gamefolders::cardMediaDir(system.key);
-            else if (arcade_) {
+            if (arcade_) {
                 const std::string arcadeRoot = MraFile::arcadeRootOf(path);   // "_Arcade" or "_Extra" of the game's own volume
                 where = arcadeRoot.empty() ? mediaDir : arcadeRoot + "/media";
             }
-            jobs_.push_back({path, GameLibrary::nameFor(shape, path), where});
+            Job job;
+            job.path = path;
+            job.name = GameLibrary::nameFor(shape, path);
+            const std::string onCard = gamefolders::cardMediaBase(system.key, job.name);
+            if (gamefolders::savesToCard(path)) {
+                job.mediaDir = gamefolders::cardMediaDir(system.key);
+                job.base = onCard;
+                job.others.push_back(path.substr(0, path.find_last_of('/')) + "/media/" + job.name);
+                if (!arcade_) {
+                    where.clear();
+                    for (const std::string &dir : shape.romDirs)
+                        if (gamefolders::below(path, dir)) { where = dir + "/media"; break; }
+                }
+                if (!where.empty() && where + "/" + job.name != job.others.front()) job.others.push_back(where + "/" + job.name);
+            } else {
+                job.mediaDir = where;
+                job.base = where + "/" + job.name;
+                if (gamefolders::cardInUse()) job.others.push_back(onCard);
+            }
+            jobs_.push_back(std::move(job));
         }
 
         // The list of the files there may be of the last start: covers moved or deleted since are to be had again. Reading a folder with
@@ -520,6 +562,14 @@ void MediaScraper::step() {
             return;
         }
 
+        if (gamefolders::coversOnCard() && cardFull()) {
+            error_ = "The SD card is almost full. Covers already saved were kept.";
+            DebugLog::warn("scraper: stopped, less than 512 MB free on the SD card");
+            state_ = State::Failed;
+            finishRun();
+            return;
+        }
+
         const Job &job = jobs_[jobPosition_++];
         ++doneGames_;
         currentTitle_ = job.name;
@@ -551,18 +601,20 @@ void MediaScraper::step() {
 
             anyWanted = true;
 
-            const std::string base = job.mediaDir + "/" + job.name + kind.suffix;
+            const std::string base = job.base + kind.suffix;
             const bool hasFull = fileExists(base + ".jpg");
 
-            // Pictures that already lie next to a game of an added folder are used where they are.
-            if (!options_.overwrite && gamefolders::isInAddedFolder(job.path)) {
-                const std::string beside = job.path.substr(0, job.path.find_last_of('/')) + "/media/" + job.name + kind.suffix;
-                if (fileExists(beside + ".jpg") || fileExists(beside + ".png")) {
-                    ++skipped_;
-                    matched = true;
-                    if (boxart) misses_.remove(job.path);
-                    continue;
-                }
+            // Pictures that are in the other place (next to the game, or on the SD card) are used where they are. A reload for the region asks
+            // for those too: the new cover goes where covers are saved now, which is shown first, and the one in the other place stays.
+            const bool elsewhere = !options_.overwrite && !hasFull && !fileExists(base + "-sm.jpg") && !fileExists(base + ".png") &&
+                                   usePictureElsewhere(job, kind.suffix);
+            const bool reloadElsewhere = boxart && options_.reload && !boxartOrder_.empty() &&
+                                         (gamefolders::coversOnCard() || !gamefolders::isInAddedFolder(job.path));
+            if (elsewhere && !reloadElsewhere) {
+                ++skipped_;
+                matched = true;
+                if (boxart) misses_.remove(job.path);
+                continue;
             }
 
             if (boxart && !options_.overwrite &&
@@ -572,7 +624,7 @@ void MediaScraper::step() {
 
             // Reload for your region: a cover that is there is asked for again, unless it is the user's own choice, already fits, or no
             // source had one of that region lately. Without a record (older covers) it is asked.
-            const bool there = hasFull || fileExists(base + "-sm.jpg") || fileExists(base + ".png");
+            const bool there = elsewhere || hasFull || fileExists(base + "-sm.jpg") || fileExists(base + ".png");
             if (boxart && options_.reload && there && !boxartOrder_.empty()) {
                 wanted_ = regions::pictureRegion(job.path);
                 previousRegion_.clear();

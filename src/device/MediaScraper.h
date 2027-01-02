@@ -118,9 +118,14 @@ private:
         std::string path;       // the game
         std::string name;       // display name, which is also the artwork's name
         std::string mediaDir;   // where the artwork goes
+        std::string base;       // the picture's path there, without its ending
+        std::vector<std::string> others;   // the same in the other places that are read (GameLibrary::resolveArtwork)
     };
 
     bool prepareNextSystem();
+    // The picture is in one of the other places. With covers on the SD card, the sizes the views need are made there when they are missing.
+    bool usePictureElsewhere(const Job &job, const char *suffix);
+    bool cardFull() const;
     // `base` is the destination without an extension. A box-art download also creates the
     // view-specific BMPs from the decoded source image.
     bool fetchOne(const std::string &url, const std::string &base, bool makeViewVariants);

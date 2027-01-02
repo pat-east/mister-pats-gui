@@ -13,6 +13,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Data sources.** Settings -> Game data -> Data sources: choose which source is asked first for titles, box art, screenshots, videos, descriptions, facts and ratings, and switch one off for a kind. Also over the API and MCP.
 - **Find the right game of a source, over the API and MCP.** Search ScreenScraper or TheGamesDB for a game, take the right result, or say that the source does not have it. The GUI then fetches by that choice.
 - **Leave folders out, over the API and MCP.** Choose folders of a system, for example betas or other regions, that the GUI does not show or count. Your files are not touched, and favorites and playlists keep their entries.
+- **Save covers on the SD card.** A new switch under Settings -> Library, off by default. With it on, new covers and backgrounds go to `mister-pat/media` on the SD card and nothing is written to your game folders. Covers next to your games still show and are not downloaded again. Prepare box art then stops when less than 512 MB is free on the card.
 
 ### Changed
 
