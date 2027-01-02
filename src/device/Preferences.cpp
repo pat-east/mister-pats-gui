@@ -126,6 +126,7 @@ bool Preferences::load(const std::string &file) {
     loadAlternativeMras_ = loadJtCores_ = loadJtMras_ = false;
     skipArcadeVerification_ = false;
     screenScraperEnabled_ = false;
+    videoPreviews_ = true;
     screenScraperVolume_ = 0;
     screenScraperDelay_ = 5;
     regionOrder_ = "us,eu,jp";
@@ -239,6 +240,7 @@ bool Preferences::load(const std::string &file) {
         else if (line == "theGamesDbBoxart=1") theGamesDbBoxart_ = true;
         else if (line == "skipArcadeVerification=1") skipArcadeVerification_ = true;
         else if (line == "screenScraper=1") screenScraperEnabled_ = true;
+        else if (line == "videoPreviews=0") videoPreviews_ = false;
         else if (line == "screenScraperSound=1") screenScraperVolume_ = 25;   // the first version's switch
         else if (line.compare(0, 20, "screenScraperVolume=") == 0) {
             const int value = std::atoi(line.c_str() + 20);
@@ -485,6 +487,11 @@ void Preferences::setScreenScraperEnabled(bool enabled) {
     save();
 }
 
+void Preferences::setVideoPreviews(bool on) {
+    videoPreviews_ = on;
+    save();
+}
+
 void Preferences::setScreenScraperVolume(int percent) {
     if (percent != 0 && percent != 100 && percent != 75 && percent != 50 && percent != 25 &&
         percent != 10) return;
@@ -709,6 +716,7 @@ bool Preferences::save() const {
     if (theGamesDbBoxart_) out << "theGamesDbBoxart=1\n";
     if (skipArcadeVerification_) out << "skipArcadeVerification=1\n";
     if (screenScraperEnabled_) out << "screenScraper=1\n";
+    if (!videoPreviews_) out << "videoPreviews=0\n";
     if (screenScraperVolume_ != 0) out << "screenScraperVolume=" << screenScraperVolume_ << "\n";
     if (screenScraperDelay_ != 5) out << "screenScraperDelay=" << screenScraperDelay_ << "\n";
     if (regionOrder_ != "us,eu,jp") out << "regionOrder=" << regionOrder_ << "\n";

@@ -110,6 +110,9 @@ public:
     // ScreenScraper.fr video previews (Settings -> ScreenScraper.fr). Off by default.
     bool screenScraperEnabled() const { return screenScraperEnabled_; }
     void setScreenScraperEnabled(bool enabled);
+    // Video of the selected game. It needs ScreenScraper on; switching it off leaves covers, screenshots and information.
+    bool videoPreviews() const { return videoPreviews_; }
+    void setVideoPreviews(bool on);
     // Volume of the video previews' sound in percent: 0 (off, the default), 100, 75, 50, 25 or 10.
     int screenScraperVolume() const { return screenScraperVolume_; }
     void setScreenScraperVolume(int percent);
@@ -220,6 +223,7 @@ private:
     bool loadAlternativeMras_ = false, loadJtCores_ = false, loadJtMras_ = false;
     bool skipArcadeVerification_ = false;
     bool screenScraperEnabled_ = false;
+    bool videoPreviews_ = true;
     int screenScraperVolume_ = 0;
     int screenScraperDelay_ = 5;
     std::string regionOrder_ = "us,eu,jp", language_ = "en";

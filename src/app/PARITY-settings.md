@@ -33,7 +33,8 @@ Since 0.9.17 the rows Game info, Organize game-versions, TheGamesDB and ScreenSc
 | Status (was "TheGamesDB", now under its heading) | library.tgdb | Value (status) | check status ("Not configured", "Configured", "API key works", ...) | menu | key check (toast); no key: toast with the ini path |
 | Use as boxart source | library.tgdb.boxart | Switch | Off by default | menu | none; the box art run asks TheGamesDB only when on (new, not in Classic) |
 | heading ScreenScraper.fr | library.ss.heading | Heading | | menu | none |
-| Video previews | library.ss.video | Switch | Off by default | menu | enabling re-checks the account |
+| Use ScreenScraper | library.ss.use | Switch | Off by default | menu | enabling re-checks the account (Classic had this as "Video previews") |
+| Video previews | library.ss.video | Switch | On by default | menu | videos only; greyed while ScreenScraper is off |
 | Account | library.ss.account | Value (status) | Not checked / Checking... / detail | menu | checks the login again |
 | User name | library.ss.user | Value (status) | Not set / the name | menu | on-screen keyboard |
 | Password | library.ss.password | Value (status) | Not set / ******** | menu | on-screen keyboard, masked |

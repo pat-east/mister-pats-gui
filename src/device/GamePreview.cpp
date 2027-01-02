@@ -98,7 +98,8 @@ void GamePreview::focus(const GameSystem *system, const Game *game) {
     focusedThisFrame_ = true;
     std::string note;
     const Gate gateResult = gate(system, game, note);
-    if (gateResult == Gate::No) {
+    // Video previews off: nothing to say in the video's place (the account check behind the gate still ran).
+    if (gateResult == Gate::No || (gateResult == Gate::Note && !preferences_.videoPreviews())) {
         deactivate();
         return;
     }
@@ -163,8 +164,8 @@ void GamePreview::begin(const GameSystem *system, const Game *game) {
     infoRemaining_ = float(preferences_.screenScraperDelay());
     if (titleKey_.empty()) { mode_ = Mode::Off; key_.clear(); setText(""); return; }
 
-    // Video switched off in Data sources: no countdown and no video, the information is still looked up.
-    if (!sources::on(sources::Kind::Video, "screenscraper")) {
+    // Video previews off, or video switched off in Data sources: no countdown and no video, the information is still looked up.
+    if (!preferences_.videoPreviews() || !sources::on(sources::Kind::Video, "screenscraper")) {
         setMode(Mode::Known, "");
         return;
     }

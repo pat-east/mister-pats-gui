@@ -58,7 +58,13 @@ bool VersionChoice::storeIn(db::Database &database) const {
 }
 
 std::string VersionChoice::lookup(const std::string &system, const std::string &title, const std::vector<std::string> &candidates) const {
-    for (const Row &row : rows_)
-        if (row.system == system && row.title == title && std::find(candidates.begin(), candidates.end(), row.path) != candidates.end()) return row.path;
-    return std::string();
+    // The file decides: a game can be shown under another title than the one the choice was made under. Two choices (two entries
+    // made one): the one made under this title.
+    std::string found;
+    for (const Row &row : rows_) {
+        if (row.system != system || std::find(candidates.begin(), candidates.end(), row.path) == candidates.end()) continue;
+        if (row.title == title) return row.path;
+        if (found.empty()) found = row.path;
+    }
+    return found;
 }

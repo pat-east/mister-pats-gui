@@ -4149,7 +4149,8 @@ components:
         checkForUpdatesAutomatically: { type: boolean }
         organizeGameVersions: { type: boolean }
         theGamesDbBoxart: { type: boolean }
-        videoPreviews: { type: boolean }
+        screenScraper: { type: boolean, description: "The ScreenScraper.fr switch: covers, screenshots, videos and game information." }
+        videoPreviews: { type: boolean, description: "Videos only; without `screenScraper` there are none." }
         videoSoundPercent: { type: integer, enum: [0, 10, 25, 50, 75, 100] }
         videoRegion: { type: string, enum: [eu, us, jp], description: "The first region of `regionOrder`. Writing it moves that region to the front; send it or `regionOrder`, not both." }
         regionOrder:

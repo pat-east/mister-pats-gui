@@ -151,6 +151,8 @@ public:
     virtual void setOrganizeGameVersions(bool on) = 0;                     // + Context::onGameVersionSettingChanged
     virtual bool screenScraperEnabled() const = 0;
     virtual void setScreenScraperEnabled(bool on) = 0;                     // on: forgetAccount + checkAccount; off: preview.stop()
+    virtual bool videoPreviews() const = 0;
+    virtual void setVideoPreviews(bool on) = 0;                            // covers, screenshots and information stay
     virtual int screenScraperVolume() const = 0;                           // percent, 0 = Off
     virtual void setScreenScraperVolume(int percent) = 0;
     virtual std::string screenScraperRegion() const = 0;                   // "eu" "us" "jp"

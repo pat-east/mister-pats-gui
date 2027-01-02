@@ -301,6 +301,13 @@ bool AppLibrarySettings::theGamesDbBoxart() const { return env_.context.preferen
 
 void AppLibrarySettings::setTheGamesDbBoxart(bool on) { env_.context.preferences.setTheGamesDbBoxart(on); }
 
+bool AppLibrarySettings::videoPreviews() const { return env_.context.preferences.videoPreviews(); }
+
+void AppLibrarySettings::setVideoPreviews(bool on) {
+    env_.context.preferences.setVideoPreviews(on);
+    env_.context.preview.stop();   // the game in view starts over with the new choice
+}
+
 bool AppLibrarySettings::screenScraperEnabled() const { return env_.context.preferences.screenScraperEnabled(); }
 
 void AppLibrarySettings::setScreenScraperEnabled(bool on) {

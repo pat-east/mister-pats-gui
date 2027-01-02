@@ -182,7 +182,9 @@ int main() {
         VersionChoice b;   // another start of the program reads it again
         b.load(file);
         check(b.lookup("PlayStation", "Disruptor", both) == both[1], "the choice survives a restart");
-        check(b.lookup("PlayStation", "Doom", both).empty() && b.lookup("Saturn", "Disruptor", both).empty(), "it belongs to this game on this system only");
+        check(b.lookup("PlayStation", "Doom", {"/usb0/games/PSX/Doom/Doom.cue"}).empty() && b.lookup("Saturn", "Disruptor", both).empty(),
+              "it belongs to this game's files on this system only");
+        check(b.lookup("PlayStation", "Disruptor (shown under another name)", both) == both[1], "the file decides, not the title");
         b.remember("PlayStation", "Disruptor", both[0]);
         VersionChoice c;
         c.load(file);

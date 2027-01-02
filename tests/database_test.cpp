@@ -16,6 +16,7 @@
 #include <unistd.h>
 #include <vector>
 
+#include "VersionChoice.h"
 #include "BaseGameLibrary.h"
 #include "DbGameDatabase.h"
 #include "DbImport.h"
@@ -335,6 +336,58 @@ void tests(const std::string &dir) {
     check(dbimport::restored(*empty, dir + "/marker", out) && db::entries(*empty, "0123abcd").size() == 1 &&
           db::versionChoices(*empty).size() == 2 && db::lists(*empty, "playlist").size() == 1,
           "a restore brings them into a new database");
+
+    // A file is renamed and a copy of another ROM takes its name, then both are put back (Issue #12).
+    for (bool healed : {false, true}) {   // healed: a database an earlier release left with the file reported lost
+        const std::string card = dir + (healed ? "/reuse2" : "/reuse");
+        ::mkdir(card.c_str(), 0755);
+        db::Database *u = db::open(card + "/pats.db");
+        auto listOf = [&](std::vector<std::pair<std::string, std::string>> files) {
+            db::GameList list = other;
+            list.lists["SNES"].clear();
+            for (const auto &file : files) {
+                db::FileRow entry = row;
+                entry.path = file.first;
+                entry.title = entry.titleKey = file.first.substr(0, file.first.find('.'));
+                entry.romId = file.second;
+                list.lists["SNES"].push_back(entry);
+            }
+            return list;
+        };
+        const std::string castle = "100-castle", mega = "100-mega";
+        const db::GameList start = listOf({{"Castlevania.sfc", castle}, {"Mega Man.sfc", mega}});
+        db::replaceGameList(*u, start);
+        const std::string base = start.roots[row.rootId].path + "/";
+        const std::string at = base + "Castlevania.sfc", moved = base + "Test.sfc";
+        db::writeList(*u, {"favorites", "favorites", "", "", {{"SNES", at, "Castlevania"}}});
+        db::setVersionChoice(*u, {"SNES", "Castlevania", at});
+        db::replaceGameList(*u, listOf({{"Castlevania.sfc", mega}, {"Mega Man.sfc", mega}, {"Test.sfc", castle}}));
+        check(db::entries(*u, "favorites")[0].path == moved, "reused name: the favorite moves with the ROM");
+        db::writeList(*u, {"recent", "recent", "", "", {{"SNES", moved, "Test"}, {"SNES", at, "Castlevania"}}});
+        if (healed) {   // what the earlier release did: the copy's row takes the ROM, the moved file is gone
+            sqlite3 *h = nullptr;
+            sqlite3_open((card + "/pats.db").c_str(), &h);
+            sqlite3_exec(h, "UPDATE tbl_file_hash SET fhs_value = '100-castle' WHERE fhs_algo = 'rom' AND fhs_gfl_id = (SELECT gfl_id FROM "
+                            "tbl_game_file WHERE gfl_path LIKE '%Castlevania.sfc'); UPDATE tbl_game_file SET gfl_state = 'missing' WHERE gfl_path LIKE '%Test.sfc'",
+                         nullptr, nullptr, nullptr);
+            sqlite3_close(h);
+        }
+        db::replaceGameList(*u, start);
+        const std::vector<db::Entry> favorites = db::entries(*u, "favorites"), recent = db::entries(*u, "recent");
+        check(favorites.size() == 1 && favorites[0].path == at && favorites[0].name == "Castlevania", "reused name: put back, the favorite follows");
+        // What was started as the copy goes to the copy's ROM; where nothing says what the copy was, one entry is left.
+        check(!recent.empty() && recent[0].path == at && recent.size() == (healed ? 1u : 2u) && (healed || recent[1].path == base + "Mega Man.sfc"),
+              "reused name: Recently played names each ROM once");
+        check(db::lostFiles(*u).empty() && db::files(*u, "SNES").size() == 2, "reused name: nothing is lost, each file once");
+        check(db::versionChoices(*u).size() == 1 && db::versionChoices(*u)[0].path == at, "reused name: the chosen version follows");
+    }
+    {   // A chosen version is found by its file, whatever the game is shown as.
+        VersionChoice choice;
+        choice.load(dir + "/choice.txt");
+        choice.remember("ZX81", "Star Trek (Gemini)", "/b");
+        check(choice.lookup("ZX81", "Star Trek", {"/a", "/b"}) == "/b" && choice.lookup("C64", "Star Trek", {"/b"}).empty(),
+              "a chosen version is found by its file");
+    }
 
     // A newer release that needs its own writers.
     db::setMeta(*d, "schema.min_writer", "99");

@@ -116,6 +116,8 @@ void GameOptionsView::open(const GameRef &game) {
             if (floppyStartRank(detail_.versions[i].label) < floppyStartRank(detail_.versions[best].label)) best = i;
         view_.setSelectedVersion(int(best));
     }
+    for (size_t i = 0; i < detail_.versions.size(); ++i)   // the version the user chose is what a plain start takes, so it is preselected
+        if (detail_.versions[i].id == detail_.chosenVersion) view_.setSelectedVersion(int(i));
     for (size_t i = 0; i < detail_.versions.size(); ++i)   // an MSU-1 patched version is the one to start, whatever else is remembered
         if (isMsuVersion(detail_.versions[i].id)) { view_.setSelectedVersion(int(i)); break; }
     view_.setVersionCount(int(detail_.versions.size()));

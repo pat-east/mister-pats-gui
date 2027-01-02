@@ -118,7 +118,8 @@ int LibrarySettings::current(const std::string &rowId) const {
     if (!s) return kNoValue;                                    // no service: the tab keeps the value in memory
     if (rowId == "library.versions") return s->organizeGameVersions() ? 1 : 0;
     if (rowId == "library.tgdb.boxart") return s->theGamesDbBoxart() ? 1 : 0;
-    if (rowId == "library.ss.video") return s->screenScraperEnabled() ? 1 : 0;
+    if (rowId == "library.ss.use") return s->screenScraperEnabled() ? 1 : 0;
+    if (rowId == "library.ss.video") return s->videoPreviews() ? 1 : 0;
     if (rowId == "library.ss.sound") return library::volumeIndex(s->screenScraperVolume());
     if (rowId == "library.language") return library::codeIndex(library::languages(), s->language());
     if (rowId == "library.ss.delay") return library::delayIndex(s->screenScraperDelay());
@@ -133,7 +134,11 @@ void LibrarySettings::changed(const std::string &rowId, int value) {
     if (!s) return;
     if (rowId == "library.versions") s->setOrganizeGameVersions(value != 0);   // + Context::onGameVersionSettingChanged (the adapter)
     else if (rowId == "library.tgdb.boxart") s->setTheGamesDbBoxart(value != 0);
-    else if (rowId == "library.ss.video") s->setScreenScraperEnabled(value != 0);   // on: forgetAccount + checkAccount; off: preview.stop()
+    else if (rowId == "library.ss.use") {
+        s->setScreenScraperEnabled(value != 0);   // on: forgetAccount + checkAccount; off: preview.stop()
+        env().state.screenScraper = value != 0;   // the Video previews row follows at once
+    }
+    else if (rowId == "library.ss.video") s->setVideoPreviews(value != 0);
     else if (rowId == "library.ss.sound") s->setScreenScraperVolume(library::volumeAt(value));
     else if (rowId == "library.language") s->setLanguage(library::codeAt(library::languages(), value));
     else if (rowId == "library.ss.delay") s->setScreenScraperDelay(library::delayAt(value));
@@ -153,6 +158,7 @@ bool LibrarySettings::update(float deltaSeconds) {
         std::string &slot = st.status[id];
         if (slot != text) { slot = text; changed = true; }
     };
+    if (st.screenScraper != s->screenScraperEnabled()) { st.screenScraper = !st.screenScraper; changed = true; }
     const TheGamesDbStatus tg = s->theGamesDb();
     setStatus("library.tgdb", tg.text);
     setStatus("library.tgdb.key", library::keyText(tg.configured));

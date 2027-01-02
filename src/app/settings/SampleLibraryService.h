@@ -19,7 +19,7 @@ namespace patsgui {
 class SampleLibraryService : public LibraryService, public SampleControl {
 public:
     // ---- State the tests and `--set` change.
-    bool versions = true, ssEnabled = false;
+    bool versions = true, ssEnabled = false, ssVideo = true;
     int ssVolume = 0, ssDelay = 5, ssStorageMb = 256;
     std::string ssRegion = "eu", ssUser, ssPassword;
     TheGamesDbStatus tgdb;
@@ -195,6 +195,8 @@ public:
         ssEnabled = on;
         if (on) { forget(); checkAccount(); }
     }
+    bool videoPreviews() const override { return ssVideo; }
+    void setVideoPreviews(bool on) override { ssVideo = on; }
     bool skipArcadeVerification() const override { return skipArcade; }
     void setSkipArcadeVerification(bool on) override { skipArcade = on; }
     bool clearMraCache() override { ++mraCacheClears; return true; }

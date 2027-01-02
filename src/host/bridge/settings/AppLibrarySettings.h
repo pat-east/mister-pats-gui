@@ -38,6 +38,8 @@ public:
     void setTheGamesDbBoxart(bool on) override;
     bool screenScraperEnabled() const override;
     void setScreenScraperEnabled(bool on) override;
+    bool videoPreviews() const override;
+    void setVideoPreviews(bool on) override;
     int screenScraperVolume() const override;
     void setScreenScraperVolume(int percent) override;
     std::string screenScraperRegion() const override;

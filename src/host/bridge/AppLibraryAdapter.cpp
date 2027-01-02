@@ -1655,6 +1655,11 @@ GameDetail AppLibraryAdapter::detail(const GameRef &ref) {
         std::vector<std::pair<std::string, std::string>> files;
         for (const GameVersion &v : d.versions) files.push_back({v.id, v.label});
         d.floppyBased = isFloppySet(files);
+        std::vector<std::string> candidates;
+        for (const auto &file : files) candidates.push_back(file.first);
+        VersionChoice choice;
+        choice.load();
+        d.chosenVersion = choice.lookup(sys->name, game->name, candidates);
     }
     return d;
 }

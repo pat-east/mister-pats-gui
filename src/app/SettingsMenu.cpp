@@ -28,6 +28,7 @@ bool holds(Cond cond, const MenuState &s) {
         case Cond::WifiAdapter: return s.wifiAdapter;
         case Cond::HighContrastOn: return s.highContrast;
         case Cond::AttractOn: return s.attract;
+        case Cond::ScreenScraperOn: return s.screenScraper;
         case Cond::Pinned: return s.pinned;
         case Cond::PinnedNewer: return s.pinned && s.newest != s.selected;
         case Cond::UseNewestAllowed:

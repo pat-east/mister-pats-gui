@@ -34,6 +34,7 @@ enum class Cond {
     WifiAdapter,           // a Wi-Fi adapter is present
     HighContrastOn,        // the High contrast switch is on
     AttractOn,             // the screensaver style is the attract mode
+    ScreenScraperOn,       // the ScreenScraper.fr switch is on
     Pinned,                // the GUI version is pinned
     PinnedNewer,           // pinned and a newer version is installed than the selected one
     UseNewestAllowed,      // phase Idle, Current, Available, Blocked, Error or RestartRequired
@@ -95,6 +96,7 @@ struct MenuState {
     bool wifiAdapter = true;
     bool highContrast = false;             // kept in step with the High contrast switch
     bool attract = false;                  // the screensaver style is the attract mode (kept in step by System settings)
+    bool screenScraper = false;            // the ScreenScraper.fr switch (kept in step by Library settings)
     bool apiAvailable = false, apiOn = false, biosAvailable = false;   // kept in step by System settings (docs/API.md)
     UpdatePhase phase = UpdatePhase::Current;
     bool pinned = false;

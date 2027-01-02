@@ -537,6 +537,8 @@ bool moveFile(Database &d, const std::vector<Root> &under, long long file, const
     return ok;
 }
 
+bool removeGame(Database &d, const std::string &game);
+
 struct Lost { long long id; std::string game, rootId, path, state; };
 struct Fresh { size_t row; std::string rootId, full; long long size = -1; std::map<std::string, std::string> hashes; bool taken = false; };
 
@@ -558,6 +560,32 @@ bool stillThere(const std::string &path) {
 std::string lowered(std::string text) {
     for (char &c : text) c = char(std::tolower(static_cast<unsigned char>(c)));
     return text;
+}
+
+// The row of a copy that another file replaced leaves its place: what named it names `keep` (another file with its ROM), or, without
+// one, stays on the place and so follows the file that comes back there. Its game goes too when nothing of it is left.
+bool dropCopy(Database &d, const std::vector<Root> &under, long long file, const std::string &keepRoot, const std::string &keepPath) {
+    std::string rootId, path, game;
+    {
+        Statement s(d, "SELECT gfl_rot_id, gfl_path, gfl_gam_id FROM tbl_game_file WHERE gfl_id = ?");
+        s.number(file);
+        if (!s.row()) return false;
+        rootId = s.textAt(0);
+        path = s.textAt(1);
+        game = s.textAt(2);
+    }
+    bool ok = true;
+    if (!keepPath.empty())
+        ok = Statement(d, "UPDATE tbl_list_entry SET lse_rot_id = ?1, lse_path = ?2, lse_gam_id = (SELECT gfl_gam_id FROM tbl_game_file WHERE gfl_rot_id = ?1 "
+                          "AND gfl_path = ?2 LIMIT 1) WHERE lse_rot_id = ?3 AND lse_path = ?4 AND NOT EXISTS (SELECT 1 FROM tbl_list_entry o WHERE "
+                          "o.lse_lst_id = tbl_list_entry.lse_lst_id AND o.lse_rot_id = ?1 AND o.lse_path = ?2)")
+                 .text(keepRoot).text(keepPath).text(rootId).text(path).run() && ok;
+    if (prop(d, "game", game, "preferred_file") == join(under, rootId, path))
+        ok = setProp(d, "game", game, "preferred_file", keepPath.empty() ? std::string() : join(under, keepRoot, keepPath)) && ok;
+    for (const char *sql : {"DELETE FROM tbl_file_hash WHERE fhs_gfl_id = ?", "DELETE FROM tbl_game_candidate WHERE gcd_gfl_id = ?",
+                            "DELETE FROM tbl_file_path_history WHERE fph_gfl_id = ?", "DELETE FROM tbl_game_file WHERE gfl_id = ?"})
+        ok = Statement(d, sql).number(file).run() && ok;
+    return ok;
 }
 
 // Which of the files that are new in this list are files that are gone (docs/CURATION.md, 3.2 and 3.9). Exactly one certain
@@ -709,6 +737,23 @@ bool replaceSystemFiles(Database &d, Context &context, const std::string &system
     };
     std::map<std::string, std::set<std::string>> groupGames;   // group -> the games its known files belong to
     std::set<std::string> listed;                              // games with a file in this list
+    bool ok = true;
+    // A file that moved goes by its new name too (a region the game did not name yet, or its only file).
+    const auto followName = [&](const std::string &game, const FileRow &row) {
+        const std::string title = row.title.empty() ? row.path : row.title, key = row.titleKey.empty() ? row.path : row.titleKey;
+        Names &named = names[game];
+        bool ok = true;
+        if (named.regions.insert(row.region).second) {
+            ok = Statement(d, "INSERT INTO tbl_game_title (gtt_gam_id, gtt_seq, gtt_source, gtt_region, gtt_title, gtt_title_key) VALUES (?, ?, 'scan', NULLIF(?, ''), ?, ?)")
+                     .text(game).number(named.next++).text(row.region).text(title).text(key).run();
+        } else {
+            ok = Statement(d, "UPDATE tbl_game_title SET gtt_title = ?1, gtt_title_key = ?2 WHERE gtt_gam_id = ?3 AND gtt_source = 'scan' AND "
+                              "ifnull(gtt_region, '') = ?4 AND gtt_title_key IS NOT ?2 AND (SELECT COUNT(*) FROM tbl_game_file WHERE gfl_gam_id = ?3) = 1")
+                     .text(title).text(key).text(game).text(row.region).run();
+        }
+        if (!prop(d, "game", game, "preferred_title").empty()) ok = setProp(d, "game", game, "preferred_title", title) && ok;
+        return ok;
+    };
     const long long now = std::time(nullptr);
     Statement update(d, "UPDATE tbl_game_file SET gfl_sort = ?, gfl_state = ? WHERE gfl_id = ?");
     Statement work(d, "INSERT OR IGNORE INTO tbl_work (wrk_id, wrk_created_at) VALUES (?, ?)");
@@ -717,7 +762,68 @@ bool replaceSystemFiles(Database &d, Context &context, const std::string &system
                        "VALUES (?, ?, 'scan', NULLIF(?, ''), ?, ?)");
     Statement file(d, "INSERT INTO tbl_game_file (gfl_gam_id, gfl_rot_id, gfl_path, gfl_region, gfl_release, gfl_revision, gfl_sort, gfl_state) "
                       "VALUES (?, ?, ?, NULLIF(?, ''), NULLIF(?, ''), NULLIF(?, 0), ?, 'ok')");
-    bool ok = true;
+    // A file is back at a place it had before, and a copy that took that place in between is still on record there: the file takes its
+    // place again, with what the user did, and the copy's row goes (Issue #12).
+    {
+        std::map<std::pair<std::string, std::string>, size_t> at;   // place -> row
+        for (size_t i = 0; i < rows.size(); ++i) at[{std::to_string(rows[i].rootId), rows[i].path}] = i;
+        std::vector<std::pair<std::string, std::string>> gone;
+        for (const auto &entry : known) {
+            const size_t root = size_t(numberOf(entry.first.first));
+            if (at.count(entry.first) || (context.mounted && root < context.roots.size() && !context.mounted(context.roots[root].path))) continue;
+            gone.push_back(entry.first);
+        }
+        for (const auto &from : gone) {
+            const Known back = known[from];
+            const std::string rom = storedHash(d, back.id, "rom");
+            if (rom.empty() || stillThere(join(context.roots, from.first, from.second))) continue;
+            std::vector<std::pair<std::string, std::string>> before;
+            {
+                Statement s(d, "SELECT fph_rot_id, fph_path FROM tbl_file_path_history WHERE fph_gfl_id = ? ORDER BY fph_id DESC");
+                s.number(back.id);
+                while (s.row()) before.push_back({s.textAt(0), s.textAt(1)});
+            }
+            for (const auto &place : before) {
+                const auto row = at.find(place);
+                const auto copy = known.find(place);
+                if (row == at.end() || copy == known.end() || rows[row->second].romId != rom) continue;
+                // Where the copy's own ROM still is, what named the copy goes there.
+                const std::string had = storedHash(d, copy->second.id, "rom");
+                std::pair<std::string, std::string> keep;
+                if (!had.empty() && had != rom)
+                    for (const auto &other : known) {
+                        const auto listedAt = at.find(other.first);
+                        if (other.first != place && listedAt != at.end() && rows[listedAt->second].romId == had) {
+                            keep = other.first;
+                            break;
+                        }
+                    }
+                const std::string copyGame = copy->second.game;
+                ok = dropCopy(d, context.roots, copy->second.id, keep.first, keep.second) && ok;
+                // In one list, the returning file and what was left on the place are now the same entry.
+                ok = Statement(d, "DELETE FROM tbl_list_entry WHERE lse_rot_id = ?1 AND lse_path = ?2 AND EXISTS (SELECT 1 FROM tbl_list_entry o WHERE "
+                                  "o.lse_lst_id = tbl_list_entry.lse_lst_id AND o.lse_rot_id = ?3 AND o.lse_path = ?4)")
+                         .text(place.first).text(place.second).text(from.first).text(from.second).run() && ok;
+                ok = moveFile(d, context.roots, back.id, place.first, place.second) && ok;
+                ok = Statement(d, "UPDATE tbl_list_entry SET lse_gam_id = ?1 WHERE lse_rot_id = ?2 AND lse_path = ?3")
+                         .text(back.game).text(place.first).text(place.second).run() && ok;
+                const FileRow &now = rows[row->second];
+                ok = followName(back.game, now) && ok;
+                ++context.moved;
+                known[place] = back;
+                known[place].state = "moved";   // the list loop writes 'ok' and its place in the list
+                known.erase(from);
+                bool left = false;
+                {
+                    Statement s(d, "SELECT 1 FROM tbl_game_file WHERE gfl_gam_id = ? LIMIT 1");
+                    s.text(copyGame);
+                    left = s.row();
+                }
+                if (!left && !hasUserData(d, copyGame)) ok = removeGame(d, copyGame) && ok;
+                break;
+            }
+        }
+    }
     // A known place that holds another ROM now, while its own ROM is at a new place: the file was moved there and another one took
     // its name. It moves like any other, with what the user did, and the one in its old place is a new file (Issue #12).
     std::set<size_t> movedIn;                                   // rows such a file went to
@@ -832,17 +938,7 @@ bool replaceSystemFiles(Database &d, Context &context, const std::string &system
                 moved.text(rootId).text(row.path);
                 if (moved.row()) ok = rom.number(moved.numberAt(0)).text(row.romId).run() && ok;
             }
-            const std::string title = row.title.empty() ? row.path : row.title, key = row.titleKey.empty() ? row.path : row.titleKey;
-            Names &named = names[game];
-            if (named.regions.insert(row.region).second) {
-                ok = Statement(d, "INSERT INTO tbl_game_title (gtt_gam_id, gtt_seq, gtt_source, gtt_region, gtt_title, gtt_title_key) VALUES (?, ?, 'scan', NULLIF(?, ''), ?, ?)")
-                         .text(game).number(named.next++).text(row.region).text(title).text(key).run() && ok;
-            } else {
-                ok = Statement(d, "UPDATE tbl_game_title SET gtt_title = ?1, gtt_title_key = ?2 WHERE gtt_gam_id = ?3 AND gtt_source = 'scan' AND "
-                                  "ifnull(gtt_region, '') = ?4 AND gtt_title_key IS NOT ?2 AND (SELECT COUNT(*) FROM tbl_game_file WHERE gfl_gam_id = ?3) = 1")
-                         .text(title).text(key).text(game).text(row.region).run() && ok;
-            }
-            if (!prop(d, "game", game, "preferred_title").empty()) ok = setProp(d, "game", game, "preferred_title", title) && ok;
+            ok = followName(game, row) && ok;
             continue;
         }
         const std::string key = row.titleKey.empty() ? row.path : row.titleKey;

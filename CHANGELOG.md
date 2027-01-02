@@ -13,6 +13,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Data sources.** Settings -> Game data -> Data sources: choose which source is asked first for titles, box art, screenshots, videos, descriptions, facts and ratings, and switch one off for a kind. Also over the API and MCP.
 - **Find the right game of a source, over the API and MCP.** Search ScreenScraper or TheGamesDB for a game, take the right result, or say that the source does not have it. The GUI then fetches by that choice.
 - **Leave folders out, over the API and MCP.** Choose folders of a system, for example betas or other regions, that the GUI does not show or count. Your files are not touched, and favorites and playlists keep their entries.
+- **Use ScreenScraper** is its own switch in Settings -> Game data. Until now **Video previews** turned ScreenScraper on and off; it now only concerns the videos, so covers, screenshots and game information work without them. If you had it on, both switches are on. Over the API and MCP they are `screenScraper` and `videoPreviews`.
 
 ### Changed
 
@@ -23,6 +24,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Fixed
 
 - **ScreenScraper follows "Pictures follow: game file".** It used to take your first region whatever the file name said.
+- **A file put back under its old name keeps its favorite.** When a copy of another game had taken that name in between, favorites, playlists and the chosen version stayed on the temporary name. The next scan also repairs entries that 0.11.0 left this way.
+- **Game options preselects the version you chose,** also one chosen over the API or MCP.
 
 ## [0.11.0] - 2027-01-01
 

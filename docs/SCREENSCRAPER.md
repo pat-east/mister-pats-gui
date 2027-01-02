@@ -22,7 +22,8 @@ The API notes behind it are in `_vnext/SCREENSCRAPER-FR.md`, the measurements in
 
 | Setting | Values | Default |
 | --- | --- | --- |
-| Video previews | On / Off | On |
+| Use ScreenScraper | On / Off | Off |
+| Video previews | On / Off (greyed while ScreenScraper is off) | On |
 | Account | status of the login (read only) | |
 | User name, Password | own ScreenScraper account; the password is shown as `********` | empty |
 | Video sound | Off, 100%, 75%, 50%, 25%, 10% | Off |
@@ -54,7 +55,7 @@ An account is free at screenscraper.fr. Without one the feature stays off and sa
 The search that finds a game's video (`jeuRecherche`) also carries its description (`synopsis`, English, else the first language), genres, developer, publisher, players, the 0 to 20 note (shown as 0 to 5 stars)
 and the release dates (the year of the preferred region). These are written to `/media/fat/mister-pat/game-info/<key>.txt` (`GameInfoStore.h`), so the Game options can show them. For a game whose video answer is already stored,
 or whose video is on the card, a request of its own (`Kind::Info`) asks once after the preview delay; a game ScreenScraper has no entry for is not asked again. Nothing here has a switch of its own: it follows
-**Video previews** and the account. ScreenScraper's values are preferred; TheGamesDB, libretro and LaunchBox fill what it lacks (see `AppLibraryAdapter::detail()`).
+**Use ScreenScraper** and the account. ScreenScraper's values are preferred; TheGamesDB, libretro and LaunchBox fill what it lacks (see `AppLibraryAdapter::detail()`).
 
 ## Box art (0.9.15)
 
