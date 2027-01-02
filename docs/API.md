@@ -98,7 +98,7 @@ game id, title, time and the core it started. `/status` combines the two: the co
 path (write the record), part of the same work.
 
 **Memory.** On the device the running GUI holds 38 MB resident (30 MB private, 8 MB from the mapped library file, 10 threads). The library file is about 12 MB, but a process only holds the pages it touches; the service never touches the GUI's drawing, fonts, images or
-audio code, and it holds no framebuffer. It reads a system's list when it is asked and, since 0.10.21, **keeps it** until the database, a core
+audio code, and it holds no framebuffer. It reads a system's list when it is asked and, since 0.11.0, **keeps it** until the database, a core
 folder, `systems.conf` or a mounted drive changes: reading and grouping the lists again for every request made a search take 6 to 8 s (measured
 2026-12-31, 34 systems, 17,510 games). With the lists kept, the same searches take 0.4 to 0.5 s (the first one 2.6 s) and the service holds 26 MB resident (28 MB at most). It keeps an index of titles for search, bounded by the same limit the
 GUI's search uses (`SearchState::kMaxSearchResults`, 500 results). **Budget: at most 50 MB resident** (owner,
@@ -288,7 +288,9 @@ The GUI picks up a finished job through the files' modification time, like every
 
 - **Settings** (`/gui/settings`) are a whitelist of plain values: what the Settings pages of General, Library, RetroAchievements, Controllers, Interface and
   Accessibility switch or choose (all of them in `docs/openapi.yaml`, schema `Settings`). Each has the values of its page and applies as if it had been
-  changed there. A setting the MiSTer cannot offer is left out. Never in it: Wi-Fi, `MiSTer.ini`, Kiosk PIN, the API's own token and switches.
+  changed there. A setting the MiSTer cannot offer is left out. `regionOrder`, `descriptionLanguage` and `picturesFollow` are
+  Region order, Description language and Pictures follow (Game data); `videoRegion` is the first region of the order. A system's `name` and every
+  `systemName` follow that region, `names` of `/systems` lists all three, and the `id` never changes. Never in it: Wi-Fi, `MiSTer.ini`, Kiosk PIN, the API's own token and switches.
 - **API keys** (`/gui/credentials`): TheGamesDB (API key), ScreenScraper.fr (user and password), RetroAchievements (user and key). They are
   **write only**: `GET` says which fields are set, never what they hold; a non-secret field such as a user name may come back. They are
   stored by the same code and in the same files as Settings → Game data, so the GUI sees a key at once and the settings backup treats them
@@ -322,7 +324,7 @@ While the database is in use, the service says which games lost their file and l
 the `gameId` of the other library calls is another value: a client takes both from answers. Code: `CurationStore.h`, `ApiCuration.cpp`,
 `DeviceCuration.cpp`.
 
-Since 0.10.21 the same routes correct the library (docs/CURATION.md, the checklist): `GET /library/curation/{entryId}`, `PATCH` there for another
+Since 0.11.0 the same routes correct the library (docs/CURATION.md, the checklist): `GET /library/curation/{entryId}`, `PATCH` there for another
 title, `POST …/merge` and `…/split`, `GET /library/curation/edits` and `POST /library/curation/edits/{batchId}/undo`. Game lists and details carry
 `entryId`. All writes take `dryRun`, need Allow control and are refused in Kiosk mode; `rev` protects against two writers. MCP tools: `get_game_curation`,
 `set_game_fields`, `merge_games`, `split_game`, `list_edits`, `undo_changes`.

@@ -152,7 +152,7 @@ bool refreshArguments(const std::string &text, const CurationEntry &entry, std::
 void writeEntry(JsonWriter &j, const CurationEntry &e) {
     const std::string systemId = systemIdOf(e.system), gameId = "g" + e.entryId;
     j.beginObject().key("entryId").value(e.entryId).key("uid").value(systemId + "." + gameId).key("gameId").value(gameId).key("systemId").value(systemId)
-        .key("systemName").value(e.system).key("title").value(e.title).key("name");
+        .key("systemName").value(shownSystemName(e.system)).key("title").value(e.title).key("name");
     if (e.name.empty()) j.null();
     else j.value(e.name);
     j.key("rev").value(e.rev);
@@ -239,7 +239,7 @@ Response refusal(CurationResult result) {
 void writeSuggestion(JsonWriter &j, const CurationSuggestion &s) {
     const std::string systemId = systemIdOf(s.system);
     j.beginObject().key("id").value(s.id).key("kind").value(s.kind).key("reason").value(s.reason).key("systemId").value(systemId)
-        .key("systemName").value(s.system).key("dismissed").value(s.dismissed);
+        .key("systemName").value(shownSystemName(s.system)).key("dismissed").value(s.dismissed);
     j.key("warnings").beginArray();
     if (s.bothMsu) j.value("both_msu");
     j.endArray();

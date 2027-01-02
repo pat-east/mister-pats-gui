@@ -19,6 +19,7 @@
 #include <unistd.h>
 
 #include "MiniJson.h"
+#include "RegionOrder.h"
 #include "api/GameRefreshState.h"
 #include "api/ApiConfig.h"
 #include "api/ApiCore.h"
@@ -425,6 +426,11 @@ void libraryChecks() {
         check(has(r.body, "\"uid\":\"" + uid + "\""), "every game in a list carries its uid");
     }
     check(api::systemIdOf("Neo Geo CD") == "neo-geo-cd" && api::systemIdOf("  Atari 2600 (PAL)") == "atari-2600-pal", "a system's id is a slug of its name");
+    // The names follow the first region of the order; ids and the catalog's names stay.
+    check(api::shownSystemName("Mega Drive") == "Genesis" && api::shownSystemName("NES") == "NES", "the default order is NTSC/U first");
+    regions::setOrder("jp,us,eu");
+    check(api::shownSystemName("Mega Drive") == "Mega Drive" && api::shownSystemName("SNES") == "Super Famicom", "NTSC/J names");
+    regions::setOrder("us,eu,jp");
     check(api::gameIdOf("/g/a") == api::gameIdOf("/g/a") && api::gameIdOf("/g/a") != api::gameIdOf("/g/b") && api::gameIdOf("/g/a").size() == 13, "a game's id is a stable hash of 13 characters");
 
     api::Response r = a.handle(get("/api/v1/systems"));
@@ -432,6 +438,7 @@ void libraryChecks() {
     r = a.handle(getq("/api/v1/systems", {}));
     check(r.status == 200 && has(r.body, "\"id\":\"genesis\"") && has(r.body, "\"id\":\"neo-geo-cd\"") && has(r.body, "\"hidden\":true") && has(r.body, "\"gameCount\":120"), "the systems, hidden ones included");
     check(!has(r.body, "/g/"), "no file path in the answer");
+    check(has(r.body, "\"name\":\"NES\",\"names\":{\"eu\":\"NES\",\"us\":\"NES\",\"jp\":\"Famicom\"}"), "a system carries its names of all regions");
     r = a.handle(getq("/api/v1/systems", {{"includeHidden", "false"}}));
     check(!has(r.body, "neo-geo-cd") && has(r.body, "\"genesis\""), "includeHidden=false leaves the hidden system out");
     r = a.handle(getq("/api/v1/systems", {{"includeHidden", "maybe"}}));

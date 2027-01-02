@@ -103,6 +103,11 @@ public:
 
     // Whether a scan has to read what each ROM is (RomId.h). The flat files go by the path alone.
     virtual bool needsRomIds() const { return false; }
+    using RomIds = std::map<std::string, std::string>;   // full path -> ROM id; an empty id: there was nothing to read
+    // Adds the ids saved with a system's files.
+    virtual void savedRomIds(const std::string &, RomIds &) const {}
+    // What the scan knows already, so that finishCommit() does not ask the drive for every file again. Used up by finishCommit().
+    void knowRomIds(RomIds ids) { knownRomIds_ = std::move(ids); }
 
     // Reads roots and catalogue only — never a game list.
     virtual bool load();
@@ -207,6 +212,7 @@ protected:
     void resolveRoots(const std::vector<Root> &recorded);
 
     std::string directory_;
+    RomIds knownRomIds_;
     std::vector<std::string> candidates_ = mountPoints();
     bool candidatesPinned_ = false;
     std::vector<std::string> roots_;        // resolved, indexed by id

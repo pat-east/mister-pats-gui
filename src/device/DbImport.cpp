@@ -138,7 +138,8 @@ void identify(std::vector<db::FileRow> &rows, const db::System &system, const st
 
 // `ids`: reads what each file is (RomId.h); `read` is told of every file.
 bool readList(const std::string &directory, const std::string &key, db::GameList &list, const db::System *system = nullptr,
-              romid::Cache *ids = nullptr, const std::function<void()> &read = std::function<void()>()) {
+              romid::Cache *ids = nullptr, const std::function<void()> &read = std::function<void()>(),
+              const std::map<std::string, std::string> *known = nullptr) {
     std::vector<db::FileRow> &rows = list.lists[key];
     for (const auto &row : rowsOf(directory + "/" + key + ".tsv", 2)) {
         db::FileRow file;
@@ -149,8 +150,11 @@ bool readList(const std::string &directory, const std::string &key, db::GameList
     if (system && ids) {
         const std::vector<std::string> extensions = SystemCatalog::extensionsFor(system->key);
         for (db::FileRow &file : rows) {
-            if (file.rootId >= 0 && size_t(file.rootId) < list.roots.size())
-                file.romId = ids->of(list.roots[file.rootId].path + "/" + file.path, extensions);
+            if (file.rootId >= 0 && size_t(file.rootId) < list.roots.size()) {
+                const std::string full = list.roots[file.rootId].path + "/" + file.path;
+                const auto have = known ? known->find(full) : std::map<std::string, std::string>::const_iterator();
+                file.romId = known && have != known->end() ? have->second : ids->of(full, extensions);
+            }
             if (read) read();
         }
     }
@@ -161,8 +165,10 @@ bool readList(const std::string &directory, const std::string &key, db::GameList
 constexpr const char *kSettingsDone = "import.settings";
 
 // The cache takes a file of the same size and time for the one it read before, and another file can have both. When a new place
-// holds the ROM of a known file, that file is read again: it may be another one by now (Issue #12).
-void doubtCopies(db::Database &database, const std::string &directory, const db::GameList &list, romid::Cache &ids) {
+// holds the ROM of a known file, that file is read again: it may be another one by now (Issue #12). `handed`: the ids the caller
+// has already; a doubted file is taken out of them, so that it is really read.
+void doubtCopies(db::Database &database, const std::string &directory, const db::GameList &list, romid::Cache &ids,
+                 std::map<std::string, std::string> &handed) {
     std::map<std::string, std::string> known;   // path -> ROM id
     for (const db::Identity &identity : db::identities(database))
         if (!identity.romId.empty()) known[identity.path] = identity.romId;
@@ -175,12 +181,16 @@ void doubtCopies(db::Database &database, const std::string &directory, const db:
             if (root >= list.roots.size()) continue;
             const std::string path = list.roots[root].path + "/" + row[1];
             if (known.count(path)) continue;
-            const std::string id = ids.of(path, extensions);
+            const auto have = handed.find(path);
+            const std::string id = have != handed.end() ? have->second : ids.of(path, extensions);
             if (!id.empty()) arrived.insert(id);
         }
     }
     for (const auto &entry : known)
-        if (arrived.count(entry.second)) ids.forget(entry.first);
+        if (arrived.count(entry.second)) {
+            ids.forget(entry.first);
+            handed.erase(entry.first);
+        }
 }
 
 // A drive under /media/usb or /media/fat/cifs is there when something is mounted on it; any other root when the folder is.
@@ -280,7 +290,8 @@ bool exportSettings(db::Database &database, const std::string &directory) {
     return ok;
 }
 
-bool importGameList(db::Database &database, const std::string &directory, const db::Progress &progress) {
+bool importGameList(db::Database &database, const std::string &directory, const db::Progress &progress,
+                    const std::map<std::string, std::string> *known) {
     std::ifstream catalog(directory + "/catalog.tsv");
     std::string header;
     if (!catalog || !std::getline(catalog, header) || header != kGamesDbHeader) return true;   // no game list here (or an older layout): nothing to take over
@@ -298,7 +309,8 @@ bool importGameList(db::Database &database, const std::string &directory, const 
     const auto clock = [] { return std::chrono::steady_clock::now(); };
     const auto started = clock();
     romid::Cache ids;
-    doubtCopies(database, directory, list, ids);
+    std::map<std::string, std::string> handed = known ? *known : std::map<std::string, std::string>();
+    doubtCopies(database, directory, list, ids, handed);
     long total = 0, done = 0;
     for (const auto &row : rowsOf(directory + "/catalog.tsv", 8)) total += std::atol(row[5].c_str());
     const std::function<void()> read = [&] {
@@ -315,7 +327,7 @@ bool importGameList(db::Database &database, const std::string &directory, const 
         system.rootId = std::atoi(row[6].c_str());
         system.dir = row[7];
         list.systems.push_back(system);
-        readList(directory, system.key, list, &system, &ids, read);
+        readList(directory, system.key, list, &system, &ids, read, &handed);
     }
     ids.save();
     const auto identified = clock();

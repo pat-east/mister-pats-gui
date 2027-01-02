@@ -5,7 +5,13 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.11.0] - Unreleased
+## [Unreleased]
+
+### Added
+
+- **Folders as tabs above the games.** A system whose games are sorted into folders (`games/SNES/_Japan`, `@Mods`, ...) shows them in a row above its games: All, Main for the games directly in the system's folder, and the folders by name. Press Up from the first row of games, then Left/Right to change the folder. A lists the folders with their number of games, and X shows or hides them, as for systems. The games of a hidden folder stay under All. Each system remembers its folder.
+
+## [0.11.0] - 2027-01-01
 
 ### Added
 
@@ -16,8 +22,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Choose the version that starts, over the API and MCP.** Say which file of a game a plain start takes, or take the choice away again. It is the same choice as on the MiSTer, so the one made last counts. An MSU-1 version still starts first.
 - **Point the GUI to a lost file, over the API and MCP.** When it cannot tell for sure where a moved file went, list the lost games and say which file it is. Favorites, playlists and the chosen version stay with the game. A file that is still where it was, but is no longer listed as a game, does not count as lost. A file you put back is found when you read the lost games, without a scan. An entry you no longer want can be forgotten; this cannot be undone and deletes no file. Needs **Allow control**.
 - **Name the right game yourself.** When ScreenScraper found the wrong game or none, give the address of the game's page (or its platform and game number) over the API or MCP, also for a game listed under another platform. The GUI keeps it through later scans and fetches. Information and video come from that game the next time you look at it on the MiSTer, or at once with the next point. A cover that is already there stays until you choose another one.
+- **Region and language over the API and MCP.** Region order, description language and Pictures follow can be read and changed, and systems are called by the names of your region, as on the screen.
 - **Fetch one game's data now over the API and MCP.** Information, video, cover and screenshots of one game come from ScreenScraper at once, so a corrected match shows without touching the MiSTer. The cover is only replaced when you ask for it.
-- **Folders as tabs above the games.** A system whose games are sorted into folders (`games/SNES/_Japan`, `@Mods`, ...) shows them in a row above its games: All, Main for the games directly in the system's folder, and the folders by name. Press Up from the first row of games, then Left/Right to change the folder. A lists the folders with their number of games, and X shows or hides them, as for systems. The games of a hidden folder stay under All. Each system remembers its folder.
 
 ### Changed
 
@@ -26,6 +32,11 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Many requests at once** now wait their turn over the API. Before, some were closed without an answer.
 - **Forgot the Kiosk PIN?** Over SSH it is now `echo > /media/fat/mister-pat/kiosk.txt`.
 - **Text files after the move.** `kiosk.txt`, `api.txt`, `api-port.txt` and `systems.conf` still count when you edit them by hand. The other old files are no longer read, so an older version of the GUI would not see what you changed afterwards.
+
+### Fixed
+
+- **Saving the game list is faster.** What a scan has read of your files is no longer read again for the save, also not of systems you did not scan. Thanks to circuitcreature.
+- **Prepare box art notices moved or deleted covers.** It reads the media folders again instead of trusting the saved list. Thanks to circuitcreature.
 
 ## [0.10.20] - 2026-12-30
 

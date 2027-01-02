@@ -14,7 +14,9 @@
 #include "GameFacts.h"
 #include "GameSearch.h"
 #include "MiniJson.h"
+#include "RegionOrder.h"
 #include "api/JsonWriter.h"
+#include "app/SystemNames.h"
 
 namespace api {
 namespace {
@@ -83,7 +85,9 @@ bool paging(const Request &request, long &offset, long &limit, Response &error) 
 }
 
 void writeSystem(JsonWriter &j, const LibSystem &s) {
-    j.beginObject().key("id").value(systemIdOf(s.name)).key("name").value(s.name).key("group").value(s.group)
+    j.beginObject().key("id").value(systemIdOf(s.name)).key("name").value(shownSystemName(s.name)).key("names").beginObject();
+    for (const char *region : {"eu", "us", "jp"}) j.key(region).value(patsgui::regionalSystemName(s.name, region));
+    j.endObject().key("group").value(s.group)
         .key("gameCount").value(s.gameCount).key("hidden").value(s.hidden).key("arcade").value(s.arcade).key("hasCore").value(s.hasCore).endObject();
 }
 
@@ -109,7 +113,7 @@ GameRow rowOf(const LibSystem &system, const LibGame &g, const std::set<std::str
 
 void writeRow(JsonWriter &j, const GameRow &g) {
     j.beginObject().key("uid").value(gameUidOf(g.system->name, g.path)).key("systemId").value(systemIdOf(g.system->name)).key("gameId").value(gameIdOf(g.path)).key("title").value(g.title)
-        .key("systemName").value(g.system->name).key("favorite").value(g.favorite)
+        .key("systemName").value(shownSystemName(g.system->name)).key("favorite").value(g.favorite)
         .key("versionCount").value(g.versionCount);
     if (!g.year.empty()) j.key("year").value(g.year);
     const std::string entry = entryIdOf(g.path);
@@ -461,7 +465,7 @@ Response taste(LibrarySource &source, const Request &request) {
             ++matched;
             if (inFav) ++basedFav;
             if (inRecent) ++basedRecent;
-            ++systems[system.name];
+            ++systems[shownSystemName(system.name)];
             const LibFacts &f = game.facts;
             if (!f.known) continue;
             ++withFacts;
@@ -617,7 +621,7 @@ Response gameDetail(LibrarySource &source, const LibSystem &system, const std::s
         const std::string base = "/api/v1/games/" + uid + "/artworks/";
         JsonWriter j;
         j.beginObject().key("uid").value(uid).key("systemId").value(systemIdOf(system.name)).key("gameId").value(gameId).key("title").value(game.title)
-            .key("systemName").value(system.name).key("favorite").value(favorite)
+            .key("systemName").value(shownSystemName(system.name)).key("favorite").value(favorite)
             .key("versionCount").value(long(game.versions.empty() ? 1 : game.versions.size()));
         const std::string entry = entryIdOf(game.path);
         if (!entry.empty()) j.key("entryId").value(entry);
@@ -682,6 +686,8 @@ Response picture(LibrarySource &source, const LibSystem &system, const std::stri
 
 }  // namespace
 
+std::string shownSystemName(const std::string &name) { return patsgui::regionalSystemName(name, regions::primary()); }
+
 std::string systemIdOf(const std::string &name) {
     std::string id;
     for (unsigned char c : name) {
@@ -739,7 +745,7 @@ Response libraryOverview(LibrarySource &source, bool scanRunning) {
     JsonWriter j;
     j.beginObject().key("systems").value(long(systems.size())).key("games").value(games).key("files").value(files).key("bySystem").beginArray();
     for (size_t i = 0; i < systems.size(); ++i)
-        j.beginObject().key("systemId").value(systemIdOf(systems[i].name)).key("name").value(systems[i].name).key("games").value(listed[i]).key("files").value(systems[i].gameCount).endObject();
+        j.beginObject().key("systemId").value(systemIdOf(systems[i].name)).key("name").value(shownSystemName(systems[i].name)).key("games").value(listed[i]).key("files").value(systems[i].gameCount).endObject();
     j.endArray();
     if (info) j.key("coverage").beginObject().key("games").value(games).key("withFacts").value(withFacts).key("withRating").value(withRating).endObject();
     j.key("gameInfoAvailable").value(info)
@@ -817,9 +823,14 @@ bool libraryRoute(LibrarySource &source, const Request &request, Response &out, 
             bool includeHidden = true;
             if (const std::string *h = param(request, "includeHidden"))
                 if (!parseBool(*h, includeHidden)) { out = badRequest("includeHidden must be true or false."); return true; }
+            // In the order of the names shown, as the Systems tab has them.
+            std::vector<LibSystem> listed = source.systems();
+            std::stable_sort(listed.begin(), listed.end(), [](const LibSystem &a, const LibSystem &b) {
+                return strcasecmp(shownSystemName(a.name).c_str(), shownSystemName(b.name).c_str()) < 0;
+            });
             JsonWriter j;
             j.beginObject().key("items").beginArray();
-            for (const LibSystem &s : source.systems()) if (includeHidden || !s.hidden) writeSystem(j, s);
+            for (const LibSystem &s : listed) if (includeHidden || !s.hidden) writeSystem(j, s);
             j.endArray().endObject();
             out = json(j);
             return true;

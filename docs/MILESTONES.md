@@ -56,7 +56,7 @@ No development branch: the old and the new way live side by side in `main`, so a
 
 ### Until the first release with the database
 
-These two rules replace what DATABASE.md says (sections 7 and 11) until then (0.10.22).
+These two rules replace what DATABASE.md says (sections 7 and 11) until then (0.11.0).
 
 - **The wizard leaves the flat files where they are.** It reads them and does not move or delete anything. So the import can be repeated any number of times (delete the database, start again), and the legacy side keeps working.
 - **The schema is not frozen.** Only a developer or tester can have a database, so a migration may still be changed; the database is then deleted and built again. Migrations are frozen with that release.

@@ -244,6 +244,39 @@ void tests(const std::string &base) {
     check(after.count("games/Coleco/pal/G/Delta.col") && after.at("games/Coleco/pal/G/Delta.col") == before.at("games/Coleco/Gamma.col") &&
           games(*d, card, true).at("games/Coleco/pal/G/Delta.col") == roms.at("games/Coleco/Gamma.col"), "id: the renamed file is the same ROM and game");
 
+    // A scan of some systems reads only their files: the others keep the ids they have. A scan of everything reads all of them.
+    {
+        const std::string some = base + "/some", work = base + "/e/work", store = base + "/e/pats.db";
+        touch(base + "/e/.keep");
+        touch(some + "/_Console/ColecoVision_20260101.rbf");
+        touch(some + "/_Computer/C64_20260101.rbf");
+        const std::string mine = "games/Coleco/Mine.col", theirs = "games/C64/Theirs.d64";
+        put(some + "/" + mine, one);
+        put(some + "/" + theirs, one);
+        const auto run = [&](const std::vector<std::string> &keys) {
+            LibraryScan scan(std::unique_ptr<GameDatabase>(new DbGameDatabase(store, work, false)));
+            scan.start({some}, keys, 1);
+            for (int guard = 0; scan.running() && guard < 100000; ++guard) scan.step();
+            db::Database *saved = db::open(store);
+            return scan.state() == LibraryScan::State::Done && saved ? games(*saved, some, true) : std::map<std::string, std::string>();
+        };
+        const auto first = run({});
+        check(first.size() == 2 && first.count(mine) && !first.at(mine).empty() && first.at(mine) == first.at(theirs), "id: a scan of everything reads both systems");
+        put(some + "/" + mine, three);
+        put(some + "/" + theirs, three);
+        const auto partial = run({"Coleco"});
+        check(partial.size() == 2 && partial.at(mine) != first.at(mine) && partial.at(theirs) == first.at(theirs), "id: a scan of one system does not read the others");
+        const auto full = run({});
+        check(full.size() == 2 && full.at(theirs) == partial.at(mine), "id: the next scan of everything sees the change");
+        DbGameDatabase list(store, work, false);
+        put(some + "/" + theirs, four);
+        put(some + "/games/Coleco/New.col", five);
+        bool listed = false;
+        check(list.load() && list.amendSystem("Coleco", some + "/games/Coleco/New.col", &listed) && listed, "id: a game is added to the list");
+        const auto added = games(*db::open(store), some, true);
+        check(added.size() == 3 && !added.at("games/Coleco/New.col").empty() && added.at(theirs) == full.at(theirs), "id: adding a game reads only that game");
+    }
+
     // Two MSU-1 packs can hold the same ROM and different music: they are not taken for copies of one another.
     const std::string packs = base + "/msu", packLists = base + "/c/gamesdb";
     touch(base + "/c/.keep");

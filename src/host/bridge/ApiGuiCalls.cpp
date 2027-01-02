@@ -92,6 +92,18 @@ const Plain kPlain[] = {
      [](S &all) { return patsgui::usable(all.libraryService) != nullptr; },
      [](S &all, api::JsonWriter &j) { auto *s = all.libraryService; j.value(s->screenScraperRegion()); },
      [](S &all, const JsonValue &v) { auto *s = all.libraryService; s->setScreenScraperRegion(v.text); return true; }},
+    {"regionOrder", Kind::Text, {"us,eu,jp", "us,jp,eu", "eu,us,jp", "eu,jp,us", "jp,us,eu", "jp,eu,us"}, {},
+     [](S &all) { return patsgui::usable(all.libraryService) != nullptr; },
+     [](S &all, api::JsonWriter &j) { auto *s = all.libraryService; j.value(s->regionOrder()); },
+     [](S &all, const JsonValue &v) { auto *s = all.libraryService; s->setRegionOrder(v.text); return true; }},
+    {"descriptionLanguage", Kind::Text, {"en", "de", "fr", "es", "it", "pt"}, {},
+     [](S &all) { return patsgui::usable(all.libraryService) != nullptr; },
+     [](S &all, api::JsonWriter &j) { auto *s = all.libraryService; j.value(s->language()); },
+     [](S &all, const JsonValue &v) { auto *s = all.libraryService; s->setLanguage(v.text); return true; }},
+    {"picturesFollow", Kind::Choice, {"region", "file"}, {},
+     [](S &all) { return patsgui::usable(all.libraryService) != nullptr; },
+     [](S &all, api::JsonWriter &j) { auto *s = all.libraryService; j.value(nameAt({"region", "file"}, s->artRegionFromFile() ? 1 : 0)); },
+     [](S &all, const JsonValue &v) { auto *s = all.libraryService; s->setArtRegionFromFile(v.text == "file"); return true; }},
     {"videoPreviewDelaySeconds", Kind::Int, {}, {5, 10, 15, 20, 25, 30},
      [](S &all) { return patsgui::usable(all.libraryService) != nullptr; },
      [](S &all, api::JsonWriter &j) { auto *s = all.libraryService; j.value(long(s->screenScraperDelay())); },
@@ -358,6 +370,9 @@ int settingsPatch(Context &context, patsgui::SettingsServices *services, const s
             if (!why.empty()) return fail(body, 400, "invalid_request", "The request is not valid", why);
         }
     }
+    // One is a shorthand for the first place of the other: which of the two would count is not clear.
+    if (in["regionOrder"].type != JsonValue::Type::Null && in["videoRegion"].type != JsonValue::Type::Null)
+        return fail(body, 400, "invalid_request", "The request is not valid", "Send regionOrder or videoRegion, not both.");
     // Then apply.
     Preferences &p = context.preferences;
     for (const auto &m : in.members) {

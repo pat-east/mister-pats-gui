@@ -3524,10 +3524,18 @@ components:
 
     System:
       type: object
-      required: [id, name, hidden]
+      required: [id, name, names, hidden]
       properties:
-        id: { type: string }
-        name: { type: string }
+        id: { type: string, description: "Stays the same in every region." }
+        name: { type: string, description: "The name in the first region of `regionOrder`, as the screens show it. `systemName` in other answers is the same." }
+        names:
+          type: object
+          description: "The name in each region; the same three times for a system that is called the same everywhere."
+          required: [eu, us, jp]
+          properties:
+            eu: { type: string }
+            us: { type: string }
+            jp: { type: string }
         group: { type: string, description: "`Consoles`, `Computers`, ... May be empty." }
         gameCount: { type: integer, minimum: 0 }
         hidden: { type: boolean }
@@ -3915,7 +3923,13 @@ components:
         theGamesDbBoxart: { type: boolean }
         videoPreviews: { type: boolean }
         videoSoundPercent: { type: integer, enum: [0, 10, 25, 50, 75, 100] }
-        videoRegion: { type: string, enum: [eu, us, jp] }
+        videoRegion: { type: string, enum: [eu, us, jp], description: "The first region of `regionOrder`. Writing it moves that region to the front; send it or `regionOrder`, not both." }
+        regionOrder:
+          type: string
+          enum: ['us,eu,jp', 'us,jp,eu', 'eu,us,jp', 'eu,jp,us', 'jp,us,eu', 'jp,eu,us']
+          description: "Which region comes first. Decides system names, covers and texts of the sources, and the order in which versions are offered. Changes the whole library."
+        descriptionLanguage: { type: string, enum: [en, de, fr, es, it, pt], description: "Of game descriptions fetched from then on." }
+        picturesFollow: { type: string, enum: [region, file], description: "Covers by `regionOrder`, or by the region of the game file." }
         videoPreviewDelaySeconds: { type: integer, enum: [5, 10, 15, 20, 25, 30] }
         videoStorageLimitMb: { type: integer, enum: [0, 256, 512, 1024, 2048, 4096, 8192] }
         retroAchievements: { type: boolean }
