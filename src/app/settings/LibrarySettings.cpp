@@ -64,7 +64,7 @@ const MenuCategory &table() {
                    "Download missing covers and make copies sized for each view. Covers already on your drives are kept.",
                    "Classic: starts the artwork job (onFetchArtwork)"),
             toggle("library.cardcovers", "Save covers on the SD card",
-                   "Keep new covers and backgrounds in the mister-pat folder and write nothing to your game folders. Pictures next to the games still show. Off: they are saved next to the games.", false),
+                   "Save new covers and backgrounds on the SD card, not in your game folders. Covers next to your games still show.", false),
             action("library.missing", "Missing box art",
                    "The games none of libretro, TheGamesDB and ScreenScraper.fr had a cover for. Try one or all of them again.",
                    "New: list of the games without a cover, with the way to ask again"),
