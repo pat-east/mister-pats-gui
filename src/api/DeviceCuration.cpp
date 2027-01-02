@@ -7,6 +7,7 @@
 #include "HiddenSystems.h"
 #include "Preferences.h"
 #include "ScreenScraperNames.h"
+#include "SkippedFolders.h"
 #include "Storage.h"
 
 namespace api {
@@ -34,6 +35,76 @@ public:
             out.items.push_back(std::move(item));
         }
         return true;
+    }
+
+    // Every folder below the system's, with the files under it. An archive counts as a folder only when it holds several games.
+    static CurationFolders foldersOf(db::Database &d, const db::System &s, const std::vector<std::string> &rules) {
+        CurationFolders out;
+        out.system = s.name;
+        out.hidden = rules;
+        std::map<std::string, long> found;
+        for (const std::string &rule : rules) found[rule] = 0;
+        std::vector<std::string> needles;
+        for (const std::string &rule : rules) needles.push_back(skipped::needle(s.dir, rule));
+        for (const db::FileRow &row : db::files(d, s.key)) {
+            ++out.files;
+            for (const std::string &needle : needles)
+                if (skipped::matches(row.path, needle)) { ++out.hiddenFiles; break; }
+            const std::string rest = skipped::below(row.path, s.dir);
+            for (size_t at = rest.find('/'); at != std::string::npos; at = rest.find('/', at + 1)) ++found[rest.substr(0, at)];
+        }
+        for (const auto &entry : found) {
+            const std::string path = skipped::lower(entry.first) + "/";
+            CurationFolder folder;
+            folder.path = entry.first;
+            folder.files = entry.second;
+            for (const std::string &rule : rules)
+                if (path.compare(0, rule.size() + 1, skipped::lower(rule) + "/") == 0) { folder.hiddenBy = rule; break; }
+            if (entry.second < 2 && folder.hiddenBy.empty() && path.find(".zip/") != std::string::npos) continue;
+            out.folders.push_back(folder);
+        }
+        return out;
+    }
+
+    CurationResult folders(std::vector<CurationFolders> &out) override {
+        db::Database *d = database();
+        if (!d) return CurationResult::Unavailable;
+        auto rules = db::skippedFolders(*d);
+        for (const db::System &s : db::systems(*d)) out.push_back(foldersOf(*d, s, rules[s.key]));
+        return CurationResult::Done;
+    }
+
+    CurationResult setFolders(const std::string &system, const std::vector<std::string> &hide, const std::vector<std::string> &show, bool dryRun,
+                              CurationFolders &out, std::string &unknown) override {
+        db::Database *d = database();
+        if (!d) return CurationResult::Unavailable;
+        for (const db::System &s : db::systems(*d)) {
+            if (s.name != system) continue;
+            std::vector<std::string> rules = db::skippedFolders(*d)[s.key];
+            const CurationFolders now = foldersOf(*d, s, rules);
+            // The folder as the card spells it; a rule whose folder is gone can still be taken away.
+            auto known = [&](const std::string &wanted) {
+                for (const CurationFolder &f : now.folders)
+                    if (skipped::lower(f.path) == skipped::lower(wanted)) return f.path;
+                return std::string();
+            };
+            auto drop = [&](const std::string &folder) {
+                rules.erase(std::remove_if(rules.begin(), rules.end(), [&](const std::string &r) { return skipped::lower(r) == skipped::lower(folder); }),
+                            rules.end());
+            };
+            for (const std::vector<std::string> *list : {&show, &hide})
+                for (const std::string &wanted : *list) {
+                    const std::string folder = known(wanted);
+                    if (folder.empty()) { unknown = wanted; return CurationResult::NoSuchFile; }
+                    drop(folder);
+                    if (list == &hide) rules.push_back(folder);
+                }
+            std::sort(rules.begin(), rules.end());
+            if (!dryRun && !db::setSkippedFolders(*d, s.key, rules)) return CurationResult::Failed;
+            out = foldersOf(*d, s, rules);
+            return CurationResult::Done;
+        }
+        return CurationResult::NoSuchEntry;
     }
 
     bool targets(const std::string &entryId, const std::string &query, long limit, std::vector<CurationTarget> &out) override {
@@ -94,10 +165,12 @@ public:
                              CurationOutcome &out) override {
         db::Database *d = database();
         if (!d) return CurationResult::Unavailable;
-        const std::string ref = gameId > 0 ? std::to_string(platformId) + ":" + std::to_string(gameId) : std::string();
+        // "75:120704" (ScreenScraper), "1234" (TheGamesDB), "none" (the source does not have the game) or nothing.
+        const std::string ref = gameId < 0 ? std::string("none") : gameId == 0 ? std::string()
+                              : source == "screenscraper" ? std::to_string(platformId) + ":" + std::to_string(gameId) : std::to_string(gameId);
         db::Outcome done;
         const CurationResult result = answer(db::setGameRef(*d, entryId, source, ref, changeOf(change), done), done, false, out);
-        if (result == CurationResult::Done && gameId > 0) {
+        if (result == CurationResult::Done && gameId > 0 && source == "screenscraper") {
             const int own = ScreenScraperNames::systemId(done.game.systemKey), art = ScreenScraperNames::boxartSystemId(done.game.systemKey);
             if ((own > 0 || art > 0) && platformId != own && platformId != art) out.warnings.push_back("platform_mismatch");
         }
@@ -200,8 +273,10 @@ private:
         out.mergedIds = game.mergedIds;
         for (const db::GameRef &r : game.refs) {
             const size_t colon = r.ref.find(':');
-            if (colon != std::string::npos)
-                out.refs.push_back({r.source, std::atol(r.ref.c_str()), std::atol(r.ref.c_str() + colon + 1)});
+            if (r.ref == "none") out.refs.push_back({r.source, 0, 0, true});
+            else if (colon != std::string::npos)
+                out.refs.push_back({r.source, std::atol(r.ref.c_str()), std::atol(r.ref.c_str() + colon + 1), false});
+            else if (std::atol(r.ref.c_str()) > 0) out.refs.push_back({r.source, 0, std::atol(r.ref.c_str()), false});
         }
         return out;
     }

@@ -1465,6 +1465,8 @@ void guiCallChecks() {
     check(cred("POST", "/api/v1/library/artwork").status == 403 && cred("DELETE", "/api/v1/library/artwork").status == 403 && cred("POST", "/api/v1/disc/start").status == 403 && cred("POST", "/api/v1/disc/backup", "{\"targetId\":\"usb0\"}").status == 403 && gui->lastOp.empty(), "starting and cancelling need Allow control");
     config.allowControl = true;
     a.setConfig(config);
+    r = cred("POST", "/api/v1/library/artwork", "{\"reload\":true}");
+    check(r.status == 200 && gui->lastOp == "job.start" && gui->lastArgs == "{\"job\":\"artwork\",\"reload\":true}", "a box art reload for the region passes on");
     r = cred("POST", "/api/v1/library/scan", "{\"systems\":[\"genesis\"]}");
     check(r.status == 200 && gui->lastOp == "job.start" && gui->lastArgs == "{\"job\":\"scan\",\"systems\":[\"genesis\"]}", "a scan of some systems passes the list on");
     check(cred("POST", "/api/v1/library/gameinfo").status == 200 && gui->lastArgs == "{\"job\":\"gameinfo\"}", "no body: every system");
@@ -2305,6 +2307,19 @@ struct FakeCuration : api::CurationStore {
         total = 3;
         return on ? api::CurationResult::Done : api::CurationResult::Unavailable;
     }
+    static api::CurationFolders nes() { return {"NES", 10, 0, {}, {{"Europe", "", 4}, {"US - A-F", "", 5}}}; }
+    api::CurationResult folders(std::vector<api::CurationFolders> &out) override {
+        out = {nes()};
+        return on ? api::CurationResult::Done : api::CurationResult::Unavailable;
+    }
+    api::CurationResult setFolders(const std::string &system, const std::vector<std::string> &hide, const std::vector<std::string> &show, bool dryRun,
+                                   api::CurationFolders &out, std::string &unknown) override {
+        asked = "folders " + system + " +" + (hide.empty() ? "" : hide[0]) + " -" + (show.empty() ? "" : show[0]) + (dryRun ? " dry" : "");
+        if (!hide.empty() && hide[0] == "Nowhere") { unknown = hide[0]; return api::CurationResult::NoSuchFile; }
+        out = nes();
+        out.hidden = hide;
+        return api::CurationResult::Done;
+    }
     api::CurationResult undo(const std::string &batch, const api::CurationChange &change, api::CurationOutcome &out) override {
         return wrote("undo " + batch, change, out);
     }
@@ -2515,8 +2530,34 @@ void curationChecks() {
               curation->asked == "ref 0123456789abcdef screenscraper 0:0 rev -1/-1",
           "curation: MCP sets and removes a reference");
 
+    const std::string tgdb = one + "/refs/thegamesdb";
+    check(send("PUT", tgdb, "{\"gameId\":9}").status == 200 && curation->asked == "ref 0123456789abcdef thegamesdb 0:9 rev -1/-1",
+          "curation: a TheGamesDB reference is one number");
+    check(send("PUT", ref, "{\"none\":true}").status == 200 && curation->asked == "ref 0123456789abcdef screenscraper 0:-1 rev -1/-1" &&
+              send("PUT", tgdb, "{\"none\":false}").status == 400,
+          "curation: a source that does not have the game");
+    check(ok(tool("set_game_reference", "{" + entry + ",\"source\":\"thegamesdb\",\"none\":true}")) &&
+              curation->asked == "ref 0123456789abcdef thegamesdb 0:-1 rev -1/-1",
+          "curation: MCP names the source of a reference");
+
+    const std::string folders = "/api/v1/library/hidden-folders", nes = folders + "/nes";
+    r = send("GET", nes, "");
+    check(r.status == 200 && has(r, "\"path\":\"US - A-F\"") && has(r, "\"hiddenBy\":null") && send("GET", folders, "").status == 200 &&
+              send("GET", folders + "/nothing", "").status == 404 && send("POST", nes, "{}").status == 405,
+          "folders: a system's folders are listed");
+    r = send("PUT", nes, "{\"hide\":[\"Europe\"],\"dryRun\":true}");
+    check(r.status == 200 && curation->asked == "folders NES +Europe - dry" && has(r, "\"dryRun\":true"), "folders: a dry run");
+    curation->asked.clear();
+    check(send("PUT", nes, "{}").status == 400 && send("PUT", nes, "{\"hide\":\"Europe\"}").status == 400 && send("PUT", nes, "{\"hide\":[\"\"]}").status == 400 &&
+              curation->asked.empty() && send("PUT", nes, "{\"hide\":[\"Nowhere\"]}").status == 404,
+          "folders: what is not valid is refused");
+    r = tool("set_hidden_folders", "{\"system\":\"nes\",\"show\":[\"Europe\"]}");
+    check(ok(r) && curation->asked == "folders NES + -Europe" && ok(tool("list_system_folders", "{\"system\":\"nes\"}")) && ok(tool("list_hidden_folders", "{}")),
+          "folders: over MCP");
+
     config.allowControl = false;
     a.setConfig(config);
+    check(send("PUT", nes, "{\"hide\":[\"Europe\"]}").status == 403, "folders: changing needs Allow control");
     check(send("PUT", ref, "{\"platformId\":3,\"gameId\":9}").status == 403, "curation: a reference needs Allow control");
     check(send("POST", suggestions + "/m-1-2/dismiss", "").status == 403, "curation: dismissing needs Allow control");
     check(ok(tool("get_game_curation", "{" + entry + "}")) && has(tool("set_game_fields", "{" + entry + ",\"name\":\"x\"}"), "\"isError\":true"),
@@ -2583,6 +2624,26 @@ void refreshChecks() {
     call.method = "POST";
     call.body = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"refresh_game\",\"arguments\":{\"entryId\":\"0123456789abcdef\",\"data\":[\"info\"]}}}";
     check(!has(a.handle(call), "\"isError\":true") && gui->lastArgs.find("\"data\":[\"info\"]") != std::string::npos, "refresh: over MCP");
+
+    const std::string search = "/api/v1/library/curation/0123456789abcdef/matches";
+    auto ask = [&](const char *method, const std::string &body) {
+        api::Request request = get(search, "K7M29QXA");
+        request.method = method;
+        request.body = body;
+        return a.handle(request);
+    };
+    r = ask("POST", "{\"source\":\"thegamesdb\",\"q\":\"Alpha\",\"platform\":\"any\"}");
+    check(r.status == 200 && gui->lastOp == "matches.start" && gui->lastArgs.find("\"query\":\"Alpha\"") != std::string::npos &&
+              gui->lastArgs.find("\"anyPlatform\":true") != std::string::npos,
+          "matches: a search is handed to the GUI");
+    gui->lastOp.clear();
+    check(ask("POST", "{}").status == 400 && ask("POST", "{\"source\":\"launchbox\"}").status == 400 &&
+              ask("POST", "{\"source\":\"screenscraper\",\"platform\":\"snes\"}").status == 400 && ask("PUT", "{}").status == 405 && gui->lastOp.empty(),
+          "matches: what is not valid does not reach the GUI");
+    check(has(ask("GET", ""), "\"phase\":\"idle\""), "matches: nothing yet");
+    api::writeMatchState(dir, "0123456789abcdef", "{\"phase\":\"done\",\"results\":[]}");
+    check(has(ask("GET", ""), "\"phase\":\"done\""), "matches: the result is read");
+    std::remove((dir + "/matches-0123456789abcdef").c_str());
 
     config.allowControl = false;
     a.setConfig(config);

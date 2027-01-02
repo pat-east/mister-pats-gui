@@ -1,6 +1,7 @@
 #include "app/settings/library/LibraryPages.h"
 
 #include "app/settings/StandardPages.h"
+#include "app/settings/library/SourcePages.h"
 
 namespace patsgui {
 namespace library {
@@ -11,9 +12,9 @@ void openCoreAt(LibraryService *svc, PageStack &pages, int which);   // CoreFlow
 }  // namespace detail
 
 std::vector<std::string> pageIds() {
-    return {"scan.intro", "scan.systems", "scan.working", "scan.done", "scan.stopped", "artwork.offer", "artwork.working", "artwork.done",
+    return {"scan.intro", "scan.systems", "scan.working", "scan.done", "scan.stopped", "artwork.offer", "artwork.existing", "artwork.working", "artwork.done",
             "artwork.stopped", "info.start", "info.working", "info.done", "cores.intro", "cores.intro.offline", "cores.checking", "cores.list", "cores.review",
-            "cores.installing", "cores.result", "cores.failed", "ss.videos", "missing", "ss.user", "ss.password", "ss.saveError", "tgdb.key", "folders"};
+            "cores.installing", "cores.result", "cores.failed", "ss.videos", "missing", "ss.user", "ss.password", "ss.saveError", "tgdb.key", "folders", "sources"};
 }
 
 // The pages as the host runner shows them. The sample service decides what they show (`--set library.<key>=...`);
@@ -27,8 +28,9 @@ bool openPage(LibraryService &svc, PageStack &pages, const std::string &id) {
     if (id == "scan.done" || id == "scan.stopped") { detail::openFlowAt(s, pages, 1); return true; }
     if (id == "ss.videos") { openScrapedVideos(svc, pages); return true; }
     if (id == "folders") { openGameFolders(svc, pages); return true; }
+    if (id == "sources") { openDataSources(svc, pages); return true; }
     if (id == "missing") { openMissingCovers(svc, pages); return true; }
-    if (id == "artwork.offer") { openArtworkOffer(svc, pages); return true; }
+    if (id == "artwork.offer" || id == "artwork.existing") { openArtworkOffer(svc, pages, id == "artwork.existing"); return true; }
     if (id == "artwork.working") { detail::openFlowAt(s, pages, 2); return true; }
     if (id == "artwork.done" || id == "artwork.stopped") { detail::openFlowAt(s, pages, 3); return true; }
     if (id == "info.start") { detail::openGameInfoAt(s, pages, 0); return true; }

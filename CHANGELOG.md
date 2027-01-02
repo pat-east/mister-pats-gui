@@ -9,7 +9,21 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Reload box art for your region.** Settings -> Library -> Prepare box art now asks what to do with the covers you already have. **Keep existing box art** only fills gaps, as before. **Reload for your region** replaces covers of another region where a source has one of yours. Covers you pick from now on stay, and a replaced file is kept in `media/.previous/` next to your games. Over the API and MCP it is `reload`. The help page **Box art** has the details.
+- **Data sources.** Settings -> Game data -> Data sources: choose which source is asked first for titles, box art, screenshots, videos, descriptions, facts and ratings, and switch one off for a kind. Also over the API and MCP.
+- **Find the right game of a source, over the API and MCP.** Search ScreenScraper or TheGamesDB for a game, take the right result, or say that the source does not have it. The GUI then fetches by that choice.
+- **Leave folders out, over the API and MCP.** Choose folders of a system, for example betas or other regions, that the GUI does not show or count. Your files are not touched, and favorites and playlists keep their entries.
 - **Save covers on the SD card.** A new switch under Settings -> Library, off by default. With it on, new covers and backgrounds go to `mister-pat/media` on the SD card and nothing is written to your game folders. Covers next to your games still show and are not downloaded again. Prepare box art then stops when less than 512 MB is free on the card.
+
+### Changed
+
+- **With the new default order of sources**, facts from libretro and LaunchBox come before ScreenScraper's, box art asks ScreenScraper before TheGamesDB, and screenshots come from libretro before TheGamesDB. Nothing already on the card changes by this.
+- **Pictures follow** is chosen in a window that says what each of the two choices does.
+- **Shorter descriptions in Settings,** so they are not cut off on the CRT displays.
+
+### Fixed
+
+- **ScreenScraper follows "Pictures follow: game file".** It used to take your first region whatever the file name said.
 
 ## [0.11.0] - 2027-01-01
 

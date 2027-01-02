@@ -108,6 +108,12 @@ unsigned long fileCrc32(const std::string &path, long long &size) {
     return crc;
 }
 
+// "box-2D(eu)" -> "eu".
+std::string regionOfMedia(const std::string &media) {
+    const size_t open = media.find('('), close = media.find(')');
+    return open == std::string::npos || close == std::string::npos || close < open ? std::string() : media.substr(open + 1, close - open - 1);
+}
+
 // The picture of one type whose region fits best, as mediaJeu.php names it ("box-2D(eu)"); empty when the game has none.
 std::string pictureMedia(const JsonValue &game, const std::string &type, const std::string &preferred) {
     const JsonValue *chosen = nullptr;
@@ -499,6 +505,7 @@ ScreenScraperService::Result ScreenScraperService::blockedResult() const {
 
 void ScreenScraperService::runRequest(const Request &request, unsigned id) {
     if (request.kind == Request::Kind::Refresh) { runRefresh(request, id); return; }
+    if (request.kind == Request::Kind::Search) { runSearch(request, id); return; }
     if (request.kind == Request::Kind::Boxart || request.kind == Request::Kind::BoxartRegions) { runBoxart(request, id); return; }
     if (request.kind == Request::Kind::BoxartMedia) { runBoxartMedia(request, id); return; }
     credentials_ = ScreenScraperSettings::load();
@@ -805,6 +812,55 @@ ScreenScraperService::Result ScreenScraperService::fetchPicture(const Request &r
     return Result::Found;
 }
 
+void ScreenScraperService::runSearch(const Request &request, unsigned id) {
+    credentials_ = ScreenScraperSettings::load();
+    Snapshot done;
+    done.phase = Phase::Ready;
+    std::string message;
+    const auto end = [&](Result result) {
+        done.search = result;
+        done.message = message;
+        finish(id, done);
+    };
+    if (!credentials_.hasDeveloper() || !credentials_.hasUser() || request.searchTitle.empty()) { message = "ScreenScraper is not set up"; end(Result::Unavailable); return; }
+    if (!gate(id, message)) { end(blockedResult()); return; }
+    const std::string answerPath = cache_.directory() + "/search-answer.tmp";
+    mkdir(cache_.directory().c_str(), 0755);
+    Params search{{"recherche", request.searchTitle}};
+    if (request.systemId > 0) search.push_back({"systemeid", std::to_string(request.systemId)});
+    const int status = get("jeuRecherche.php", withLogin(search), answerPath, kMaxAnswerBytes, 60, id);
+    lastRequest_ = Clock::now();
+    std::string body;
+    readFile(answerPath, body, size_t(kMaxAnswerBytes));
+    unlink(answerPath.c_str());
+    noteStatus(status);
+    if (status == 404) { end(Result::NoMatch); return; }
+    if (status != 200) {
+        message = status == 0 ? "Could not reach ScreenScraper" : "ScreenScraper is not available right now";
+        end(status == 403 ? Result::Refused : blockedResult());
+        return;
+    }
+    JsonValue json;
+    std::string error;
+    if (!parseJson(body, json, error) || !json["response"].isObject()) {
+        message = "ScreenScraper gave an answer this software cannot read";
+        end(Result::Unavailable);
+        return;
+    }
+    for (const JsonValue &game : json["response"]["jeux"].items) {
+        if (!game.isObject() || game["id"].asInteger() <= 0 || done.matches.size() >= 20) continue;
+        SourceMatch match;
+        match.id = game["id"].asInteger();
+        match.platformId = game["systeme"]["id"].asInteger(0);
+        match.platform = GameInfoStore::plainText(game["systeme"]["text"].asString());
+        match.name = GameInfoStore::plainText(pickName(game, request.region));
+        match.developer = GameInfoStore::plainText(game["developpeur"]["text"].asString());
+        match.year = GameInfoStore::fromScreenScraper(game, request.region).year;
+        done.matches.push_back(match);
+    }
+    end(done.matches.empty() ? Result::NoMatch : Result::Found);
+}
+
 void ScreenScraperService::runRefresh(const Request &request, unsigned id) {
     credentials_ = ScreenScraperSettings::load();
     Snapshot done;
@@ -884,8 +940,9 @@ void ScreenScraperService::runRefresh(const Request &request, unsigned id) {
     }
 
     if (!request.outPath.empty()) {
-        const std::string media = pictureMedia(*game, "box-2D", request.region);
+        const std::string media = pictureMedia(*game, "box-2D", request.artRegion());
         message.clear();
+        done.imageRegion = regionOfMedia(media);
         done.cover = media.empty() ? Result::NoMatch : fetchPicture(request, id, gameId, media, request.outPath, message);
         if (done.cover == Result::NotAsked) return;
         note(message);
@@ -894,7 +951,7 @@ void ScreenScraperService::runRefresh(const Request &request, unsigned id) {
     if (!request.shotBase.empty()) {
         Result shots = Result::NoMatch;
         for (const char *type : {"ss", "sstitle"}) {   // a picture from the game, then its title screen
-            const std::string media = pictureMedia(*game, type, request.region);
+            const std::string media = pictureMedia(*game, type, request.artRegion());
             if (media.empty()) continue;
             const std::string path = request.shotBase + std::to_string(done.shots.size() + 1);
             message.clear();
@@ -947,7 +1004,7 @@ void ScreenScraperService::runBoxart(const Request &request, unsigned id) {
             if (format != "png" && format != "jpg" && format != "jpeg") continue;
             const std::string region = media["region"].asString();
             if (region.empty() || std::any_of(found.begin(), found.end(), [&](const std::pair<int, std::string> &f) { return f.second == region; })) continue;
-            found.push_back({regionRank(region, request.region), region});
+            found.push_back({regionRank(region, request.artRegion()), region});
         }
         std::stable_sort(found.begin(), found.end(), [](const std::pair<int, std::string> &a, const std::pair<int, std::string> &b) { return a.first < b.first; });
         if (found.empty()) { done.phase = Phase::NotAvailable; finish(id, done); return; }
@@ -959,7 +1016,18 @@ void ScreenScraperService::runBoxart(const Request &request, unsigned id) {
     }
 
     // 2. The picture: type "box-2D", the region that fits best (the chosen one, then world, then any).
-    const std::string media = pictureMedia(*match, "box-2D", request.region);
+    std::string media = pictureMedia(*match, "box-2D", request.artRegion());
+    if (request.onlyRegion && !media.empty() && !regions::fits(regionOfMedia(media), request.artRegion())) {
+        std::string fitting;   // a country's own cover ("fr") where the region has none of its own
+        for (const JsonValue &item : (*match)["medias"].items) {
+            const std::string region = item["region"].asString(), format = item["format"].asString();
+            if (item["type"].asString() == "box-2D" && (format == "png" || format == "jpg" || format == "jpeg") && regions::fits(region, request.artRegion())) {
+                fitting = "box-2D(" + region + ")";
+                break;
+            }
+        }
+        media = fitting;
+    }
     if (media.empty()) { done.phase = Phase::NotAvailable; finish(id, done); return; }   // the game is known, it has no front cover
 
     // 3. Download it next to its destination, then move it into place.
@@ -968,6 +1036,7 @@ void ScreenScraperService::runBoxart(const Request &request, unsigned id) {
     if (picture != Result::Found) { fail(message); return; }
     done.phase = Phase::Ready;
     done.imagePath = request.outPath;
+    done.imageRegion = regionOfMedia(media);
     finish(id, done);
 }
 

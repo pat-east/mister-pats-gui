@@ -50,18 +50,19 @@ State on 2026-12-31: GUI 0.11.0, companion 1.0.0 (not released yet). ✅ built, 
 | U3: lost files, `locate` | – | ✅ | ✅ `list_lost_games`, `list_locate_targets`, `locate_game` | ✅ Lost games | |
 | U17, part of U9: the right entry of **ScreenScraper** by platform and game number | ✅ preview, box art run and picker use it | ✅ `PUT`/`DELETE …/{entryId}/refs/screenscraper` | ✅ `set_game_reference`, `remove_game_reference` | ✅ paste the page's address; change, remove | 0.11.0; fetched when the game is next looked at; an existing cover stays |
 | R3, U16: **fetch one game's data now**, ScreenScraper (request of the companion, 2026-12-31) | ✅ | ✅ `POST`/`GET …/{entryId}/refresh` | ✅ `refresh_game`, `get_game_refresh` | ✅ Fetch now, replace the cover | 0.11.0; `_vnext/companion-refresh.md`; not tried on a device |
-| U9, U17 rest: search for candidates, the other sources | ☐ | ☐ `…/matches`; `…/refresh` asks ScreenScraper only | ☐ `identify_game` | ☐ | one reference per source and entry (11.1) |
+| U9, U17 rest: search a source, name the right game, "not there" (ScreenScraper, TheGamesDB) | ✅ preview, box art and screenshots use the reference | ✅ `POST`/`GET …/{entryId}/matches`, `…/refs/{source}`; `…/refresh` asks ScreenScraper only | ✅ `identify_game`, `get_game_matches`, `set_game_reference` | ☐ | 0.11.1, not tried on a device; LaunchBox and libretro have no reference; a cover on the card stays |
 | U10: the version that starts | ✅ region order and the version picker | ✅ `PATCH …/{entryId}` `{"preferredFile"}`, `null` takes it away | ✅ `set_preferred_version` | ✅ Start by default, No preference | the last explicit choice wins, on the MiSTer or over the API; MSU-1 first; `_vnext/companion-preferred-version.md` |
 | U12: export and import of the corrections | – | ☐ `…/export`, `…/import` | ☐ `export_curation`, `import_curation` | ☐ | H11 |
-| U13: order of the sources | ☐ small list in Settings | ☐ `GET /library/sources`, `PUT …/sources/order` | ☐ `list_sources`, `set_source_order` | ☐ | 12.3 |
+| U13: order of the sources | ✅ Settings, Game data, Data sources | ✅ `GET /library/sources`, `PUT …/sources/order` | ✅ `list_sources`, `set_source_order` | ☐ | 12.3; 0.11.1, not tried on a device |
 | U14: region and language | ✅ Settings, Game data | ✅ `regionOrder`, `descriptionLanguage`, `picturesFollow` in `/gui/settings` | ✅ through `update_gui_settings` | ◐ Default region only | 12.4; changes the whole library |
 | U15: system names of the region | ✅ | ✅ `name` and `names` of `GET /systems`, `systemName` everywhere | ✅ `list_systems` | ☐ | `sys_key` and folders stay |
 | U16: fetch one kind of data for one game | – | ✅ `…/refresh` with `data` | ✅ `refresh_game` | ◐ Fetch now takes all four kinds | ScreenScraper only |
 | U18: files shown as what they are (disc, character disk) | ☐ labels in the version list | ☐ `PATCH …/files/{fileId}` | ☐ `set_game_file` | ☐ | two packs with one ROM need labels |
 | U20: another cover or screenshot | ◐ box art picker | ◐ box art upload; no candidates, no screenshots | ◐ `set_game_boxart` | ◐ covers | a chosen picture is never replaced by a run |
 | U21: not a game, hidden | ◐ the scan leaves out save memory | ☐ `kind`, `hidden` | ☐ `set_game_visibility` | ☐ | the file is never touched |
-| U22: blacklist of folders, per system (Issue #20) | ☐ only the result; no choice of its own for now | ☐ first | ☐ | ☐ | 12.2; nothing on the card changes |
+| U22: blacklist of folders, per system (Issue #20) | ✅ lists, counts, search, random, box art leave them out; no choice of its own for now | ✅ `GET /library/hidden-folders`, `GET/PUT …/{systemId}` | ✅ `list_hidden_folders`, `list_system_folders`, `set_hidden_folders` | ☐ | 12.2; 0.11.1, not tried on a device; nothing on the card changes |
 | U23: playlists of a system, import (Issue #19) | ☐ | ☐ | ☐ | ☐ | 12.2; agreed with the requester, not designed |
+| U24: box art again after a change of region (owner) | ✅ "Pictures follow" as a choice, the question in Prepare box art, origin of covers (box art) | ✅ `POST /library/artwork` `reload` | ✅ `start_library_job` `reload` | – | 12.8; specified 2027-01-01 |
 | S9: the same game on several systems (link, no merge) | – | ☐ `PUT/DELETE …/{entryId}/work` | ☐ `link_games` | ☐ | never linked by name alone (3.2, W4) |
 | S10: duplicates, reported only | – | ☐ `GET /library/duplicates` | ☐ `list_games_needing_attention` | ☐ | H9; nothing is deleted |
 | Suggestions for merging and splitting (dismissible) | – | ✅ `GET /library/curation/suggestions`, `POST …/{suggestionId}/dismiss` | ✅ `list_suggestions`, `dismiss_suggestion` | ✅ list, merge, split, dismiss, bring back | from titles and file names only; same content (H9) is still S10; `src/device/db/Suggestions.cpp` |
@@ -992,15 +993,9 @@ Every item is answered in this document, then again in the review of the migrati
 
 ### R5: sources and their order
 
-| Kind | Sources | Default order (today's behavior) |
-|---|---|---|
-| Name | ScreenScraper, TheGamesDB, LaunchBox, Libretro (sure matches only), then `catalog`, `scan` | in this order |
-| Description | ScreenScraper, TheGamesDB, LaunchBox, Libretro, then `scan` | in this order |
-| Facts (year, genre, developer, publisher, players) | the same | the same |
-| Rating | LaunchBox, ScreenScraper, TheGamesDB | LaunchBox first |
+The user orders the sources per kind of data; kinds, default order, screen and table are in [12.3](#123-u13-the-sources-and-their-order).
 
-- Replaced by the table of 12.3 (`tbl_source_priority`). The design before it: an option per kind (`tbl_gui_option`, `source_order.<kind>`, a JSON object such as `{"order": [...], "disabled": []}`), editable by API and in Settings. A source can be switched off for a kind. Changing it changes no stored data.
-- Covers, screenshots and videos keep their own source settings and the user's chosen files.
+- Changing the order changes no stored data.
 - The resolver is one function in the device layer (`GameInfoResolver`, no network, no threads), used by panel, list and API, so they cannot disagree.
 
 ### R1: identity, renames and moves
@@ -1392,7 +1387,7 @@ Not part of the project: contributing corrections to the external databases. A r
 | U10 | the preferred version to start | the European ROM | the region order of 12.4; a version chosen by hand wins | designed | which revision starts within a region |
 | U11 | to merge or split entries | *Beyond Oasis* and *The Story of Thor*, *Trials of Mana*, *Congo Bongo* and *Tip Top* | merge and split move files between entries; where both have own values the user chooses; undo | designed | none |
 | U12 | to take the corrections along | a new card | export and import of curated data, matched like a scan | designed | none |
-| U13 | an own order of the sources | ScreenScraper, then LaunchBox for a missing description | a table with a priority per kind of data and source (12.3) | designed now | kinds of data; defaults |
+| U13 | an own order of the sources | ScreenScraper, then LaunchBox for a missing description | a table with a priority per kind of data and source (12.3) | built (0.11.1) | not tried on a device |
 | U14 | region and language on screen | European Mega Drive box art with the US ROM | region order with six presets, a language, and a choice whether pictures follow the ROM (12.4) | designed, partly new | the choice for pictures; the languages |
 | U15 | systems named as in the region | Genesis or Mega Drive | the display name follows the first region of the order (12.4) | designed now | names of single systems; change for existing users |
 | U16 | one kind of data for one game | only the cover | refresh with `data` (info, box art, screenshot, video) | designed | none |
@@ -1401,7 +1396,7 @@ Not part of the project: contributing corrections to the external databases. A r
 | U19 | games with the same title apart | Donkey Kong and a Crazy Kong bootleg | by hand with split (owner, 2026-12-30). The split stays: files keep their entry, and a new file joins neither when two entries carry its title | covered by U11 | the second half of the rule is not built |
 | U20 | another cover or screenshot | the screenshot of QS Defenda | choose among the candidates of the sources or upload an own picture; a chosen one is never replaced by a run | designed | screenshot upload is new |
 | U21 | "Not a game" out of the lists | `MacLC.nvr` (the save memory of a Mac core), `hp715.eep`, a script, a BIOS dump | what an entry is (game, hack, demo, not a game) is game metadata like the genre: the field `kind`, which the scan may fill from the name and the user's value overrides. `not_a_game` leaves lists, counts, search, random and attract mode; the file stays untouched, the user's value can be taken back and a scan keeps it. A game the user only does not want to see is `hidden`, not `not_a_game`. Files that are never a game are left out by the scan itself (`SystemCatalog`), so nobody has to mark them | designed; the scan's list exists and leaves out save memory (`.nvr`, `.eep`; owner, 2026-12-30) | where a hidden entry is shown again; a system left without entries |
-| U22 | chosen folders left out of the GUI, per system | other-region releases, `.nsf` music (`6 NSF-Music` under NES), betas, translations | a blacklist of folders per system, over the API first (owner, 2026-12-31; below) | decided, not designed | see below |
+| U22 | chosen folders left out of the GUI, per system | other-region releases, `.nsf` music (`6 NSF-Music` under NES), betas, translations | a blacklist of folders per system, over the API first (owner, 2026-12-31; below) | built (API, MCP) | none |
 | U23 | many curated lists per system, at hand where the system is | Racketboy, Retro-Sanctuary Top 100 | playlists assigned to a system, import from files (below) | agreed, not designed | see below |
 
 **U22, requirements** (Issue #20, davidonabus, 2026-12-31, on v0.10.16):
@@ -1415,13 +1410,14 @@ Ways the request names, any of them would do: a step in Build game list after th
 
 **Decided** (owner, 2026-12-31): the user can put folders on a blacklist. It is built over the API first; the MCP tool and the companion app come on top, as for curation. A step in Build game list is not part of this.
 
-Proposal for how the blacklist works (not decided):
+**Built** (0.11.1):
 
-- The rule is stored in the database, and files added to the folder later are covered by it.
-- Hidden, not left out by the scan: known games would otherwise count as lost. Like `hidden` of U21, they leave lists, counts, search, random and attract mode.
-- A game with a version outside the folder stays; only the version in the folder is left out.
+- A rule is a folder below a system's games folder, at any depth, with everything under it; upper and lower case do not matter. It is kept in `tbl_prop` (scope `skip_folder`), holds for every drive with that system's folder and covers files added later.
+- The rule hides, the scan still lists the files (they would otherwise count as lost). `src/device/SkippedFolders.h` matches, `DbGameDatabase` filters what is shown and counted; Prepare box art skips the files.
+- A game with a version outside the folder stays. Favorites, playlists and Recently played keep what the user put there.
+- A system whose files are all hidden does not show.
 
-Open: hidden or left out by the scan; top folders only or deeper ones; the API calls; whether the GUI gets a choice of its own later (then in all display modes).
+Open: a choice in the GUI itself (then in all display modes).
 
 **U23, requirements** (Issue #19, davidonabus, 2026-12-31, on v0.10.16):
 
@@ -1439,44 +1435,82 @@ Open: where on the system's page the lists appear (in all display modes); whethe
 
 ### 12.3 U13: the sources and their order
 
+Beside the user's own values, the user gives the sources a priority, one order per kind of data (owner, 2027-01-01).
+
 **The sources as they are in the code (2026-12-30).** There is no common class or interface: each is used directly, and the orders are fixed in the code.
 
 | Source (`key`) | Classes | Delivers | Needs | How it answers |
 |---|---|---|---|---|
 | libretro (`libretro`) | `LibretroIndex`, `LibretroMetadata` | box art, screenshots, facts | nothing | local index and data set |
-| TheGamesDB (`thegamesdb`) | `TheGamesDBClient`, `TheGamesDbBoxart`, `TheGamesDbPlatforms` | box art, description, year, players | the user's API key; an allowance | network |
-| ScreenScraper.fr (`screenscraper`) | `ScreenScraperService`, `ScreenScraperCache`, `ScreenScraperNames` | box art, video, description, facts, rating, regional names | developer and user account; a request pause | network |
 | LaunchBox (`launchbox`) | `LaunchBoxMetadata` | facts, rating, alternate names | nothing | local import |
+| ScreenScraper.fr (`screenscraper`) | `ScreenScraperService`, `ScreenScraperCache`, `ScreenScraperNames` | box art, screenshots (refresh), video, description, facts, rating, regional names | developer and user account; a request pause | network |
+| TheGamesDB (`thegamesdb`) | `TheGamesDBClient`, `TheGamesDbBoxart`, `TheGamesDbPlatforms` | box art, description, year, players | the user's API key; an allowance | network |
 | Neo Geo catalog (`catalog`) | none | name | the core's `romsets.xml` | not built |
 
-| Kind of data | Order today, fixed in the code | Where |
+**Kinds and default.** The default order is libretro, LaunchBox, ScreenScraper, TheGamesDB for every kind. A list holds only the sources that deliver the kind.
+
+| Kind (`key`) | Default order | Order today, fixed in the code |
 |---|---|---|
-| box art | libretro, TheGamesDB, ScreenScraper | `MediaScraper` |
-| screenshots | libretro | `MediaScraper` |
-| video | ScreenScraper | `GamePreview` |
-| facts and rating | ScreenScraper, libretro, LaunchBox, then TheGamesDB for year and players | `AppLibraryAdapter::detail`, `gamefacts::merge` |
-| description | ScreenScraper, TheGamesDB | `GameInfoStore::merged` |
-| name | the file | the game list |
+| Title (`title`) | **File name**, LaunchBox, ScreenScraper, TheGamesDB | the file name |
+| Box art (`boxart`) | libretro, ScreenScraper, TheGamesDB | libretro, TheGamesDB, ScreenScraper (`MediaScraper`) |
+| Screenshots (`screenshot`) | libretro, TheGamesDB | TheGamesDB, then libretro (`GameScreenshotService`) |
+| Video (`video`) | ScreenScraper | ScreenScraper |
+| Description (`description`) | ScreenScraper, TheGamesDB | the same (`GameInfoStore::merged`) |
+| Facts (`facts`) | libretro, LaunchBox, ScreenScraper, TheGamesDB | ScreenScraper, libretro, LaunchBox, TheGamesDB (`AppLibraryAdapter::detail`, `gamefacts::merge`) |
+| Rating (`rating`) | LaunchBox, ScreenScraper | LaunchBox first |
 
-**Class.** One interface `GameSource` with an adapter around each existing service: `key()`, `displayName()`, `kinds()` (what it delivers), `needs()`, `available()` (switched on and set up), `defaultPriority(kind)`. A registry lists them and returns them in the user's order for a kind. The services stay as they are; fetching moves behind the interface when the resolver is built.
+- **File name** (`file`) is an entry of the title list and on top by default, so no title changes with an update. A source moved above it gives its title where it has one; the file name stays the last fallback.
+- libretro is no title source: its names are the file names. LaunchBox gives a title to games it knows under several names; ScreenScraper and TheGamesDB keep theirs with the game's stored information, for games looked up since 0.11.1.
+- ScreenScraper's screenshots come only with a fetch the user asks for (`…/refresh`), so it is no screenshot source of the order.
+- A manual value is always first and is no entry of a list.
+- A missing value comes from the next source; the fields of one game can come from several sources.
+- Description, facts, rating and title act on the stored data at once. Box art, screenshots and videos act on what is fetched from then on; a picture that is there, and a chosen one, stay.
+- Visible with the default: facts of libretro and LaunchBox now win over ScreenScraper's, ScreenScraper is asked for box art before TheGamesDB, and a game without screenshots gets libretro's one before TheGamesDB's four.
+- The switches "use as box art source" (TheGamesDB) and ScreenScraper on or off stay the general switches. Off in a list is per kind.
 
-**Table** (new, a step of its own that only adds, so existing databases are upgraded in place):
+**Screen: Settings, Game data, Data sources** (its own page)
+
+```
+Data sources
+  Data          1.              2.              3.              4.
+  General       Mixed
+  Title         File name       LaunchBox       ScreenScraper   TheGamesDB
+  Box art       libretro        ScreenScraper   TheGamesDB
+  Screenshots   libretro        TheGamesDB
+```
+
+- A table: one row per kind, one column per place. A switched-off source takes no place.
+- **General** orders the four sources and writes that order to every kind; in the title list File name keeps its place. It shows "Mixed" when the kinds differ.
+- A row opens the kind's own table: No., Source, Used (Yes or No). **A** grabs the focused source, up and down move it, **A** drops it. While grabbed, **B** puts it back; otherwise **B** goes back.
+- **X** switches a source off and on for the kind, **Y** restores the default order.
+- No icons or flag glyphs in either table: they are unreadable on a CRT. On compact displays ScreenScraper and TheGamesDB are shortened in the overview; on 240 lines it shows the first two places and how many follow.
+- All display modes: 480p and 240p scroll the page and keep every function. The layout check renders the page in all three.
+
+```
+Box art
+  1  libretro
+  2  ScreenScraper     (grabbed)
+  3  TheGamesDB
+
+  A Grab   X Off   Y Default   B Back
+```
+
+**Code.** `src/device/SourceOrder.{h,cpp}` holds the kinds, what delivers them and the user's order; the services stay as they are and ask it. A common `GameSource` interface around them is not built (it comes with U9 if that needs it).
+
+**Table** (part of the released schema; no schema change):
 
 ```sql
 CREATE TABLE IF NOT EXISTS tbl_source_priority (
-    spr_kind     TEXT,      -- 'info', 'name', 'boxart', 'screenshot', 'video'
-    spr_source   TEXT,      -- 'screenscraper', 'launchbox', 'thegamesdb', 'libretro', 'catalog'
+    spr_kind     TEXT,      -- 'title', 'boxart', 'screenshot', 'video', 'description', 'facts', 'rating'
+    spr_source   TEXT,      -- 'file', 'libretro', 'launchbox', 'screenscraper', 'thegamesdb', 'catalog'
     spr_priority INTEGER,   -- 1 is asked first
     spr_enabled  INTEGER,   -- 0: not asked for this kind
     PRIMARY KEY (spr_kind, spr_source)
 ) WITHOUT ROWID;
 ```
 
-- **The kind is in the key** because the order differs today (box art starts with libretro, facts with ScreenScraper) and a key cannot be changed later. Who wants one order for everything sets it once and it is written for every kind.
-- **No rows means the default order** of the class, which is today's. A new source appears behind the user's ones without a migration.
-- A manual value is always first and the file name always last; neither is a row.
-- A missing field comes from the next source; the fields of one game can come from several sources.
-- The switches "use as box art source" (TheGamesDB) and ScreenScraper on or off stay the general switches; `spr_enabled` is per kind.
+- **The kind is in the key** because each kind has its own order.
+- **No rows means the default order.** A new source appears behind the user's ones without a migration.
 
 ### 12.4 U14 and U15: region and language
 
@@ -1511,7 +1545,7 @@ The catalog's names stay as they are (lists, settings, the API); only what is dr
 
 | Use case | Stored as | Change |
 |---|---|---|
-| U13 | `tbl_source_priority` | **new table** |
+| U13 | `tbl_source_priority` | in the released schema |
 | U14 | options `region_order`, `language`, `art.region_from`; names in `gtt_region`, pictures in `gmd_region` | new options |
 | U15 | the region order; names in the system catalog | none |
 | U16, U20 | `tbl_source_part`, `tbl_source_field`, `tbl_game_media` | none |
@@ -1529,7 +1563,7 @@ Additions to 11.3 and 11.4. All new.
 | Call | Addition | Use case |
 |---|---|---|
 | `GET /library/sources` | the sources with their kinds, needs, state and priority | U13 |
-| `PUT /library/sources/order` | `{"kind": "info", "order": [...], "disabled": []}`; without `kind`: every kind; `null` restores the default | U13 |
+| `PUT /library/sources/order` | `{"kind": "facts", "order": [...], "disabled": []}`; without `kind`: every kind; `null` restores the default | U13 |
 | `GET /library/curation/{entryId}/matches` | `platform=any` or a platform of the source; each result names its platform and whether it matches the system | U17 |
 | `PUT /library/curation/{entryId}/refs/{source}` | an ID of any platform is accepted; the answer warns with `platformMismatch` | U17 |
 | `POST /library/curation/{entryId}/refresh` | built: `data` is any of `info`, `video`, `cover`, `screenshots`; `replaceCover`; `dryRun`; `GET` for the state | R3, U16 |
@@ -1563,3 +1597,44 @@ Additions to 11.3 and 11.4. All new.
 9. Disc games, loose files over 4 MB and arcade sets get a fingerprint id (3.2; built).
 
 Open: the same disc as another image format (cue/bin and CHD) is two ids; a ROM over 4 MB has another id loose than zipped; whether ScreenScraper answers a request by game ID without the matching platform (docs/SCREENSCRAPER.md); a restore of a database backup from USB in the GUI.
+
+### 12.8 U24: box art again after a change of region
+
+**Case** (owner, 2027-01-01): covers fetched before the region order existed are all American. With PAL chosen, Prepare box art for Saturn finds nothing new.
+
+**Why:** the run only fills gaps. A game with a cover file is skipped, and nothing records where a cover came from.
+
+**Which region a picture has** ("Pictures follow", Game data; built, 0.11.1):
+
+| Choice | Meaning |
+|---|---|
+| Region order (default) | the order wins: with PAL first, a USA file gets the PAL cover |
+| Game file | the region in the file name wins; without one, the order |
+
+Without a picture in that region: the first region, World, none, the second, the third. All three cover sources follow it (ScreenScraper since 0.11.1).
+
+**Decided** (owner, 2027-01-01): Prepare box art asks what to do with covers that are there:
+
+| Choice | Effect |
+|---|---|
+| Keep existing box art (recommended) | fills gaps only, as today |
+| Reload for your region | takes longer; fetches by region order and "Pictures follow" |
+
+"Reload" follows these rules:
+
+- A cover the user chose stays, as far as the GUI knows (from the build that records it).
+- A cover is replaced only when a new one was found and downloaded.
+- The replaced cover is kept, so the user's own pictures from before are safe too.
+- The region is the setting; the flow shows it ("Region: PAL") and does not ask for another.
+
+**Built** (0.11.1):
+
+- Source, region and "chosen" per game file in `tbl_game_media` (`gmd_seq` is the file's id), written by the box art run, the picker, uploads and refresh.
+- Not asked again: a chosen cover, a recorded region that fits (the region or World), and for 30 days a file no source had the region for.
+- The old `.jpg`/`.png` is copied to `media/.previous/<region or unknown>/` before it is written over; an earlier copy is never overwritten. The small copies are made anew.
+- TheGamesDB gives the region of its entry, ScreenScraper of the picture, libretro by the file name. With TheGamesDB by the user's own reference the region counts as fitting.
+- The choice is asked in Settings → Prepare box art, not after Build game list or in the first start.
+
+**Not built:** screenshots and descriptions, and a changed source order. Box art only.
+
+**Open:** a way back to the kept covers; how long they are kept.

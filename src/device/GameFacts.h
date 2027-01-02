@@ -7,6 +7,7 @@
 #include <string>
 
 #include "GameMeta.h"
+#include "SourceOrder.h"
 
 namespace gamefacts {
 
@@ -21,23 +22,46 @@ inline std::string decadeOf(const std::string &year) {
     return y >= 1900 ? std::to_string(y / 10 * 10) + "s" : std::string();
 }
 
-// The libretro facts first, the gaps filled from LaunchBox; the rating only from LaunchBox with enough votes. False when nothing is known.
-inline bool merge(bool haveLibretro, const GameMeta &libretro, bool haveLaunchBox, const GameMeta &launchBox, GameMeta &out) {
-    if (!haveLibretro && !haveLaunchBox) return false;
-    out = haveLibretro ? libretro : GameMeta();
-    if (haveLaunchBox) {
-        auto fill = [](std::string &to, const std::string &from) { if (to.empty()) to = from; };
-        fill(out.developer, launchBox.developer);
-        fill(out.publisher, launchBox.publisher);
-        fill(out.genre, launchBox.genre);
-        fill(out.year, launchBox.year);
-        fill(out.players, launchBox.players);
-        if (std::atol(launchBox.ratingVotes.c_str()) >= kMinRatingVotes) {
-            out.rating = launchBox.rating;
-            out.ratingVotes = launchBox.ratingVotes;
-        }
+// What each source says about one game; nullptr where it says nothing.
+struct Answers {
+    const GameMeta *libretro = nullptr, *launchBox = nullptr, *screenScraper = nullptr, *theGamesDb = nullptr;
+    const GameMeta *of(const std::string &source) const {
+        return source == "libretro" ? libretro : source == "launchbox" ? launchBox : source == "screenscraper" ? screenScraper
+             : source == "thegamesdb" ? theGamesDb : nullptr;
+    }
+};
+
+// Each fact from the first source that has it, in the user's order (SourceOrder.h). The rating has an order of its own; LaunchBox's counts only
+// with enough votes. False when nothing is known.
+inline bool resolve(const Answers &answers, GameMeta &out) {
+    out = GameMeta();
+    const auto fill = [](std::string &to, const std::string &from) { if (to.empty()) to = from; };
+    for (const std::string &source : sources::order(sources::Kind::Facts)) {
+        const GameMeta *facts = answers.of(source);
+        if (!facts) continue;
+        fill(out.developer, facts->developer);
+        fill(out.publisher, facts->publisher);
+        fill(out.genre, facts->genre);
+        fill(out.year, facts->year);
+        fill(out.players, facts->players);
+    }
+    for (const std::string &source : sources::order(sources::Kind::Rating)) {
+        const GameMeta *facts = answers.of(source);
+        if (!facts || facts->rating.empty()) continue;
+        if (source == "launchbox" && std::atol(facts->ratingVotes.c_str()) < kMinRatingVotes) continue;
+        out.rating = facts->rating;
+        out.ratingVotes = facts->ratingVotes;
+        break;
     }
     return !out.empty();
+}
+
+// The facts the lists know without looking a game up: libretro and LaunchBox.
+inline bool merge(bool haveLibretro, const GameMeta &libretro, bool haveLaunchBox, const GameMeta &launchBox, GameMeta &out) {
+    Answers answers;
+    if (haveLibretro) answers.libretro = &libretro;
+    if (haveLaunchBox) answers.launchBox = &launchBox;
+    return resolve(answers, out);
 }
 
 // `wanted` is "1", "2+", "3+" or "4+".

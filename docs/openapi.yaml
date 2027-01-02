@@ -840,18 +840,20 @@ paths:
         "403": { description: forbidden_read_only or kiosk_locked }
         "404": { description: "not_found (also for a game that was merged into another) or no_such_file" }
         "409": { description: "stale or database_off" }
-  /api/v1/library/curation/{entryId}/refs/screenscraper:
+  /api/v1/library/curation/{entryId}/refs/{source}:
     put:
       tags: [Curation]
-      summary: Say which game of ScreenScraper this is
+      summary: Say which game of a source this is
       description: >
-        For a game whose information, video or cover belong to another one, or that was not found. Send the address of the game's page on
-        screenscraper.fr (`url`, it carries `plateforme` and `gameid`) or the two numbers. A platform other than the system's is taken, with the
-        warning `platform_mismatch`. The reference stays through scans and fetches. Information and video come from that game when it is next looked
-        at on the MiSTer, not at once; to fetch at once use `POST /library/curation/{entryId}/refresh`. A cover that is already there stays unless a
-        refresh replaces it. Needs Allow control; refused in Kiosk mode.
+        For a game whose information, video or cover belong to another one, or that was not found. ScreenScraper: the address of the game's page
+        on screenscraper.fr (`url`, it carries `plateforme` and `gameid`) or the two numbers; a platform other than the system's is taken, with
+        the warning `platform_mismatch`. TheGamesDB: `gameId`. Either: `none: true`, the source does not have the game and is not asked for it
+        again. The reference stays through scans and fetches. Information and screenshots are fetched anew when the game is next looked at on the
+        MiSTer; to fetch at once from ScreenScraper use `POST /library/curation/{entryId}/refresh`. A cover that is already there stays unless a
+        refresh replaces it or another is picked. Needs Allow control; refused in Kiosk mode.
       parameters:
         - $ref: "#/components/parameters/EntryId"
+        - { name: source, in: path, required: true, schema: { type: string, enum: [screenscraper, thegamesdb] } }
       requestBody:
         required: true
         content:
@@ -859,9 +861,10 @@ paths:
             schema:
               type: object
               properties:
-                url: { type: string, examples: ["https://www.screenscraper.fr/gameinfos.php?plateforme=75&gameid=120704"] }
+                url: { type: string, examples: ["https://www.screenscraper.fr/gameinfos.php?plateforme=75&gameid=120704"], description: "ScreenScraper only." }
                 platformId: { type: integer, minimum: 1, description: "ScreenScraper's platform (`plateforme`). With `gameId`, instead of `url`." }
-                gameId: { type: integer, minimum: 1, description: "ScreenScraper's game (`gameid`)." }
+                gameId: { type: integer, minimum: 1, description: "The source's game." }
+                none: { type: boolean, description: "The source does not have this game." }
                 rev: { type: integer }
                 dryRun: { type: boolean, default: false }
       responses:
@@ -881,6 +884,7 @@ paths:
       description: The game is looked up by its title again. Needs Allow control; refused in Kiosk mode.
       parameters:
         - $ref: "#/components/parameters/EntryId"
+        - { name: source, in: path, required: true, schema: { type: string, enum: [screenscraper, thegamesdb] } }
         - { name: rev, in: query, schema: { type: integer } }
         - { name: dryRun, in: query, schema: { type: boolean, default: false } }
       responses:
@@ -894,6 +898,51 @@ paths:
         "403": { description: forbidden_read_only or kiosk_locked }
         "404": { description: not_found }
         "409": { description: "stale or database_off" }
+  /api/v1/library/curation/{entryId}/matches:
+    post:
+      tags: [Curation]
+      summary: Search a source for the game
+      description: >
+        Searches ScreenScraper or TheGamesDB and returns at once; read the results with `GET`. One search costs a request of the user's
+        allowance. Only while the menu GUI is on screen, and not beside a refresh. Needs Allow control; refused in Kiosk mode.
+      parameters:
+        - $ref: "#/components/parameters/EntryId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [source]
+              properties:
+                source: { type: string, enum: [screenscraper, thegamesdb] }
+                q: { type: string, maxLength: 120, description: "What to search for. Default: the game's title." }
+                platform: { type: string, enum: [any], description: "Search every platform instead of the system's." }
+      responses:
+        "202":
+          description: Started.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MatchState" }
+        "400": { description: invalid_request }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { description: forbidden_read_only or kiosk_locked }
+        "404": { description: not_found }
+        "409": { description: "database_off, source_not_set_up, busy, gui_not_showing or gui_busy" }
+    get:
+      tags: [Curation]
+      summary: The results of the last search for this game
+      parameters:
+        - $ref: "#/components/parameters/EntryId"
+      responses:
+        "200":
+          description: The state.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MatchState" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { description: not_found }
+        "409": { description: database_off }
   /api/v1/library/curation/{entryId}/refresh:
     post:
       tags: [Curation]
@@ -2100,7 +2149,7 @@ paths:
       summary: Fetch missing box art
       description: |
         Needs Allow control and is refused while Kiosk mode is on. The same job as Settings → Game data → Prepare box art, with the same sources
-        (libretro, then TheGamesDB and ScreenScraper when their keys are set). Games that already have a cover are skipped. Online and
+        (libretro, then TheGamesDB and ScreenScraper when their keys are set). Games that already have a cover are skipped unless `reload` is set. Online and
         slow with a large library; the card is written to once per picture.
       requestBody:
         required: false
@@ -2114,6 +2163,12 @@ paths:
                   description: Only these systems (`systemId`s).
                   items: { type: string }
                   minItems: 1
+                reload:
+                  type: boolean
+                  description: |
+                    `true`: a cover that is there is replaced when a source has one of the user's region ("Pictures follow"). Covers the
+                    user chose stay, the replaced file is kept in `media/.previous/<region>/`. Slower, and it uses the requests of
+                    TheGamesDB and ScreenScraper. Default `false`: only gaps are filled.
       responses:
         "202":
           description: The job started.
@@ -2811,6 +2866,121 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
 
+  /api/v1/library/hidden-folders:
+    get:
+      tags: [Curation]
+      summary: The folders left out of the GUI
+      responses:
+        "200":
+          description: Systems that have a rule.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/HiddenFolders" } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "409": { description: database_off }
+  /api/v1/library/hidden-folders/{systemId}:
+    get:
+      tags: [Curation]
+      summary: The folders of a system
+      description: >
+        Every folder below the system's games folder, on whichever drive, with the files under it. A zip archive is listed as a folder only when
+        it holds several games.
+      parameters:
+        - { name: systemId, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: The folders.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/HiddenFolders" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { description: not_found }
+        "409": { description: database_off }
+    put:
+      tags: [Curation]
+      summary: Leave folders out of the GUI, or take them back
+      description: >
+        Their games leave lists, counts, search, random play and Prepare box art; favorites and playlists keep their entries. A game with a
+        version outside the folder stays. Nothing on the card changes, the rule stays through scans and covers files added later. `show` removes
+        the rule of exactly that folder. Needs Allow control; refused in Kiosk mode.
+      parameters:
+        - { name: systemId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                hide: { type: array, items: { type: string }, description: "Paths as GET gives them." }
+                show: { type: array, items: { type: string } }
+                dryRun: { type: boolean, default: false }
+      responses:
+        "200":
+          description: The folders afterwards, or for a dry run as they would be.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/HiddenFolders" }
+        "400": { description: invalid_request }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { description: forbidden_read_only or kiosk_locked }
+        "404": { description: "not_found: no such system or folder" }
+        "409": { description: database_off }
+  /api/v1/library/sources:
+    get:
+      tags: [GUI]
+      operationId: listSources
+      summary: The sources of each kind of data, in the order they are asked
+      description: |
+        Only the sources that can be asked now: ScreenScraper with its switch on and a login, TheGamesDB with a key. `file` in `title` is the
+        file name. The menu GUI answers (`409 gui_not_showing` while a game runs).
+      responses:
+        "200":
+          description: The kinds with their sources.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SourceKinds" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /api/v1/library/sources/order:
+    put:
+      tags: [GUI]
+      operationId: setSourceOrder
+      summary: Change which source is asked first
+      description: |
+        Needs Allow control and is refused while Kiosk mode is on. Without `kind` the change counts for every kind, and the file name keeps its
+        place in `title`. Sources not named in `order` follow the named ones. `order: null` without `disabled` restores the default.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              additionalProperties: false
+              properties:
+                kind: { type: string, enum: [title, boxart, screenshot, video, description, facts, rating] }
+                order:
+                  type: [array, "null"]
+                  items: { type: string }
+                disabled:
+                  type: array
+                  items: { type: string }
+      responses:
+        "200":
+          description: The kinds with their sources, as they are now.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SourceKinds" }
+        "400":
+          description: An unknown kind, field or source, or a source that is not set up.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Allow control is off, or Kiosk mode is on.
   /api/v1/gui/settings:
     get:
       tags: [GUI]
@@ -3292,6 +3462,25 @@ components:
           schema: { $ref: "#/components/schemas/Problem" }
 
   schemas:
+    SourceKinds:
+      type: object
+      required: [kinds]
+      properties:
+        kinds:
+          type: array
+          items:
+            type: object
+            required: [kind, sources]
+            properties:
+              kind: { type: string, enum: [title, boxart, screenshot, video, description, facts, rating] }
+              sources:
+                type: array
+                items:
+                  type: object
+                  required: [id, enabled]
+                  properties:
+                    id: { type: string, enum: [file, libretro, launchbox, screenscraper, thegamesdb] }
+                    enabled: { type: boolean }
     CurationFile:
       type: object
       properties:
@@ -3329,11 +3518,50 @@ components:
           items:
             type: object
             properties:
-              source: { type: string, enum: [screenscraper] }
-              platformId: { type: integer }
+              source: { type: string, enum: [screenscraper, thegamesdb] }
+              none: { type: boolean, description: "The source does not have the game; no numbers then." }
+              platformId: { type: integer, description: "ScreenScraper only." }
               gameId: { type: integer }
               url: { type: string, description: The game's page at the source. }
 
+    HiddenFolders:
+      type: object
+      properties:
+        systemId: { type: string }
+        systemName: { type: string }
+        files: { type: integer, description: "Files in the system's list." }
+        hiddenFiles: { type: integer }
+        hidden: { type: array, items: { type: string }, description: "The user's rules." }
+        dryRun: { type: boolean, description: "Only in the answer of PUT." }
+        folders:
+          type: array
+          description: "Not in the list of all systems."
+          items:
+            type: object
+            properties:
+              path: { type: string, description: "Below the system's games folder." }
+              files: { type: integer }
+              hiddenBy: { type: [string, "null"], description: "The rule that hides it: its own or a parent's." }
+    MatchState:
+      type: object
+      required: [phase, results]
+      properties:
+        phase: { type: string, enum: [idle, running, done, failed] }
+        source: { type: string, enum: [screenscraper, thegamesdb] }
+        query: { type: string }
+        results:
+          type: array
+          items:
+            type: object
+            properties:
+              gameId: { type: integer }
+              platformId: { type: integer }
+              platform: { type: string }
+              name: { type: string }
+              year: { type: string }
+              developer: { type: string, description: "Empty for TheGamesDB." }
+              matchesSystem: { type: boolean, description: "False: filed under another platform than the game's system." }
+        detail: { type: string, description: "Plain words for what went wrong." }
     RefreshState:
       type: object
       required: [phase, results]

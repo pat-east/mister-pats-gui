@@ -60,7 +60,8 @@ GameSystem snes(const std::string &games) {
 
 struct Result { bool done; size_t fetched; };   // `fetched`: pictures asked of the server
 
-Result run(const std::string &base, const std::string &card, const std::vector<std::string> &games, const std::string &key = "SNES") {
+Result run(const std::string &base, const std::string &card, const std::vector<std::string> &games, bool reload = false) {
+    const std::string key = "SNES";
     GameDatabase database(base + "/db");
     database.setMountPoints({card});
     DatabaseSystem system;
@@ -77,6 +78,7 @@ Result run(const std::string &base, const std::string &card, const std::vector<s
     MediaScraper::Options options;
     options.boxart = true;
     options.backgrounds = false;
+    options.reload = reload;
     options.missesFile = base + "/misses.txt";
     options.launchBoxDir.clear();
     if (ok) scraper.start(database, options, {});
@@ -105,7 +107,7 @@ int main() {
         std::ofstream script(base + "/bin/curl");
         script << "#!/bin/sh\nfor a in \"$@\"; do case \"$last\" in -o|--output) out=$a;; esac; case \"$a\" in http*) url=$a;; esac; last=$a; done\n"
                << "case \"$url\" in\n  *.png) echo \"$url\" >> '" << base << "/asked'; cp '" << base << "/cover.jpg' \"$out\";;\n"
-               << "  *) for g in Own Prepared Deep Missing Later; do echo \"<a href=\\\"$g.png\\\">\"; done > \"$out\";;\nesac\n";
+               << "  *) for g in Own Prepared Deep Missing Later 'Region%20(World)' 'Card%20(World)'; do echo \"<a href=\\\"$g.png\\\">\"; done > \"$out\";;\nesac\n";
     }
     chmod((base + "/bin/curl").c_str(), 0755);
     setenv("PATH", (base + "/bin:" + std::getenv("PATH")).c_str(), 1);
@@ -150,6 +152,28 @@ int main() {
     check(!exists(beside + "/Missing.jpg") && first("Missing.sfc") == onCard + "/SNES/Missing-grid.bmp", "off: the ones on the card are still used");
     check(GameLibrary::makeGame(system, games + "/New.sfc", ArtworkVariant::Full).boxartCandidates.front() == beside + "/New.jpg",
           "off: a cover chosen by hand goes next to the game");
+
+    // ---- "Reload for your region" also asks for covers that are in the other place, and leaves those as they are
+    const std::string region = games + "/Region (World).sfc", only = games + "/Card (World).sfc";
+    touch(region);
+    touch(only);
+    MediaScraper::storeCover(picture, beside + "/Region (World)");
+    MediaScraper::storeCover(picture, onCard + "/SNES/Card (World)");
+    r = run(base, card, {only});
+    check(r.done && r.fetched == 0, "off: a cover on the card is not fetched again");
+    r = run(base, card, {only}, true);
+    check(r.done && r.fetched == 1 && first("Card (World).sfc") == beside + "/Card (World)-grid.bmp" && exists(onCard + "/SNES/Card (World).jpg"),
+          "off, reload: the new cover goes next to the game and is shown");
+    const std::set<std::string> besideNow = namesIn(beside);
+    gamefolders::setCoversOnCard(true);
+    r = run(base, card, {region});
+    check(r.done && r.fetched == 0, "on: a cover next to the game is not fetched again");
+    r = run(base, card, {region, games + "/Own.sfc"}, true);
+    check(r.done && r.fetched == 1 && first("Region (World).sfc") == onCard + "/SNES/Region (World)-grid.bmp",
+          "on, reload: the new cover goes to the card and is shown; one without a region stays");
+    check(namesIn(beside) == besideNow && !exists(beside + "/.previous"), "on, reload: nothing is written to the game folders");
+    r = run(base, card, {region}, true);
+    check(r.done && exists(onCard + "/SNES/.previous/unknown/Region (World).jpg") && !exists(beside + "/.previous"), "on, reload: a replaced cover is kept on the card");
 
     // ---- never switched on: the card is not looked at
     gamefolders::detail::mirrorRoot() = base + "/none";

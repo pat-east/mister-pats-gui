@@ -168,6 +168,7 @@ Response Api::handle(const Request &request) {
             if (installRoute(request, r)) return r;
             if (playlistRoute(request, r)) return r;
             if (curationRoute(request, r)) return r;
+            if (folderRoute(request, r)) return r;
             if (iniRoute(request, r)) return r;
             if (controllerRoute(request, r)) return r;
             if (misterRoute(request, r)) return r;

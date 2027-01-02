@@ -1,4 +1,5 @@
 #include "bridge/GameRefreshJob.h"
+#include "RegionOrder.h"
 
 #include <algorithm>
 #include <unistd.h>
@@ -106,13 +107,26 @@ int GameRefreshJob::start(Context &context, AppLibraryAdapter &adapter, bool lib
         request.titleKey = ScreenScraperNames::titleKey(target.name);
         request.romName = target.romName;
         request.region = context.preferences.screenScraperRegion();
+        request.pictureRegion = regions::pictureRegion(path);
         request.infoKey = target.infoKey;
         request.wantInfo = info;
         request.wantVideo = video;
         if (cover) request.outPath = kCoverFile;
         if (screenshots) request.shotBase = kShotBase;
         request.storageLimitBytes = static_cast<long long>(context.preferences.screenScraperStorageLimitMb()) * 1024 * 1024;
-        request.use(service.reference(path));
+        const ScreenScraperService::Reference reference = service.reference(path);
+        if (reference.none) {   // the user's: not at ScreenScraper, so nothing is asked
+            for (std::string *r : {&info_, &video_, &cover_, &screenshots_}) r->clear();
+            info_ = info ? "no_match" : "";
+            video_ = video ? "no_match" : "";
+            cover_ = cover ? "no_match" : coverKept ? "kept" : "";
+            screenshots_ = screenshots ? "no_match" : "";
+            running_ = false;
+            report(true, "This game is marked as not being at ScreenScraper");
+            body = "{\"phase\":\"running\",\"results\":[]}";
+            return 202;
+        }
+        request.use(reference);
         service.requestKept(request);
         report(false, std::string());
     } else {
@@ -140,7 +154,7 @@ bool GameRefreshJob::step(Context &context, AppLibraryAdapter &adapter) {
             patsgui::GameRef ref;
             ref.system = system_;
             ref.id = target_.gamePath;
-            if (!adapter.setBoxartFromFile(ref, kCoverFile)) {
+            if (!adapter.setBoxartFromFile(ref, kCoverFile, "screenscraper", snapshot.imageRegion, false)) {
                 cover_ = "unavailable";
                 detail = "The cover could not be saved";
             }

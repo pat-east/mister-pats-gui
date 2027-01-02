@@ -163,12 +163,17 @@ bool App::initialize(const Options &options) {
         ScreenScraperService::Reference out;
         db::Database *database = storage::useSqlite() ? storage::database() : nullptr;
         if (!database) return out;
-        const std::string ref = db::gameRef(*database, path, "screenscraper");   // "75:120704"
+        const std::string ref = db::gameRef(*database, path, "screenscraper");   // "75:120704" or "none"
+        out.none = ref == "none";
         const size_t colon = ref.find(':');
         if (colon == std::string::npos) return out;
         out.platformId = std::atoi(ref.c_str());
         out.gameId = std::atoll(ref.c_str() + colon + 1);
         return out;
+    });
+    theGamesDB_.setReferenceLookup([](const std::string &path) {
+        db::Database *database = storage::useSqlite() ? storage::database() : nullptr;
+        return database ? db::gameRef(*database, path, "thegamesdb") : std::string();
     });
     {   // the box art picker asks the same sources as the box art run
         BoxartChooser::Sources sources;

@@ -15,7 +15,7 @@ namespace patsgui {
 namespace library {
 
 void openScanIntro(LibraryService &svc, PageStack &pages);            // A on "Build game list"   (App::openScan(false))
-void openArtworkOffer(LibraryService &svc, PageStack &pages);         // A on "Prepare box art"   (App::openArtwork())
+void openArtworkOffer(LibraryService &svc, PageStack &pages, bool atExisting = false);   // A on "Prepare box art"   (App::openArtwork())
 void openGameInfo(LibraryService &svc, PageStack &pages);            // A on "Game info"
 void openCoreUpdater(LibraryService &svc, PageStack &pages);          // A on "Core and MRA updates" (openCoreUpdater())
 void openGameFolders(LibraryService &svc, PageStack &pages);         // A on "Game folders"

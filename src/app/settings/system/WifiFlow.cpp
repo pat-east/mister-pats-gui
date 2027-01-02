@@ -521,7 +521,7 @@ void registerWifiStrings(ui::Catalog &c) {
     c.set("settings.system.wifi.password.invalid", "Password must be 8 to 63 characters");
     c.set("settings.system.wifi.country.placeholder", "Two-letter country code (for example, US)");
     c.set("settings.system.wifi.country.message",
-          "MiSTer did not report your country. Enter its two-letter country code, for example US.");
+          "Enter your country code, e.g. US.");
     // Prompt, Testing, Review
     c.set("settings.system.wifi.prompt.headline", "Test the connection");
     c.set("settings.system.wifi.prompt.network", "Network: {1}");

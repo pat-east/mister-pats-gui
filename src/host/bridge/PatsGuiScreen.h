@@ -2,9 +2,12 @@
 
 #include <functional>
 #include <atomic>
+#include <map>
 #include <memory>
 #include <string>
+#include <vector>
 
+#include "bridge/GameMatchJob.h"
 #include "bridge/GameRefreshJob.h"
 #include "ResourceUsage.h"
 #include "Screen.h"
@@ -110,8 +113,10 @@ private:
     ResourceUsage usage_;
     int lastMinute_ = -1;
     std::string refreshSeen_;      // the last value of the API's refresh signal
+    GameMatchJob matchJob_;       // "which game is this" over the API
     GameRefreshJob refreshJob_;   // "refresh one game" over the API
     std::string curationSeq_;      // the last change to the database's games that the lists show
+    std::map<std::string, std::vector<std::string>> skippedFolders_;   // the folders the lists leave out
     void answerApiCalls();
     bool apiJobsWatch_ = false;   // a library job was started through the API: the service is stepped until it ends
     float inboxSeconds_ = 0.0f;   // since the API's launch inbox was looked at

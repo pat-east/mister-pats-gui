@@ -1,4 +1,5 @@
 #include "DiscArtworkService.h"
+#include "SourceOrder.h"
 #include "TheGamesDbPlatforms.h"
 #include "GameScreenshotService.h"
 
@@ -1613,16 +1614,18 @@ GameScreenshotService::~GameScreenshotService() {
 }
 
 void GameScreenshotService::request(const std::string &systemKey, const std::string &title,
-                                    const std::vector<std::string> &localCandidates) {
+                                    const std::vector<std::string> &localCandidates, const std::string &path) {
     if (systemKey.empty() || title.empty()) return;
     const std::string key = gameScreenshotKey(systemKey, title);
+    const std::string ref = path.empty() ? std::string() : client_.reference(path);
     {
         std::lock_guard<std::mutex> lock(mutex_);
-        if (snapshot_.key == key && snapshot_.state != State::Idle &&
+        if (snapshot_.key == key && ref_ == ref && snapshot_.state != State::Idle &&
             !(snapshot_.state == State::Missing &&
               (client_.configured() || std::chrono::steady_clock::now() >= retryAt_))) return;
         cancel_.store(true);
-        pending_ = {key, systemKey, title, localCandidates};
+        pending_ = {key, systemKey, title, localCandidates, ref};
+        ref_ = ref;
         hasPending_ = true;
         snapshot_ = Snapshot();
         snapshot_.key = key;
@@ -1709,6 +1712,20 @@ GameScreenshotService::Snapshot GameScreenshotService::fetch(const Request &requ
     const std::string root = std::string(MISTER_PAT_ROOT) + "/game-screenshots";
     const std::string directory = root + "/" + request.key;
     const std::string libretroPath = directory + "/libretro-screenshot.jpg";
+    // Another reference than the one the stored pictures and information were fetched with: they are of another game (or may be).
+    const std::string refFile = directory + "/reference.txt";
+    std::string had = readText(refFile);
+    while (!had.empty() && had.back() == '\n') had.pop_back();
+    if (had != request.ref) {
+        for (int i = 1; i <= 4; ++i) unlink((directory + "/screenshot-" + std::to_string(i) + ".jpg").c_str());
+        unlink((directory + "/checked.json").c_str());
+        GameInfoStore::Info gone;
+        if (GameInfoStore::load(GameInfoStore::directory(), request.key, GameInfoStore::Source::TheGamesDB, gone))
+            GameInfoStore::save(GameInfoStore::directory(), request.key, GameInfoStore::Source::TheGamesDB, GameInfoStore::Info(),
+                                static_cast<long long>(time(nullptr)));
+        if (ensureDirectory(MISTER_PAT_ROOT) && ensureDirectory(root) && ensureDirectory(directory))
+            writeTextAtomically(refFile, request.ref + "\n");
+    }
     for (int i = 1; i <= 4; ++i) {
         const std::string path = directory + "/screenshot-" + std::to_string(i) + ".jpg";
         if (fileExists(path)) out.screenshots.push_back(path);
@@ -1717,21 +1734,36 @@ GameScreenshotService::Snapshot GameScreenshotService::fetch(const Request &requ
         out.state = State::Ready;
         return out;
     }
+    // The user's order (SourceOrder.h). What is already on the card is shown whatever the order says.
     const std::string apiKey = client_.readKey();
     const bool hasLocalScreenshot = std::any_of(request.localCandidates.begin(),
         request.localCandidates.end(), [](const std::string &path) { return fileExists(path); });
-    if ((apiKey.empty() || !platformName) && hasLocalScreenshot) return out;
-    if ((apiKey.empty() || !platformName) && fileExists(libretroPath)) {
-        out.screenshots.push_back(libretroPath);
-        out.state = State::Ready;
-        return out;
+    const bool usable = !apiKey.empty() && platformName && request.ref != "none";
+    const bool tgdbPictures = usable && sources::on(sources::Kind::Screenshot, "thegamesdb");
+    const bool libretroOn = sources::on(sources::Kind::Screenshot, "libretro");
+    const std::vector<std::string> order = sources::order(sources::Kind::Screenshot);
+    const bool libretroFirst = !order.empty() && order.front() == "libretro";
+    // The same search brings TheGamesDB's description, facts and title: asked once, even when libretro has the picture.
+    GameInfoStore::Info known;
+    const bool wantInfo = usable &&
+        (sources::on(sources::Kind::Description, "thegamesdb") || sources::on(sources::Kind::Facts, "thegamesdb") ||
+         sources::on(sources::Kind::Title, "thegamesdb")) &&
+        (!GameInfoStore::load(GameInfoStore::directory(), request.key, GameInfoStore::Source::TheGamesDB, known) ||
+         (!request.ref.empty() && known.empty() && known.title.empty()));
+    if (!tgdbPictures && !wantInfo) {
+        if (hasLocalScreenshot) return out;
+        if (fileExists(libretroPath)) {
+            out.screenshots.push_back(libretroPath);
+            out.state = State::Ready;
+            return out;
+        }
     }
     if (cancel_.load()) return out;
     if (!ensureDirectory(MISTER_PAT_ROOT) || !ensureDirectory(root) ||
         !ensureDirectory(directory)) return out;
     const PruneGameScreenshotCache prune{root, directory};
     const auto fallback = [&]() -> Snapshot {
-        if (cancel_.load() || expired()) return out;
+        if (cancel_.load() || expired() || !out.screenshots.empty()) return out;
         if (hasLocalScreenshot) return out;
         if (fileExists(libretroPath)) {
             out.screenshots.push_back(libretroPath);
@@ -1739,7 +1771,7 @@ GameScreenshotService::Snapshot GameScreenshotService::fetch(const Request &requ
             return out;
         }
         const std::string platform = LibretroIndex::platformFor(request.systemKey);
-        if (platform.empty()) return out;
+        if (platform.empty() || !libretroOn) return out;
         const std::string checkedPath = directory + "/libretro-checked.json";
         const std::string checkedAt = jsonNumberAt(readText(checkedPath), "checked_at");
         if (!checkedAt.empty()) {
@@ -1774,7 +1806,8 @@ GameScreenshotService::Snapshot GameScreenshotService::fetch(const Request &requ
         unlink(temporary.c_str());
         return out;
     };
-    if (apiKey.empty() || !platformName) return fallback();
+    if (!tgdbPictures && !wantInfo) return fallback();
+    if (libretroFirst) fallback();
     const std::string checkedPath = directory + "/checked.json";
     const std::string checked = readText(checkedPath);
     const std::string checkedAt = jsonNumberAt(checked, "checked_at");
@@ -1816,7 +1849,14 @@ GameScreenshotService::Snapshot GameScreenshotService::fetch(const Request &requ
     }
     if (platformId.empty()) return fallback();
 
-    std::string body;
+    std::string body, gameId, matchedGame;
+    if (!request.ref.empty()) {   // the user's: this game, not a search by title
+        const std::string byId = "https://api.thegamesdb.net/v1/Games/ByGameID?apikey=" + encodedKey + "&id=" +
+            Downloader::encodeComponent(request.ref) + "&fields=players%2Coverview";
+        if (!fetchJson(byId, 256u * 1024u, body)) return fallback();
+        for (const std::string &game : objectsFromArray(body, "games"))
+            if (jsonNumberAt(game, "id") == request.ref) { gameId = request.ref; matchedGame = game; break; }
+    } else {
     const std::string query = simpleTitle(request.title, DiscDriveService::System::Unknown, false);
     if (query.empty()) return fallback();
     const std::string searchUrl = "https://api.thegamesdb.net/v1.1/Games/ByGameName?apikey=" +
@@ -1827,7 +1867,6 @@ GameScreenshotService::Snapshot GameScreenshotService::fetch(const Request &requ
         return fallback();
     }
     const std::string wanted = titleKey(query);
-    std::string gameId, matchedGame;
     for (const std::string &game : objectsFromArray(body, "games")) {
         if (jsonNumberAt(game, "platform") != platformId) continue;
         bool titleMatches = titleKey(jsonStringAt(game, "game_title")) == wanted;
@@ -1837,11 +1876,14 @@ GameScreenshotService::Snapshot GameScreenshotService::fetch(const Request &requ
         }
         if (titleMatches) { gameId = jsonNumberAt(game, "id"); matchedGame = game; break; }
     }
+    }
     if (!gameId.empty() && !cancel_.load()) {
         // The same answer carries the description and the player count: keep them for good, next to what ScreenScraper may have told.
         GameInfoStore::Info info;
         info.overview = GameInfoStore::clipOverview(GameInfoStore::plainText(jsonStringAt(matchedGame, "overview")));
         info.players = jsonNumberAt(matchedGame, "players");
+        info.title = GameInfoStore::plainText(jsonStringAt(matchedGame, "game_title"));
+        info.reference = request.ref;
         const std::string released = jsonStringAt(matchedGame, "release_date");
         if (released.size() >= 4 && released.find_first_not_of("0123456789") >= 4) info.year = released.substr(0, 4);
         GameInfoStore::save(GameInfoStore::directory(), request.key, GameInfoStore::Source::TheGamesDB, info,
@@ -1856,6 +1898,7 @@ GameScreenshotService::Snapshot GameScreenshotService::fetch(const Request &requ
         recordMissing();
         return fallback();
     }
+    if (!tgdbPictures || !out.screenshots.empty()) return fallback();   // the information is kept; the pictures are not TheGamesDB's turn
     const std::string imagesUrl = "https://api.thegamesdb.net/v1/Games/Images?apikey=" +
         encodedKey + "&games_id=" + gameId + "&filter%5Btype%5D=screenshot";
     if (!fetchJson(imagesUrl, 256u * 1024u, body)) {

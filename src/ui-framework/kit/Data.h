@@ -28,9 +28,10 @@ struct TableCell {
 using TableRow = std::vector<TableCell>;
 // `cursor` is the focused row, or -1 for none; rows are drawn from `first`. Returns how many rows fit (a page). A scroll bar is drawn when
 // the rows do not all fit. `totalRows`: the number of rows of a long list when `rows` holds only the ones from the first row on screen (the
-// caller builds just the visible rows); the scroll bar then follows the whole list. -1: `rows` is the whole list.
+// caller builds just the visible rows); the scroll bar then follows the whole list. -1: `rows` is the whole list. `minRowHeight`: rows (and the
+// header) are at least this high, for a compact display whose type is larger than a row.
 int drawTable(Painter &p, const Theme &t, const Rect &area, const std::vector<TableColumn> &columns,
-               const std::vector<TableRow> &rows, int cursor, int first = 0, int totalRows = -1);
+               const std::vector<TableRow> &rows, int cursor, int first = 0, int totalRows = -1, int minRowHeight = 0);
 int tableRowHeight(const Theme &t);
 // The header's height; a table with `rows` rows needs tableHeaderHeight() + 6 px + rows * tableRowHeight().
 int tableHeaderHeight(const Theme &t);
