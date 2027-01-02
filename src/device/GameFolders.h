@@ -11,6 +11,7 @@
 #include <sys/stat.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cerrno>
 #include <mutex>
 #include <string>
@@ -30,6 +31,8 @@ namespace detail {
 inline std::mutex &mutex() { static std::mutex m; return m; }
 inline Config &config() { static Config c; return c; }
 inline std::string &mirrorRoot() { static std::string r = MISTER_PAT_ROOT "/media"; return r; }
+inline std::atomic<bool> &coversOnCard() { static std::atomic<bool> on{false}; return on; }
+inline std::atomic<bool> &cardHasCovers() { static std::atomic<bool> has{false}; return has; }
 }  // namespace detail
 
 inline Config current() {
@@ -107,6 +110,25 @@ inline bool isInAddedFolder(const std::string &path) {
 // Pictures of games in an added folder are written to the SD card: the folder may be read-only, and a share is slow to write. By system and
 // not by folder, so they stay when a share is mounted somewhere else.
 inline std::string cardMediaDir(const std::string &systemKey) { return detail::mirrorRoot() + "/" + systemKey; }
+
+// Settings -> Library -> "Save covers on the SD card" does the same for every game: nothing is written to the game folders, and removing
+// mister-pat removes the pictures. Pictures that are in the other place, from before it was switched, are still shown.
+inline bool coversOnCard() { return detail::coversOnCard(); }
+// Whether there are pictures on the card already; looked up when the library is loaded, so no game asks for files in vain.
+inline void lookForCardCovers() { detail::cardHasCovers() = isDirectory(detail::mirrorRoot()); }
+inline void setCoversOnCard(bool on) {
+    detail::coversOnCard() = on;
+    lookForCardCovers();
+}
+inline bool savesToCard(const std::string &path) { return coversOnCard() || isInAddedFolder(path); }
+inline bool cardInUse() { return coversOnCard() || detail::cardHasCovers() || !current().custom.empty(); }
+// A picture's path on the card without its ending. A game on a network share can have a name the SD card (exFAT) does not take.
+inline std::string cardMediaBase(const std::string &systemKey, const std::string &game) {
+    std::string name = game;
+    for (char &c : name)
+        if (static_cast<unsigned char>(c) < 0x20 || std::string("\\/:*?\"<>|").find(c) != std::string::npos) c = '_';
+    return cardMediaDir(systemKey) + "/" + name;
+}
 
 inline bool makeDirectories(const std::string &path) {
     for (size_t slash = path.find('/', 1);; slash = path.find('/', slash + 1)) {

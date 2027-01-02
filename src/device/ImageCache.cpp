@@ -341,8 +341,9 @@ bool ImageCache::isPendingCandidates(const std::vector<std::string> &candidates,
 
 void ImageCache::invalidateCandidates(const std::vector<std::string> &candidates) {
     if (candidates.empty()) return;
-    // New artwork may have appeared under any of these names.
-    for (const std::string &candidate : candidates) ArtworkIndex::instance().noteFile(candidate);
+    // New artwork may have appeared under any of these names. Not every one is there: a cover is in the game folder or on the SD card.
+    for (const std::string &candidate : candidates)
+        if (access(candidate.c_str(), F_OK) == 0) ArtworkIndex::instance().noteFile(candidate);
     const std::string prefix = candidateKeyPrefix(candidates);
     auto matches = [&](const std::string &key) {
         if (key.compare(0, prefix.size(), prefix) == 0) return true;

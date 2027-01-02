@@ -1,6 +1,7 @@
 #include "ArtworkIndex.h"
 
 #include <algorithm>
+#include <cerrno>
 #include <chrono>
 #include <cstdio>
 #include <dirent.h>
@@ -9,6 +10,7 @@
 #include <unistd.h>
 
 #include "DebugLog.h"
+#include "GameFolders.h"
 #include "db/Cache.h"
 
 namespace {
@@ -142,7 +144,15 @@ void ArtworkIndex::scan(const std::vector<std::string> &directories, unsigned ge
             if (directories_.count(directory)) continue;
         }
         DIR *handle = opendir(directory.c_str());
-        if (!handle) continue;
+        if (!handle) {
+            // No picture of this system on the SD card yet: known to be empty, so no name in it has to be asked for.
+            if (errno == ENOENT && gamefolders::below(directory, gamefolders::detail::mirrorRoot())) {
+                std::lock_guard<std::mutex> lock(mutex_);
+                if (generation_.load() != generation) return;
+                directories_[directory];
+            }
+            continue;
+        }
         std::unordered_set<std::string> names;
         while (dirent *entry = readdir(handle)) {
             const std::string name = entry->d_name;

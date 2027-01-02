@@ -824,9 +824,14 @@ int main() {
         check(preferences.checkForUpdates(), "a new installation has the defaults");
         preferences.setShowGamesTab(false);
         preferences.setFontSizeScale(130);
+        check(!preferences.coversOnCard() && !gamefolders::coversOnCard(), "covers are saved next to the games");
+        preferences.setCoversOnCard(true);
+        gamefolders::setCoversOnCard(false);
         Preferences again;
         again.load();
         check(!again.showGamesTab() && again.fontSizeScale() == 130 && again.checkForUpdates(), "preferences come back from the database");
+        check(again.coversOnCard() && gamefolders::coversOnCard(), "covers on the SD card is kept, and in force after a start");
+        gamefolders::setCoversOnCard(false);
         HiddenSystems hidden, reread;
         hidden.load();
         hidden.toggle("SNES");

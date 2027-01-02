@@ -147,7 +147,7 @@ with a cover of its own is taken off it):
   429 / 430 / 431 / 401 / 423). Covers appear as they arrive. Arcade games are found by the ROM's zip name, as in the run.
 
 Saving writes exactly what the box art run writes, over the old cover: `<Name>.jpg`, `<Name>-sm.jpg` and the five view BMPs (`MediaScraper::storeCover`), next to the game
-in its `media` folder. A later run of **Prepare box art** with "overwrite" off keeps it, as it keeps every cover that is there. LaunchBox is not a source yet: the Game
+in its `media` folder, or on the SD card when **Save covers on the SD card** is on. A later run of **Prepare box art** with "overwrite" off keeps it, as it keeps every cover that is there. LaunchBox is not a source yet: the Game
 info import keeps no image names from its archive.
 
 **From a picture of your own (API).** `PUT /api/v1/games/{uid}/artworks/boxart` with a PNG or JPEG (4 MB at most) as the raw body replaces a game's box art with it: the service

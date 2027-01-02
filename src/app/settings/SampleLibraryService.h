@@ -40,6 +40,7 @@ public:
     std::string tgdbKey;                 // what saveTheGamesDbKey() was given last
     int tgdbKeySaves = 0;
     bool tgdbBoxart = false;
+    bool cardCovers = false;
     // Counters of what the category called (a test compares them with what Classic would have called).
     int reloads = 0, tasksClosed = 0, accountChecks = 0, tgdbChecks = 0, scanStarts = 0, artworkStarts = 0, coreChecks = 0,
         coreFreshChecks = 0, coreInstalls = 0, loginSaves = 0, jumpStarts = 0, jumpArtworkStarts = 0;
@@ -200,6 +201,8 @@ public:
     bool coreSource(CoreSource source) const override { return coreSources[int(source)]; }
     void setCoreSource(CoreSource source, bool on) override { coreSources[int(source)] = on; }
     bool coreSources[3] = {false, false, false};
+    bool coversOnCard() const override { return cardCovers; }
+    void setCoversOnCard(bool on) override { cardCovers = on; }
     bool theGamesDbBoxart() const override { return tgdbBoxart; }
     void setTheGamesDbBoxart(bool on) override { tgdbBoxart = on; }
     int screenScraperVolume() const override { return ssVolume; }

@@ -190,6 +190,8 @@ public:
     virtual void setCoreSource(CoreSource source, bool on) { (void)source; (void)on; }
 
     // ---- TheGamesDB
+    virtual bool coversOnCard() const = 0;                                 // Preferences::coversOnCard(); off by default: next to the games
+    virtual void setCoversOnCard(bool on) = 0;
     virtual bool theGamesDbBoxart() const = 0;                             // Preferences::theGamesDbBoxart(); off by default
     virtual void setTheGamesDbBoxart(bool on) = 0;
     virtual TheGamesDbStatus theGamesDb() const = 0;

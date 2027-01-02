@@ -46,6 +46,8 @@ const MenuCategory &table() {
             action("library.boxart", "Prepare box art",
                    "Download missing covers and make copies sized for each view. Covers already on your drives are kept.",
                    "Classic: starts the artwork job (onFetchArtwork)"),
+            toggle("library.cardcovers", "Save covers on the SD card",
+                   "Keep new covers and backgrounds in the mister-pat folder and write nothing to your game folders. Pictures next to the games still show. Off: they are saved next to the games.", false),
             action("library.missing", "Missing box art",
                    "The games none of libretro, TheGamesDB and ScreenScraper.fr had a cover for. Try one or all of them again.",
                    "New: list of the games without a cover, with the way to ask again"),
@@ -97,6 +99,7 @@ int LibrarySettings::current(const std::string &rowId) const {
     LibraryService *s = service();
     if (!s) return kNoValue;                                    // no service: the tab keeps the value in memory
     if (rowId == "library.versions") return s->organizeGameVersions() ? 1 : 0;
+    if (rowId == "library.cardcovers") return s->coversOnCard() ? 1 : 0;
     if (rowId == "library.tgdb.boxart") return s->theGamesDbBoxart() ? 1 : 0;
     if (rowId == "library.ss.video") return s->screenScraperEnabled() ? 1 : 0;
     if (rowId == "library.ss.sound") return library::volumeIndex(s->screenScraperVolume());
@@ -113,6 +116,7 @@ void LibrarySettings::changed(const std::string &rowId, int value) {
     LibraryService *s = service();
     if (!s) return;
     if (rowId == "library.versions") s->setOrganizeGameVersions(value != 0);   // + Context::onGameVersionSettingChanged (the adapter)
+    else if (rowId == "library.cardcovers") s->setCoversOnCard(value != 0);
     else if (rowId == "library.tgdb.boxart") s->setTheGamesDbBoxart(value != 0);
     else if (rowId == "library.ss.video") s->setScreenScraperEnabled(value != 0);   // on: forgetAccount + checkAccount; off: preview.stop()
     else if (rowId == "library.ss.sound") s->setScreenScraperVolume(library::volumeAt(value));

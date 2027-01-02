@@ -645,6 +645,17 @@ TEST(cores_back_at_every_step) {
     }
 }
 
+TEST(covers_on_the_sd_card_is_off_by_default_and_switches_with_a) {
+    Rig r;
+    r.tab.focusCategoryForTest("library");
+    r.keys("down,down,down");                       // Build game list, Game folders, Prepare box art, then the switch
+    CHECK(!r.lib().cardCovers);
+    r.keys("a");
+    CHECK(r.lib().cardCovers);
+    r.keys("a");
+    CHECK(!r.lib().cardCovers);
+}
+
 // ================================================================================================ TheGamesDB API key
 
 void typeText(Rig &r, const std::string &text) { for (char c : text) r.press(textEvent(c)); }

@@ -104,6 +104,7 @@ bool Preferences::load(const std::string &file) {
     showArcadeInConsoles_ = false;
     organizeGameVersions_ = true;
     gameFolders_ = gamefolders::Config();
+    coversOnCard_ = false;
     tabDisplay_ = TabDisplay::Names;
     startTab_ = "home";
     showBoxArt_ = true;
@@ -162,6 +163,7 @@ bool Preferences::load(const std::string &file) {
     if (!found) {
         applyRegions();
         gamefolders::set(gameFolders_);
+        gamefolders::setCoversOnCard(coversOnCard_);
         applyTimeZone();
         return false;
     }
@@ -177,6 +179,7 @@ bool Preferences::load(const std::string &file) {
         while (!line.empty() && (line.back() == '\r' || line.back() == '\n')) line.pop_back();
         if (line == "showGamesTab=0") showGamesTab_ = false;
         else if (line == "showArcadeTab=0") showArcadeTab_ = false;
+        else if (line == "coversOnCard=1") coversOnCard_ = true;
         else if (line == "gameFoldersMerge=1") gameFolders_.merge = true;
         else if (line.compare(0, 15, "gameFoldersOff=") == 0) gameFolders_.off = gamefolders::split(line.substr(15));
         else if (line.compare(0, 12, "gameFolders=") == 0) gameFolders_.custom = gamefolders::split(line.substr(12));
@@ -324,6 +327,7 @@ bool Preferences::load(const std::string &file) {
 
     applyTimeZone();
     gamefolders::set(gameFolders_);
+    gamefolders::setCoversOnCard(coversOnCard_);
     applyRegions();
     return true;
 }
@@ -356,6 +360,12 @@ void Preferences::setShowArcadeInConsoles(bool show) {
 void Preferences::setGameFolders(const gamefolders::Config &config) {
     gameFolders_ = config;
     gamefolders::set(config);
+    save();
+}
+
+void Preferences::setCoversOnCard(bool on) {
+    coversOnCard_ = on;
+    gamefolders::setCoversOnCard(on);
     save();
 }
 
@@ -656,6 +666,7 @@ bool Preferences::save() const {
 
     if (!showGamesTab_) out << "showGamesTab=0\n";
     if (!showArcadeTab_) out << "showArcadeTab=0\n";
+    if (coversOnCard_) out << "coversOnCard=1\n";
     if (gameFolders_.merge) out << "gameFoldersMerge=1\n";
     if (!gameFolders_.off.empty()) out << "gameFoldersOff=" << gamefolders::join(gameFolders_.off) << "\n";
     if (!gameFolders_.custom.empty()) out << "gameFolders=" << gamefolders::join(gameFolders_.custom) << "\n";

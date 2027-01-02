@@ -34,6 +34,8 @@ public:
     bool clearMraCache() override;
     bool coreSource(CoreSource source) const override;
     void setCoreSource(CoreSource source, bool on) override;
+    bool coversOnCard() const override;
+    void setCoversOnCard(bool on) override;
     bool theGamesDbBoxart() const override;
     void setTheGamesDbBoxart(bool on) override;
     bool screenScraperEnabled() const override;
