@@ -181,6 +181,10 @@ void tests(const std::string &dir) {
     const std::vector<db::Entry> favorites = db::entries(*d, "favorites"), playlist = db::entries(*d, "p1");
     check(favorites.size() == 2 && favorites[0].path == real && favorites[0].name == "New", "moves: the favorite follows, under the new name");
     check(playlist.size() == 1 && playlist[0].path == real, "moves: the playlist entry follows");
+    check(db::writeSourceOrder(*d, "facts", {{"launchbox", true}, {"libretro", false}}) && db::sourceOrders(*d)["facts"].size() == 2 &&
+              db::sourceOrders(*d)["facts"][0].source == "launchbox" && !db::sourceOrders(*d)["facts"][1].on,
+          "sources: the order of a kind and its switches are kept");
+    check(db::writeSourceOrder(*d, "facts", {}) && db::sourceOrders(*d).empty(), "sources: no rows is the default again");
     const std::vector<db::VersionRow> chosen = db::versionChoices(*d);
     check(chosen.size() == 1 && chosen[0].path == real && chosen[0].title == "New", "moves: the chosen version follows");
     check(db::lostFiles(*d).empty(), "moves: nothing is missing");
@@ -663,6 +667,42 @@ void suggestionTests(const std::string &dir) {
 
 }  // namespace curation
 
+namespace folders {
+
+void tests(const std::string &dir) {
+    const std::string card = dir + "-folders", file = card + "/pats.db";
+    std::system(("rm -rf '" + card + "' && mkdir -p '" + card + "/gamesdb' '" + card + "/games/C64'").c_str());
+    db::Database *d = db::open(file);
+    rules::gameList(card, "C64", {"Demos/Intro.d64", "Europe/Elite (Europe).d64", "Europe/Uridium.d64", "USA/Elite (USA).d64"});
+    check(d && dbimport::importGameList(*d, card + "/gamesdb") && curation::shown(file, card) == "Elite*2|Intro|Uridium", "folders: three games before");
+    check(db::setSkippedFolders(*d, "C64", {"europe"}) && db::skippedFolders(*d)["C64"].size() == 1, "folders: a rule is kept");
+    // Its version elsewhere stays, a game only in the folder leaves.
+    check(curation::shown(file, card) == "Elite|Intro", "folders: a left-out folder is not listed");
+    DbGameDatabase list(file, card + "/work", false);
+    list.load();
+    check(list.systems().size() == 1 && list.systems()[0].count == 4 && list.systems()[0].shown() == 2 && list.pathsFor("C64").size() == 4,
+          "folders: counted without, the stored list keeps them");
+    check(dbimport::importGameList(*d, card + "/gamesdb") && curation::shown(file, card) == "Elite|Intro" && db::lostFiles(*d).empty(),
+          "folders: a scan keeps the rule and loses nothing");
+    check(db::setSkippedFolders(*d, "C64", {}) && curation::shown(file, card) == "Elite*2|Intro|Uridium", "folders: taken back");
+
+    // Where a cover came from, per game file (CURATION.md, 12.8).
+    const std::string usa = card + "/games/C64/USA/Elite (USA).d64", europe = card + "/games/C64/Europe/Elite (Europe).d64";
+    db::Cover cover;
+    check(!db::coverOf(*d, usa, cover) && !db::coverNoneSince(*d, usa, "eu", 0), "covers: nothing recorded at first");
+    check(db::setCoverNone(*d, usa, "eu", 1000) && db::coverNoneSince(*d, usa, "eu", 900) && !db::coverNoneSince(*d, usa, "eu", 1100) &&
+          !db::coverNoneSince(*d, usa, "jp", 0), "covers: none of a region, with its time");
+    check(db::setCover(*d, usa, {"libretro", "us", false}) && db::setCover(*d, europe, {"user", "", true}) && db::coverOf(*d, usa, cover) &&
+          cover.source == "libretro" && cover.region == "us" && !cover.chosen && !db::coverNoneSince(*d, usa, "eu", 0),
+          "covers: each version has its own, a new cover forgets the none");
+    check(db::setCover(*d, usa, {"screenscraper", "eu", false}) && db::coverOf(*d, usa, cover) && cover.region == "eu" &&
+          db::coverOf(*d, europe, cover) && cover.chosen, "covers: replaced, the other one stays");
+    check(!db::setCover(*d, card + "/games/C64/Nothing.d64", {"libretro", "us", false}), "covers: a file the database does not know");
+    std::system(("rm -rf '" + card + "'").c_str());
+}
+
+}  // namespace folders
+
 namespace caches {
 
 ino_t inodeOf(const std::string &file) {
@@ -1019,6 +1059,7 @@ int main() {
     moves::tests(dir);
     rules::tests(dir);
     curation::tests(dir);
+    folders::tests(dir);
     curation::suggestionTests(dir);
     caches::tests(dir);
     return failures ? 1 : 0;

@@ -1,5 +1,6 @@
 #include "DbGameDatabase.h"
 #include "RomId.h"
+#include "SkippedFolders.h"
 
 #include <set>
 #include <cstdio>
@@ -39,6 +40,8 @@ bool DbGameDatabase::load() {
         recorded.push_back(entry);
     }
     resolveRoots(recorded);
+    skips_.clear();
+    const std::map<std::string, std::vector<std::string>> folders = db::skippedFolders(*d);
 
     for (const db::System &stored : db::systems(*d)) {
         DatabaseSystem system;
@@ -50,6 +53,15 @@ bool DbGameDatabase::load() {
         system.count = size_t(stored.count);
         const size_t rootId = size_t(stored.rootId);
         if (rootId < roots_.size() && !roots_[rootId].empty()) system.dir = roots_[rootId] + "/" + stored.dir;
+        const auto rules = folders.find(stored.key);
+        if (rules != folders.end()) {
+            std::vector<std::string> needles;
+            for (const std::string &folder : rules->second) needles.push_back(skipped::needle(stored.dir, folder));
+            for (const db::FileRow &row : db::files(*d, stored.key))
+                for (const std::string &needle : needles)
+                    if (skipped::matches(row.path, needle)) { ++system.skipped; break; }
+            skips_.insert(skips_.end(), needles.begin(), needles.end());
+        }
         if (system.count) systems_.push_back(system);
     }
     std::stable_sort(systems_.begin(), systems_.end(), [](const DatabaseSystem &a, const DatabaseSystem &b) {
@@ -80,10 +92,16 @@ std::vector<std::string> DbGameDatabase::shownPathsFor(const std::string &key) c
     std::set<std::string> seen;   // ROM ids
     for (const db::FileRow &row : db::files(*d, key)) {
         const size_t id = size_t(row.rootId);
-        if (id >= roots_.size() || roots_[id].empty() || (romid::interchangeable(row.romId, row.path) && !seen.insert(row.romId).second)) continue;
+        if (id >= roots_.size() || roots_[id].empty() || leftOut(row.path) || (romid::interchangeable(row.romId, row.path) && !seen.insert(row.romId).second)) continue;
         paths.push_back(roots_[id] + "/" + row.path);
     }
     return paths;
+}
+
+bool DbGameDatabase::leftOut(const std::string &path) const {
+    for (const std::string &needle : skips_)
+        if (skipped::matches(path, needle)) return true;
+    return false;
 }
 
 void DbGameDatabase::savedRomIds(const std::string &key, RomIds &ids) const {

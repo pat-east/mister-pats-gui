@@ -30,8 +30,9 @@ public:
     GameScreenshotService(const GameScreenshotService &) = delete;
     GameScreenshotService &operator=(const GameScreenshotService &) = delete;
 
+    // `path`: the game's file, by which the user's reference is looked up (TheGamesDBClient::reference).
     void request(const std::string &systemKey, const std::string &title,
-                 const std::vector<std::string> &localCandidates);
+                 const std::vector<std::string> &localCandidates, const std::string &path = std::string());
     Snapshot snapshot() const;
     // Forgets what the last lookup found, so the next request() reads the card again.
     void forget();
@@ -40,9 +41,11 @@ public:
     static bool store(const std::string &key, const std::vector<std::string> &files);
 
 private:
+    std::string ref_;   // of the last request
     struct Request {
         std::string key, systemKey, title;
         std::vector<std::string> localCandidates;
+        std::string ref;   // the user's: a TheGamesDB id, "none" or empty
     };
     void workerLoop();
     Snapshot fetch(const Request &request);

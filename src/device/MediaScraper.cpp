@@ -1,4 +1,5 @@
 #include "MraFile.h"
+#include "RegionOrder.h"
 #include "ArtworkIndex.h"
 #include "MediaScraper.h"
 #include "db/Cache.h"
@@ -16,6 +17,8 @@
 #include "MraFile.h"
 #include "ScreenScraperNames.h"
 #include "ScreenScraperSettings.h"
+#include "SourceOrder.h"
+#include "Storage.h"
 #include "TheGamesDbBoxart.h"
 #include "TheGamesDbPlatforms.h"
 #include "Image.h"
@@ -129,6 +132,8 @@ void MediaScraper::start(const GameDatabase &database, const Options &options,
     error_.clear();
     targetPaths_.clear();
     fromOthers_ = 0;
+    replaced_ = 0;
+    replacing_ = false;
     coversFetched_ = backgroundsFetched_ = 0;
     if (reader_.joinable()) reader_.join();
     ssPending_ = false;
@@ -143,6 +148,9 @@ void MediaScraper::start(const GameDatabase &database, const Options &options,
         const ScreenScraperCredentials login = ScreenScraperSettings::load();
         screenScraperOn_ = login.hasDeveloper() && login.hasUser();
     }
+    boxartOrder_ = sources::order(sources::Kind::Boxart);
+    theGamesDbOn_ = theGamesDbOn_ && sources::on(sources::Kind::Boxart, "thegamesdb");
+    screenScraperOn_ = screenScraperOn_ && sources::on(sources::Kind::Boxart, "screenscraper");
     misses_.load();
 
     for (const DatabaseSystem &system : database.systems()) {
@@ -155,10 +163,12 @@ void MediaScraper::start(const GameDatabase &database, const Options &options,
 
         // A system with no thumbnail set on the server is left out here rather than failing
         // game by game, so the count the user sees is the work that will actually happen.
-        if (LibretroIndex::platformFor(system.key).empty() && !fallbackPossible(system.key)) continue;
+        const bool libretro = !LibretroIndex::platformFor(system.key).empty() &&
+                              (options_.backgrounds || sources::on(sources::Kind::Boxart, "libretro"));
+        if (!libretro && !fallbackPossible(system.key)) continue;
 
         systems_.push_back(system);
-        totalGames_ += system.count;
+        totalGames_ += system.shown();
     }
 
     if (systems_.empty()) {
@@ -312,12 +322,44 @@ bool MediaScraper::storeCover(ImagePtr image, const std::string &base) {
 bool MediaScraper::storeImage(ImagePtr image, const std::string &base, bool makeViewVariants) {
     if (!image) return false;
 
+    if (replacing_ && makeViewVariants) keepPrevious(base);
+
     // Keep JPEG fallbacks for compatibility, then write all view-sized BMPs from the decoded
     // download so we do not decode the JPEG again for each presentation.
     const bool full = writeShrunk(image, base + ".jpg", options_.maxEdge, options_.quality);
     writeShrunk(image, base + "-sm.jpg", options_.smallMaxEdge, options_.quality);
     if (makeViewVariants && prepareViewVariants(base, image, true)) ++prepared_;
     return full;
+}
+
+void MediaScraper::keepPrevious(const std::string &base) const {
+    const size_t slash = base.find_last_of('/');
+    if (slash == std::string::npos) return;
+    const std::string media = base.substr(0, slash), name = base.substr(slash + 1);
+    const std::string region = previousRegion_.empty() ? std::string("unknown") : previousRegion_.substr(0, previousRegion_.find(','));
+    const std::string folder = media + "/.previous/" + region;
+    for (const char *extension : {".jpg", ".png"}) {
+        const std::string from = base + extension, to = folder + "/" + name + extension;
+        if (!fileExists(from) || fileExists(to)) continue;
+        if (!makeDirectory(media + "/.previous") || !makeDirectory(folder)) return;
+        std::ifstream in(from, std::ios::binary);
+        std::ofstream out(to, std::ios::binary);
+        out << in.rdbuf();
+        out.close();
+        if (!out) unlink(to.c_str());
+    }
+}
+
+void MediaScraper::noteCover(const Job &job, const std::string &source, const std::string &region) {
+    if (replacing_) ++replaced_;
+    if (db::Database *database = storage::database()) db::setCover(*database, job.path, {source, region, false});
+}
+
+void MediaScraper::noteNoneInRegion(const Job &job) {
+    if (!replacing_) return;
+    ++skipped_;   // the cover that is there stays
+    if (!replaceAsked_ || replaceUnsure_) return;
+    if (db::Database *database = storage::database()) db::setCoverNone(*database, job.path, wanted_, static_cast<long long>(std::time(nullptr)));
 }
 
 bool MediaScraper::prepareViewVariants(const std::string &base, ImagePtr source, bool overwrite) {
@@ -368,10 +410,11 @@ bool MediaScraper::prepareNextSystem() {
         fallbackTried_ = false;
         fallbackAvailable_ = false;
         if (options_.launchBoxDir.empty() || !launchBoxNames_.load(LaunchBoxMetadata::namesFile(options_.launchBoxDir, system.key))) launchBoxNames_ = LaunchBoxMetadata::Names();
-        indexAvailable_ = !noLibretro_ && index_.open(LibretroIndex::platformFor(system.key), downloader_,
+        const bool libretroWanted = !noLibretro_ && (options_.backgrounds || sources::on(sources::Kind::Boxart, "libretro"));
+        indexAvailable_ = libretroWanted && index_.open(LibretroIndex::platformFor(system.key), downloader_,
                                       "Named_Boxarts", nullptr, false,
                                       true);
-        if (!indexAvailable_ && !noLibretro_) {
+        if (!indexAvailable_ && libretroWanted) {
             ++indexFailed_;
             // Existing local artwork can still be prepared as view-sized BMPs without the
             // network. Only missing artwork needs the thumbnail index.
@@ -390,7 +433,7 @@ bool MediaScraper::prepareNextSystem() {
         // Its root did not resolve — the drive it lives on is not attached right now, so
         // there is nowhere to write artwork for it even if the thumbnail lookup succeeds.
         if (system.dir.empty()) {
-            doneGames_ += system.count;
+            doneGames_ += system.shown();
             ++systemPosition_;
             continue;
         }
@@ -403,7 +446,11 @@ bool MediaScraper::prepareNextSystem() {
         arcade_ = system.key == "Arcade";
 
         const std::string mediaDir = system.dir + "/media";
+        std::set<std::string> shown;   // folders the user leaves out are not fetched for
+        if (system.skipped)
+            for (const std::string &path : database_->shownPathsFor(system.key)) shown.insert(path);
         for (const std::string &path : database_->pathsFor(system.key)) {
+            if (system.skipped && !shown.count(path)) continue;
             if (!targetPaths_.empty() && !targetPaths_.count(path)) continue;
             // An older database may still contain boot media until it is rebuilt. Do not
             // waste thumbnail lookups on those entries or list them as missing artwork.
@@ -488,6 +535,7 @@ void MediaScraper::step() {
             {options_.boxart, "", "Named_Boxarts"},
         };
 
+        replacing_ = false;
         bool matched = false;
         bool anyWanted = false;
         bool boxartMissing = false;   // the box art was wanted, is not there, and no source had it
@@ -522,6 +570,32 @@ void MediaScraper::step() {
                 prepareViewVariants(base))
                 ++prepared_;
 
+            // Reload for your region: a cover that is there is asked for again, unless it is the user's own choice, already fits, or no
+            // source had one of that region lately. Without a record (older covers) it is asked.
+            const bool there = hasFull || fileExists(base + "-sm.jpg") || fileExists(base + ".png");
+            if (boxart && options_.reload && there && !boxartOrder_.empty()) {
+                wanted_ = regions::pictureRegion(job.path);
+                previousRegion_.clear();
+                bool keep = false;
+                if (db::Database *database = storage::database()) {
+                    db::Cover cover;
+                    if (db::coverOf(*database, job.path, cover)) {
+                        previousRegion_ = cover.region;
+                        keep = cover.chosen || regions::fits(cover.region, wanted_);
+                    }
+                    keep = keep || db::coverNoneSince(*database, job.path, wanted_, static_cast<long long>(std::time(nullptr)) - kNoneSeconds);
+                }
+                if (!keep) {
+                    replacing_ = true;
+                    replaceAsked_ = replaceUnsure_ = false;
+                    const FallbackStart result = askSources(job, base, 0);
+                    if (result == FallbackStart::Pending) { ssMatchedBefore_ = true; ssAnyWanted_ = anyWanted; return; }
+                    if (result != FallbackStart::Found) noteNoneInRegion(job);
+                    matched = true;
+                    continue;
+                }
+            }
+
             // Scraped before -sm.jpg existed: make the small copy from the full-size file
             // already on disk instead of treating this as new work. No network involved, so
             // it runs regardless of whether the index below can even be reached.
@@ -534,74 +608,39 @@ void MediaScraper::step() {
 
             // Artwork that is already there — ours or anyone else's — is left alone. That is
             // also what makes an interrupted run resume instead of starting over.
-            if (!options_.overwrite &&
-                (hasFull || fileExists(base + "-sm.jpg") || fileExists(base + ".png"))) {
+            if (!options_.overwrite && there) {
                 ++skipped_;
                 matched = true;
                 if (boxart) misses_.remove(job.path);
                 continue;
             }
 
-            // Offline (or the list could not be had): nothing to look up. A system libretro has no covers for goes on to the other sources.
-            if (!indexAvailable_ && !noLibretro_) {
+            // Offline (or the list could not be had): nothing to look up, unless the user asks another source for covers first. A system
+            // libretro has no covers for goes on to the other sources.
+            if (!indexAvailable_ && !noLibretro_ && (!boxart || (!boxartOrder_.empty() && boxartOrder_.front() == "libretro"))) {
                 ++skipped_;
                 matched = true;
                 continue;
             }
 
-            // Arcade first by the whole title, brackets and all: every ROM revision has its
-            // own cover, and the loose match below would pick one of them at random. The
-            // loose match stays as the fallback for a renamed .mra or a revision the server
-            // does not carry, which gets a cover for the right game, if not the right build.
-            std::string remote;
-            if (indexAvailable_) {
-                if (arcade_) remote = index_.matchExact(job.name);
-                if (remote.empty()) remote = index_.match(job.name);
-            }
-
-            // Not in the system's own set: the sibling system's (SNES -> NES, Mega Drive -> Master System, ...).
-            const LibretroIndex *source = &index_;
-            if (remote.empty() && indexAvailable_) {
-                const std::string sibling = LibretroIndex::fallbackPlatformFor(currentKey_);
-                if (!sibling.empty() && !fallbackTried_) {
-                    fallbackTried_ = true;
-                    fallbackAvailable_ = fallbackIndex_.open(sibling, downloader_, "Named_Boxarts",
-                                                             nullptr, false, true);
-                }
-                if (fallbackAvailable_) {
-                    remote = fallbackIndex_.match(job.name);
-                    if (!remote.empty()) source = &fallbackIndex_;
-                }
-            }
-            // The game under its other names (LaunchBox knows "Rockman 2" for "Mega Man 2"), each with the ROM's own brackets so the region still counts.
-            if (remote.empty() && indexAvailable_ && boxart && launchBoxNames_.size() != 0) {
-                const size_t brackets = job.name.find_first_of("([");
-                const std::string tail = brackets == std::string::npos ? std::string() : " " + job.name.substr(brackets);
-                for (const std::string &alternate : launchBoxNames_.alternatesOf(job.name)) {
-                    remote = index_.match(alternate + tail);
-                    if (!remote.empty()) break;
-                }
-            }
-            if (!arcade_) remote = source->preferred(remote);
-            if (remote.empty()) {
-                if (boxart) {   // libretro has nothing: TheGamesDB, then ScreenScraper
-                    const FallbackStart result = startFallback(job, base);
-                    if (result == FallbackStart::Pending) { ssMatchedBefore_ = matched; ssAnyWanted_ = anyWanted; return; }
-                    if (result == FallbackStart::Found) { matched = true; continue; }
-                    boxartMissing = true;
-                }
+            if (boxart) {
+                const FallbackStart result = askSources(job, base, 0);
+                if (result == FallbackStart::Pending) { ssMatchedBefore_ = matched; ssAnyWanted_ = anyWanted; return; }
+                if (result == FallbackStart::Found) matched = true;
+                else boxartMissing = true;
                 continue;
             }
+
+            const LibretroIndex *source = &index_;
+            const std::string remote = libretroMatch(job, false, source);
+            if (remote.empty()) continue;
             matched = true;
 
             if (!makeDirectory(job.mediaDir)) continue;
 
-            const std::string url = source->imageUrl(kind.folder, remote);
-
-            if (fetchOne(url, base, boxart)) {
+            if (fetchOne(source->imageUrl(kind.folder, remote), base, false)) {
                 ++fetched_;
-                if (boxart) { ++coversFetched_; misses_.remove(job.path); }
-                else ++backgroundsFetched_;
+                ++backgroundsFetched_;
             }
         }
 
@@ -614,51 +653,119 @@ void MediaScraper::step() {
     }
 }
 
-// ---- The other sources -------------------------------------------------------------------------------------------------------------------
-// libretro had no cover for the game. In this order, each only when it can be asked: TheGamesDB (the user's API key), ScreenScraper.fr (the user's
+// ---- The sources -------------------------------------------------------------------------------------------------------------------------
+
+std::string MediaScraper::libretroMatch(const Job &job, bool boxart, const LibretroIndex *&source) {
+    // Arcade first by the whole title, brackets and all: every ROM revision has its own cover, and the loose match below would pick one of them
+    // at random. The loose match stays as the fallback for a renamed .mra or a revision the server does not carry, which gets a cover for the
+    // right game, if not the right build.
+    std::string remote;
+    source = &index_;
+    if (!indexAvailable_) return remote;
+    if (arcade_) remote = index_.matchExact(job.name);
+    if (remote.empty()) remote = index_.match(job.name);
+
+    // Not in the system's own set: the sibling system's (SNES -> NES, Mega Drive -> Master System, ...).
+    if (remote.empty()) {
+        const std::string sibling = LibretroIndex::fallbackPlatformFor(currentKey_);
+        if (!sibling.empty() && !fallbackTried_) {
+            fallbackTried_ = true;
+            fallbackAvailable_ = fallbackIndex_.open(sibling, downloader_, "Named_Boxarts", nullptr, false, true);
+        }
+        if (fallbackAvailable_) {
+            remote = fallbackIndex_.match(job.name);
+            if (!remote.empty()) source = &fallbackIndex_;
+        }
+    }
+    // The game under its other names (LaunchBox knows "Rockman 2" for "Mega Man 2"), each with the ROM's own brackets so the region still counts.
+    if (remote.empty() && boxart && launchBoxNames_.size() != 0) {
+        const size_t brackets = job.name.find_first_of("([");
+        const std::string tail = brackets == std::string::npos ? std::string() : " " + job.name.substr(brackets);
+        for (const std::string &alternate : launchBoxNames_.alternatesOf(job.name)) {
+            remote = index_.match(alternate + tail);
+            if (!remote.empty()) break;
+        }
+    }
+    if (!arcade_) remote = source->preferred(remote);
+    return remote;
+}
+
+// In the user's order, each source only when it can be asked: libretro (its list), TheGamesDB (the user's API key), ScreenScraper.fr (the user's
 // account, the switch on). A source that found nothing is remembered for 30 days (BoxartMisses), so a repeated run does not ask again; a retry from
 // Settings -> Library -> Missing box art does. A source that hits a limit or an error is left out for the rest of the run.
 
-MediaScraper::FallbackStart MediaScraper::startFallback(const Job &job, const std::string &base) {
+MediaScraper::FallbackStart MediaScraper::askSources(const Job &job, const std::string &base, size_t from) {
     const long long now = static_cast<long long>(std::time(nullptr));
-    if (!noLibretro_) misses_.noteMiss(currentKey_, job.name, job.path, "libretro", now);
     bool tried = false;
     // A retry asks the other sources again, but not what they answered a few hours ago: a second "Try all again" would otherwise wait out
     // every game's turn at ScreenScraper once more for the same answer.
     const long long maxAge = options_.retry ? kRetryAfterSeconds : 0;
 
-    if (theGamesDbOn_ && !theGamesDbStopped_ && theGamesDbPlatformName(currentKey_) &&
-        !misses_.askedRecently(job.path, "thegamesdb", now, maxAge)) {
-        tried = true;
-        std::string note;
-        const TheGamesDbBoxart::Outcome outcome = TheGamesDbBoxart::fetch(downloader_, theGamesDbKey_, currentKey_, job.name, kTempImage, note);
-        if (outcome == TheGamesDbBoxart::Outcome::Found) {
-            ImagePtr image = Image::load(kTempImage);
-            unlink(kTempImage);
-            if (image && makeDirectory(job.mediaDir) && storeImage(image, base, true)) {
+    for (size_t at = from; at < boxartOrder_.size(); ++at) {
+        if (boxartOrder_[at] == "libretro") {
+            if (noLibretro_) continue;
+            if (!indexAvailable_) { replaceUnsure_ = true; continue; }
+            tried = true;
+            replaceAsked_ = true;
+            const LibretroIndex *source = &index_;
+            const std::string remote = libretroMatch(job, true, source);
+            if (remote.empty()) {
+                if (!replacing_) misses_.noteMiss(currentKey_, job.name, job.path, "libretro", now);
+                continue;
+            }
+            const std::string region = regions::codesOfName(remote);
+            if (replacing_ && !regions::fits(region, wanted_)) continue;
+            if (makeDirectory(job.mediaDir) && fetchOne(source->imageUrl("Named_Boxarts", remote), base, true)) {
                 ++fetched_;
                 ++coversFetched_;
-                ++fromOthers_;
                 misses_.remove(job.path);
-                theGamesDbFailures_ = 0;
-                DebugLog::info("scraper: " + job.name + ": cover from TheGamesDB");
-                return FallbackStart::Found;
+                noteCover(job, "libretro", region);
             }
-        } else if (outcome == TheGamesDbBoxart::Outcome::NoMatch) {
-            theGamesDbFailures_ = 0;
-            misses_.noteMiss(currentKey_, job.name, job.path, "thegamesdb", now);
-        } else {
-            // A limit ends it for the run at once; so does a service that does not answer five times in a row (no network, DNS down).
-            if (outcome == TheGamesDbBoxart::Outcome::LimitReached || ++theGamesDbFailures_ >= 5) theGamesDbStopped_ = true;
-            DebugLog::warn("scraper: TheGamesDB: " + note);
+            return FallbackStart::Found;   // libretro has it: a failed download is tried again by the next run
         }
-    }
 
+        if (boxartOrder_[at] == "thegamesdb") {
+            // With the user's reference the game is asked for by its id, even where a search by title found nothing before.
+            const std::string reference = fallbacks_.theGamesDb ? fallbacks_.theGamesDb->reference(job.path) : std::string();
+            if (!theGamesDbOn_ || theGamesDbStopped_ || !theGamesDbPlatformName(currentKey_) || reference == "none" ||
+                (reference.empty() && !replacing_ && misses_.askedRecently(job.path, "thegamesdb", now, maxAge))) continue;
+            tried = true;
+            replaceAsked_ = true;
+            std::string note, region;
+            const TheGamesDbBoxart::Outcome outcome = reference.empty()
+                ? TheGamesDbBoxart::fetch(downloader_, theGamesDbKey_, currentKey_, job.name, kTempImage, note, std::string(), replacing_ ? wanted_ : std::string(), &region)
+                : TheGamesDbBoxart::fetch(downloader_, theGamesDbKey_, currentKey_, job.name, kTempImage, note, reference, replacing_ ? wanted_ : std::string(), &region);
+            if (outcome == TheGamesDbBoxart::Outcome::Found) {
+                ImagePtr image = Image::load(kTempImage);
+                unlink(kTempImage);
+                if (image && makeDirectory(job.mediaDir) && storeImage(image, base, true)) {
+                    ++fetched_;
+                    ++coversFetched_;
+                    ++fromOthers_;
+                    misses_.remove(job.path);
+                    theGamesDbFailures_ = 0;
+                    DebugLog::info("scraper: " + job.name + ": cover from TheGamesDB");
+                    noteCover(job, "thegamesdb", region);
+                    return FallbackStart::Found;
+                }
+            } else if (outcome == TheGamesDbBoxart::Outcome::NoMatch) {
+                theGamesDbFailures_ = 0;
+                if (!replacing_) misses_.noteMiss(currentKey_, job.name, job.path, "thegamesdb", now);
+            } else {
+                // A limit ends it for the run at once; so does a service that does not answer five times in a row (no network, DNS down).
+                if (outcome == TheGamesDbBoxart::Outcome::LimitReached || ++theGamesDbFailures_ >= 5) theGamesDbStopped_ = true;
+                replaceUnsure_ = true;
+                DebugLog::warn("scraper: TheGamesDB: " + note);
+            }
+            continue;
+        }
+
+        if (boxartOrder_[at] != "screenscraper") continue;
     // With the user's reference the game is asked for by its id, even where a search by title found nothing before.
     const ScreenScraperService::Reference ref = fallbacks_.screenScraper ? fallbacks_.screenScraper->reference(job.path) : ScreenScraperService::Reference();
     const int systemId = ref.gameId > 0 ? ref.platformId : ScreenScraperNames::boxartSystemId(currentKey_);
-    if (screenScraperOn_ && !screenScraperStopped_ && systemId > 0 && fallbacks_.screenScraper &&
-        (ref.gameId > 0 || !misses_.askedRecently(job.path, "screenscraper", now, maxAge))) {
+    if (screenScraperOn_ && !screenScraperStopped_ && !ref.none && systemId > 0 && fallbacks_.screenScraper &&
+        (ref.gameId > 0 || replacing_ || !misses_.askedRecently(job.path, "screenscraper", now, maxAge))) {
         ScreenScraperService::Request request;
         request.kind = ScreenScraperService::Request::Kind::Boxart;
         request.systemKey = currentKey_;
@@ -666,6 +773,8 @@ MediaScraper::FallbackStart MediaScraper::startFallback(const Job &job, const st
         request.searchTitle = ScreenScraperNames::searchTitle(job.name);
         request.titleKey = ScreenScraperNames::titleKey(job.name);
         request.region = fallbacks_.screenScraperRegion ? fallbacks_.screenScraperRegion() : std::string();
+        request.pictureRegion = regions::pictureRegion(job.path);
+        request.onlyRegion = replacing_;
         request.outPath = kTempImageSs;
         if (arcade_) {   // an .mra's name is no game title: ask by the ROM's zip name
             ArcadeEntry entry;
@@ -678,13 +787,16 @@ MediaScraper::FallbackStart MediaScraper::startFallback(const Job &job, const st
             }
         }
         request.use(ref);
-        if (ref.gameId <= 0 && request.romName.empty() && request.titleKey.empty()) return tried ? FallbackStart::NotFound : FallbackStart::NotTried;
+        if (ref.gameId <= 0 && request.romName.empty() && request.titleKey.empty()) continue;
         fallbacks_.screenScraper->request(request);
         ssId_ = fallbacks_.screenScraper->snapshot().id;
         ssJob_ = job;
         ssBase_ = base;
         ssPending_ = true;
+        replaceAsked_ = true;
+        ssNext_ = at + 1;
         return FallbackStart::Pending;
+    }
     }
     return tried ? FallbackStart::NotFound : FallbackStart::NotTried;
 }
@@ -698,6 +810,7 @@ void MediaScraper::pollScreenScraper() {
     const long long now = static_cast<long long>(std::time(nullptr));
     bool found = false;
     if (snap.id != ssId_) {
+        replaceUnsure_ = true;
         DebugLog::warn("scraper: ScreenScraper was used by something else; not asked for " + ssJob_.name);
     } else if (snap.phase == ScreenScraperService::Phase::Ready) {
         ImagePtr image = Image::load(snap.imagePath);
@@ -709,13 +822,21 @@ void MediaScraper::pollScreenScraper() {
             ++fromOthers_;
             misses_.remove(ssJob_.path);
             DebugLog::info("scraper: " + ssJob_.name + ": cover from ScreenScraper");
+            noteCover(ssJob_, "screenscraper", snap.imageRegion);
         }
     } else if (snap.phase == ScreenScraperService::Phase::NotAvailable) {
-        misses_.noteMiss(currentKey_, ssJob_.name, ssJob_.path, "screenscraper", now);
+        if (!replacing_) misses_.noteMiss(currentKey_, ssJob_.name, ssJob_.path, "screenscraper", now);
     } else {
+        replaceUnsure_ = true;
         screenScraperStopped_ = true;   // a limit, a closed service, a rejected login or no network: not again in this run
         DebugLog::warn("scraper: ScreenScraper: " + (snap.message.empty() ? std::string("no answer") : snap.message));
     }
+    if (!found) {   // the sources behind ScreenScraper
+        const FallbackStart next = askSources(ssJob_, ssBase_, ssNext_);
+        if (next == FallbackStart::Pending) return;
+        found = next == FallbackStart::Found;
+    }
+    if (!found) noteNoneInRegion(ssJob_);
     concludeJob(ssJob_, ssMatchedBefore_ || found, ssAnyWanted_, !found);
 }
 

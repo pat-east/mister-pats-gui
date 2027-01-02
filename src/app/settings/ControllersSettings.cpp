@@ -27,8 +27,7 @@ const MenuCategory &table() {
                   "Choose the A, B, X and Y labels that match your controller. This changes labels only.",
                   kFaceLabels, PATSGUI_COUNT(kFaceLabels)),
             cycle("controllers.confirm", "Confirm button",
-                  "Choose which button confirms in this interface: the bottom one (the default) or the right one. The other one "
-                  "goes back. This changes this interface only, not your controller's setup in MiSTer.",
+                  "Which button confirms: bottom or right. The other goes back. Only in this interface.",
                   kConfirmButton, PATSGUI_COUNT(kConfirmButton)),
         };
         return controllers;

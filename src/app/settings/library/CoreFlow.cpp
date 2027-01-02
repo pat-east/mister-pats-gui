@@ -435,7 +435,7 @@ void registerCoreStrings(ui::Catalog &c) {
     c.set("settings.library.cores.checking.counts.one", "{1} file checked");
     c.set("settings.library.cores.checking.counts.other", "{1} files checked");
     // List (SS:1410-1570, 2780-2790)
-    c.set("settings.library.cores.list.intro", "Pick the files to install. Files that are not installed or changed differ from the official ones.");
+    c.set("settings.library.cores.list.intro", "Pick what to install: new or changed files.");
     c.set("settings.library.cores.list.justNow", "Checked just now");
     c.set("settings.library.cores.list.minutes.one", "Checked {1} minute ago");
     c.set("settings.library.cores.list.minutes.other", "Checked {1} minutes ago");

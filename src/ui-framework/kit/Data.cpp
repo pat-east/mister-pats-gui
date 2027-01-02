@@ -11,8 +11,8 @@ int tableRowHeight(const Theme &t) { return t.px(44); }
 int tableHeaderHeight(const Theme &t) { return t.px(36); }
 
 int drawTable(Painter &p, const Theme &t, const Rect &areaIn, const std::vector<TableColumn> &columns,
-              const std::vector<TableRow> &rows, int cursor, int first, int totalRows) {
-    const int headerH = tableHeaderHeight(t), rowH = tableRowHeight(t), pad = t.px(10);
+              const std::vector<TableRow> &rows, int cursor, int first, int totalRows, int minRowHeight) {
+    const int headerH = std::max(tableHeaderHeight(t), minRowHeight), rowH = std::max(tableRowHeight(t), minRowHeight), pad = t.px(10);
     const int fit = std::max(0, (areaIn.h - headerH - t.px(6)) / rowH);
     const int count = totalRows >= 0 ? totalRows : int(rows.size());
     const bool scrolls = count > fit;

@@ -404,6 +404,7 @@ bool Api::guiRoute(const Request &request, Response &out) {
                     return true;
                 }
                 if (body["systems"].type != JsonValue::Type::Null) { head.key("systems"); writeJsonValue(head, body["systems"]); }
+                if (body["reload"].type != JsonValue::Type::Null) { head.key("reload"); writeJsonValue(head, body["reload"]); }
             }
             head.endObject();
             askGui("job.start", head.str(), out);
@@ -520,6 +521,27 @@ bool Api::guiRoute(const Request &request, Response &out) {
         }
         out = problem(405, "invalid_request", "This address answers GET and PUT");
         out.headers.push_back({"Allow", "GET, PUT"});
+        return true;
+    }
+    if (p.size() == 4 && p[0] == "api" && p[1] == "v1" && p[2] == "library" && p[3] == "sources") {
+        if (request.method == "GET") { askGui("sources.get", "{}", out); return true; }
+        out = problem(405, "invalid_request", "This address answers GET");
+        out.headers.push_back({"Allow", "GET"});
+        return true;
+    }
+    if (p.size() == 5 && p[0] == "api" && p[1] == "v1" && p[2] == "library" && p[3] == "sources" && p[4] == "order") {
+        if (request.method == "PUT") {
+            StatusSnapshot status;
+            if (!mayWrite(out, true, status)) return true;
+            if (request.body.empty() || request.body.size() > 2048) {
+                out = problem(400, "invalid_request", "The request is not valid", "Send a JSON object with order or disabled.");
+                return true;
+            }
+            askGui("sources.put", request.body, out);
+            return true;
+        }
+        out = problem(405, "invalid_request", "This address answers PUT");
+        out.headers.push_back({"Allow", "PUT"});
         return true;
     }
     if (p.size() == 4 && p[0] == "api" && p[1] == "v1" && p[2] == "gui" && p[3] == "settings") {

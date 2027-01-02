@@ -20,9 +20,10 @@ Covers appear in Home, the Games grid, the list detail panel and the Game option
 
 1. Open **Settings → Library → Prepare box art**.
 2. Pick the systems. **All systems** is checked by default. Choosing a system takes **All systems** off; **A** checks or unchecks a row. The line under the list says how many games are checked.
-3. Press **Start** (the hint reads **Download**). **B** skips.
-4. Wait while "Downloading and preparing covers" runs. The page shows the current game and the number of covers found. **B** stops the run; what arrived stays, and the next run fills the rest.
-5. The result page lists the rows **Covers downloaded**, **Backgrounds downloaded**, **Already there** and **Not found**. Covers that came from the extra sources are counted as "N from TheGamesDB or ScreenScraper". When some games have no cover, press **Y** (**Show missing box art**).
+3. Press **Start** (the hint reads **Continue**). **B** skips.
+4. Say what happens with box art you already have (see below), then press **A**.
+5. Wait while "Downloading and preparing covers" runs. The page shows the current game and the number of covers found. **B** stops the run; what arrived stays, and the next run fills the rest.
+6. The result page lists the rows **Covers downloaded**, **Backgrounds downloaded**, **Already there** and **Not found**. Covers that came from the extra sources are counted as "N from TheGamesDB or ScreenScraper". When some games have no cover, press **Y** (**Show missing box art**).
 
 The sources are asked in this order, and the next one only when the previous had no cover for that game: libretro, then TheGamesDB, then ScreenScraper.fr. The disc backup on the Disc tab runs the same lookup for its game.
 
@@ -78,6 +79,19 @@ A key may not contain spaces, quotes or backslashes; the GUI says "Check your ke
 | Box art could not be finished | Covers found so far are kept. Check the connection and run again. |
 | Box art stopped | You stopped it. Run **Prepare box art** again to continue. |
 | Many games under Not found | The sources do not have every cover. Add the TheGamesDB key or the ScreenScraper account, then use **Missing box art**. |
+
+## Box art you already have
+
+| Choice | What happens |
+| --- | --- |
+| **Keep existing box art** (recommended) | Only games without a cover get one. |
+| **Reload for your region** | Covers of another region are replaced when a source has one of yours. |
+
+The region is the one under **Settings → Game data → Region order**, or the one in each game's file name when **Pictures follow** is set to the game file.
+
+- A cover you picked yourself (**Set different box art**, or a picture sent over the API) stays. The GUI knows this from version 0.11.1 on.
+- A cover is only replaced when a new one was found and downloaded. The old file goes to `media/.previous/<region>/` next to your games (`unknown` for covers from before 0.11.1), so nothing is lost.
+- The first reload asks a source about every game, so it takes longer and counts towards the request limits of TheGamesDB and ScreenScraper. Games that are already right are skipped the next time.
 
 ## Good to know
 

@@ -93,6 +93,19 @@ std::vector<std::string> matchingGameIds(const JsonValue &search, const std::str
     return ids;
 }
 
+std::string regionOfGame(const JsonValue &search, const std::string &id) {
+    for (const JsonValue &game : search["data"]["games"].items) {
+        if (!game.isObject() || game["id"].asString() != id) continue;
+        switch (game["region_id"].asInteger(0)) {   // the regions of TheGamesDB, see above
+        case 1: case 2: return "us";
+        case 4: return "jp";
+        case 6: case 7: case 8: return "eu";
+        default: return std::string();
+        }
+    }
+    return std::string();
+}
+
 bool pickFrontBoxart(const JsonValue &images, const std::vector<std::string> &ids, std::string &baseUrl, std::string &filename) {
     std::string base = images["data"]["base_url"]["original"].asString();
     if (base.compare(0, 8, "https://") != 0) return false;
@@ -122,7 +135,8 @@ long long lastKnownAllowance() { return g_allowance; }
 namespace {
 // The shared search. With `all`, the covers are listed and nothing is downloaded (`destination` is then the scratch file for the answers).
 Outcome run(Downloader &downloader, const std::string &apiKey, const std::string &systemKey, const std::string &title,
-            const std::string &destination, std::string &note, std::vector<Cover> *all) {
+            const std::string &destination, std::string &note, std::vector<Cover> *all, const std::string &refId,
+            const std::string &onlyRegion = std::string(), std::string *region = nullptr) {
     const char *platformName = theGamesDbPlatformName(systemKey);
     if (!platformName) { note = "TheGamesDB has no platform for this system"; return Outcome::NoMatch; }
     if (g_allowance >= 0 && g_allowance < kReserve) { note = "the monthly allowance of TheGamesDB is nearly used"; return Outcome::LimitReached; }
@@ -162,13 +176,23 @@ Outcome run(Downloader &downloader, const std::string &apiKey, const std::string
     }
     if (platformId.empty()) { note = "TheGamesDB does not know the platform"; return Outcome::NoMatch; }
 
+    std::vector<std::string> ids;
+    if (!refId.empty()) {   // the user's: this game, not a search by title
+        ids.push_back(refId);
+        answer = JsonValue();
+    } else {
     const std::string query = ScreenScraperNames::searchTitle(title);
     if (query.empty()) { note = "no title to search for"; return Outcome::NoMatch; }
     if (!ask("https://api.thegamesdb.net/v1.1/Games/ByGameName?apikey=" + key + "&name=" + Downloader::encodeComponent(query) +
                  "&fields=alternates&filter%5Bplatform%5D=" + platformId, 512u * 1024u, answer, status))
         return failure(status);
-    std::vector<std::string> ids = matchingGameIds(answer, platformId, title);
+    ids = matchingGameIds(answer, platformId, title);
     if (ids.empty()) { note = "no entry of that title on the platform"; return Outcome::NoMatch; }
+    if (!onlyRegion.empty()) {
+        ids.erase(std::remove_if(ids.begin(), ids.end(), [&](const std::string &id) { return !regions::fits(regionOfGame(answer, id), onlyRegion); }), ids.end());
+        if (ids.empty()) { note = "no entry of that region"; return Outcome::NoMatch; }
+    }
+    }
     if (ids.size() > 8) ids.resize(8);
     const JsonValue search = answer;   // the answer below replaces `answer`; the entries' titles come from this one
 
@@ -185,7 +209,11 @@ Outcome run(Downloader &downloader, const std::string &apiKey, const std::string
         return Outcome::Found;
     }
     std::string baseUrl, filename;
-    if (!pickFrontBoxart(answer, ids, baseUrl, filename)) { note = "the entry has no front cover"; return Outcome::NoMatch; }
+    std::string chosen;   // the first with a front cover
+    for (const std::string &id : ids)
+        if (pickFrontBoxart(answer, {id}, baseUrl, filename)) { chosen = id; break; }
+    if (chosen.empty()) { note = "the entry has no front cover"; return Outcome::NoMatch; }
+    if (region) *region = refId.empty() ? regionOfGame(search, chosen) : onlyRegion;
 
     std::string encoded;   // the file name goes into the URL path: unreserved characters and slashes only
     for (char c : filename) {
@@ -248,13 +276,69 @@ bool listFrontBoxart(const JsonValue &images, const std::vector<std::string> &id
 }
 
 Outcome fetch(Downloader &downloader, const std::string &apiKey, const std::string &systemKey, const std::string &title,
-              const std::string &destination, std::string &note) {
-    return run(downloader, apiKey, systemKey, title, destination, note, nullptr);
+              const std::string &destination, std::string &note, const std::string &refId, const std::string &onlyRegion, std::string *region) {
+    return run(downloader, apiKey, systemKey, title, destination, note, nullptr, refId, onlyRegion, region);
 }
 
 Outcome candidates(Downloader &downloader, const std::string &apiKey, const std::string &systemKey, const std::string &title,
-                   const std::string &scratch, std::vector<Cover> &out, std::string &note) {
-    return run(downloader, apiKey, systemKey, title, scratch, note, &out);
+                   const std::string &scratch, std::vector<Cover> &out, std::string &note, const std::string &refId) {
+    return run(downloader, apiKey, systemKey, title, scratch, note, &out, refId);
+}
+
+Outcome search(Downloader &downloader, const std::string &apiKey, const std::string &systemKey, const std::string &query, bool anyPlatform,
+               const std::string &scratch, std::vector<SourceMatch> &out, std::string &note) {
+    const char *platformName = theGamesDbPlatformName(systemKey);
+    if (!platformName && !anyPlatform) { note = "TheGamesDB has no platform for this system"; return Outcome::NoMatch; }
+    if (g_allowance >= 0 && g_allowance < kReserve) { note = "the monthly allowance of TheGamesDB is nearly used"; return Outcome::LimitReached; }
+    const std::string key = Downloader::encodeComponent(apiKey);
+    int status = 0;
+    const auto ask = [&](const std::string &url, size_t limit, JsonValue &answer) {
+        status = 0;
+        const bool got = downloader.fetchWithStatus(url, scratch, status, 25, nullptr, limit, false);
+        const std::string body = got ? readText(scratch, limit) : std::string();
+        unlink(scratch.c_str());
+        std::string error;
+        if (!got || status != 200 || !parseJson(body, answer, error) || !answerOk(answer)) return false;
+        const long long left = remainingAllowance(answer);
+        if (left >= 0) g_allowance = left;
+        return true;
+    };
+    const auto failure = [&] {
+        if (status == 403 || status == 429) { note = "TheGamesDB refused the request (limit reached or key not accepted)"; return Outcome::LimitReached; }
+        note = status == 0 ? "TheGamesDB could not be reached" : "TheGamesDB gave no usable answer";
+        return Outcome::Failed;
+    };
+
+    JsonValue answer;
+    std::string platformId;
+    if (platformName) {
+        const auto known = g_platformIds.find(systemKey);
+        if (known != g_platformIds.end()) platformId = known->second;
+        else {
+            if (!ask("https://api.thegamesdb.net/v1/Platforms/ByPlatformName?apikey=" + key + "&name=" + Downloader::encodeComponent(platformName),
+                     256u * 1024u, answer)) return failure();
+            for (const JsonValue &platform : answer["data"]["platforms"].items)
+                if (platform["name"].asString() == platformName) { platformId = platform["id"].asString(); break; }
+            g_platformIds[systemKey] = platformId;
+        }
+    }
+    if (!ask("https://api.thegamesdb.net/v1.1/Games/ByGameName?apikey=" + key + "&name=" + Downloader::encodeComponent(query) + "&include=platform" +
+                 (anyPlatform || platformId.empty() ? std::string() : "&filter%5Bplatform%5D=" + platformId), 512u * 1024u, answer))
+        return failure();
+    const JsonValue &platforms = answer["include"]["platform"]["data"];
+    for (const JsonValue &game : answer["data"]["games"].items) {
+        if (!game.isObject() || game["id"].asInteger(0) <= 0 || out.size() >= 20) continue;
+        SourceMatch match;
+        match.id = game["id"].asInteger(0);
+        match.platformId = game["platform"].asInteger(0);
+        match.platform = platforms[game["platform"].asString()]["name"].asString();
+        if (match.platform.empty() && game["platform"].asString() == platformId && platformName) match.platform = platformName;
+        match.name = game["game_title"].asString();
+        const std::string released = game["release_date"].asString();
+        if (released.size() >= 4 && released.find_first_not_of("0123456789") >= 4) match.year = released.substr(0, 4);
+        out.push_back(match);
+    }
+    return out.empty() ? Outcome::NoMatch : Outcome::Found;
 }
 
 }  // namespace TheGamesDbBoxart

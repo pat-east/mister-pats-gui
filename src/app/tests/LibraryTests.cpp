@@ -10,7 +10,7 @@ namespace {
 
 // The page ids of the flows (src/app/settings/library/ScanFlow.cpp, ArtworkFlow.cpp, CoreFlow.cpp).
 enum { kStart = 0, kDrives = 1, kWork = 2, kOffer = 3, kArtWork = 4, kScanDone = 5, kSystems = 6, kDepth = 7 };            // Build game list
-enum { kArtOffer = 0, kArtWorking = 1, kArtDone = 2 };                                          // Prepare box art on its own
+enum { kArtOffer = 0, kArtWorking = 1, kArtDone = 2, kArtExisting = 3 };                                          // Prepare box art on its own
 enum { kIntro = 0, kChecking = 1, kList = 2, kReview = 3, kInstalling = 4, kResult = 5, kFailed = 6 };   // Core and MRA updates
 
 using K = ui::HintKey;
@@ -363,10 +363,24 @@ TEST(artwork_all_systems_by_default) {
     CHECK_EQ(r.id(), int(kArtOffer));
     CHECK(r.hasHint(K::Start));
     CHECK_EQ(r.hintWord(K::B), std::string("Skip"));
-    r.keys("start");
+    r.keys("start,a");
     CHECK_EQ(r.id(), int(kArtWorking));
     CHECK_EQ(r.lib().artworkStarts, 1);
     CHECK_EQ(r.lib().lastArtworkKey, std::string(""));       // empty = all systems
+    CHECK(!r.lib().lastArtworkReload);                        // keeping what is there is the default
+}
+
+TEST(artwork_reload_for_the_region) {
+    Rig r;
+    r.open("library", "library.boxart");
+    r.keys("down,a,start");
+    CHECK_EQ(r.id(), int(kArtExisting));
+    CHECK_EQ(r.lib().artworkStarts, 0);
+    r.keys("b");
+    CHECK_EQ(r.id(), int(kArtOffer));
+    r.keys("start,down,a");
+    CHECK_EQ(r.id(), int(kArtWorking));
+    CHECK(r.lib().lastArtworkReload);
 }
 
 TEST(artwork_selection_rules) {
@@ -386,7 +400,7 @@ TEST(artwork_selection_rules) {
         r.open("library", "library.boxart");
         r.note(c.why);
         r.keys(c.keys);
-        r.keys("start");
+        r.keys("start,a");
         CHECK_EQ(r.id(), int(kArtWorking));
         CHECK_MSG(r.lib().lastArtworkKey == c.expect, std::string(c.why) + ": started with \"" + r.lib().lastArtworkKey + "\", want \"" + c.expect + "\"");
     }
@@ -397,7 +411,7 @@ TEST(artwork_no_systems_means_one_question) {
     r.set("library.systems", "none");
     r.open("library", "library.boxart");
     CHECK(!r.hasHint(K::A) || r.hintWord(K::A) != "Select");   // nothing to choose
-    r.keys("start");
+    r.keys("start,a");
     CHECK_EQ(r.id(), int(kArtWorking));
     CHECK_EQ(r.lib().lastArtworkKey, std::string(""));
 }
@@ -415,7 +429,7 @@ TEST(artwork_done_outcomes) {
     {   // finished
         Rig r;
         r.open("library", "library.boxart");
-        r.keys("start,wait3");
+        r.keys("start,a,wait3");
         CHECK_EQ(r.id(), int(kArtDone));
         expectResult(r, ui::Tone::Done, "art done");
         CHECK(r.result() && (!r.result()->changed.empty() || !r.result()->rows.empty()));
@@ -426,7 +440,7 @@ TEST(artwork_done_outcomes) {
     {   // stopped by B: a Warning with its own word, nothing failed
         Rig r;
         r.open("library", "library.boxart");
-        r.keys("start,wait1.2,b");
+        r.keys("start,a,wait1.2,b");
         CHECK_EQ(r.id(), int(kArtDone));
         expectResult(r, ui::Tone::Warning, "art stopped");
         CHECK(r.result() && !r.result()->status.empty());
@@ -438,7 +452,7 @@ TEST(artwork_done_outcomes) {
         Rig r;
         r.set("library.art.ends", "nomatch");
         r.open("library", "library.boxart");
-        r.keys("start,wait0.3");
+        r.keys("start,a,wait0.3");
         CHECK_EQ(r.id(), int(kArtDone));
         expectResult(r, ui::Tone::Error, "art nomatch");
         CHECK_EQ(r.hintWord(K::A), std::string("Try again"));
@@ -446,7 +460,7 @@ TEST(artwork_done_outcomes) {
         r.keys("a");
         CHECK_EQ(r.id(), int(kArtOffer));
         r.set("library.art.ends", "done");
-        r.keys("start,wait3");
+        r.keys("start,a,wait3");
         CHECK_EQ(r.id(), int(kArtDone));
         expectResult(r, ui::Tone::Done, "art retried");
         r.keys("a");
@@ -459,7 +473,7 @@ TEST(artwork_done_outcomes) {
 TEST(artwork_gui_closes_while_working) {
     Rig r;
     r.open("library", "library.boxart");
-    r.keys("start,wait0.5");
+    r.keys("start,a,wait0.5");
     r.guiCloses();
     CHECK(r.stack().empty());
     CHECK_MSG(r.lib().artwork().state != ArtworkProgress::State::Working && r.lib().artwork().state != ArtworkProgress::State::Preparing,
@@ -651,8 +665,8 @@ void typeText(Rig &r, const std::string &text) { for (char c : text) r.press(tex
 
 TEST(tgdb_boxart_source_is_off_by_default_and_switches_with_a) {
     Rig r;
-    r.tab.focusCategoryForTest("gamedata");         // the cursor is on the first row; the switch is the eighth
-    r.keys("down,down,down,down,down,down,down");
+    r.tab.focusCategoryForTest("gamedata");         // the cursor is on the first row; the switch is the ninth
+    r.keys("down,down,down,down,down,down,down,down");
     CHECK(!r.lib().tgdbBoxart);                     // off by default: the box art run does not spend the allowance
     r.keys("a");
     CHECK(r.lib().tgdbBoxart);
@@ -670,8 +684,12 @@ TEST(region_order_and_what_goes_with_it_are_chosen_under_game_data) {
     r.keys("down,a");
     CHECK_EQ(r.lib().regionOrder(), std::string("us,jp,eu"));
     CHECK_EQ(r.stack().size(), size_t(0));
+    r.keys("down,a");                         // Pictures follow: a dialog with both choices
+    CHECK_EQ(r.stack().size(), size_t(1));
+    CHECK(!r.lib().artRegionFromFile());
     r.keys("down,a");
     CHECK(r.lib().artRegionFromFile());
+    CHECK_EQ(r.stack().size(), size_t(0));
     r.keys("down,a");
     CHECK_EQ(r.lib().language(), std::string("de"));
 }
@@ -785,3 +803,50 @@ TEST(game_folders_leaving_asks_and_discards) {
     CHECK(!r.active());
 }
 
+
+TEST(data_sources_are_ordered_by_grabbing_and_general_sets_every_kind) {
+    Rig r;
+    const auto ids = [&](const char *kind) {
+        std::string out;
+        for (const auto &c : r.lib().sourceOrder(kind)) out += (out.empty() ? "" : ",") + c.id + (c.on ? "" : "-off");
+        return out;
+    };
+    r.open("gamedata", "library.sources");
+    CHECK_EQ(r.stack().size(), size_t(1));
+    r.keys("down,down,a");                    // General, Title, Box art
+    CHECK_EQ(r.stack().size(), size_t(2));
+    r.keys("a,down");                         // grab libretro and move it: nothing is stored before the drop
+    CHECK_EQ(ids("boxart"), std::string("libretro,screenscraper,thegamesdb"));
+    r.keys("a");
+    CHECK_EQ(ids("boxart"), std::string("screenscraper,libretro,thegamesdb"));
+    r.keys("a,down,b");                       // B puts a grabbed source back
+    CHECK_EQ(ids("boxart"), std::string("screenscraper,libretro,thegamesdb"));
+    r.keys("x");
+    CHECK_EQ(ids("boxart"), std::string("screenscraper,libretro-off,thegamesdb"));
+    r.keys("y");
+    CHECK_EQ(ids("boxart"), std::string("libretro,screenscraper,thegamesdb"));
+    r.keys("b,up,up,a");                      // General: the title list keeps the file name first
+    r.keys("down,down,down,a,up,up,up,a");
+    CHECK_EQ(ids("facts"), std::string("thegamesdb,libretro,launchbox,screenscraper"));
+    CHECK_EQ(ids("title"), std::string("file,thegamesdb,launchbox,screenscraper"));
+    CHECK_EQ(ids("description"), std::string("thegamesdb,screenscraper"));
+    r.keys("b,b");
+    CHECK_EQ(r.stack().size(), size_t(0));
+}
+
+TEST(a_source_that_is_not_set_up_is_not_listed_and_keeps_its_place) {
+    Rig r;
+    r.lib().offline = {"screenscraper", "thegamesdb"};   // switched off, no key: also while the order is changed
+    r.open("gamedata", "library.sources");
+    r.keys("down,a");                          // Title: file name and LaunchBox
+    r.keys("down,a,up,a");
+    r.lib().offline.clear();
+    const auto title = r.lib().sourceOrder("title");
+    CHECK_EQ(title.size(), size_t(4));
+    CHECK_EQ(title[0].id, std::string("launchbox"));
+    CHECK_EQ(title[1].id, std::string("file"));
+    CHECK_EQ(title[2].id, std::string("screenscraper"));
+    r.lib().offline = {"screenscraper", "thegamesdb", "libretro", "launchbox"};   // nothing left, also under an open list
+    r.keys("down,a,x,y,b,b,b");
+    CHECK_EQ(r.stack().size(), size_t(0));
+}

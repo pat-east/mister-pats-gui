@@ -28,7 +28,7 @@ Games are matched by their title, never by file content. Where both sources know
 
 Opening a game's options also asks TheGamesDB and, with your ScreenScraper.fr login, ScreenScraper.fr for the game. What they know (description, developer, publisher, genre, year, players, rating) is stored once per game in `/media/fat/mister-pat/game-info/` and not asked again. ScreenScraper's values come first, TheGamesDB fills the gaps, and the facts of the two downloads below stay for what neither has.
 
-The description shows under the picture only with **Settings → Interface → Look and feel → Show available descriptions in game options** (off by default). A long text ends with **Read more…**; **Y** opens it in full. On the CRT displays the description is always off.
+The description shows under the picture only with **Settings → Interface → Look and feel → Descriptions in game options** (off by default). A long text ends with **Read more…**; **Y** opens it in full. On the CRT displays the description is always off.
 
 ## Fetch the facts
 
@@ -79,9 +79,20 @@ Not every game has every fact. Libretro and LaunchBox list the games they know b
 | Stopped | You stopped it. Start it again to get the rest. |
 | No filter hint on the Games tab | Game info has not been fetched yet, or you are on the Arcade tab, which has no filter. |
 
+## Data sources
+
+Settings, Game data, **Data sources** says which source is asked first for titles, box art, screenshots, videos, descriptions, facts and ratings.
+
+- The table shows for each kind which source is asked first, second and so on. A opens a kind.
+- There A grabs a source, up and down move it, A drops it. X switches it off for that kind (**Used: No**), Y restores the default.
+- **General** writes one order to every kind.
+- TheGamesDB and ScreenScraper.fr are listed once they are set up. Their place is kept while they are switched off.
+- Titles come from the file name by default. Move a source above **File name** to use its titles. A source gives a title only for games it knows,
+  and TheGamesDB and ScreenScraper.fr only for games looked up since this setting exists.
+
 ## Good to know
 
-- Libretro runs first, so a stopped LaunchBox run keeps the libretro facts.
+- The libretro download runs first, so a stopped LaunchBox run keeps the libretro facts.
 - The filter belongs to the Games tab. It is cleared when you leave the tab, and a search ignores it.
 - Game info with LaunchBox also stores other names of each game, which the box art run uses to find covers (see the Box art guide).
 - Technical notes: `docs/GUI.md` in the repository.

@@ -163,6 +163,15 @@ public:
     virtual void setLanguage(const std::string &language) { (void)language; }
     virtual bool artRegionFromFile() const { return false; }
     virtual void setArtRegionFromFile(bool on) { (void)on; }
+    // The sources of one kind of data ("title", "boxart", "screenshot", "video", "description", "facts", "rating"), in the user's order. Only
+    // those that can be asked now: a service that is switched off or has no login is not listed and keeps its place. Setting an empty list
+    // restores the default order.
+    struct SourceChoice {
+        std::string id;        // "file", "libretro", "launchbox", "screenscraper", "thegamesdb"
+        bool on = true;
+    };
+    virtual std::vector<SourceChoice> sourceOrder(const std::string &kind) const { (void)kind; return {}; }
+    virtual void setSourceOrder(const std::string &kind, const std::vector<SourceChoice> &order) { (void)kind; (void)order; }
     virtual int screenScraperDelay() const = 0;                            // seconds
     virtual void setScreenScraperDelay(int seconds) = 0;
     virtual int screenScraperStorageLimitMb() const = 0;                   // 0 = Unlimited
@@ -228,7 +237,11 @@ public:
     // visit fetched or prepared anything (new covers must reach the image cache).
     virtual void libraryTaskClosed() = 0;
     // The system keys to prepare; empty = all systems (MediaScraper::start takes the list).
-    virtual void startArtwork(const std::vector<std::string> &systemKeys) = 0;
+    // `reload` ("Reload for your region", docs/CURATION.md 12.8): covers that are there are replaced when a source has one of the wanted region.
+    virtual void startArtwork(const std::vector<std::string> &systemKeys, bool reload = false) = 0;
+    // The region a reload asks for, in words ("PAL", "NTSC/U", "NTSC/J"), and whether pictures follow the game file instead.
+    virtual std::string artworkRegion() const { return "PAL"; }
+    virtual bool artworkFollowsFile() const { return false; }
     virtual void cancelArtwork() = 0;
     virtual ArtworkProgress artwork() const = 0;
     // The games no cover was found for in the last runs (libretro, then TheGamesDB and ScreenScraper when they are set up), and the way to ask again:

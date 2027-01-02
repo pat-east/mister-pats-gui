@@ -62,7 +62,7 @@ SQLITE_HOST := $(BUILDDIR)/sqlite3.o
 $(SQLITE_HOST): ../third_party/sqlite/sqlite3.c ../third_party/sqlite/sqlite3.h
 	@mkdir -p $(BUILDDIR)
 	cc -O1 -DSQLITE_THREADSAFE=1 -DSQLITE_OMIT_LOAD_EXTENSION -DSQLITE_DQS=0 -c $< -o $@
-STORAGE_SRCS := $(addprefix ../src/device/,db/Database.cpp db/Curation.cpp db/Suggestions.cpp db/Migrations.cpp db/Backup.cpp db/Cache.cpp Fingerprint.cpp GameNames.cpp Storage.cpp DbImport.cpp DbGameDatabase.cpp GameDatabase.cpp SystemCatalog.cpp CoreIndex.cpp \
+STORAGE_SRCS := $(addprefix ../src/device/,db/Database.cpp db/Curation.cpp db/Suggestions.cpp db/Migrations.cpp db/Backup.cpp db/Cache.cpp Fingerprint.cpp GameNames.cpp SourceOrder.cpp SourceTitles.cpp GameInfoStore.cpp LaunchBoxMetadata.cpp MiniJson.cpp ScreenScraperNames.cpp Storage.cpp DbImport.cpp DbGameDatabase.cpp GameDatabase.cpp SystemCatalog.cpp CoreIndex.cpp \
                   Favorites.cpp History.cpp Playlists.cpp VersionChoice.cpp MraFile.cpp Archive.cpp SafeFileWrite.cpp DebugLog.cpp GameGrouping.cpp RomId.cpp \
                   Preferences.cpp HiddenSystems.cpp FolderTabs.cpp CoreAssociations.cpp ScreenScraperSettings.cpp) ../tests/ScreenScraperDevLoginStub.cpp
 STORAGE_LIB := $(BUILDDIR)/libstorage.a
@@ -112,7 +112,7 @@ $(LIBVERSIONS): $(STORAGE_LIB) library_versions_test.cpp ../src/device/GameLibra
 $(GAMEINFO): game_info_test.cpp ../src/device/GameInfoStore.cpp ../src/device/GameInfoStore.h ../src/device/MiniJson.cpp ../src/device/SafeFileWrite.cpp \
              ../src/device/ScreenScraperNames.cpp
 	@mkdir -p $(BUILDDIR)
-	$(CXX) $(CXXFLAGS) game_info_test.cpp ../src/device/GameInfoStore.cpp ../src/device/MiniJson.cpp ../src/device/SafeFileWrite.cpp \
+	$(CXX) $(CXXFLAGS) game_info_test.cpp ../src/device/GameInfoStore.cpp ../src/device/SourceOrder.cpp ../src/device/MiniJson.cpp ../src/device/SafeFileWrite.cpp \
 	    ../src/device/ScreenScraperNames.cpp -o $@
 
 $(MISTERINI): mister_ini_test.cpp ../src/device/MisterIni.cpp ../src/device/IniEdit.cpp ../src/device/SafeFileWrite.cpp \

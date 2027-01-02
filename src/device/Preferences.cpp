@@ -1,5 +1,6 @@
 #include "Preferences.h"
 #include "RegionOrder.h"
+#include "SourceOrder.h"
 #include "ThemeNames.h"
 
 #include <cstdio>
@@ -159,6 +160,15 @@ bool Preferences::load(const std::string &file) {
         found = bool(file);
         if (found) in << file.rdbuf();
     }
+    sources::reset();
+    if (database)
+        for (const auto &kind : db::sourceOrders(*database)) {
+            sources::Kind which;
+            if (!sources::kindOf(kind.first, which)) continue;
+            std::vector<sources::Item> items;
+            for (const db::SourceRow &row : kind.second) items.push_back({row.source, row.on});
+            sources::set(which, items);
+        }
     if (!found) {
         applyRegions();
         gamefolders::set(gameFolders_);
@@ -492,6 +502,16 @@ void Preferences::applyRegions() const {
     regions::setOrder(regionOrder_);
     regions::setLanguage(language_);
     regions::state().artFromFile = artRegionFromFile_;
+}
+
+void Preferences::setSourceOrder(sources::Kind kind, const std::vector<sources::Item> &items) {
+    sources::set(kind, items);
+    db::Database *database = storage::settings(file_, kDefaultFile);
+    if (!database) return;
+    std::vector<db::SourceRow> rows;
+    if (!sources::isDefault(kind))
+        for (const sources::Item &item : sources::items(kind)) rows.push_back({item.source, item.on});
+    db::writeSourceOrder(*database, sources::code(kind), rows);
 }
 
 void Preferences::setRegionOrder(const std::string &order) {

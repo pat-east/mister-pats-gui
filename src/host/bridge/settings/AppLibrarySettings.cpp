@@ -1,3 +1,5 @@
+#include "SourceOrder.h"
+#include "RegionOrder.h"
 #include "bridge/settings/AppLibrarySettings.h"
 
 #include <algorithm>
@@ -318,6 +320,32 @@ void AppLibrarySettings::setScreenScraperRegion(const std::string &region) {
     env_.context.preferences.setScreenScraperRegion(region);
     regionsChanged();
 }
+// A service is listed only where it can be asked: ScreenScraper with its switch on and a login, TheGamesDB with a key (for box art also with
+// "Use as boxart source"). Its stored place in the order stays while it is not listed.
+bool AppLibrarySettings::offered(const std::string &kind, const std::string &source) const {
+    if (source == "screenscraper") return screenScraperEnabled() && !screenScraperUser().empty() && screenScraperPasswordSet();
+    if (source == "thegamesdb") return theGamesDb().configured && (kind != "boxart" || theGamesDbBoxart());
+    return true;
+}
+
+std::vector<patsgui::LibraryService::SourceChoice> AppLibrarySettings::sourceOrder(const std::string &kind) const {
+    std::vector<SourceChoice> out;
+    sources::Kind which;
+    if (!sources::kindOf(kind, which)) return out;
+    for (const sources::Item &item : sources::items(which))
+        if (offered(kind, item.source)) out.push_back({item.source, item.on});
+    return out;
+}
+
+void AppLibrarySettings::setSourceOrder(const std::string &kind, const std::vector<SourceChoice> &order) {
+    sources::Kind which;
+    if (!sources::kindOf(kind, which)) return;
+    std::vector<sources::Item> shown;
+    for (const SourceChoice &choice : order) shown.push_back({choice.id, choice.on});
+    env_.context.preferences.setSourceOrder(which, shown.empty() ? shown : sources::withShown(sources::items(which), shown));
+    if (which != sources::Kind::Boxart && which != sources::Kind::Screenshot) regionsChanged();   // titles, facts and descriptions are shown anew
+}
+
 std::string AppLibrarySettings::regionOrder() const { return env_.context.preferences.regionOrder(); }
 void AppLibrarySettings::setRegionOrder(const std::string &order) {
     env_.context.preferences.setRegionOrder(order);
@@ -445,7 +473,7 @@ std::vector<patsgui::ArtworkSystem> AppLibrarySettings::scanSystems() const {
         patsgui::ArtworkSystem a;
         a.key = system.key;
         a.name = system.name;
-        a.games = system.count;
+        a.games = system.shown();
         out.push_back(a);
     }
     std::sort(out.begin(), out.end(), [](const patsgui::ArtworkSystem &a, const patsgui::ArtworkSystem &b) {
@@ -483,11 +511,11 @@ patsgui::ScanProgress AppLibrarySettings::scan() const {
 std::vector<patsgui::ArtworkSystem> AppLibrarySettings::artworkSystems() const {
     std::vector<patsgui::ArtworkSystem> out;
     for (const DatabaseSystem &system : env_.context.library.database().systems()) {
-        if (system.count == 0 || LibretroIndex::platformFor(system.key).empty()) continue;
+        if (system.shown() == 0 || LibretroIndex::platformFor(system.key).empty()) continue;
         patsgui::ArtworkSystem a;
         a.key = system.key;
         a.name = system.name;
-        a.games = system.count;
+        a.games = system.shown();
         out.push_back(a);
     }
     std::sort(out.begin(), out.end(), [](const patsgui::ArtworkSystem &a, const patsgui::ArtworkSystem &b) {
@@ -507,9 +535,17 @@ void AppLibrarySettings::libraryTaskClosed() {
     if (ran && h.scraper && (h.scraper->fetched() || h.scraper->prepared()) && h.reloadLibrary) (h.reloadLibraryLater ? h.reloadLibraryLater : h.reloadLibrary)();
 }
 
-void AppLibrarySettings::startArtwork(const std::vector<std::string> &systemKeys) {
+std::string AppLibrarySettings::artworkRegion() const {
+    const std::string first = regions::primary();
+    return first == "eu" ? "PAL" : first == "jp" ? "NTSC/J" : "NTSC/U";
+}
+
+bool AppLibrarySettings::artworkFollowsFile() const { return regions::artFromFile(); }
+
+void AppLibrarySettings::startArtwork(const std::vector<std::string> &systemKeys, bool reload) {
     if (!env_.context.settingsHost.scraper) return;
     MediaScraper::Options options;   // the defaults, as ScanScreen::handle() uses them (backgrounds included)
+    options.reload = reload;
     env_.context.settingsHost.scraper->start(env_.context.library.database(), options, systemKeys);
     artworkRan_ = true;
 }

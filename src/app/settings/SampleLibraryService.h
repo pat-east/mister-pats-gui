@@ -5,6 +5,8 @@
 // move by themselves (one step a second, `library.auto=0` stops that) or are set with `--set library.<key>=value`.
 // Every call is counted, so a test can check that a page called the service exactly as Classic's code does.
 
+#include <set>
+#include <map>
 #include <algorithm>
 #include <cstdlib>
 #include <ctime>
@@ -45,6 +47,7 @@ public:
         coreFreshChecks = 0, coreInstalls = 0, loginSaves = 0, jumpStarts = 0, jumpArtworkStarts = 0;
     bool jumpScan = false;              // the running scan is a Jump Start (a sample of 20 games per system)
     std::vector<std::string> lastScanRoots;
+    bool lastArtworkReload = false;
     std::string lastArtworkKey = "?";   // the keys of the last start, joined with ","; "" = all systems
 
     SampleLibraryService() {
@@ -205,6 +208,32 @@ public:
     int screenScraperVolume() const override { return ssVolume; }
     void setScreenScraperVolume(int v) override {
         if (v == 0 || v == 100 || v == 75 || v == 50 || v == 25 || v == 10) ssVolume = v;
+    }
+    // The sources as the device offers them with both services set up; a test takes one out of `offline`.
+    std::map<std::string, std::vector<SourceChoice>> sourceLists = defaultSources();
+    std::set<std::string> offline;
+    static std::map<std::string, std::vector<SourceChoice>> defaultSources() {
+        return {{"title", {{"file"}, {"launchbox"}, {"screenscraper"}, {"thegamesdb"}}},
+                {"boxart", {{"libretro"}, {"screenscraper"}, {"thegamesdb"}}},
+                {"screenshot", {{"libretro"}, {"thegamesdb"}}},
+                {"video", {{"screenscraper"}}},
+                {"description", {{"screenscraper"}, {"thegamesdb"}}},
+                {"facts", {{"libretro"}, {"launchbox"}, {"screenscraper"}, {"thegamesdb"}}},
+                {"rating", {{"launchbox"}, {"screenscraper"}}}};
+    }
+    std::vector<SourceChoice> sourceOrder(const std::string &kind) const override {
+        std::vector<SourceChoice> out;
+        const auto found = sourceLists.find(kind);
+        if (found != sourceLists.end())
+            for (const SourceChoice &c : found->second)
+                if (!offline.count(c.id)) out.push_back(c);
+        return out;
+    }
+    void setSourceOrder(const std::string &kind, const std::vector<SourceChoice> &shown) override {
+        if (shown.empty()) { sourceLists[kind] = defaultSources()[kind]; return; }
+        size_t next = 0;
+        for (SourceChoice &slot : sourceLists[kind])
+            if (!offline.count(slot.id) && next < shown.size()) slot = shown[next++];
     }
     std::string order = "us,eu,jp", lang = "en";
     bool artFromFile = false;
@@ -367,8 +396,9 @@ public:
         return total;
     }
     void libraryTaskClosed() override { ++tasksClosed; }
-    void startArtwork(const std::vector<std::string> &keys) override {
+    void startArtwork(const std::vector<std::string> &keys, bool reload = false) override {
         ++artworkStarts;
+        lastArtworkReload = reload;
         lastArtworkKey.clear();
         for (const std::string &k : keys) lastArtworkKey += (lastArtworkKey.empty() ? "" : ",") + k;
         artState = ArtworkProgress();

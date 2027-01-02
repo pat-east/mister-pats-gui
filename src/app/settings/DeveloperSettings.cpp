@@ -18,10 +18,10 @@ const MenuCategory &table() {
         MenuCategory developer{"developer", "Developer", Cond::Always, {}};
         developer.rows = {
             action("developer.wireframes", "Wireframes",
-                   "Opens a demonstration of the new UI framework: a splash screen, the main-screen layout with tabs, system items and help, and example screens that show the framework's components. It is a development tool and changes nothing on the device. Back leaves it.",
+                   "Demo of the UI framework for development. Changes nothing. Back leaves it.",
                    "Classic: opens the framework demo (onOpenWireframes -> App::openWireframes)"),
             action("developer.deactivate", "Deactivate Developer Mode",
-                   "Switches developer mode off. The Developer category disappears from Settings and the footer stops showing processor and memory use. The Konami code on the controller input test switches it on again.",
+                   "Switches developer mode off. The Konami code on the input test switches it on again.",
                    "New in the new GUI (no Classic counterpart)"),
         };
         developer.rows[0].show = Cond::FullDisplay;   // Wireframes is drawn for Full HD only

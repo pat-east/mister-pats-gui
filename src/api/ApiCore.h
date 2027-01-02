@@ -158,6 +158,7 @@ private:
     bool playRoute(const Request &request, Response &out);
     bool playlistRoute(const Request &request, Response &out);
     bool curationRoute(const Request &request, Response &out);
+    bool folderRoute(const Request &request, Response &out);
     bool misterRoute(const Request &request, Response &out);
     bool iniRoute(const Request &request, Response &out);
     bool controllerRoute(const Request &request, Response &out);

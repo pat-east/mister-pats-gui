@@ -60,6 +60,9 @@ public:
     // immediately instead of waiting for a cached miss to expire.
     void invalidateCandidates(const std::vector<std::string> &candidates);
 
+    // Drops every decoded picture: after files were written over in bulk (box art reloaded for the region).
+    void clear() { entries_.clear(); cachedBytes_ = 0; ++generation_; }
+
     size_t size() const { return entries_.size(); }
     size_t memoryBytes() const { return cachedBytes_; }
 

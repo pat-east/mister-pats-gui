@@ -36,7 +36,7 @@ struct CurationFile {
     bool preferred = false;
 };
 struct CurationTitle { std::string title, source, region; };
-struct CurationRef { std::string source; long platformId = 0, gameId = 0; };   // the user's: which game of a source this is
+struct CurationRef { std::string source; long platformId = 0, gameId = 0; bool none = false; };   // the user's: which game of a source this is
 struct CurationEntry {
     std::string entryId, system, title, name;   // name: the user's, empty: none
     long rev = 0;
@@ -59,6 +59,13 @@ struct CurationEdit {
     std::string batch, kind, actor, entryId, otherId, before, after;
     long long at = 0;
     bool undone = false;
+};
+struct CurationFolder { std::string path, hiddenBy; long files = 0; };   // path: below the system's games folder
+struct CurationFolders {
+    std::string system;
+    long files = 0, hiddenFiles = 0;
+    std::vector<std::string> hidden;   // the user's rules
+    std::vector<CurationFolder> folders;
 };
 enum class CurationResult { Done, NoSuchEntry, NoSuchFile, SameEntry, OtherSystem, Stale, NothingLeft, BadName, NoSuchEdit, AlreadyUndone, ChangedSince, Unavailable, Failed };
 
@@ -99,6 +106,11 @@ public:
     // All suggestions, by system and title; the dismissed ones marked.
     virtual CurationResult suggestions(std::vector<CurationSuggestion> &out) = 0;
     virtual CurationResult dismiss(const std::string &suggestionId, bool dismissed) = 0;
+
+    // Folders left out of the GUI (U22). setFolders: NoSuchEntry: no such system; NoSuchFile: `unknown` is not a folder of it.
+    virtual CurationResult folders(std::vector<CurationFolders> &out) = 0;
+    virtual CurationResult setFolders(const std::string &system, const std::vector<std::string> &hide, const std::vector<std::string> &show, bool dryRun,
+                                      CurationFolders &out, std::string &unknown) = 0;
 };
 
 std::shared_ptr<CurationStore> makeCurationStore();

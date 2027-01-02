@@ -42,6 +42,8 @@ public:
     void setScreenScraperVolume(int percent) override;
     std::string screenScraperRegion() const override;
     void setScreenScraperRegion(const std::string &region) override;
+    std::vector<SourceChoice> sourceOrder(const std::string &kind) const override;
+    void setSourceOrder(const std::string &kind, const std::vector<SourceChoice> &order) override;
     std::string regionOrder() const override;
     void setRegionOrder(const std::string &order) override;
     std::string language() const override;
@@ -75,7 +77,9 @@ public:
     std::vector<patsgui::ArtworkSystem> artworkSystems() const override;
     uint64_t libraryGameCount() const override;
     void libraryTaskClosed() override;
-    void startArtwork(const std::vector<std::string> &systemKeys) override;
+    void startArtwork(const std::vector<std::string> &systemKeys, bool reload) override;
+    std::string artworkRegion() const override;
+    bool artworkFollowsFile() const override;
     void cancelArtwork() override;
     std::vector<patsgui::MissingCover> missingCovers() const override;
     void retryCovers(const std::vector<std::string> &paths) override;
@@ -97,6 +101,7 @@ public:
 
 private:
     void regionsChanged();
+    bool offered(const std::string &kind, const std::string &source) const;   // set up and switched on
     void refreshLogin();                 // ScreenScraperSettings::load(): SettingsScreen::refreshScreenScraperLogin()
     void refreshCores();                 // a copy of CoreMraUpdater::snapshot() into coresCache_
     void refreshTheGamesDb();            // a copy of the client's state into tgdbCache_ (its key file read is cached 1 s inside)

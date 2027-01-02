@@ -275,7 +275,7 @@ Everything the GUI does, including where to find each setting.
   versions and up to four screenshots fetched from TheGamesDB when an API key is configured (enter it in Settings → Game data → TheGamesDB → API key).
   Without a key or a match, it shows existing local artwork or fetches one Libretro screenshot.
   The panel starts focused on **Play**; choose a screenshot to view it larger. With **Settings → Interface → Look and
-  feel → Show available descriptions in game options** (off by default) it also shows the description and facts
+  feel → Descriptions in game options** (off by default) it also shows the description and facts
   that TheGamesDB and ScreenScraper.fr have for the game; **Y** opens a long text in full. **Show screenshots in game
   options** turns the row of screenshots off. Both are always off on the CRT displays.
 - **Watch a preview video:** in the List view and the game's detail panel, the box art turns into

@@ -201,18 +201,21 @@ const AppLibraryAdapter::SystemMeta &AppLibraryAdapter::metaFor(const GameSystem
     return found->second;
 }
 
+namespace {
+// A renamed or merged game is also looked up under the names it had.
+template <class Source> bool factsOf(const Source &source, const Game &game, GameMeta &facts) {
+    if (source.lookup(game.name, facts)) return true;
+    for (const std::string &former : game.former)
+        if (source.lookup(former, facts)) return true;
+    return false;
+}
+}  // namespace
+
 bool AppLibraryAdapter::metaOf(const GameSystem &sys, const Game &game, GameMeta &out) const {
     const SystemMeta &meta = metaFor(sys);
     GameMeta libretro, launchBox;
-    // A renamed or merged game is also looked up under the names it had.
-    const auto lookup = [&game](const auto &source, GameMeta &facts) {
-        if (source.lookup(game.name, facts)) return true;
-        for (const std::string &former : game.former)
-            if (source.lookup(former, facts)) return true;
-        return false;
-    };
-    const bool fromLibretro = lookup(meta.libretro, libretro);
-    const bool fromLaunchBox = lookup(meta.launchBox, launchBox);
+    const bool fromLibretro = factsOf(meta.libretro, game, libretro);
+    const bool fromLaunchBox = factsOf(meta.launchBox, game, launchBox);
     return gamefacts::merge(fromLibretro, libretro, fromLaunchBox, launchBox, out);
 }
 
@@ -421,6 +424,16 @@ void AppLibraryAdapter::update(float deltaSeconds) {
     {   // a different box art was saved: the pictures of that game on screen and in the caches are the old ones
         std::string savedPath;
         if (context_.boxartChooser && context_.boxartChooser->takeSaved(savedPath)) coverChanged(boxartGame_.system, savedPath);
+    }
+    if (MediaScraper *scraper = context_.settingsHost.scraper) {   // a box art run that wrote over covers ended: the old pictures go
+        if (scraper->running()) artworkWasRunning_ = true;
+        else if (artworkWasRunning_) {
+            artworkWasRunning_ = false;
+            if (scraper->replaced()) {
+                context_.images.clear();
+                convertedFull_ = true;
+            }
+        }
     }
     if (convertedFull_) {   // between two frames: nothing drawn is waiting to be committed
         converted_.clear();
@@ -1247,11 +1260,11 @@ void AppLibraryAdapter::coverChanged(const std::string &systemName, const std::s
     ++revision_;
 }
 
-bool AppLibraryAdapter::setBoxartFromFile(const GameRef &ref, const std::string &file) {
+bool AppLibraryAdapter::setBoxartFromFile(const GameRef &ref, const std::string &file, const std::string &source, const std::string &region, bool chosen) {
     const GameSystem *sys = system(ref.system);
     if (!sys) return false;
     const std::string base = coverBase(*sys, ref.id);
-    if (base.empty() || !BoxartChooser::storeFile(file, base, ref.id)) return false;
+    if (base.empty() || !BoxartChooser::storeFile(file, base, ref.id, source, region, chosen)) return false;
     coverChanged(ref.system, ref.id);
     return true;
 }
@@ -1411,7 +1424,7 @@ ScreenshotState AppLibraryAdapter::gameScreenshots(const GameRef &ref) {
         screenshotTimeoutSeen_ = false;
         const Game *named = findGame(*sys, ref.id);
         screenshots_->request(sys->dbKey.empty() ? sys->name : sys->dbKey, named ? named->fileName() : game.name,
-                              game.backgroundCandidates);
+                              game.backgroundCandidates, ref.id);
     }
     const GameScreenshotService::Snapshot snap = screenshots_->snapshot();
     // Like the Classic panel: the looked-up pictures when there are some; until then (and when the lookup
@@ -1589,33 +1602,34 @@ GameDetail AppLibraryAdapter::detail(const GameRef &ref) {
     d.info = info(*sys, *game);
     d.file = baseName(game->path);
     d.year = d.info.year;
-    {   // facts from the libretro database and LaunchBox; the arcade check's own values (year) stay where it knows them
-        GameMeta m;
-        if (metaOf(*sys, *game, m)) {
-            d.developer = m.developer;
-            d.publisher = m.publisher;
-            d.genre = m.genre;
-            if (d.year.empty()) d.year = m.year;
-            d.players = m.players;
-            d.rating = m.rating;
-            d.ratingVotes = m.ratingVotes;
-        }
-    }
-    {   // what ScreenScraper and TheGamesDB told when the game was looked at: ScreenScraper first; the libretro and LaunchBox facts above stay
-        // for what it does not have, and TheGamesDB fills what is still empty (it has no genre, developer or stars of the kind shown here)
+    {   // what ScreenScraper and TheGamesDB told when the game was looked at, put in with the facts above in the user's order (SourceOrder.h)
         const std::string key = gameScreenshotKey(sys->dbKey.empty() ? sys->name : sys->dbKey, game->fileName());
         GameInfoStore::Info fromSs, fromTgdb;
         GameInfoStore::load(GameInfoStore::directory(), key, GameInfoStore::Source::ScreenScraper, fromSs);
         GameInfoStore::load(GameInfoStore::directory(), key, GameInfoStore::Source::TheGamesDB, fromTgdb);
-        const auto prefer = [](std::string &field, const std::string &better) { if (!better.empty()) field = better; };
-        prefer(d.developer, fromSs.developer);
-        prefer(d.publisher, fromSs.publisher);
-        prefer(d.genre, fromSs.genre);
-        prefer(d.year, fromSs.year);
-        prefer(d.players, fromSs.players);
-        if (!fromSs.rating.empty()) { d.rating = fromSs.rating; d.ratingVotes.clear(); }
-        if (d.year.empty()) d.year = fromTgdb.year;
-        if (d.players.empty()) d.players = fromTgdb.players;
+        const SystemMeta &meta = metaFor(*sys);
+        GameMeta libretro, launchBox, screenScraper, theGamesDb, facts;
+        gamefacts::Answers answers;
+        if (factsOf(meta.libretro, *game, libretro)) answers.libretro = &libretro;
+        if (factsOf(meta.launchBox, *game, launchBox)) answers.launchBox = &launchBox;
+        screenScraper.developer = fromSs.developer;
+        screenScraper.publisher = fromSs.publisher;
+        screenScraper.genre = fromSs.genre;
+        screenScraper.year = fromSs.year;
+        screenScraper.players = fromSs.players;
+        screenScraper.rating = fromSs.rating;
+        theGamesDb.year = fromTgdb.year;
+        theGamesDb.players = fromTgdb.players;
+        answers.screenScraper = &screenScraper;
+        answers.theGamesDb = &theGamesDb;
+        gamefacts::resolve(answers, facts);
+        d.developer = facts.developer;
+        d.publisher = facts.publisher;
+        d.genre = facts.genre;
+        if (d.year.empty() || (!fromSs.year.empty() && facts.year == fromSs.year)) d.year = facts.year;   // the arcade check's own year stays
+        d.players = facts.players;
+        d.rating = facts.rating;
+        d.ratingVotes = facts.ratingVotes;
         if (context_.preferences.showDescriptions()) d.overview = GameInfoStore::merged(fromSs, fromTgdb).overview;
     }
     if (const ArcadeEntry *entry = arcadeFor(*game)) d.romFile = entry->romName;

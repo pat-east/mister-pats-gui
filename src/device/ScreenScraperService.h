@@ -1,5 +1,6 @@
 #pragma once
 
+#include "SourceMatch.h"
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -68,6 +69,7 @@ public:
         Phase phase = Phase::Idle;
         std::string videoPath;      // Ready (a video request)
         std::string imagePath;      // Ready (a box art request): the picture, at Request::outPath
+        std::string imageRegion;    // its region as ScreenScraper names it ("eu", "wor", ...; also a refresh's cover)
         std::vector<std::string> regions;   // Ready (BoxartRegions): the regions that have a front cover ("eu", "us", ...), the best first
         int gameId = 0;             // Ready (BoxartRegions): ScreenScraper's id of the game, for BoxartMedia
         std::string title;          // the game's name as ScreenScraper knows it
@@ -76,10 +78,12 @@ public:
         // Refresh: what became of each kind of data; `shots` are the screenshot files downloaded.
         Result info = Result::NotAsked, video = Result::NotAsked, cover = Result::NotAsked, screenshots = Result::NotAsked;
         std::vector<std::string> shots;
+        std::vector<SourceMatch> matches;   // Search
+        Result search = Result::NotAsked;
     };
 
     // The user's reference of a game (docs/CURATION.md, U9, U17): which game of ScreenScraper it is, on which platform. gameId 0: none.
-    struct Reference { int platformId = 0; long long gameId = 0; };
+    struct Reference { int platformId = 0; long long gameId = 0; bool none = false; };   // none: "not at ScreenScraper"
     // What a game's stored answer is kept under: its title, or the id the user gave.
     static std::string storeKey(const std::string &titleKey, long long refGameId) { return refGameId > 0 ? "#" + std::to_string(refGameId) : titleKey; }
 
@@ -89,7 +93,8 @@ public:
         // Refresh: asks ScreenScraper again, whatever is stored, and fetches what is wanted: information (`wantInfo`, under `infoKey`), the video
         // (`wantVideo`), the front cover (to `outPath`, empty: not wanted) and screenshots (to `shotBase` + "1", "2"; empty: not wanted). A failure
         // or "not found" changes nothing that is stored. Only through requestKept().
-        enum class Kind { Video, Boxart, BoxartRegions, BoxartMedia, Info, Refresh };
+        // Search: the games of `systemId` (0: every platform) whose name fits `searchTitle`, in Snapshot::matches. Only through requestKept().
+        enum class Kind { Video, Boxart, BoxartRegions, BoxartMedia, Info, Refresh, Search };
         Kind kind = Kind::Video;
         // Info: the description and facts of the game, from the same search a video needs (so a video asked for afterwards finds the answer in the
         // cache). Written to the game info store under `infoKey` (gameScreenshotKey of the system and title), for a Video request too.
@@ -108,6 +113,9 @@ public:
         std::string searchTitle;    // what to search for
         std::string titleKey;       // the comparison key of the title
         std::string region;         // "eu", "us" or "jp": preferred spelling of the title
+        std::string pictureRegion;  // preferred region of box art and screenshots; empty: `region`
+        bool onlyRegion = false;    // Boxart: only a cover of artRegion() (or World), else NotAvailable
+        const std::string &artRegion() const { return pictureRegion.empty() ? region : pictureRegion; }
         long long storageLimitBytes = 0;   // 0 = no limit
         long long refGameId = 0;    // the user's: ask for this game, not by title or ROM name
         void use(const Reference &ref) {
@@ -152,6 +160,7 @@ private:
     void runBoxart(const Request &request, unsigned id);
     void runBoxartMedia(const Request &request, unsigned id);
     void runRefresh(const Request &request, unsigned id);
+    void runSearch(const Request &request, unsigned id);
     // Asks for the game of a request (by the user's id, the ROM's name or the title). `match` points into `json`. NotAsked: cancelled.
     Result lookUp(const Request &request, unsigned id, JsonValue &json, const JsonValue *&match, std::string &message);
     // Downloads one picture of a game to `outPath`. NotAsked: cancelled.

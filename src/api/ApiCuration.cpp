@@ -169,9 +169,14 @@ void writeEntry(JsonWriter &j, const CurationEntry &e) {
     for (const std::string &id : e.mergedIds) j.value(id);
     j.endArray();
     j.key("refs").beginArray();
-    for (const CurationRef &r : e.refs)
-        j.beginObject().key("source").value(r.source).key("platformId").value(r.platformId).key("gameId").value(r.gameId)
-            .key("url").value(referenceUrl(r.platformId, r.gameId)).endObject();
+    for (const CurationRef &r : e.refs) {
+        j.beginObject().key("source").value(r.source);
+        if (r.none) j.key("none").value(true);
+        else if (r.source == "screenscraper")
+            j.key("platformId").value(r.platformId).key("gameId").value(r.gameId).key("url").value(referenceUrl(r.platformId, r.gameId));
+        else j.key("gameId").value(r.gameId).key("url").value("https://thegamesdb.net/game.php?id=" + std::to_string(r.gameId));
+        j.endObject();
+    }
     j.endArray().endObject();
 }
 
@@ -265,6 +270,101 @@ void writeSuggestion(JsonWriter &j, const CurationSuggestion &s) {
 
 }  // namespace
 
+// The folders left out of the GUI (docs/CURATION.md, U22): /library/hidden-folders and /library/hidden-folders/{systemId}.
+bool Api::folderRoute(const Request &request, Response &out) {
+    const std::vector<std::string> p = parts(request.path);
+    if (p.size() < 4 || p.size() > 5 || p[0] != "api" || p[1] != "v1" || p[2] != "library" || p[3] != "hidden-folders") return false;
+    if (!curation_) { out = problem(404, "not_found", "There is nothing here"); return true; }
+    const bool one = p.size() == 5, put = one && request.method == "PUT";
+    if (request.method != "GET" && !put) {
+        out = problem(405, "invalid_request", one ? "This address answers GET and PUT" : "This address answers GET");
+        out.headers.push_back({"Allow", one ? "GET, PUT" : "GET"});
+        return true;
+    }
+    std::vector<CurationFolders> all;
+    CurationResult result = curation_->folders(all);
+    if (result != CurationResult::Done) { out = refusal(result); return true; }
+
+    auto write = [](JsonWriter &j, const CurationFolders &s, bool withFolders) {
+        j.key("systemId").value(systemIdOf(s.system)).key("systemName").value(s.system).key("files").value(s.files).key("hiddenFiles").value(s.hiddenFiles)
+            .key("hidden").beginArray();
+        for (const std::string &rule : s.hidden) j.value(rule);
+        j.endArray();
+        if (!withFolders) return;
+        j.key("folders").beginArray();
+        for (const CurationFolder &f : s.folders) {
+            j.beginObject().key("path").value(f.path).key("files").value(f.files).key("hiddenBy");
+            if (f.hiddenBy.empty()) j.null();
+            else j.value(f.hiddenBy);
+            j.endObject();
+        }
+        j.endArray();
+    };
+
+    JsonWriter j;
+    j.beginObject();
+    if (!one) {
+        j.key("items").beginArray();
+        for (const CurationFolders &s : all) {
+            if (s.hidden.empty()) continue;
+            j.beginObject();
+            write(j, s, false);
+            j.endObject();
+        }
+        j.endArray().endObject();
+        out = jsonResponse(j);
+        return true;
+    }
+    const CurationFolders *found = nullptr;
+    for (const CurationFolders &s : all)
+        if (systemIdOf(s.system) == p[4]) found = &s;
+    if (!found) { out = problem(404, "not_found", "There is no such system"); return true; }
+    if (!put) {
+        write(j, *found, true);
+        j.endObject();
+        out = jsonResponse(j);
+        return true;
+    }
+
+    JsonValue body;
+    std::string error;
+    if (!parseJson(request.body, body, error) || !body.isObject()) { out = bad("The body must be a JSON object."); return true; }
+    const JsonValue &dry = body["dryRun"];
+    std::vector<std::string> hide, show;
+    bool valid = dry.type == JsonValue::Type::Null || dry.type == JsonValue::Type::Bool;
+    for (const auto &wanted : {std::make_pair("hide", &hide), std::make_pair("show", &show)}) {
+        const JsonValue &list = body[wanted.first];
+        if (list.type == JsonValue::Type::Null) continue;
+        if (list.type != JsonValue::Type::Array || list.items.size() > 500) { valid = false; continue; }
+        for (const JsonValue &item : list.items) {
+            if (!item.isString() || item.asString().empty() || item.asString().size() > 255) valid = false;
+            else wanted.second->push_back(item.asString());
+        }
+    }
+    if (!valid || (hide.empty() && show.empty())) {
+        out = bad("hide and show are lists of folders as GET gives them, dryRun is true or false.");
+        return true;
+    }
+    const bool dryRun = dry.type == JsonValue::Type::Bool && dry.boolean;
+    StatusSnapshot status;
+    if (!mayWrite(out, true, status)) return true;
+    CurationFolders done;
+    std::string unknown;
+    const std::string system = found->system;
+    result = curation_->setFolders(system, hide, show, dryRun, done, unknown);
+    if (result == CurationResult::NoSuchFile) { out = problem(404, "not_found", "There is no such folder", unknown); return true; }
+    if (result != CurationResult::Done) { out = refusal(result); return true; }
+    if (!dryRun) {
+        if (settings_.onDataChanged) settings_.onDataChanged();
+        if (library_) library_->invalidate();
+    }
+    j.key("dryRun").value(dryRun);
+    write(j, done, true);
+    j.endObject();
+    out = jsonResponse(j);
+    return true;
+}
+
 bool Api::curationRoute(const Request &request, Response &out) {
     const std::vector<std::string> p = parts(request.path);
     if (p.size() < 4 || p[0] != "api" || p[1] != "v1" || p[2] != "library" || p[3] != "curation") return false;
@@ -276,13 +376,14 @@ bool Api::curationRoute(const Request &request, Response &out) {
     const bool entry = one && !suggestions;
     const bool refs = p.size() == 7 && p[5] == "refs";
     const bool refresh = p.size() == 6 && p[5] == "refresh";
-    if (!curation_ || (!refs && !refresh && !list && !targets && !locate && !forget && !edits && !one && !merge && !split && !undo && !dismiss)) {
+    const bool matches = p.size() == 6 && p[5] == "matches";
+    if (!curation_ || (!refs && !refresh && !matches && !list && !targets && !locate && !forget && !edits && !one && !merge && !split && !undo && !dismiss)) {
         out = problem(404, "not_found", "There is nothing here");
         return true;
     }
     const bool post = locate || forget || merge || split || undo || dismiss, patch = entry && request.method == "PATCH";
     const char *method = post ? "POST" : "GET";
-    if (!refs && !refresh && request.method != method && !patch) {
+    if (!refs && !refresh && !matches && request.method != method && !patch) {
         out = problem(405, "invalid_request", std::string("This address answers ") + (entry ? "GET and PATCH" : method));
         out.headers.push_back({"Allow", entry ? "GET, PATCH" : method});
         return true;
@@ -360,6 +461,43 @@ bool Api::curationRoute(const Request &request, Response &out) {
         return true;
     }
 
+    if (matches) {   // the GUI searches and says where it stands (api/GameRefreshState.h)
+        if (request.method != "GET" && request.method != "POST") {
+            out = problem(405, "invalid_request", "This address answers GET and POST");
+            out.headers.push_back({"Allow", "GET, POST"});
+            return true;
+        }
+        CurationEntry found;
+        const CurationResult result = curation_->entry(p[4], found);
+        if (result != CurationResult::Done) { out = refusal(result); return true; }
+        if (request.method == "GET") {
+            out = Response();
+            out.status = 200;
+            out.body = readMatchState(settings_.stageDir, found.entryId);
+            out.headers.push_back({"Cache-Control", "no-store"});
+            out.headers.push_back({"X-Content-Type-Options", "nosniff"});
+            return true;
+        }
+        JsonValue body;
+        std::string error;
+        if (request.body.empty()) body.type = JsonValue::Type::Object;
+        else if (!parseJson(request.body, body, error) || !body.isObject()) { out = bad("The body must be a JSON object."); return true; }
+        const std::string source = body["source"].asString(), platform = body["platform"].asString(), query = body["q"].asString();
+        if (source != "screenscraper" && source != "thegamesdb") { out = bad("source is screenscraper or thegamesdb."); return true; }
+        if ((body["platform"].type != JsonValue::Type::Null && platform != "any") || (body["q"].type != JsonValue::Type::Null && !body["q"].isString()) ||
+            query.size() > 120) {
+            out = bad("q is a text of up to 120 characters, platform is any or left out.");
+            return true;
+        }
+        StatusSnapshot status;
+        if (!mayWrite(out, true, status)) return true;
+        JsonWriter j;
+        j.beginObject().key("entryId").value(found.entryId).key("system").value(found.system).key("path").value(refreshPath(found))
+            .key("source").value(source).key("query").value(query).key("anyPlatform").value(platform == "any").endObject();
+        askGui("matches.start", j.str(), out);
+        return true;
+    }
+
     if (refs) {
         const bool remove = request.method == "DELETE";
         if (request.method != "PUT" && !remove) {
@@ -367,7 +505,11 @@ bool Api::curationRoute(const Request &request, Response &out) {
             out.headers.push_back({"Allow", "PUT, DELETE"});
             return true;
         }
-        if (p[6] != "screenscraper") { out = problem(404, "not_found", "There is no such source", "A reference can be set for screenscraper."); return true; }
+        const bool screenScraper = p[6] == "screenscraper";
+        if (!screenScraper && p[6] != "thegamesdb") {
+            out = problem(404, "not_found", "There is no such source", "A reference can be set for screenscraper and thegamesdb.");
+            return true;
+        }
         CurationChange change;
         long platformId = 0, gameId = 0;
         if (remove) {
@@ -387,8 +529,11 @@ bool Api::curationRoute(const Request &request, Response &out) {
                 return true;
             }
             change.dryRun = dry.type == JsonValue::Type::Bool && dry.boolean;
-            if (!referenceIn(body, platformId, gameId)) {
-                out = bad("Send {\"url\": \"<the game's page on screenscraper.fr, with plateforme and gameid>\"} or {\"platformId\": <number>, \"gameId\": <number>}.");
+            if (body["none"].type == JsonValue::Type::Bool && body["none"].boolean) {
+                gameId = -1;   // the source does not have this game
+            } else if (screenScraper ? !referenceIn(body, platformId, gameId) : !whole(body["gameId"], gameId) || gameId <= 0) {
+                out = bad(screenScraper ? "Send {\"url\": \"<the game's page on screenscraper.fr, with plateforme and gameid>\"}, {\"platformId\": <number>, \"gameId\": <number>} or {\"none\": true}."
+                                        : "Send {\"gameId\": <number>} or {\"none\": true}.");
                 return true;
             }
         }

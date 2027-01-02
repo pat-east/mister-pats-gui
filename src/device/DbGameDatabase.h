@@ -31,4 +31,6 @@ private:
 
     std::string file_;
     bool takeOver_;   // the device's database: the flat files are taken over the first time
+    bool leftOut(const std::string &path) const;
+    std::vector<std::string> skips_;   // what the paths of left-out files contain
 };

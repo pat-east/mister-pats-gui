@@ -309,6 +309,83 @@ int settingsGet(Context &context, patsgui::SettingsServices *services, std::stri
     return 200;
 }
 
+namespace {
+const char *const kSourceKinds[] = {"title", "boxart", "screenshot", "video", "description", "facts", "rating"};
+}
+
+int sourcesGet(patsgui::SettingsServices *services, std::string &body) {
+    auto *s = services ? patsgui::usable(services->libraryService) : nullptr;
+    if (!s) return fail(body, 409, "not_available", "This is not available on this MiSTer");
+    api::JsonWriter j;
+    j.beginObject().key("kinds").beginArray();
+    for (const char *kind : kSourceKinds) {
+        j.beginObject().key("kind").value(std::string(kind)).key("sources").beginArray();
+        for (const auto &choice : s->sourceOrder(kind)) j.beginObject().key("id").value(choice.id).key("enabled").value(choice.on).endObject();
+        j.endArray().endObject();
+    }
+    j.endArray().endObject();
+    body = j.str();
+    return 200;
+}
+
+// {"kind": "facts", "order": ["launchbox", ...], "disabled": []}; without `kind` every kind; "order": null and no "disabled" restores.
+int sourcesPut(patsgui::SettingsServices *services, const std::string &args, std::string &body, bool &changed) {
+    changed = false;
+    auto *s = services ? patsgui::usable(services->libraryService) : nullptr;
+    if (!s) return fail(body, 409, "not_available", "This is not available on this MiSTer");
+    const auto bad = [&body](const std::string &why) { return fail(body, 400, "invalid_request", "The request is not valid", why); };
+    JsonValue in;
+    std::string error;
+    if (!parseJson(args, in, error) || !in.isObject() || in.members.empty()) return bad("Send a JSON object with order or disabled.");
+    for (const auto &m : in.members)
+        if (m.first != "kind" && m.first != "order" && m.first != "disabled") return bad("Unknown field: " + m.first);
+    std::vector<std::string> kinds(std::begin(kSourceKinds), std::end(kSourceKinds));
+    if (in["kind"].type != JsonValue::Type::Null) {
+        const std::string kind = in["kind"].isString() ? in["kind"].text : std::string();
+        if (std::find(kinds.begin(), kinds.end(), kind) == kinds.end()) return bad("kind is title, boxart, screenshot, video, description, facts or rating.");
+        kinds = {kind};
+    }
+    std::vector<std::string> offered;
+    for (const std::string &kind : kinds)
+        for (const auto &choice : s->sourceOrder(kind)) offered.push_back(choice.id);
+    const auto names = [&](const JsonValue &list, std::vector<std::string> &out) {
+        if (list.type == JsonValue::Type::Null) return true;
+        if (!list.isArray()) return false;
+        for (const JsonValue &id : list.items) {
+            if (!id.isString() || std::find(offered.begin(), offered.end(), id.text) == offered.end()) return false;
+            out.push_back(id.text);
+        }
+        return true;
+    };
+    std::vector<std::string> order, disabled;
+    if (!names(in["order"], order) || !names(in["disabled"], disabled))
+        return bad("order and disabled are lists of the ids that GET /library/sources gives for the kind.");
+    if (std::find(disabled.begin(), disabled.end(), "file") != disabled.end()) return bad("The file name cannot be switched off.");
+    const bool reset = order.empty() && in["disabled"].type == JsonValue::Type::Null;
+    for (const std::string &kind : kinds) {
+        std::vector<patsgui::LibraryService::SourceChoice> now = s->sourceOrder(kind), next;
+        if (reset) { s->setSourceOrder(kind, {}); continue; }
+        if (now.empty()) continue;
+        const auto listed = [&](const std::string &id) { return std::find(order.begin(), order.end(), id) != order.end(); };
+        // The named ones in the order given, the others behind; for every kind at once the file name keeps its place.
+        const bool keepFile = kinds.size() > 1 && !listed("file");
+        for (const std::string &id : order)
+            for (const auto &choice : now)
+                if (choice.id == id && std::none_of(next.begin(), next.end(), [&](const patsgui::LibraryService::SourceChoice &c) { return c.id == id; }))
+                    next.push_back(choice);
+        for (size_t i = 0; i < now.size(); ++i) {
+            if (listed(now[i].id)) continue;
+            if (keepFile && now[i].id == "file") next.insert(next.begin() + std::min(i, next.size()), now[i]);
+            else next.push_back(now[i]);
+        }
+        if (in["disabled"].type != JsonValue::Type::Null)
+            for (auto &choice : next) choice.on = std::find(disabled.begin(), disabled.end(), choice.id) == disabled.end();
+        s->setSourceOrder(kind, next);
+    }
+    changed = true;
+    return sourcesGet(services, body);
+}
+
 int settingsPatch(Context &context, patsgui::SettingsServices *services, const std::string &args, std::string &body, bool &changed) {
     changed = false;
     JsonValue in;
@@ -699,6 +776,9 @@ int jobStart(patsgui::LibraryService *s, const std::string &job, const std::stri
     if (!args.empty() && (!parseJson(args, in, error) || !in.isObject())) return badValue(body, "Send a JSON object or nothing.");
     if (jobsRunning(s)) return fail(body, 409, "busy", "A library job is already running", "Read its state, or stop it first.");
     const JsonValue &systems = in["systems"];
+    const JsonValue &reload = in["reload"];   // box art: replace covers of another region (docs/CURATION.md, 12.8)
+    if (reload.type != JsonValue::Type::Null && (job != "artwork" || reload.type != JsonValue::Type::Bool))
+        return badValue(body, "reload is true or false, for the box art job only.");
     if (job == "gameinfo") {
         if (systems.type != JsonValue::Type::Null) return badValue(body, "Game info is fetched for every system.");
         s->startGameInfo(patsgui::kGameInfoLibretro | patsgui::kGameInfoLaunchBox);
@@ -716,7 +796,7 @@ int jobStart(patsgui::LibraryService *s, const std::string &job, const std::stri
         if (keys.empty()) s->startScan(s->scanRoots());
         else s->startScanSystems(s->scanRoots(), keys);
     } else {
-        s->startArtwork(keys);
+        s->startArtwork(keys, reload.boolean);
     }
     return 202;
 }

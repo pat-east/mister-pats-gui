@@ -16,6 +16,7 @@ namespace GameInfoStore {
 
 struct Info {
     std::string overview;    // the description
+    std::string title;       // the name the service gives the game; used only when the user puts the service above the file name
     std::string developer, publisher, genre;
     std::string year;        // four digits
     std::string players;     // "1", "1-2"
@@ -49,7 +50,7 @@ std::string plainText(const std::string &text);
 // at a word, with "...". Text already short enough comes back as it is.
 std::string clipOverview(const std::string &text);
 
-// ScreenScraper first, TheGamesDB for every field the first does not have.
+// The description in the user's order of the description sources (SourceOrder.h); every other field ScreenScraper first, TheGamesDB for the rest.
 Info merged(const Info &screenScraper, const Info &theGamesDb);
 
 // ScreenScraper's answer for one game (an entry of `jeux`). `region` is "eu", "us" or "jp": the

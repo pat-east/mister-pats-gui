@@ -6,6 +6,7 @@
 #include <string>
 #include <unistd.h>
 
+#include "RegionOrder.h"
 #include "ArtworkIndex.h"
 #include "BoxartMisses.h"
 #include "db/Cache.h"
@@ -27,6 +28,11 @@ JsonValue parse(const std::string &text) {
 }  // namespace
 
 int main() {
+    {   // "Reload for your region": which pictures count (CURATION.md, 12.8)
+        check(regions::fits("eu", "eu") && regions::fits("wor", "jp") && regions::fits("us,eu", "eu") && regions::fits("fr", "eu") && regions::fits("ca", "us"),
+              "a region fits itself, World, a list with it and its countries");
+        check(!regions::fits("us", "eu") && !regions::fits("", "eu") && !regions::fits("br", "us"), "another or no region does not");
+    }
     // ---- BoxartMisses
     {
         const std::string file = "/tmp/boxart-misses-test.db";

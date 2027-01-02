@@ -87,7 +87,8 @@ public:
     bool canChooseBoxart(const patsgui::GameRef &game) override;
     void startBoxartSearch(const patsgui::GameRef &game) override;
     // The API's upload: a picture file becomes the game's cover (decoded, shrunk, written), the screen shows it at once. False when it cannot be read.
-    bool setBoxartFromFile(const patsgui::GameRef &game, const std::string &file);
+    bool setBoxartFromFile(const patsgui::GameRef &game, const std::string &file, const std::string &source = "user",
+                           const std::string &region = std::string(), bool chosen = true);
     patsgui::BoxartSearch boxartSearch() override;
     void endBoxartSearch() override;
     patsgui::Art boxartCandidateArt(const std::string &id) override;
@@ -234,6 +235,7 @@ private:
 
     std::map<std::string, int> counts_;      // system name -> games, filled one system per frame
     std::unordered_map<std::string, ui::ImagePtr> converted_;      // covers, in the framework's image type; limited
+    bool artworkWasRunning_ = false;
     bool convertedFull_ = false;                                   // the limit was hit: converted_ is cleared at the next update(), not while drawing
     std::unordered_map<std::string, ui::ImagePtr> systemIcons_;    // console icons: kept for the life of the library
 

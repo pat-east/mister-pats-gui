@@ -117,7 +117,7 @@ public:
             item.arcade = s.isArcade;
             item.hasCore = s.launchable();
             for (const DatabaseSystem &d : library.database().systems())
-                if (d.key == s.dbKey) { item.gameCount = long(d.count); break; }
+                if (d.key == s.dbKey) { item.gameCount = long(d.shown()); break; }
             if (item.gameCount > 0) out.push_back(item);
         }
         std::sort(out.begin(), out.end(), [](const LibSystem &a, const LibSystem &b) { return strcasecmp(a.name.c_str(), b.name.c_str()) < 0; });
@@ -369,22 +369,45 @@ public:
     void sourceFacts(const std::string &systemName, const LibGame &game, LibFacts &facts) override {
         Preferences preferences;
         preferences.load();
+        GameInfoStore::Info fromSs, fromTgdb;
         for (const std::string &id : infoKeys(systemName, game, preferences)) {
-            GameInfoStore::Info screenScraper, theGamesDb;
-            GameInfoStore::load(GameInfoStore::directory(), id, GameInfoStore::Source::ScreenScraper, screenScraper);
-            GameInfoStore::load(GameInfoStore::directory(), id, GameInfoStore::Source::TheGamesDB, theGamesDb);
-            if (screenScraper.empty() && theGamesDb.empty()) continue;
-            const auto prefer = [](std::string &field, const std::string &better) { if (!better.empty()) field = better; };
-            prefer(facts.developer, screenScraper.developer);
-            prefer(facts.publisher, screenScraper.publisher);
-            prefer(facts.genre, screenScraper.genre);
-            prefer(facts.year, screenScraper.year);
-            prefer(facts.players, screenScraper.players);
-            if (!screenScraper.rating.empty()) { facts.rating = screenScraper.rating; facts.ratingVotes.clear(); }
-            if (facts.year.empty()) facts.year = theGamesDb.year;
-            if (facts.players.empty()) facts.players = theGamesDb.players;
-            return;
+            GameInfoStore::load(GameInfoStore::directory(), id, GameInfoStore::Source::ScreenScraper, fromSs);
+            GameInfoStore::load(GameInfoStore::directory(), id, GameInfoStore::Source::TheGamesDB, fromTgdb);
+            if (!fromSs.empty() || !fromTgdb.empty()) break;
         }
+        std::string key;
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            if (const GameSystem *system = fresh().findSystem(systemName)) key = system->dbKey;
+        }
+        // The same resolver as the GUI's (GameFacts.h), in the user's order of the sources.
+        LibretroMetadata libretroData;
+        LaunchBoxMetadata launchBoxData;
+        if (!key.empty()) {
+            libretroData.load(LibretroMetadata::cacheFile(LibretroMetadata::kDirectory, key));
+            launchBoxData.load(LaunchBoxMetadata::cacheFile(LaunchBoxMetadata::kDirectory, key));
+        }
+        GameMeta libretro, launchBox, screenScraper, theGamesDb, out;
+        bool haveLibretro = libretroData.lookup(game.title, libretro), haveLaunchBox = launchBoxData.lookup(game.title, launchBox);
+        for (const std::string &former : game.former) {
+            if (!haveLibretro) haveLibretro = libretroData.lookup(former, libretro);
+            if (!haveLaunchBox) haveLaunchBox = launchBoxData.lookup(former, launchBox);
+        }
+        screenScraper.developer = fromSs.developer;
+        screenScraper.publisher = fromSs.publisher;
+        screenScraper.genre = fromSs.genre;
+        screenScraper.year = fromSs.year;
+        screenScraper.players = fromSs.players;
+        screenScraper.rating = fromSs.rating;
+        theGamesDb.year = fromTgdb.year;
+        theGamesDb.players = fromTgdb.players;
+        gamefacts::Answers answers;
+        if (haveLibretro) answers.libretro = &libretro;
+        if (haveLaunchBox) answers.launchBox = &launchBox;
+        answers.screenScraper = &screenScraper;
+        answers.theGamesDb = &theGamesDb;
+        if (!gamefacts::resolve(answers, out)) return;
+        facts = {true, out.developer, out.publisher, out.genre, out.year, out.players, out.rating, out.ratingVotes};
     }
 
     long long fileSize(const std::string &path) override {

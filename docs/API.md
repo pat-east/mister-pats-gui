@@ -249,8 +249,9 @@ Full contract: [openapi.yaml](openapi.yaml). The conventions:
 | BIOS | `GET /bios`, `GET /bios/{id}`, `GET/POST /bios/check` | check: yes |
 | Library jobs | `GET /library` (sizes, coverage, running job), `GET/POST/DELETE` on `/library/scan`, `/library/artwork`, `/library/gameinfo` | writes: yes |
 | Game folders | `GET/PUT /library/folders` (drives and added folders, merging; a scan applies a change) | writes: yes |
+| Hidden folders | `GET /library/hidden-folders`, `GET/PUT /library/hidden-folders/{systemId}` | writes: yes |
 | MiSTer | `GET /mister` (system info, with `mainVersion`: the build stamp of the installed MiSTer Main), `GET/PUT /mister/ini` (the file as text), `GET/PATCH /mister/settings` (the settings of the GUI's MiSTer pages) | writes: yes |
-| GUI | `GET /gui` (version, library size, what is set up), `GET/PATCH /gui/settings`, `GET/POST /gui/backup`, `POST /gui/restore`, `GET /gui/credentials`, `PUT/DELETE /gui/credentials/{provider}`, `GET/POST …/check`, `GET/DELETE /gui/update`, `POST /gui/update/check`, `POST /gui/update/install` | reads of credentials and all writes: yes |
+| GUI | `GET /gui` (version, library size, what is set up), `GET /library/sources`, `PUT /library/sources/order`, `GET/PATCH /gui/settings`, `GET/POST /gui/backup`, `POST /gui/restore`, `GET /gui/credentials`, `PUT/DELETE /gui/credentials/{provider}`, `GET/POST …/check`, `GET/DELETE /gui/update`, `POST /gui/update/check`, `POST /gui/update/install` | reads of credentials and all writes: yes |
 | MCP | `POST /mcp` | per tool |
 
 **The inserted disc's pictures and data** (`GET /disc`) are what the Disc tab has stored on the card (`disc-cache/`). No call looks anything up online.
@@ -267,7 +268,7 @@ one reaches a different place and takes a different time:
 | Job | What it does | Same as in the GUI | Touches |
 | --- | --- | --- | --- |
 | `/library/scan` | Finds games on the card and the drives, rebuilds the lists (all systems or some) | Settings → Library → Build game list | game folders (read), `gamesdb/` (write) |
-| `/library/artwork` | Fetches missing covers (libretro, then TheGamesDB and ScreenScraper if their keys are set) | Settings → Game data → Prepare box art | the internet, art folder (write) |
+| `/library/artwork` | Fetches missing covers (libretro, then TheGamesDB and ScreenScraper if their keys are set) | Settings → Game data → Prepare box art (`{"reload": true}`: **Reload for your region**) | the internet, art folder (write) |
 | `/library/gameinfo` | Fetches genre, players, year, developer, rating | Settings → Game data → Game info | the internet, `gameinfo/` (write) |
 
 `GET /library` is the one-call overview: games per system, **coverage** (how many games have a cover, facts, a rating), whether game info is
@@ -333,10 +334,17 @@ title, `POST …/merge` and `…/split`, `GET /library/curation/edits` and `POST
 value as the GUI's own choice (`tbl_prop` `preferred_file`), so the last explicit choice wins, and an MSU-1 version still goes first. Its undo
 answers 409 `changed_since` when another version was chosen on the MiSTer since.
 
-`PUT` and `DELETE /library/curation/{entryId}/refs/screenscraper` say which game of ScreenScraper.fr an entry is (the address of its page, or
-platform and game number), for a wrong or missing match. It is kept in `tbl_game_ref` (`75:120704`), which no scan or fetch writes. The preview
-(information, video), the box art run and the cover picker ask by that id (`jeuInfos` with `gameid`); media are loaded with that platform. The GUI
-fetches when the game is next looked at, or at once with a refresh. MCP tools: `set_game_reference`, `remove_game_reference`.
+`GET /library/sources` lists the sources of each kind of data in the order they are asked, `PUT /library/sources/order` changes it
+(`{"kind", "order", "disabled"}`; CURATION.md, 12.3). The menu GUI answers both. MCP tools: `list_sources`, `set_source_order`.
+`PUT` and `DELETE /library/curation/{entryId}/refs/{source}` say which game of `screenscraper` (the address of its page, or platform and game
+number) or `thegamesdb` (`gameId`) an entry is, or with `none` that the source does not have it. The reference is kept in `tbl_game_ref`
+(`75:120704`, a number, or `none`), which no scan or fetch writes. The preview, the box art run and the cover picker ask by that id, and skip a
+source that has `none`. The GUI fetches when the game is next looked at, or at once with a refresh (ScreenScraper). A cover on the card stays.
+MCP tools: `set_game_reference`, `remove_game_reference` (`source` defaults to `screenscraper`).
+
+`POST /library/curation/{entryId}/matches` (`{"source", "q", "platform": "any"}`) searches a source for the game, `GET` there gives the results.
+The GUI runs it (`matches.start`, `bridge/GameMatchJob`), not beside a refresh; the state is a file like the refresh's. MCP tools:
+`identify_game`, `get_game_matches`.
 
 `POST /library/curation/{entryId}/refresh` fetches one game's information, video, cover and screenshots from ScreenScraper at once; `GET` there
 says where it stands (docs/CURATION.md, R3). The service checks the call and hands it to the GUI (`refresh.start`), which does the work with its one
@@ -344,6 +352,11 @@ says where it stands (docs/CURATION.md, R3). The service checks the call and han
 directory (`api/GameRefreshState`), so `GET` answers also while a game runs. A failure or "not found" changes nothing; a cover stays unless
 `replaceCover` is true. `GET /games/…` then carries ScreenScraper's facts and text, as the MiSTer's screen does. MCP tools: `refresh_game`,
 `get_game_refresh`.
+
+`GET /library/hidden-folders/{systemId}` lists the folders below a system's games folder with their file counts, `PUT` there
+(`{"hide": [...], "show": [...], "dryRun"}`) leaves folders out of the GUI or takes them back; `GET /library/hidden-folders` lists the rules of all
+systems (CURATION.md, U22). The rule hides, the stored game list keeps the files: lists, counts, search, random and Prepare box art skip them,
+favorites and playlists keep their entries. MCP tools: `list_hidden_folders`, `list_system_folders`, `set_hidden_folders`.
 
 `GET /library/curation/suggestions` lists what looks like one game in two entries (merge) or several in one (split), computed from titles and file
 names when asked for; `POST …/suggestions/{suggestionId}/dismiss` keeps one from coming back. Nothing is merged or split by itself: a client carries a

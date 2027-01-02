@@ -72,7 +72,7 @@ void openTheGamesDbKeyEntry(LibraryService &svc, PageStack &pages) {
 void registerAccountStrings(ui::Catalog &c) {
     c.set("settings.library.tgdb.key.title", "TheGamesDB API key");
     c.set("settings.library.tgdb.key.placeholder", "Enter API key\xE2\x80\xA6");
-    c.set("settings.library.tgdb.key.message", "Your key from thegamesdb.net. Leave it empty and press Done to remove the key");
+    c.set("settings.library.tgdb.key.message", "Key from thegamesdb.net. Empty removes it.");
     c.set("settings.library.tgdb.key.invalidTitle", "Check your key");
     c.set("settings.library.tgdb.key.invalid", "A key has no spaces, quotes or backslashes. Check what you typed.");
     c.set("settings.library.tgdb.key.saved", "TheGamesDB API key saved");

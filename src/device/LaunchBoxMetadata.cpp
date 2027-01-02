@@ -237,6 +237,12 @@ std::vector<std::string> LaunchBoxMetadata::Names::alternatesOf(const std::strin
     return out;
 }
 
+std::string LaunchBoxMetadata::Names::titleOf(const std::string &title) const {
+    const std::string k = key(title);
+    const auto found = byKey_.find(k);
+    return k.empty() || found == byKey_.end() || found->second.size() != 1 ? std::string() : groups_[found->second[0]].front();
+}
+
 // Lower-case letters and digits of the words outside brackets, without the articles: "7th Saga, The (USA)", "The 7th Saga" and
 // "7th Saga" are one key, as are "Legend of Zelda, The - A Link to the Past" and "The Legend of Zelda: A Link to the Past".
 std::string LaunchBoxMetadata::key(const std::string &title) {

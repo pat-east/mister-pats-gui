@@ -145,6 +145,22 @@ bool writeList(Database &database, const List &list);
 bool removeList(Database &database, const std::string &listId);
 
 struct VersionRow { std::string system, title, path; };
+// The user's order of the sources (tbl_source_priority), by kind: the sources in order with their switch. No rows: the default order.
+struct SourceRow { std::string source; bool on = true; };
+std::map<std::string, std::vector<SourceRow>> sourceOrders(Database &database);
+bool writeSourceOrder(Database &database, const std::string &kind, const std::vector<SourceRow> &rows);   // no rows: back to the default
+// The folders left out of the GUI, by system key (device/SkippedFolders.h). setSkippedFolders replaces a system's.
+// Where a game file's cover came from (docs/CURATION.md, 12.8), kept per file in tbl_game_media. `path` is the game file's; a file the
+// database does not know has no record. `region`: codes as in RegionOrder.h ("eu", "us,eu", "wor"), empty when the source did not say.
+struct Cover { std::string source, region; bool chosen = false; };
+bool coverOf(Database &database, const std::string &path, Cover &out);   // false: nothing recorded
+bool setCover(Database &database, const std::string &path, const Cover &cover);
+// "No source had a cover of `region` for this file", remembered with the time so a reload does not ask again at once.
+bool coverNoneSince(Database &database, const std::string &path, const std::string &region, long long since);
+bool setCoverNone(Database &database, const std::string &path, const std::string &region, long long at);
+
+std::map<std::string, std::vector<std::string>> skippedFolders(Database &database);
+bool setSkippedFolders(Database &database, const std::string &system, const std::vector<std::string> &folders);
 std::vector<VersionRow> versionChoices(Database &database);
 bool setVersionChoice(Database &database, const VersionRow &row);
 

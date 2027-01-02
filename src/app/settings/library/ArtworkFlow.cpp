@@ -28,6 +28,7 @@ bool artworkRunning(const ArtworkProgress &a) {
 struct OfferData {
     std::vector<ArtworkSystem> systems;
     ui::ChooseList list{ui::ChooseMode::Multiple};
+    ui::ChooseList existing{ui::ChooseMode::Single};   // what happens with box art that is there (docs/CURATION.md, 12.8)
 };
 
 uint64_t scopeGames(LibraryService *svc, const OfferData &d) {
@@ -44,8 +45,43 @@ std::vector<std::string> chosenKeys(const OfferData &d) {   // empty = all syste
     return keys;
 }
 
-void addOffer(WizardFlowPage &flow, LibraryService *svc, VisitPtr visit, ui::PageId offerId, ui::PageId doneId) {
+// Settings only: after the systems, keep what is there or reload it for the region.
+void addExisting(WizardFlowPage &flow, LibraryService *svc, VisitPtr visit, std::shared_ptr<OfferData> data, ui::PageId id, ui::PageId offerId) {
+    std::unique_ptr<ui::FnPage> pg(new ui::FnPage(ui::WizardPage::Kind::Step, ui::Text::key("settings.library.artwork.offer.title")));
+    pg->onEnter = [data](ui::Wizard &) {
+        std::vector<ui::ChooseItem> items(2);
+        items[0].title = ui::Text::key("settings.library.artwork.existing.keep");
+        items[0].detail = ui::Text::key("settings.library.artwork.existing.keep.detail");
+        items[1].title = ui::Text::key("settings.library.artwork.existing.reload");
+        items[1].detail = ui::Text::key("settings.library.artwork.existing.reload.detail");
+        data->existing.setItems(items);
+        data->existing.setCurrent(0);
+    };
+    pg->onDraw = [svc, data](ui::Painter &p, const ui::Theme &t, const ui::Rect &body) {
+        const ui::Text region = svc->artworkFollowsFile()
+            ? ui::Text::key("settings.library.artwork.existing.region.file")
+            : ui::Text::data(ui::format("settings.library.artwork.existing.region", {svc->artworkRegion()}));
+        drawQuestionList(p, t, body, ui::Text::key("settings.library.artwork.existing.headline"), region, data->existing, 0);
+    };
+    pg->onHints = [] {
+        return std::vector<ui::Hint>{ui::hint(ui::HintKey::UpDown, "hint.move"), ui::hint(ui::HintKey::A, "hint.start", true),
+                                     ui::hint(ui::HintKey::B, "hint.back", true)};
+    };
+    pg->onEvent = [svc, visit, data, offerId](ui::WizardEvent e, ui::Wizard &w) {
+        if (data->existing.handle(e) != ui::ChooseOutcome::Chosen) return;
+        svc->startArtwork(chosenKeys(*data), data->existing.cursor() == 1);
+        visit->artworkRan = true;
+        visit->artworkCancelled = false;
+        w.go(offerId + 1);
+    };
+    pg->onBack = [offerId] { return offerId; };
+    flow.add(id, std::move(pg));
+}
+
+void addOffer(WizardFlowPage &flow, LibraryService *svc, VisitPtr visit, ui::PageId offerId, ui::PageId doneId,
+              ui::PageId existingId = ui::kNoPage) {
     std::shared_ptr<OfferData> data(new OfferData);
+    if (existingId != ui::kNoPage) addExisting(flow, svc, visit, data, existingId, offerId);
     data->list.setExclusiveFirst(true);
     std::unique_ptr<ui::FnPage> pg(new ui::FnPage(ui::WizardPage::Kind::Step, ui::Text::key("settings.library.artwork.offer.title")));
     pg->continueKey_ = ui::HintKey::Start;
@@ -79,18 +115,19 @@ void addOffer(WizardFlowPage &flow, LibraryService *svc, VisitPtr visit, ui::Pag
         ui::drawWizardStatus(p, t, {body.x, body.bottom() - statusH, body.w, statusH}, ui::Tone::Neutral, ui::Text(),
                              ui::Text::data(ui::format("settings.library.artwork.offer.scope", {std::to_string(scopeGames(svc, *data))})));
     };
-    pg->onHints = [data]() {
+    pg->onHints = [data, existingId]() {
         std::vector<ui::Hint> h;
         if (!data->systems.empty()) {
             h.push_back(ui::hint(ui::HintKey::UpDown, "hint.move"));
             h.push_back(ui::hint(ui::HintKey::A, "hint.select", false));
         }
-        h.push_back(ui::hint(ui::HintKey::Start, "settings.library.artwork.offer.download", true));
+        h.push_back(ui::hint(ui::HintKey::Start, existingId != ui::kNoPage ? "hint.continue" : "settings.library.artwork.offer.download", true));
         h.push_back(ui::hint(ui::HintKey::B, "hint.skip", true));
         return h;
     };
-    pg->onEvent = [svc, visit, data, offerId](ui::WizardEvent e, ui::Wizard &w) {
+    pg->onEvent = [svc, visit, data, offerId, existingId](ui::WizardEvent e, ui::Wizard &w) {
         if (e == ui::WizardEvent::Start || (e == ui::WizardEvent::Confirm && data->systems.empty())) {
+            if (existingId != ui::kNoPage) { w.go(existingId); return; }
             svc->startArtwork(chosenKeys(*data));
             visit->artworkRan = true;
             visit->artworkCancelled = false;
@@ -171,13 +208,14 @@ void addArtworkPages(WizardFlowPage &flow, LibraryService *svc, VisitPtr visit, 
 }
 
 // Settings -> Library -> Prepare box art (and the host runner's artwork.offer): offer, working, done.
-void openArtworkOffer(LibraryService &svc, PageStack &pages) {
-    enum { kOffer = 0, kDone = 2 };   // the working page is kOffer + 1
+void openArtworkOffer(LibraryService &svc, PageStack &pages, bool atExisting) {
+    enum { kOffer = 0, kDone = 2, kExisting = 3 };   // the working page is kOffer + 1
     VisitPtr visit(new Visit);
     std::unique_ptr<WizardFlowPage> flow(new WizardFlowPage(kLibraryFlowFrame));
-    addArtworkPages(*flow, &svc, visit, kOffer, kDone);
+    addOffer(*flow, &svc, visit, kOffer, kDone, kExisting);
+    addArtworkWorking(*flow, &svc, visit, kOffer + 1, kDone, ui::Text());
     addDonePage(*flow, &svc, visit, kDone, ui::kNoPage, kOffer);
-    flow->wizard().open(kOffer);
+    flow->wizard().open(atExisting ? kExisting : kOffer);
     pages.push(std::unique_ptr<SettingsPage>(flow.release()));
 }
 
@@ -201,6 +239,13 @@ void registerArtworkStrings(ui::Catalog &c) {
     c.set("settings.library.artwork.offer.all", "All systems");
     c.set("settings.library.artwork.offer.scope", "Covers checked for {1} games");
     c.set("settings.library.artwork.offer.download", "Download");
+    c.set("settings.library.artwork.existing.headline", "Existing box art?");
+    c.set("settings.library.artwork.existing.keep", "Keep existing box art");
+    c.set("settings.library.artwork.existing.keep.detail", "Recommended. Only gaps are filled");
+    c.set("settings.library.artwork.existing.reload", "Reload for your region");
+    c.set("settings.library.artwork.existing.reload.detail", "Takes longer. Chosen covers stay");
+    c.set("settings.library.artwork.existing.region", "Your region: {1}");
+    c.set("settings.library.artwork.existing.region.file", "Region: as in each game's file name");
     c.set("settings.library.artwork.working.title", "Prepare box art");
     c.set("settings.library.artwork.working.status", "Downloading and preparing covers");
     c.set("settings.library.artwork.working.stopping", "Stopping the download");

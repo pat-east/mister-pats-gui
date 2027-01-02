@@ -39,6 +39,8 @@ public:
         bool load(const std::string &file);
         // The other names of the game that `title` is one name of; empty when the game is unknown or two games share the title.
         std::vector<std::string> alternatesOf(const std::string &title) const;
+        // The title LaunchBox itself gives the game; empty when unknown, in doubt, or the game has no other name.
+        std::string titleOf(const std::string &title) const;
         size_t size() const { return groups_.size(); }
     private:
         std::vector<std::vector<std::string>> groups_;

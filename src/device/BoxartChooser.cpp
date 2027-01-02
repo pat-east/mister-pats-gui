@@ -1,6 +1,8 @@
 #include "BoxartChooser.h"
+#include "RegionOrder.h"
 
 #include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <cstdio>
 #include <fstream>
@@ -17,6 +19,7 @@
 #include "ScreenScraperNames.h"
 #include "ScreenScraperService.h"
 #include "ScreenScraperSettings.h"
+#include "Storage.h"
 #include "TheGamesDBClient.h"
 #include "TheGamesDbBoxart.h"
 #include "TheGamesDbPlatforms.h"
@@ -157,7 +160,8 @@ void BoxartChooser::work(unsigned generation, Request request) {
     const bool theGamesDb = sources_.theGamesDb && sources_.theGamesDb->configured() && theGamesDbPlatformName(request.systemKey);
     bool screenScraper = false;
     if (sources_.screenScraper && sources_.screenScraperEnabled && sources_.screenScraperEnabled() &&
-        (request.refGameId > 0 || ScreenScraperNames::boxartSystemId(request.systemKey) > 0)) {
+        (request.refGameId > 0 || ScreenScraperNames::boxartSystemId(request.systemKey) > 0) &&
+        !(sources_.screenScraper->reference(request.path).none)) {
         const ScreenScraperCredentials c = ScreenScraperSettings::load();
         screenScraper = c.hasDeveloper() && c.hasUser();
     }
@@ -233,7 +237,9 @@ void BoxartChooser::work(unsigned generation, Request request) {
         std::vector<TheGamesDbBoxart::Cover> covers;
         std::string note;
         const std::string scratch = tempName();
-        const TheGamesDbBoxart::Outcome outcome = TheGamesDbBoxart::candidates(downloader, sources_.theGamesDb->apiKey(), request.systemKey, request.title, scratch, covers, note);
+        const std::string reference = sources_.theGamesDb->reference(request.path);
+        const TheGamesDbBoxart::Outcome outcome = reference == "none" ? TheGamesDbBoxart::Outcome::NoMatch
+            : TheGamesDbBoxart::candidates(downloader, sources_.theGamesDb->apiKey(), request.systemKey, request.title, scratch, covers, note, reference);
         unlink(scratch.c_str());
         const bool tgdbProblem = outcome == TheGamesDbBoxart::Outcome::Failed || outcome == TheGamesDbBoxart::Outcome::LimitReached;
         if (tgdbProblem) tgProblem = note;
@@ -285,6 +291,7 @@ void BoxartChooser::work(unsigned generation, Request request) {
         search.searchTitle = ScreenScraperNames::searchTitle(request.title);
         search.titleKey = ScreenScraperNames::titleKey(request.title);
         search.region = preferred;
+        search.pictureRegion = regions::pictureRegion(request.path);
         search.romName = request.romName;
         search.use({request.refPlatformId, request.refGameId});
         ScreenScraperService::Snapshot answer;
@@ -347,12 +354,14 @@ void BoxartChooser::choose(const std::string &id) {
     std::thread([this, chosen, request] { saveWork(chosen, request, generation_.load()); --running_; }).detach();
 }
 
-bool BoxartChooser::storeFile(const std::string &file, const std::string &base, const std::string &gamePath) {
+bool BoxartChooser::storeFile(const std::string &file, const std::string &base, const std::string &gamePath, const std::string &source,
+                              const std::string &region, bool chosen) {
     ImagePtr image = Image::load(file);
     const size_t slash = base.find_last_of('/');
     if (!image || !image->valid() || slash == std::string::npos) return false;
     makeDirectories(base.substr(0, slash));
     if (!MediaScraper::storeCover(image, base)) return false;
+    if (db::Database *database = storage::database()) db::setCover(*database, gamePath, {source, region, chosen});
     ArtworkIndex &index = ArtworkIndex::instance();
     index.noteFile(base + ".jpg");
     index.noteFile(base + "-sm.jpg");
@@ -376,7 +385,9 @@ void BoxartChooser::saveWork(Entry entry, Request request, unsigned) {
         if (!downloader.fetchWithStatus(entry.url, file, status, 45, nullptr, 12u * 1024u * 1024u, true) || status != 200) { unlink(file.c_str()); file.clear(); }
     }
     if (!file.empty()) {
-        ok = storeFile(file, request.base, request.path);
+        std::string source = entry.shown.source;   // "TheGamesDB" -> "thegamesdb"
+        for (char &ch : source) ch = char(std::tolower(static_cast<unsigned char>(ch)));
+        ok = storeFile(file, request.base, request.path, source);
         unlink(file.c_str());
     }
     DebugLog::info(std::string("box art: ") + (ok ? "saved a different cover for " : "could not save a different cover for ") + request.base);
